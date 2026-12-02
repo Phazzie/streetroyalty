@@ -90,15 +90,9 @@ describe("server functions", () => {
     const paid = [
       "generateArt",
       "generateLook",
-      "startRunway",
-      "pollRunway",
-      "critiqueOutfit",
       "suggestLines",
-      "nameLook",
       "printNote",
-      "pickCrowd",
       "vibeTerms",
-      "planOutfit",
     ];
     const byName = new Map(all.map((fn) => [fn.name, fn]));
     const open = paid.filter((name) => !byName.get(name)?.requiresUser);
@@ -112,10 +106,9 @@ describe("server functions", () => {
     const lab = readFileSync("src/lib/lab-api.ts", "utf8");
     expect(lab).toContain("admit(kind, userId)");
     expect(lab).toContain('refuse("image", context.userId)');
-    expect(lab).toContain('refuse("video", context.userId)');
     const api = readFileSync("src/lib/ai/api.ts", "utf8");
     const calls = api.match(/guardedText\(/g) ?? [];
-    expect(calls.length).toBeGreaterThanOrEqual(7);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
     expect((api.match(/context\.userId/g) ?? []).length).toBeGreaterThanOrEqual(calls.length);
   });
 

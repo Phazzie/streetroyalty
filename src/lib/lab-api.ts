@@ -1,13 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { SCENES, type Reaction, type Scene } from "@/lib/types";
 
 type Fail = { ok: false; kind: "unavailable" | "missed" | "limit" };
 
 const MISSED: Fail = { ok: false, kind: "missed" };
 
 /** Counts one paid call. Returns the refusal to send back, or null to go ahead. */
-async function refuse(kind: "image" | "video", userId: string): Promise<Fail | null> {
+async function refuse(kind: "image", userId: string): Promise<Fail | null> {
   const { admit } = await import("./ai/guard.server.ts");
   const verdict = await admit(kind, userId);
   return verdict === "ok" ? null : { ok: false, kind: verdict };
@@ -32,12 +31,8 @@ function takeImages(values: unknown, limit: number): string[] {
   return images;
 }
 
-function isReaction(value: unknown): value is Reaction {
-  return value === "cheer" || value === "boo" || value === "both";
-}
-
-// There is no endpoint that draws a made-up piece. The lab only puts on real
-// blanks (lib/lab/real-pieces.ts), drawn in the browser.
+// The one paid picture call left from the lab. Try-on on a rack piece page and the
+// studio's "on a person" view use it. There is no endpoint that draws a made-up piece.
 
 export const generateLook = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -65,40 +60,4 @@ export const generateLook = createServerFn({ method: "POST" })
     if (refusal) return refusal;
     const { runLook } = await import("./imagine.server.ts");
     return runLook(data);
-  });
-
-export const startRunway = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: { lookImage?: unknown; faceImage?: unknown; spoken?: string; reaction?: string; scene?: string }) => ({
-    lookImage: asDataImage(input?.lookImage),
-    faceImage: asDataImage(input?.faceImage),
-    spoken: String(input?.spoken ?? "").trim().slice(0, 800),
-    reaction: (isReaction(input?.reaction) ? input.reaction : "both") satisfies Reaction,
-    scene: (SCENES.find((scene) => scene === input?.scene) ?? "runway") satisfies Scene,
-  }))
-  .handler(async ({ data, context }): Promise<
-    { ok: true; requestId: string; prompt: string } | Fail
-  > => {
-    if (!data.lookImage) return MISSED;
-    const refusal = await refuse("video", context.userId);
-    if (refusal) return refusal;
-    const { runStart } = await import("./imagine.server.ts");
-    const started = await runStart(data);
-    if (started.ok) {
-      const { claimRunway } = await import("./ai/runway-owner.ts");
-      await claimRunway(started.requestId, context.userId);
-    }
-    return started;
-  });
-
-export const pollRunway = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: { requestId?: string }) => ({
-    requestId: String(input?.requestId ?? ""),
-  }))
-  .handler(async ({ data, context }) => {
-    const { assertRunwayOwner } = await import("./ai/runway-owner.ts");
-    await assertRunwayOwner(data.requestId, context.userId);
-    const { runPoll } = await import("./imagine.server.ts");
-    return runPoll(data.requestId);
   });
