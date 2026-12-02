@@ -14,8 +14,6 @@ export const TINY_JPEG_B64 =
 
 export const xaiImage = () => ({ data: [{ b64_json: TINY_JPEG_B64 }] });
 
-export const xaiVideoStarted = (requestId = "req_12345678") => ({ request_id: requestId });
-
 export const XAI_KEYS = {
   chat: ["choices"],
   chatChoice: ["message"],

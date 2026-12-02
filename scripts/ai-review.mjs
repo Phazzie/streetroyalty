@@ -24,7 +24,7 @@ export function clipDiff(diff) {
 
 export function reviewPrompt(diff) {
   return [
-    "You are reviewing a pull request for Street Royalty, a fashion outfit lab and print-on-demand studio.",
+    "You are reviewing a pull request for Street Royalty, a streetwear label with a print-on-demand studio.",
     "Comment only on real bugs, security issues, broken payments, or quota leaks.",
     "Skip style nits. Use short paragraphs. If nothing is wrong, say so in one sentence.",
     "",

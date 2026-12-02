@@ -1,21 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { MathPage } from "@/components/made/math-page";
-import { readPlanSearch, type PlanSearch } from "@/lib/made/math";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// "Do the math" priced a piece by hand. Each rack piece shows where its money goes. Old links land in the studio.
 export const Route = createFileRoute("/math")({
-  validateSearch: (search: Record<string, unknown>): PlanSearch => readPlanSearch(search),
-  head: () => ({ meta: [{ title: "Do the math · Street Royalty" }] }),
-  component: MathRoute,
+  beforeLoad: () => {
+    throw redirect({ to: "/studio" });
+  },
 });
-
-function MathRoute() {
-  // Read it again: keys the validator dropped still come through from the raw link.
-  const search = readPlanSearch(Route.useSearch());
-  const navigate = Route.useNavigate();
-  return (
-    <MathPage
-      search={search}
-      onChange={(next) => void navigate({ search: next, replace: true, resetScroll: false })}
-    />
-  );
-}

@@ -1,8 +1,8 @@
 {
-  "name": "Street Royalty Outfit Lab",
+  "name": "Street Royalty",
   "short_name": "Royalty",
   "id": "/",
-  "start_url": "/lab",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#cbb6ee",

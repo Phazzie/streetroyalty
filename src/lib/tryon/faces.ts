@@ -1,8 +1,8 @@
 import { urlToDataUrl } from "@/lib/gfx/canvas";
 import { hydrate, useLab } from "@/lib/store";
-import { pickFaces } from "./words.ts";
+import { faceLocked, pickFaces } from "./words.ts";
 
-/** Browser only. Who the mirror shows: the visitor if the lab has their face, otherwise the house model. */
+/** Browser only. Who the mirror shows: the visitor if their face is locked on this device, otherwise the house model. */
 
 const HOUSE_MODEL = ["/model/lilac.jpg", "/wild/side-lilac.jpg"];
 
@@ -28,10 +28,11 @@ export async function labReady(): Promise<void> {
   });
 }
 
-/** The face photos locked in the lab on this device, best first. Empty when none are locked. */
+/** The face photos locked on this device, best first. Empty until all three are in. */
 export async function lockedFaces(): Promise<string[]> {
   await labReady();
-  return pickFaces(useLab.getState().refs);
+  const refs = useLab.getState().refs;
+  return faceLocked(refs) ? pickFaces(refs) : [];
 }
 
 export async function tryOnFaces(): Promise<{ images: string[]; yours: boolean }> {

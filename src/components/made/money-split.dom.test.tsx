@@ -1,13 +1,9 @@
-import type { ReactNode } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const config = vi.fn();
 
 vi.mock("@/lib/studio/api", () => ({ getStudioConfig: () => config() }));
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
-}));
 
 const { MoneySplit } = await import("../rack/money-split.tsx");
 const { SeamBar } = await import("./seam-bar.tsx");
@@ -31,7 +27,8 @@ describe("where the money goes", () => {
     expect(screen.getByText(/Maker payouts are not switched on yet/)).toBeTruthy();
     expect(screen.getByText(/goes to Street Royalty/)).toBeTruthy();
     expect(screen.getByText(/The blank hoodie and the print/)).toBeTruthy();
-    expect(screen.getByText("Do the math on your own piece").getAttribute("href")).toBe("/math");
+    // The "Do the math" page is gone, so nothing links to it.
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("shows nothing when the markup can not be read", async () => {

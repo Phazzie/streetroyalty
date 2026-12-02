@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
   tryOnStatus: vi.fn(),
   tryOnFaces: vi.fn(),
   mockupReference: vi.fn(),
-  lab: { ready: true, refs: [] as { id: string; dataUrl: string }[] },
   session: { user: { id: "ada" } as { id: string } | null, isPending: false },
 }));
 
@@ -28,8 +27,33 @@ vi.mock("@/lib/tryon/faces", () => ({
   tryOnFaces: mocks.tryOnFaces,
 }));
 vi.mock("@/lib/tryon/reference", () => ({ mockupReference: mocks.mockupReference }));
-vi.mock("@/lib/store", () => ({
-  useLab: <T,>(pick: (state: typeof mocks.lab) => T) => pick(mocks.lab),
+// A real little store, so locking a face re-renders the room the way the lab store does.
+vi.mock("@/lib/store", async () => {
+  const { create } = await import("zustand");
+  type Ref = { id: string; dataUrl: string; createdAt?: number };
+  type Lab = {
+    ready: boolean;
+    refs: Ref[];
+    status: string;
+    setRef: (ref: Ref) => void;
+    lockIn: () => Promise<boolean>;
+    forgetFace: () => void;
+  };
+  const useLab = create<Lab>((set, get) => ({
+    ready: true,
+    refs: [],
+    status: "",
+    setRef: (ref) => set({ refs: [...get().refs.filter((item) => item.id !== ref.id), ref] }),
+    lockIn: vi.fn(() => Promise.resolve(true)),
+    forgetFace: () => set({ refs: [] }),
+  }));
+  return { useLab };
+});
+// Phone photos are drawn smaller on a canvas in the browser. Here they pass straight through.
+vi.mock("@/lib/images", () => ({
+  compressDataUrl: (dataUrl: string) => Promise.resolve(dataUrl),
+  readFileAsDataUrl: (file: File) => Promise.resolve(`data:image/jpeg;base64,${file.name}`),
+  frameToDataUrl: () => null,
 }));
 vi.mock("@/lib/auth/use-current-user", () => ({
   useCurrentUserState: () => mocks.session,
@@ -43,6 +67,28 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const { TryOn } = await import("@/components/rack/try-on");
+const { useLab } = await import("@/lib/store");
+
+const THREE_FACES = [
+  { id: "front", dataUrl: FACE },
+  { id: "side", dataUrl: "data:image/jpeg;base64,side" },
+  { id: "threequarter", dataUrl: "data:image/jpeg;base64,half" },
+] as const;
+
+/** Uploads one photo per name into the open face lock, waiting until each shows in its slot. */
+async function addPhotos(names: string[]) {
+  const input = screen.getByTestId("face-photo");
+  for (const name of names) {
+    fireEvent.change(input, { target: { files: [new File(["x"], name, { type: "image/jpeg" })] } });
+    await waitFor(() =>
+      expect(document.querySelector(`img[src="data:image/jpeg;base64,${name}"]`)).not.toBeNull(),
+    );
+  }
+}
+
+function setFaces(refs: readonly { id: string; dataUrl: string }[]) {
+  useLab.setState({ ready: true, refs: refs.map((ref) => ({ ...ref })) as never });
+}
 
 const PIECE = {
   slug: "royal-blue-crown-tee",
@@ -64,7 +110,7 @@ async function sayYes() {
 }
 
 beforeEach(() => {
-  mocks.lab = { ready: true, refs: [] };
+  setFaces([]);
   mocks.session = { user: { id: "ada" }, isPending: false };
   mocks.tryOnStatus.mockResolvedValue({ on: true, perDay: 30 });
   mocks.tryOnFaces.mockResolvedValue({ images: [FACE], yours: false });
@@ -95,6 +141,31 @@ describe("the fitting room", () => {
     expect(await screen.findByText("Try-on is switched off for now.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("still lets a saved face be forgotten while try-on is switched off", async () => {
+    mocks.tryOnStatus.mockResolvedValue({ on: false, perDay: 30 });
+    setFaces([
+      { id: "front", dataUrl: FACE },
+      { id: "side", dataUrl: FACE },
+      { id: "threequarter", dataUrl: FACE },
+    ]);
+    await room();
+
+    expect(await screen.findByText("Try-on is switched off for now.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(await screen.findByText("Your face photos are gone from this phone.")).toBeTruthy();
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("still lets a saved face be forgotten while signed out", async () => {
+    mocks.session = { user: null, isPending: false };
+    setFaces([{ id: "front", dataUrl: FACE }]);
+    await room();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
   });
 
   it("asks before it spends, and spends nothing on a no", async () => {
@@ -139,19 +210,140 @@ describe("the fitting room", () => {
     expect(picture.getAttribute("src")).toBe(PICTURE);
     expect(screen.getByText("Generated picture")).toBeTruthy();
     expect(screen.getByText(/Not a photo and not a print proof\./)).toBeTruthy();
-    expect(
-      screen.getByText("That is the house model. Lock your face in the lab to see it on you."),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Lock your face" }).getAttribute("href")).toBe("/lab");
+    expect(screen.getByText("That is the house model.")).toBeTruthy();
+    // The lab that locked faces is gone, so nothing sends the visitor there.
+    expect(screen.queryByRole("link", { name: /lock your face/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Use my face" })).toBeTruthy();
   });
 
-  it("says it is you when a face is locked in the lab", async () => {
-    mocks.lab = { ready: true, refs: [{ id: "front", dataUrl: FACE }] };
+  it("offers the house model and a way to use your own face when none is saved", async () => {
+    await room();
+
+    expect(
+      await screen.findByText(
+        "The mirror shows the house model. Add your face to see pieces on you.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use my face" })).toBeTruthy();
+  });
+
+  it("is still the house model with only one of the three photos in", async () => {
+    setFaces([{ id: "front", dataUrl: FACE }]);
+    await room();
+
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+  });
+
+  it("locks a face from three uploads, then says it is you, and spends nothing doing it", async () => {
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+
+    expect(screen.getByRole("group", { name: "Your face" })).toBeTruthy();
+    const use = screen.getByRole("button", { name: "Use these photos" }) as HTMLButtonElement;
+    expect(use.disabled).toBe(true);
+    expect(screen.getByText("0 of 3. Still need Front, Side, Half turn.")).toBeTruthy();
+
+    await addPhotos(["front", "side", "half"]);
+    expect(await screen.findByText("All three are in.")).toBeTruthy();
+    // Held on the page until the visitor says to use them.
+    expect(useLab.getState().refs).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use these photos" }));
+    expect(useLab.getState().lockIn).toHaveBeenCalledTimes(1);
+    expect(
+      useLab
+        .getState()
+        .refs.map((ref) => ref.id)
+        .sort(),
+    ).toEqual(["front", "side", "threequarter"]);
+    expect(
+      await screen.findByText("Your face is saved on this phone, so the mirror shows you."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See it on you" })).toBeTruthy();
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("keeps the photos on the page and says so when the phone refuses to save them", async () => {
+    vi.mocked(useLab.getState().lockIn).mockResolvedValueOnce(false);
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+    await addPhotos(["front", "side", "half"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use these photos" }));
+
+    expect(
+      await screen.findByText("The photos didn't save on this phone. Try again."),
+    ).toBeTruthy();
+    // Still open, nothing claimed: the room doesn't say it's you, and the store holds no half face.
+    expect(screen.getByRole("group", { name: "Your face" })).toBeTruthy();
+    expect(useLab.getState().refs).toEqual([]);
+    expect(
+      screen.queryByText("Your face is saved on this phone, so the mirror shows you."),
+    ).toBeNull();
+  });
+
+  it("saves nothing when the visitor stops part way with Not now", async () => {
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+    await addPhotos(["front", "side"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Forget my face" })).toBeNull();
+  });
+
+  it("keeps the saved face when changing photos is called off", async () => {
+    setFaces(THREE_FACES);
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Change my photos" }));
+    expect(await screen.findByText("All three are in.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Front, photo added" }));
+    await addPhotos(["new-front"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(useLab.getState().refs.find((ref) => ref.id === "front")?.dataUrl).toBe(FACE);
+  });
+
+  it("lets unfinished photos from before be forgotten", async () => {
+    setFaces([{ id: "front", dataUrl: FACE }]);
+    await room();
+
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change my photos" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Forget my face" })).toBeNull();
+  });
+
+  it("refuses a file that is not a photo", async () => {
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+    fireEvent.change(screen.getByTestId("face-photo"), {
+      target: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] },
+    });
+
+    expect(await screen.findByText("That file isn't a photo. Choose a picture.")).toBeTruthy();
+    expect(useLab.getState().refs).toEqual([]);
+  });
+
+  it("can forget a saved face and go back to the house model", async () => {
+    setFaces(THREE_FACES);
+    await room();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Forget my face" }));
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.getByText("Your face photos are gone from this phone.")).toBeTruthy();
+  });
+
+  it("says it is you when a face was saved on this device", async () => {
+    setFaces(THREE_FACES);
     mocks.tryOnFaces.mockResolvedValue({ images: [FACE], yours: true });
     await room();
 
     expect(
-      await screen.findByText("Your face is locked in the lab, so the mirror shows you."),
+      await screen.findByText("Your face is saved on this phone, so the mirror shows you."),
     ).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See it on you" }));

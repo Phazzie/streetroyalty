@@ -6,7 +6,7 @@ import { SiteShell } from "@/components/site/shell";
 import { garmentMockupSvg } from "@/lib/gfx/garments";
 import { blankDrawShape, houseBlank } from "@/lib/pod/house-blanks";
 
-function labPiece(id: string, colorCode: string, text: string, ink: string) {
+function rackPiece(id: string, colorCode: string, text: string, ink: string) {
   const blank = houseBlank(id);
   const color = blank?.colors.find((item) => item.code === colorCode) ?? blank?.colors[0];
   return {
@@ -17,7 +17,7 @@ function labPiece(id: string, colorCode: string, text: string, ink: string) {
       placement: "front",
       layers: [
         {
-          id: "lab",
+          id: "print",
           type: "text",
           text,
           font: "Archivo Black",
@@ -32,35 +32,35 @@ function labPiece(id: string, colorCode: string, text: string, ink: string) {
   };
 }
 
-/** Two real pieces a person could put on in the lab and then order. */
-const LAB_PIECES = [
-  labPiece("hoodie-pullover", "lavender", "DO BETTER", "#17101f"),
-  labPiece("jogger-court", "black", "SR", "#d6ff3c"),
+/** Two real pieces a person could try on from the rack and then order. */
+const FITTING_PIECES = [
+  rackPiece("hoodie-pullover", "lavender", "DO BETTER", "#17101f"),
+  rackPiece("jogger-court", "black", "SR", "#d6ff3c"),
 ];
 
 const TAPE = [
   "Six real blanks",
   "Art on every spot",
   "Made to order",
-  "Try it on your own face",
+  "Try it on first",
   "Design your own piece",
 ];
 
-const LAB_STEPS = [
+const FITTING_STEPS = [
   {
     n: "01",
-    title: "Lock your face",
-    body: "Three photos: front, side, three-quarter. They stay on your phone.",
+    title: "Pick a piece",
+    body: "Anything on the rack. Only pieces you can really order.",
   },
   {
     n: "02",
-    title: "Pick the pieces",
-    body: "The six blanks or anything on the rack. Only pieces you can really order.",
+    title: "Hold it up to the mirror",
+    body: "Ask to try it on. It asks before it spends, because every picture costs.",
   },
   {
     n: "03",
-    title: "Walk it",
-    body: "Put the pieces on you, then send the look down the runway. The crowd cheers or boos.",
+    title: "See it worn",
+    body: "A generated picture of the piece on a person. Not a photo and not a print proof.",
   },
 ];
 
@@ -84,22 +84,20 @@ const PROCESS = [
 
 /** The newer rooms, listed like the back of a record. */
 const SIDE_B = [
-  { to: "/battles", title: "Battles", line: "Two pieces, one vote. The throne keeps score." },
-  { to: "/say", title: "Say it", line: "Say what you want on it. It lays the piece out for you." },
-  {
-    to: "/patterns",
-    title: "Pattern lab",
-    line: "Chain link, flames, bandana. Drawn fresh on every roll.",
-  },
   {
     to: "/rack",
     title: "Makers",
     line: "Every piece on the rack carries its maker's name. Follow the ones you rate.",
   },
   {
-    to: "/math",
-    title: "Do the math",
-    line: "Price a piece yourself and see where every dollar goes.",
+    to: "/me",
+    title: "Your page",
+    line: "Pick a maker name. Every piece you put up carries it.",
+  },
+  {
+    to: "/gallery",
+    title: "Saved pieces",
+    line: "Everything you saved in the studio, waiting for you.",
   },
   {
     to: "/made",
@@ -155,17 +153,17 @@ export function HomePage() {
         <div className="mx-auto grid w-full max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-16 lg:py-28">
           <div>
             <Reveal>
-              <p className="eyebrow text-accent">Outfit Lab</p>
+              <p className="eyebrow text-accent">Fitting room</p>
               <h2 className="display mt-3 text-6xl sm:text-7xl lg:text-8xl">
-                Put it on <span className="text-lilac-soft">you</span> first.
+                See it <span className="text-lilac-soft">worn</span> first.
               </h2>
               <p className="mt-6 max-w-lg text-lg text-muted">
-                The lab dresses your face, not a model's. Build a look out loud and see it on you
-                before a single piece is made.
+                Every piece on the rack has a fitting room. See it on a person before a single piece
+                is made.
               </p>
             </Reveal>
             <ol className="mt-10 flex flex-col">
-              {LAB_STEPS.map((step, index) => (
+              {FITTING_STEPS.map((step, index) => (
                 <Reveal
                   as="li"
                   key={step.n}
@@ -182,16 +180,16 @@ export function HomePage() {
             </ol>
             <Reveal className="mt-8">
               <Link
-                to="/lab"
+                to="/rack"
                 className="sticker-shadow inline-flex h-14 items-center gap-2 border-2 border-ink bg-accent px-6 font-display text-sm tracking-wider text-accent-fg uppercase transition-transform duration-150 active:scale-[0.98]"
               >
-                Open the lab
+                Go to the rack
                 <ArrowRight className="h-4 w-4" strokeWidth={3} />
               </Link>
             </Reveal>
           </div>
           <Reveal className="relative mx-auto grid w-full max-w-md grid-cols-2 gap-3 sm:gap-4 lg:max-w-none">
-            {LAB_PIECES.map((piece, index) => (
+            {FITTING_PIECES.map((piece, index) => (
               <img
                 key={piece.alt}
                 src={piece.src}
@@ -216,7 +214,12 @@ export function HomePage() {
           </SectionHead>
           <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-6">
             {PROCESS.map((step, index) => (
-              <Reveal as="li" key={step.n} delay={index * 90} className="border-t-2 border-ink pt-5">
+              <Reveal
+                as="li"
+                key={step.n}
+                delay={index * 90}
+                className="border-t-2 border-ink pt-5"
+              >
                 <span className="display text-5xl text-subtle">{step.n}</span>
                 <h3 className="display mt-3 text-4xl">{step.title}</h3>
                 <p className="mt-2 max-w-sm text-muted">{step.body}</p>
@@ -228,9 +231,9 @@ export function HomePage() {
 
       <section className="paper">
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
-          <SectionHead eyebrow="Side B" title="The street decides">
+          <SectionHead eyebrow="Side B" title="Deep cuts">
             <p className="max-w-sm text-muted">
-              Six more doors. Every one works without knowing a thing about design.
+              Four more doors. Every one works without knowing a thing about design.
             </p>
           </SectionHead>
           <ol className="mt-10 border-t-2 border-ink">
@@ -277,7 +280,7 @@ export function HomePage() {
             <h2 className="display mt-3 text-6xl sm:text-7xl">Make your own piece.</h2>
             <p className="mt-6 max-w-lg text-lg text-muted">
               Pick a blank, place your art and type inside the print area, and pull a mockup before
-              it goes on the rack. A look from the lab can go straight onto a tee.
+              it goes on the rack.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link

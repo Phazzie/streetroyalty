@@ -39,8 +39,9 @@ function PrivacyPage() {
           <li>Printful gets your print file, the piece, and your shipping address, so they can print and ship it.</li>
           <li>Stripe takes your card. We never see or keep your card number.</li>
           <li>
-            xAI makes the pictures when you ask the studio or the Outfit Lab for art. What you
-            type or say, and any photo you give the lab, is sent to them to make that picture.
+            xAI makes the pictures when you ask the studio for art or try a piece on. What you
+            type or say, and any photo of you saved on this device, is sent to them to make that
+            picture.
           </li>
           <li>Your sign-in provider, like Google, if you sign in with one.</li>
           <li>Our host, Vercel, which runs the site and its database.</li>
@@ -50,7 +51,8 @@ function PrivacyPage() {
       <FineSection n={3} title="Cookies">
         <p>
           One cookie keeps you signed in. The site also remembers small things in your own
-          browser, like your last look in the Outfit Lab. There are no ad or tracking cookies.
+          browser, like a photo of you saved for trying pieces on. There are no ad or tracking
+          cookies.
         </p>
       </FineSection>
       <FineSection n={4} title="What's public">

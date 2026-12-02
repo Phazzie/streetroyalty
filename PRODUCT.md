@@ -41,8 +41,8 @@ who do not dress by anybody's rules. **(derived wording)**
   through Printful, paid through Stripe.
 - **Rack.** Customs that people published from the studio. This is the shop. Stripe takes
   payment and Printful prints and ships.
-- **Outfit Lab.** Lock a face, describe pieces by voice or text, put them on, walk the
-  look, share a drop card.
+- **Outfit Lab.** The Outfit Lab page was removed on 2026-12-02. Try-on with your own face
+  now lives in each rack piece's fitting room.
 - Everything is made to order. There is no stock.
 - Pictures and video are generated with xAI and each one costs money, so paid actions ask
   first and every visitor has a daily allowance.

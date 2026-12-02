@@ -1,9 +1,8 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-function EpisodesLayout() {
-  return <Outlet />;
-}
-
+// The episodes were a plan for a show that was never shot. Old links land in the studio.
 export const Route = createFileRoute("/episodes")({
-  component: EpisodesLayout,
+  beforeLoad: () => {
+    throw redirect({ to: "/studio" });
+  },
 });

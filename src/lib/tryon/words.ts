@@ -63,8 +63,13 @@ export function tryOnWords(piece: TryOnPiece, hasReference: boolean): string {
   return `the exact ${tone} ${kind.noun} shown in the clothing reference${howWorn(kind)}, with the same print in the same place ${spot}, same colours and same size, ${rest}`;
 }
 
-/** The lab's face slots, best first. Two is as many as the picture maker uses. */
+/** The face slots, best first. Two is as many as the picture maker uses. */
 const SLOT_ORDER = ["front", "side", "threequarter"];
+
+/** A face is locked once all three photos are in: front, side and half turn. */
+export function faceLocked(refs: readonly { id: string; dataUrl?: string }[]): boolean {
+  return SLOT_ORDER.every((slot) => usableImage(refs.find((ref) => ref.id === slot)?.dataUrl));
+}
 
 export function pickFaces(refs: readonly { id: string; dataUrl?: string }[]): string[] {
   return SLOT_ORDER.map((slot) => refs.find((ref) => ref.id === slot)?.dataUrl)
@@ -107,7 +112,7 @@ export function failSentence(kind: TryOnFail): string {
   if (kind === "offline") {
     return "The fitting room could not be reached. Check your signal and try again.";
   }
-  return "That one did not come out. The picture maker turned it down or dropped it. Try again, or lock a different face in the lab.";
+  return "That one did not come out. The picture maker turned it down or dropped it. Try again.";
 }
 
 /** Said before any picture is made. Pictures cost money, so the ask names the cost and the allowance. */
