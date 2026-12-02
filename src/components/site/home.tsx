@@ -85,7 +85,6 @@ const PROCESS = [
 /** The newer rooms, listed like the back of a record. */
 const SIDE_B = [
   { to: "/battles", title: "Battles", line: "Two pieces, one vote. The throne keeps score." },
-  { to: "/say", title: "Say it", line: "Say what you want on it. It lays the piece out for you." },
   {
     to: "/rack",
     title: "Makers",
