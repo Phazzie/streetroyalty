@@ -2,7 +2,7 @@
 
 Street Royalty is a streetwear site with a home page, a design studio, and a rack.
 
-- **Home** (`/`) — the fitting room, how a piece is made, a few deep cuts, and the studio in one scroll.
+- **Home** (`/`) — the six blanks, the fitting room, how a piece is made, a few deep cuts, and the studio in one scroll.
 - **Studio** (`/studio`) — turn a design into a real garment: pick a blank, place art and type, preview a mockup, publish it, and check out. Published customs sit on **the rack** (`/rack`).
 - **Cart** (`/cart`) — the only cart. Stripe takes the payment. Printful prints and ships.
 
