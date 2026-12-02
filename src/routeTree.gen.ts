@@ -34,7 +34,6 @@ import { Route as ShippingRouteImport } from './routes/shipping'
 import { Route as SizesRouteImport } from './routes/sizes'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as EpisodesIndexRouteImport } from './routes/episodes.index'
 import { Route as EpisodesSlugRouteImport } from './routes/episodes.$slug'
 import { Route as MHandleRouteImport } from './routes/m.$handle'
 import { Route as RackIndexRouteImport } from './routes/rack.index'
@@ -171,11 +170,6 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const EpisodesIndexRoute = EpisodesIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => EpisodesRoute,
-} as any)
 const EpisodesSlugRoute = EpisodesSlugRouteImport.update({
   id: '/$slug',
   path: '/$slug',
@@ -257,7 +251,6 @@ export interface FileRoutesByFullPath {
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
-  '/episodes/': typeof EpisodesIndexRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
@@ -272,6 +265,7 @@ export interface FileRoutesByTo {
   '/checkout': typeof CheckoutRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
+  '/episodes': typeof EpisodesRouteWithChildren
   '/gallery': typeof GalleryRoute
   '/go-live': typeof GoLiveRoute
   '/lab': typeof LabRoute
@@ -293,7 +287,6 @@ export interface FileRoutesByTo {
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
-  '/episodes': typeof EpisodesIndexRoute
   '/rack': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
@@ -332,7 +325,6 @@ export interface FileRoutesById {
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
-  '/episodes/': typeof EpisodesIndexRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
@@ -372,7 +364,6 @@ export interface FileRouteTypes {
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
-    | '/episodes/'
     | '/rack/'
     | '/api/auth/$'
     | '/api/dev/seed'
@@ -387,6 +378,7 @@ export interface FileRouteTypes {
     | '/checkout'
     | '/clash'
     | '/contact'
+    | '/episodes'
     | '/gallery'
     | '/go-live'
     | '/lab'
@@ -408,7 +400,6 @@ export interface FileRouteTypes {
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
-    | '/episodes'
     | '/rack'
     | '/api/auth/$'
     | '/api/dev/seed'
@@ -446,7 +437,6 @@ export interface FileRouteTypes {
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
-    | '/episodes/'
     | '/rack/'
     | '/api/auth/$'
     | '/api/dev/seed'
@@ -667,13 +657,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/episodes/': {
-      id: '/episodes/'
-      path: '/'
-      fullPath: '/episodes/'
-      preLoaderRoute: typeof EpisodesIndexRouteImport
-      parentRoute: typeof EpisodesRoute
-    }
     '/episodes/$slug': {
       id: '/episodes/$slug'
       path: '/$slug'
@@ -749,12 +732,10 @@ declare module '@tanstack/react-router' {
 
 interface EpisodesRouteChildren {
   EpisodesSlugRoute: typeof EpisodesSlugRoute
-  EpisodesIndexRoute: typeof EpisodesIndexRoute
 }
 
 const EpisodesRouteChildren: EpisodesRouteChildren = {
   EpisodesSlugRoute: EpisodesSlugRoute,
-  EpisodesIndexRoute: EpisodesIndexRoute,
 }
 
 const EpisodesRouteWithChildren = EpisodesRoute._addFileChildren(

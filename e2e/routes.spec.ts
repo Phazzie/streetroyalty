@@ -18,13 +18,26 @@ const ROUTES: [path: string, heading: string][] = [
   ["/clash", "The clash machine"],
   ["/made", "How it's made"],
   ["/math", "Do the math"],
-  ["/episodes", "Episodes"],
-  ["/episodes/episode-0", "Episode 0"],
   ["/m/nobody-here", "Nobody trades here"],
   ["/me", "Your name on the rack"],
   ["/go-live", "Go live"],
   ["/reports", "The report queue"],
 ];
+
+/** Pages that were taken down. Old links still land somewhere real. */
+const MOVED: [from: string, to: string][] = [
+  ["/episodes", "/studio"],
+  ["/episodes/episode-0", "/studio"],
+];
+
+for (const [from, to] of MOVED) {
+  test(`${from} sends old links to ${to}`, async ({ page }) => {
+    const response = await page.goto(from);
+    expect(response?.status()).toBeLessThan(400);
+    await page.waitForURL((url) => url.pathname === to);
+    expect(new URL(page.url()).pathname).toBe(to);
+  });
+}
 
 for (const [path, heading] of ROUTES) {
   test.describe(path, () => {
@@ -68,9 +81,7 @@ for (const [path, heading] of ROUTES) {
 test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const [path, heading] of ROUTES.filter(([route]) =>
-    route === "/",
-  )) {
+  for (const [path, heading] of ROUTES.filter(([route]) => route === "/")) {
     test(`${path} still shows its content`, async ({ page }) => {
       await page.goto(path);
       const title = page.getByRole("heading", { name: heading }).first();
