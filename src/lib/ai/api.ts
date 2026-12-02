@@ -16,7 +16,7 @@ export const suggestLines = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const fallback = localLines(data.seed);
-    const { guardedText } = await import("./grok.server.ts");
+    const { guardedText } = await import("./brain.server.ts");
     const raw = await guardedText(
       `Write 3 short streetwear lines for a shirt print, one per line, no quotes, under 24 characters. Theme: ${data.seed || "night"}.`,
       80,
@@ -25,7 +25,7 @@ export const suggestLines = createServerFn({ method: "POST" })
     const parsed = raw ? parseLines(raw) : [];
     return {
       lines: parsed.length > 0 ? parsed : fallback,
-      source: parsed.length > 0 ? ("grok" as const) : ("local" as const),
+      source: parsed.length > 0 ? ("ai" as const) : ("local" as const),
     };
   });
 
@@ -37,14 +37,14 @@ export const printNote = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const fallback = localPrintNote(data.placement, data.product);
-    const { guardedText } = await import("./grok.server.ts");
+    const { guardedText } = await import("./brain.server.ts");
     const raw = await guardedText(
       `One sentence of practical print advice for a ${data.placement} graphic on a ${data.product}. No hashtags.`,
       80,
       context.userId,
     );
     const note = raw ? parsePrintNote(raw) : null;
-    return { note: note ?? fallback, source: note ? ("grok" as const) : ("local" as const) };
+    return { note: note ?? fallback, source: note ? ("ai" as const) : ("local" as const) };
   });
 
 export const vibeTerms = createServerFn({ method: "POST" })
@@ -55,7 +55,7 @@ export const vibeTerms = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const fallback = searchTerms(data.query);
     if (!data.query.trim()) return { terms: [] as string[], source: "local" as const };
-    const { guardedText } = await import("./grok.server.ts");
+    const { guardedText } = await import("./brain.server.ts");
     const raw = await guardedText(
       `Turn this shop search into up to 4 product words a catalog title might contain (tee, hoodie, hat, dress, pink, black). Comma-separated, no sentences. Query: ${data.query}`,
       40,
@@ -64,6 +64,6 @@ export const vibeTerms = createServerFn({ method: "POST" })
     const parsed = raw ? parseTerms(raw) : [];
     return {
       terms: parsed.length > 0 ? parsed : fallback,
-      source: parsed.length > 0 ? ("grok" as const) : ("local" as const),
+      source: parsed.length > 0 ? ("ai" as const) : ("local" as const),
     };
   });

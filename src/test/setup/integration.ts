@@ -22,6 +22,8 @@ vi.mock("@tanstack/react-start/server", async () => {
 /** Anything a developer's shell or CI might carry that would change which mode the app runs in. */
 const AMBIENT = [
   "XAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "AI_CLAUDE_MONTHLY_USD",
   "POD_MODE",
   "PAYMENTS_MODE",
   "PRINTFUL_API_KEY",
@@ -46,6 +48,7 @@ const AMBIENT = [
 /** Module-level caches the app keeps on globalThis so they survive hot reloads. */
 const CACHES = [
   "__srAiUsage__",
+  "__srAiSpend__",
   "__srSandboxOrders",
   "__srSandboxSeq",
 ];

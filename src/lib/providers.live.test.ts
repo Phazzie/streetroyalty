@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { completeText } from "./ai/grok.server.ts";
 import { createCheckoutSession } from "./payments/stripe.ts";
 import { createPrintfulProvider } from "./pod/printful.ts";
+import { CLAUDE_KEYS } from "../test/fixtures/anthropic.ts";
 import { XAI_KEYS } from "../test/fixtures/xai.ts";
 
 /**
@@ -10,12 +11,12 @@ import { XAI_KEYS } from "../test/fixtures/xai.ts";
  * reality. It runs only with LIVE=1 (`npm run test:live`), never on a pull
  * request, and each service is skipped when its key is not set.
  *
- * What it costs: one 16-token xAI completion, a fraction of a cent. Everything
+ * What it costs: one 16-token xAI completion and one short Claude answer, about a cent together. Everything
  * else is a free read or a Stripe test-mode object. The counter below fails the
  * run if a change ever makes it spend more.
  */
 
-const MOST_PAID_CALLS = 3;
+const MOST_PAID_CALLS = 4;
 let paidCalls = 0;
 
 const env = (name: string) => process.env[name]?.trim() || "";
@@ -24,7 +25,7 @@ const realFetch = globalThis.fetch;
 /** Count anything sent to a host that bills per request. */
 globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
-  if (url.host === "api.x.ai" && (init?.method ?? "GET") === "POST") paidCalls += 1;
+  if ((url.host === "api.x.ai" || url.host === "api.anthropic.com") && (init?.method ?? "GET") === "POST") paidCalls += 1;
   return realFetch(input, init);
 }) as typeof fetch;
 
@@ -68,6 +69,29 @@ describe.skipIf(!env("XAI_API_KEY"))("xAI", () => {
 });
 
 // A live key would create a real, payable session. Only a test key is ever used here.
+describe.skipIf(!env("ANTHROPIC_API_KEY"))("Claude", () => {
+  it("still answers a message in the shape the app reads, on the model the app asks for", async () => {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": env("ANTHROPIC_API_KEY"),
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: "claude-opus-5-5",
+        max_tokens: 400,
+        output_config: { effort: "low" },
+        messages: [{ role: "user", content: "Reply with the single word: ok" }],
+      }),
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = (await response.json()) as { usage: unknown };
+    hasKeys(body, CLAUDE_KEYS.message);
+    hasKeys(body.usage, CLAUDE_KEYS.usage);
+  });
+});
+
 describe.skipIf(!env("STRIPE_SECRET_KEY").startsWith("sk_test_"))("Stripe, test mode", () => {
   it("still creates a Checkout session from the app's request", async () => {
     const session = await createCheckoutSession(

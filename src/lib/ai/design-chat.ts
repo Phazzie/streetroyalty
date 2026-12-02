@@ -15,7 +15,7 @@ export type DesignChatResult =
 
 /**
  * One turn of the design chat. The designer's words and a summary of the design go to
- * the model, and a checked list of edits comes back for the studio to apply. Counted
+ * Claude (or Grok when Claude can't answer), and a checked list of edits comes back for the studio to apply. Counted
  * against the daily text cap; it never spends on pictures itself.
  */
 export const designChat = createServerFn({ method: "POST" })
@@ -33,13 +33,12 @@ export const designChat = createServerFn({ method: "POST" })
     const { admit, remaining } = await import("./guard.server.ts");
     const verdict = await admit("text", context.userId);
     if (verdict !== "ok") return { ok: false, kind: verdict };
-    const { completeChat } = await import("./grok.server.ts");
-    const raw = await completeChat([
-      { role: "system", content: systemPrompt() },
+    const { thinkChat } = await import("./brain.server.ts");
+    const thought = await thinkChat(systemPrompt(), [
       ...data.history.map((line) => ({ role: line.role, content: line.text })),
-      { role: "user", content: turnPrompt(data.context, data.message) },
+      { role: "user" as const, content: turnPrompt(data.context, data.message) },
     ]);
-    const answer = raw ? parseAnswer(raw) : null;
+    const answer = thought ? parseAnswer(thought.raw) : null;
     if (!answer) return { ok: false, kind: "missed" };
     return { ok: true, ...answer, textLeft: await remaining("text", context.userId) };
   });
@@ -48,9 +47,12 @@ export const designChat = createServerFn({ method: "POST" })
 export const aiAllowance = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const live = Boolean(process.env.XAI_API_KEY?.trim());
+    const { providerReady, remaining } = await import("./guard.server.ts");
+    const live = providerReady("text");
     if (!live) return { live, text: 0, image: 0 };
-    const { remaining } = await import("./guard.server.ts");
-    const [text, image] = await Promise.all([remaining("text", context.userId), remaining("image", context.userId)]);
+    const [text, image] = await Promise.all([
+      remaining("text", context.userId),
+      providerReady("image") ? remaining("image", context.userId) : Promise.resolve(0),
+    ]);
     return { live, text, image };
   });

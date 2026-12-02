@@ -23,6 +23,12 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "user_id: text",
     "window_key: text",
   ],
+  "ai_spend": [
+    "calls: integer",
+    "day: text",
+    "micro_usd: bigint",
+    "provider: text",
+  ],
   "ai_usage": [
     "bucket: text",
     "count: integer",
