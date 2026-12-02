@@ -13,6 +13,7 @@ const NAV = [
 
 /** Smaller doors, shown under the big ones in the phone menu. */
 const MORE = [
+  { to: "/chey", label: "Chey Society" },
   { to: "/made", label: "How it's made" },
   { to: "/me", label: "Your page" },
 ] as const;
@@ -198,6 +199,7 @@ export function SiteFooter() {
           title="Wear"
           links={[
             { to: "/rack", label: "The rack" },
+            { to: "/chey", label: "Chey Society" },
             { to: "/cart", label: "Cart" },
             { to: "/orders", label: "Orders" },
           ]}
@@ -245,6 +247,7 @@ function FooterColumn({
   links: {
     to:
       | "/rack"
+      | "/chey"
       | "/cart"
       | "/orders"
       | "/studio"

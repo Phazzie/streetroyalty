@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { rackList, rackPiece } from "../social/rack.server.ts";
-import { LABEL_MAKER, LAUNCH_PIECES, printName, type LaunchPiece } from "./launch.ts";
+import {
+  ALL_LAUNCH_PIECES,
+  CHEY_MAKER,
+  CHEY_PIECES,
+  LABEL_MAKER,
+  LAUNCH_PIECES,
+  launchLayers,
+  printName,
+  type LaunchPiece,
+} from "./launch.ts";
 import {
   ensureLabelStock,
   launchPrint,
@@ -22,7 +31,7 @@ afterEach(() => {
 
 describe("the label's launch pieces", () => {
   it("has a print file for every spot of every piece", async () => {
-    for (const piece of LAUNCH_PIECES) {
+    for (const piece of ALL_LAUNCH_PIECES) {
       for (const spot of piece.spots) {
         const url = await launchPrint(piece, spot.placement);
         expect(url, printName(piece, spot.placement)).toMatch(/^data:image\/png;base64,/);
@@ -31,15 +40,18 @@ describe("the label's launch pieces", () => {
     await expect(launchPrint(LAUNCH_PIECES[0]!, "pocket")).rejects.toThrow(/No print file/);
   });
 
-  it("puts every piece on the rack once, under the label's name, priced like the cart", async () => {
+  it("puts every piece on the rack once, under its shop's name, priced like the cart", async () => {
     const first = await stockLabel();
     expect(first.failed).toEqual([]);
-    expect(first.made).toHaveLength(LAUNCH_PIECES.length);
+    expect(first.made).toHaveLength(ALL_LAUNCH_PIECES.length);
     expect(await stockLabel()).toEqual({ made: [], failed: [] });
 
     const rack = await rackList(null, "fresh");
-    expect(rack).toHaveLength(LAUNCH_PIECES.length);
-    expect(new Set(rack.map((piece) => piece.maker.handle))).toEqual(new Set([LABEL_MAKER.handle]));
+    expect(rack).toHaveLength(ALL_LAUNCH_PIECES.length);
+    const handles = (titles: readonly LaunchPiece[]) =>
+      new Set(rack.filter((piece) => titles.some((t) => t.title === piece.title)).map((piece) => piece.maker.handle));
+    expect(handles(LAUNCH_PIECES)).toEqual(new Set([LABEL_MAKER.handle]));
+    expect(handles(CHEY_PIECES)).toEqual(new Set([CHEY_MAKER.handle]));
     expect(rack.every((piece) => piece.retailCents % 100 === 0)).toBe(true);
 
     // The hoodie prints on the back too: its rack price carries the back, as the cart will.
@@ -81,6 +93,13 @@ describe("the label's launch pieces", () => {
     vi.stubEnv("SR_LABEL_STOCK", "1");
     await Promise.all([ensureLabelStock(), ensureLabelStock()]);
     const rows = await sql<{ count: number }>`select count(*)::int as count from label_stock`;
-    expect(rows[0]?.count).toBe(LAUNCH_PIECES.length);
+    expect(rows[0]?.count).toBe(ALL_LAUNCH_PIECES.length);
+  });
+
+  it("prints Chey Society's mark as a picture layer", () => {
+    const [front] = CHEY_PIECES[0]!.spots;
+    const [mark] = launchLayers(front!);
+    expect(mark).toMatchObject({ type: "image", x: 0.7, y: 0.2 });
+    expect(mark && "src" in mark ? mark.src : "").toMatch(/^data:image\/png;base64,/);
   });
 });

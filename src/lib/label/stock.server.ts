@@ -10,11 +10,13 @@ import {
   storePrintFile,
 } from "../studio/designs.server.ts";
 import {
-  LABEL_MAKER,
-  LAUNCH_PIECES,
+  ALL_LAUNCH_PIECES,
   launchLayers,
+  MAKERS,
+  pieceMaker,
   printName,
   type LaunchPiece,
+  type MakerKey,
 } from "./launch.ts";
 
 /** The print files, as data URLs, loaded only when a piece is being made. */
@@ -42,22 +44,25 @@ function pickVariant(product: CatalogProduct, piece: LaunchPiece): CatalogVarian
   return variant;
 }
 
-async function ensureMaker() {
+async function ensureMaker(key: MakerKey) {
+  const maker = MAKERS[key];
+  const email = `${maker.handle}@streetroyalty.invalid`;
   const sql = await getSql();
   await sql`
     insert into "user" ("id", "name", "email", "emailVerified")
-    values (${LABEL_MAKER.id}, ${LABEL_MAKER.name}, 'label@streetroyalty.invalid', true)
+    values (${maker.id}, ${maker.name}, ${key === "label" ? "label@streetroyalty.invalid" : email}, true)
     on conflict do nothing
   `;
   await sql`
     insert into profiles (user_id, handle, display_name, bio)
-    values (${LABEL_MAKER.id}, ${LABEL_MAKER.handle}, ${LABEL_MAKER.name}, ${LABEL_MAKER.bio})
+    values (${maker.id}, ${maker.handle}, ${maker.name}, ${maker.bio})
     on conflict do nothing
   `;
 }
 
 /** Makes and publishes one launch piece, through the same save and publish a maker uses. */
 export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
+  const maker = pieceMaker(piece);
   const blank = houseBlank(piece.blank);
   if (!blank) throw new Error(`No house blank ${piece.blank}.`);
   const [main, ...rest] = piece.spots;
@@ -71,7 +76,7 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
     spots.push({
       placement: spot.placement,
       layers: launchLayers(spot),
-      printFileId: await storePrintFile(LABEL_MAKER.id, await launchPrint(piece, spot.placement)),
+      printFileId: await storePrintFile(maker.id, await launchPrint(piece, spot.placement)),
     });
   }
   const area = houseAreas(blank).find((item) => item.placement === main.placement);
@@ -83,7 +88,7 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
       placement: main.placement,
       layers,
       printFile,
-      userId: LABEL_MAKER.id,
+      userId: maker.id,
     }));
   } catch {
     // Printful's photo is still rendering or can't be fetched. The flat drawing is honest too.
@@ -95,7 +100,7 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
       printArea: area,
     });
   }
-  const saved = await saveDesign(LABEL_MAKER.id, {
+  const saved = await saveDesign(maker.id, {
     title: piece.title,
     productId: blank.id,
     variantId: variant.id,
@@ -106,10 +111,10 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
     spots,
   });
   try {
-    await publishDesign(LABEL_MAKER.id, saved.id);
+    await publishDesign(maker.id, saved.id);
   } catch (error) {
     const sql = await getSql();
-    await sql`delete from designs where id = ${saved.id} and user_id = ${LABEL_MAKER.id}`;
+    await sql`delete from designs where id = ${saved.id} and user_id = ${maker.id}`;
     throw error;
   }
   return saved.id;
@@ -121,7 +126,7 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
  * back and is tried again the next time a server starts.
  */
 export async function stockLabel(
-  pieces: readonly LaunchPiece[] = LAUNCH_PIECES,
+  pieces: readonly LaunchPiece[] = ALL_LAUNCH_PIECES,
 ): Promise<{ made: string[]; failed: string[] }> {
   const sql = await getSql();
   const done = await sql<{ piece_key: string }>`select piece_key from label_stock`;
@@ -130,7 +135,7 @@ export async function stockLabel(
   const made: string[] = [];
   const failed: string[] = [];
   if (todo.length === 0) return { made, failed };
-  await ensureMaker();
+  for (const key of new Set(todo.map((piece) => piece.maker ?? "label"))) await ensureMaker(key);
   for (const piece of todo) {
     const claimed = await sql<{ piece_key: string }>`
       insert into label_stock (piece_key) values (${piece.key})

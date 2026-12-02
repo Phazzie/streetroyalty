@@ -142,6 +142,9 @@ export async function makerPage(
   rawHandle: string,
 ): Promise<{ maker: MakerProfile; pieces: RackPiece[] }> {
   const handle = normalizeHandle(rawHandle);
+  // The label's own shops are made on first visit, like the rack.
+  const { ensureLabelStock } = await import("../label/stock.server.ts");
+  await ensureLabelStock();
   const sql = await getSql();
   const row = handle ? await profileStats(sql, viewerId, { handle }) : null;
   if (!row) throw new Error("No maker goes by that handle.");

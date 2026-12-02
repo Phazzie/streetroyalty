@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BattlesRouteImport } from './routes/battles'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as CheyRouteImport } from './routes/chey'
 import { Route as ClashRouteImport } from './routes/clash'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as EpisodesRouteImport } from './routes/episodes'
@@ -63,6 +64,11 @@ const CartRoute = CartRouteImport.update({
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheyRoute = CheyRouteImport.update({
+  id: '/chey',
+  path: '/chey',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClashRoute = ClashRouteImport.update({
@@ -226,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/battles': typeof BattlesRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/battles': typeof BattlesRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -300,6 +308,7 @@ export interface FileRoutesById {
   '/battles': typeof BattlesRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -339,6 +348,7 @@ export interface FileRouteTypes {
     | '/battles'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/battles'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -412,6 +423,7 @@ export interface FileRouteTypes {
     | '/battles'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -450,6 +462,7 @@ export interface RootRouteChildren {
   BattlesRoute: typeof BattlesRoute
   CartRoute: typeof CartRoute
   CheckoutRoute: typeof CheckoutRoute
+  CheyRoute: typeof CheyRoute
   ClashRoute: typeof ClashRoute
   ContactRoute: typeof ContactRoute
   EpisodesRoute: typeof EpisodesRouteWithChildren
@@ -508,6 +521,13 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/checkout'
       preLoaderRoute: typeof CheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chey': {
+      id: '/chey'
+      path: '/chey'
+      fullPath: '/chey'
+      preLoaderRoute: typeof CheyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clash': {
@@ -759,6 +779,7 @@ const rootRouteChildren: RootRouteChildren = {
   BattlesRoute: BattlesRoute,
   CartRoute: CartRoute,
   CheckoutRoute: CheckoutRoute,
+  CheyRoute: CheyRoute,
   ClashRoute: ClashRoute,
   ContactRoute: ContactRoute,
   EpisodesRoute: EpisodesRouteWithChildren,
