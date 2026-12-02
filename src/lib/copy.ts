@@ -1,5 +1,4 @@
 export const copy = {
-  lockedIn: "Locked in.",
   sharp: "That one's sharp. Want to run it or tweak it?",
   onBoard: "On the board.",
   puttingOn: "Putting it on you. Give it a moment.",

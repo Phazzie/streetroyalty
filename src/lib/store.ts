@@ -712,7 +712,6 @@ export const useLab = create<LabState>((set, get) => ({
     if (!ready) return;
     set({ view: "hub", status: "" });
     persist();
-    speak(copy.lockedIn);
   },
   forgetFace: () => {
     set({ refs: [], view: "lock", status: "" });
