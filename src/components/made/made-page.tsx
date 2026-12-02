@@ -389,12 +389,12 @@ export function MadePage() {
         </div>
 
         <div className="mt-12 border-t-2 border-line pt-8">
-          <p className="display text-4xl">Want to know what a piece could earn you</p>
+          <p className="display text-4xl">See what makers have put up</p>
           <Link
-            to="/math"
+            to="/rack"
             className="mt-4 inline-flex min-h-11 items-center gap-2 font-display text-sm tracking-wider uppercase"
           >
-            <span className="border-b-2 border-fg pb-0.5">Do the math</span>
+            <span className="border-b-2 border-fg pb-0.5">See the rack</span>
             <ArrowRight className="h-4 w-4" strokeWidth={3} />
           </Link>
         </div>

@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { SeamBar } from "@/components/made/seam-bar";
 import { bpsToPercent, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS, splitRetail } from "@/lib/made/math";
 import { formatMoney } from "@/lib/pod/money";
@@ -96,12 +95,6 @@ export function MoneySplit({
             </dd>
           </div>
         </dl>
-        <Link
-          to="/math"
-          className="mt-3 inline-flex min-h-11 items-center font-display text-xs tracking-wider uppercase underline decoration-2 underline-offset-4"
-        >
-          Do the math on your own piece
-        </Link>
       </details>
     </section>
   );

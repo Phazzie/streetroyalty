@@ -90,9 +90,14 @@ const SIDE_B = [
     line: "Every piece on the rack carries its maker's name. Follow the ones you rate.",
   },
   {
-    to: "/math",
-    title: "Do the math",
-    line: "Price a piece yourself and see where every dollar goes.",
+    to: "/me",
+    title: "Your page",
+    line: "Pick a maker name. Every piece you put up carries it.",
+  },
+  {
+    to: "/gallery",
+    title: "Saved pieces",
+    line: "Everything you saved in the studio, waiting for you.",
   },
   {
     to: "/made",
@@ -226,9 +231,9 @@ export function HomePage() {
 
       <section className="paper">
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
-          <SectionHead eyebrow="Side B" title="The street decides">
+          <SectionHead eyebrow="Side B" title="Deep cuts">
             <p className="max-w-sm text-muted">
-              More doors. Every one works without knowing a thing about design.
+              Four more doors. Every one works without knowing a thing about design.
             </p>
           </SectionHead>
           <ol className="mt-10 border-t-2 border-ink">

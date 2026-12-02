@@ -14,7 +14,6 @@ const NAV = [
 /** Smaller doors, shown under the big ones in the phone menu. */
 const MORE = [
   { to: "/made", label: "How it's made" },
-  { to: "/math", label: "Do the math" },
   { to: "/me", label: "Your page" },
 ] as const;
 
@@ -215,15 +214,14 @@ export function SiteFooter() {
           title="Know"
           links={[
             { to: "/made", label: "How it's made" },
-            { to: "/math", label: "Do the math" },
+            { to: "/sizes", label: "Size guide" },
+            { to: "/shipping", label: "Shipping" },
+            { to: "/returns", label: "Returns" },
           ]}
         />
         <FooterColumn
           title="Help"
           links={[
-            { to: "/shipping", label: "Shipping" },
-            { to: "/returns", label: "Returns" },
-            { to: "/sizes", label: "Size guide" },
             { to: "/contact", label: "Contact" },
             { to: "/privacy", label: "Privacy" },
             { to: "/terms", label: "Terms" },
@@ -254,7 +252,6 @@ function FooterColumn({
       | "/me"
       | "/login"
       | "/made"
-      | "/math"
       | "/shipping"
       | "/returns"
       | "/sizes"

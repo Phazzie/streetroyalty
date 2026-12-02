@@ -12,7 +12,6 @@ const ROUTES: [path: string, heading: string][] = [
   ["/checkout", "Checkout"],
   ["/login", "Sign in"],
   ["/made", "How it's made"],
-  ["/math", "Do the math"],
   ["/m/nobody-here", "Nobody trades here"],
   ["/me", "Your name on the rack"],
   ["/go-live", "Go live"],
@@ -28,6 +27,7 @@ const MOVED: [from: string, to: string][] = [
   ["/battles", "/rack"],
   ["/lab", "/rack"],
   ["/clash", "/studio"],
+  ["/math", "/studio"],
 ];
 
 for (const [from, to] of MOVED) {
