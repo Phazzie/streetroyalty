@@ -171,6 +171,27 @@ export function TryOn({
         ? "wide"
         : "parted";
   const who = hasFace ? "you" : "the house model";
+  // Deleting photos kept on this phone never waits on sign-in or on the picture maker being on.
+  const forgetOnly =
+    labRefs.length > 0 ? (
+      <div className="flex flex-col gap-2">
+        {faceNote ? <p className="max-w-prose text-sm text-muted">{faceNote}</p> : null}
+        <div>
+          <Button
+            variant="quiet"
+            className="h-11 px-3 text-sm"
+            onClick={() => {
+              forgetFace();
+              setFaceNote("Your face photos are gone from this phone.");
+            }}
+          >
+            Forget my face
+          </Button>
+        </div>
+      </div>
+    ) : faceNote ? (
+      <p className="max-w-prose text-sm text-muted">{faceNote}</p>
+    ) : null;
   const note =
     fail && !closed
       ? failSentence(fail)
@@ -198,15 +219,19 @@ export function TryOn({
           </h2>
 
           {showSignIn && !closed ? (
-            <SignInCall>
-              Sign in to see this piece on you. It uses the studio's daily allowance.
-            </SignInCall>
+            <>
+              <SignInCall>
+                Sign in to see this piece on you. It uses the studio's daily allowance.
+              </SignInCall>
+              {forgetOnly}
+            </>
           ) : closed ? (
             <>
               <p className="max-w-prose text-fg">{failSentence("off")}</p>
               <p className="max-w-prose text-sm text-muted">
                 The picture of the piece shows the real placement.
               </p>
+              {forgetOnly}
             </>
           ) : locking ? (
             <FaceLock onDone={() => setLocking(false)} onCancel={() => setLocking(false)} />

@@ -143,6 +143,31 @@ describe("the fitting room", () => {
     expect(mocks.generateLook).not.toHaveBeenCalled();
   });
 
+  it("still lets a saved face be forgotten while try-on is switched off", async () => {
+    mocks.tryOnStatus.mockResolvedValue({ on: false, perDay: 30 });
+    setFaces([
+      { id: "front", dataUrl: FACE },
+      { id: "side", dataUrl: FACE },
+      { id: "threequarter", dataUrl: FACE },
+    ]);
+    await room();
+
+    expect(await screen.findByText("Try-on is switched off for now.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(await screen.findByText("Your face photos are gone from this phone.")).toBeTruthy();
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("still lets a saved face be forgotten while signed out", async () => {
+    mocks.session = { user: null, isPending: false };
+    setFaces([{ id: "front", dataUrl: FACE }]);
+    await room();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
+  });
+
   it("asks before it spends, and spends nothing on a no", async () => {
     await room();
 
