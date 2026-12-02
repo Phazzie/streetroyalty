@@ -5,11 +5,10 @@ import { Menu, ShoppingBag, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
-/** `wide` links only fit the bar on a laptop. The phone menu always shows every one. */
+/** The big doors. The phone menu shows them large. */
 const NAV = [
-  { to: "/rack", label: "The Rack", wide: false },
-  { to: "/lab", label: "Outfit Lab", wide: false },
-  { to: "/studio", label: "Studio", wide: false },
+  { to: "/rack", label: "The Rack" },
+  { to: "/studio", label: "Studio" },
 ] as const;
 
 /** Smaller doors, shown under the big ones in the phone menu. */
@@ -171,10 +170,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
             <Link
               key={item.to}
               to={item.to}
-              className={cn(
-                "rounded-full px-3.5 py-2 font-display text-xs tracking-widest text-fg uppercase transition-colors duration-150 hover:bg-fg/10",
-                item.wide && "hidden lg:inline-flex",
-              )}
+              className="rounded-full px-3.5 py-2 font-display text-xs tracking-widest text-fg uppercase transition-colors duration-150 hover:bg-fg/10"
               activeProps={{ className: "bg-fg/10 text-accent" }}
             >
               {item.label}
@@ -210,9 +206,9 @@ export function SiteFooter() {
         <FooterColumn
           title="Make"
           links={[
-            { to: "/lab", label: "Outfit Lab" },
             { to: "/studio", label: "Design studio" },
-                      { to: "/gallery", label: "Saved pieces" },
+            { to: "/gallery", label: "Saved pieces" },
+            { to: "/me", label: "Your page" },
           ]}
         />
         <FooterColumn
@@ -236,7 +232,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-line">
         <p className="mx-auto w-full max-w-7xl px-4 py-5 text-sm text-subtle sm:px-6">
-          Street Royalty. Looks are generated in the lab. Pieces are made to order.
+          Street Royalty. Previews are generated. Pieces are made to order.
         </p>
       </div>
     </footer>
@@ -253,9 +249,9 @@ function FooterColumn({
       | "/rack"
       | "/cart"
       | "/orders"
-      | "/lab"
       | "/studio"
       | "/gallery"
+      | "/me"
       | "/login"
       | "/made"
       | "/math"

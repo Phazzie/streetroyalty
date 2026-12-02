@@ -107,7 +107,7 @@ export function failSentence(kind: TryOnFail): string {
   if (kind === "offline") {
     return "The fitting room could not be reached. Check your signal and try again.";
   }
-  return "That one did not come out. The picture maker turned it down or dropped it. Try again, or lock a different face in the lab.";
+  return "That one did not come out. The picture maker turned it down or dropped it. Try again.";
 }
 
 /** Said before any picture is made. Pictures cost money, so the ask names the cost and the allowance. */

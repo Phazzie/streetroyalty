@@ -4,7 +4,6 @@ import { expect, test } from "./fixtures";
 /** Every page a visitor can land on, and the heading that proves it rendered. */
 const ROUTES: [path: string, heading: string][] = [
   ["/", "Crown never"],
-  ["/lab", "Street Royalty"],
   ["/studio", "Build the piece"],
   ["/rack", "The rack"],
   ["/gallery", "Your rack"],
@@ -28,6 +27,7 @@ const MOVED: [from: string, to: string][] = [
   ["/patterns", "/studio"],
   ["/say", "/studio"],
   ["/battles", "/rack"],
+  ["/lab", "/rack"],
 ];
 
 for (const [from, to] of MOVED) {

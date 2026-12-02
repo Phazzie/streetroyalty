@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
@@ -24,7 +23,7 @@ type Step = "idle" | "asking" | "dressing" | "shown";
 /**
  * The fitting room on a rack piece page. Hold the piece up to the mirror, ask
  * to try it on, wait behind the curtain, and see a generated picture of it worn:
- * on the visitor if their face is locked in the lab, otherwise on the house model.
+ * on the visitor if a face was saved on this device earlier, otherwise on the house model.
  */
 export function TryOn({
   slug,
@@ -201,9 +200,7 @@ export function TryOn({
           ) : step === "shown" ? (
             <>
               <p className="max-w-prose text-fg">
-                {yours
-                  ? "That is you in it."
-                  : "That is the house model. Lock your face in the lab to see it on you."}
+                {yours ? "That is you in it." : "That is the house model."}
               </p>
               <p className="max-w-prose text-sm text-muted">
                 A generated picture. Not a photo and not a print proof.{" "}
@@ -222,11 +219,6 @@ export function TryOn({
                 >
                   Save picture
                 </a>
-                {yours ? null : (
-                  <Link to="/lab" className="chip min-h-12">
-                    Lock your face
-                  </Link>
-                )}
               </div>
             </>
           ) : step === "asking" ? (
@@ -249,24 +241,22 @@ export function TryOn({
                   {hasFace === null
                     ? "Hold the piece up to the mirror, then try it on."
                     : hasFace
-                      ? "Your face is locked in the lab, so the mirror shows you."
-                      : "No face is locked yet, so the mirror shows the house model."}
+                      ? "Your face is saved on this phone, so the mirror shows you."
+                      : "The mirror shows the house model."}
                 </p>
               )}
               {spent ? null : (
                 <div className="flex flex-wrap gap-3">
-                  <Button disabled={open === null || step === "dressing" || ai.blocked} onClick={ask}>
+                  <Button
+                    disabled={open === null || step === "dressing" || ai.blocked}
+                    onClick={ask}
+                  >
                     {step === "dressing"
                       ? "Changing"
                       : hasFace === false
                         ? "See it on the house model"
                         : "See it on you"}
                   </Button>
-                  {hasFace === false && step !== "dressing" ? (
-                    <Link to="/lab" className="chip min-h-12">
-                      Lock your face in the lab
-                    </Link>
-                  ) : null}
                 </div>
               )}
               {spent ? null : (

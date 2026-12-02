@@ -24,9 +24,9 @@ function TermsPage() {
       </FineSection>
       <FineSection n={2} title="Previews are previews">
         <p>
-          The pictures in the studio, the rack and the Outfit Lab show what a piece will look
-          like. Real ink on real fabric can differ a little in colour and placement. Looks made in
-          the Outfit Lab are generated pictures, not photos of real garments.
+          The pictures in the studio and on the rack show what a piece will look like. Real ink on
+          real fabric can differ a little in colour and placement. A piece shown worn on a person
+          is a generated picture, not a photo of a real garment.
         </p>
       </FineSection>
       <FineSection n={3} title="Your designs stay yours">

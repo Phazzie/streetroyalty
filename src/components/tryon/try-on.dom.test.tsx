@@ -139,19 +139,18 @@ describe("the fitting room", () => {
     expect(picture.getAttribute("src")).toBe(PICTURE);
     expect(screen.getByText("Generated picture")).toBeTruthy();
     expect(screen.getByText(/Not a photo and not a print proof\./)).toBeTruthy();
-    expect(
-      screen.getByText("That is the house model. Lock your face in the lab to see it on you."),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Lock your face" }).getAttribute("href")).toBe("/lab");
+    expect(screen.getByText("That is the house model.")).toBeTruthy();
+    // The lab that locked faces is gone, so nothing sends the visitor there.
+    expect(screen.queryByRole("link", { name: /lock your face/i })).toBeNull();
   });
 
-  it("says it is you when a face is locked in the lab", async () => {
+  it("says it is you when a face was saved on this device", async () => {
     mocks.lab = { ready: true, refs: [{ id: "front", dataUrl: FACE }] };
     mocks.tryOnFaces.mockResolvedValue({ images: [FACE], yours: true });
     await room();
 
     expect(
-      await screen.findByText("Your face is locked in the lab, so the mirror shows you."),
+      await screen.findByText("Your face is saved on this phone, so the mirror shows you."),
     ).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See it on you" }));
