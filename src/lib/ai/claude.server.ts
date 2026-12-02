@@ -32,7 +32,8 @@ function client(apiKey: string): Anthropic {
     apiKey,
     authToken: null,
     baseURL: "https://api.anthropic.com",
-    maxRetries: 1,
+    // No automatic retries: a retried timeout could be billed twice under one hold. Grok is the retry.
+    maxRetries: 0,
     timeout: 45_000,
   });
   cached = { key: apiKey, client: made };
@@ -64,7 +65,9 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   // One clock for the hold and its settlement, so a call that spans midnight settles the day it was held on.
   const now = new Date();
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now))) return null;
-  let microUsd = 0;
+  // What to settle the hold at. It stays at the full hold unless the call is known to
+  // have cost less: a timeout or dropped connection may still have been billed.
+  let charge = hold;
   try {
     const response = await client(apiKey).messages.create({
       model: CLAUDE_MODEL,
@@ -73,7 +76,8 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       messages,
       output_config: { effort: ask.effort ?? "low" },
     });
-    microUsd = costMicroUsd(response.usage);
+    const microUsd = costMicroUsd(response.usage);
+    charge = microUsd;
     console.info("claude", {
       cents: microToCents(microUsd),
       input: response.usage.input_tokens,
@@ -88,13 +92,15 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       .trim();
     return text ? { text, microUsd } : null;
   } catch (error) {
-    if (error instanceof Anthropic.APIError) {
+    if (error instanceof Anthropic.APIError && typeof error.status === "number") {
+      // Claude answered with an error status, so the request was refused and not billed.
+      charge = 0;
       console.error("claude", error.status, error.message.slice(0, 300));
     } else {
       console.error("claude", error);
     }
     return null;
   } finally {
-    await settleSpend(CLAUDE_PROVIDER, hold, microUsd, now);
+    await settleSpend(CLAUDE_PROVIDER, hold, charge, now);
   }
 }

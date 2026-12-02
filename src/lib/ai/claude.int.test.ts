@@ -134,9 +134,17 @@ describe("one call to Claude", () => {
     );
     expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
     expect(errors).toHaveBeenCalledWith("claude", 400, expect.any(String));
-    server.use(http.post(CLAUDE_URL, () => HttpResponse.error()));
-    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    // Claude refused the request outright, so nothing was billed and the hold goes back.
     expect(await spentToday(CLAUDE_PROVIDER)).toBe(0);
+  });
+
+  it("keeps the whole hold when the connection drops, since Claude may still have billed it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.error()));
+    expect(await askClaude({ system: "abc", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    // 5 characters is 2 tokens at the cache-write rate, plus 4,000 output tokens: never retried.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(2 * 5 + 4000 * 20);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
   });
 });
 
