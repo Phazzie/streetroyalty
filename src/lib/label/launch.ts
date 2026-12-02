@@ -58,7 +58,7 @@ export const CHEY_MAKER = {
   id: "label-chey-society",
   handle: "cheysociety",
   name: "Chey Society",
-  bio: "Black, red and quiet about it. Made to order.",
+  bio: "Black and red. Made to order.",
 } as const;
 
 export const MAKERS = { label: LABEL_MAKER, chey: CHEY_MAKER } as const;

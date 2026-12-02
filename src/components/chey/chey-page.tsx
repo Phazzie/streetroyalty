@@ -18,7 +18,7 @@ const LOOKS = [
   { src: "/chey/look-performance.webp", alt: "Cheyenne in a black zip jacket, crop top and leggings" },
 ] as const;
 
-const TAPE = ["Black", "Red", "Made to order", "Quiet about it", "Chey Society"];
+const TAPE = ["Black", "Red", "Made to order", "Chey Society"];
 
 type State = { status: "loading" } | { status: "ready"; pieces: RackPiece[] } | { status: "error"; message: string };
 
@@ -76,7 +76,7 @@ function Hero() {
             className="chey-shout chey-rise mt-8 text-[clamp(1.9rem,5vw,3rem)] leading-[0.9]"
             style={{ "--d": "420ms" } as React.CSSProperties}
           >
-            No need to <span className="chey-hush">announce</span> it.
+            Black. Red. <span className="chey-hush">Hers.</span>
           </p>
           <div className="chey-rise mt-9 flex flex-wrap gap-3" style={{ "--d": "560ms" } as React.CSSProperties}>
             <a href="#chey-shop" className="chey-btn">
@@ -195,7 +195,7 @@ function Looks() {
           The <span className="chey-hush">looks</span>
         </h2>
         <p className="max-w-sm text-[var(--chey-steel)]">
-          How she wears it. These are styled shots, not listings. What you can order is up in her pieces.
+          How she wears it. Her pieces are up top.
         </p>
       </div>
       <div className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">
@@ -219,7 +219,7 @@ function Outro() {
         <div className="flex items-center gap-6">
           <CheyMark className="w-24 shrink-0 sm:w-32" />
           <p className="chey-shout text-[clamp(2.4rem,7vw,4.5rem)]">
-            Known on <span className="chey-hush">sight.</span>
+            Chey <span className="chey-hush">Society</span>
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
