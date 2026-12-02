@@ -3,7 +3,6 @@ import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { generateArt } from "@/lib/ai/art";
 import { copy } from "@/lib/copy";
 import { ART_STYLES, type ArtStyleId } from "@/lib/ai/art-styles";
 import { fitPng, garmentPreview, loadPixels, urlToDataUrl } from "@/lib/gfx/canvas";
@@ -22,6 +21,7 @@ import { allOverSheet } from "@/lib/tryon/flat";
 import { allOverWords, placementWords } from "@/lib/tryon/garment";
 import { mockupReference } from "@/lib/tryon/reference";
 import { createSingleFlight } from "@/lib/ui/single-flight";
+import { makePrintArt } from "@/lib/studio/print-art";
 
 function failText(kind: string): string {
   if (kind === "limit") return "The studio hit today's art limit. It opens again tomorrow.";
@@ -56,14 +56,12 @@ export function ArtMaker({
       setBusy(true);
       onNote("Drawing it. This takes a few seconds.");
       try {
-        const result = await generateArt({ data: { idea: words, style } });
+        const result = await makePrintArt({ idea: words, style });
         if (!result.ok) {
           onNote(failText(result.kind));
           return;
         }
-        const pixels = await loadPixels(result.image, 1600);
-        const cut = fitPng(knockout(pixels));
-        onArt(cut, cut);
+        onArt(result.png, result.png);
         onNote(
           "Art is on the piece with the white cut away. Pick an ink below to make it one colour.",
         );
