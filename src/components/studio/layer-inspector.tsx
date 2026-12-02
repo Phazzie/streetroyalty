@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
+import type { AlignKind } from "@/lib/studio/layer-edits";
 
 /** Inks that read on cloth and that DTG prints true. */
 export const INK_SWATCHES = [
@@ -19,7 +20,7 @@ export const INK_SWATCHES = [
   { name: "Royal", hex: "#2b3fd6" },
 ] as const;
 
-export type AlignKind = "left" | "centre" | "right" | "top" | "middle" | "bottom" | "fit";
+export type { AlignKind };
 
 function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (

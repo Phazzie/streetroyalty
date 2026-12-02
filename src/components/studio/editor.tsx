@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArtEffects, ArtMaker, WornPreview } from "@/components/studio/art-tools";
 import { AopStage } from "@/components/studio/aop-stage";
 import { DesignStage, type StageView } from "@/components/studio/design-stage";
-import { LayerInspector, type AlignKind } from "@/components/studio/layer-inspector";
+import { LayerInspector } from "@/components/studio/layer-inspector";
 import { PreflightPanel } from "@/components/studio/preflight-panel";
 import { Note, Panel } from "@/components/studio/shell";
 import { renderPreview, renderPrintFile } from "@/components/studio/print-file";
@@ -13,7 +13,6 @@ import { garmentMockupSvg } from "@/lib/gfx/garments";
 import "@/components/studio/studio-fonts.css";
 import { fitPng, loadPixels } from "@/lib/gfx/canvas";
 import { copy } from "@/lib/copy";
-import { compressDataUrl, readFileAsDataUrl } from "@/lib/images";
 import type { DesignLayer } from "@/lib/pod/types";
 import { formatMoney } from "@/lib/pod/money";
 import {
@@ -35,20 +34,16 @@ import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { useDesign } from "@/components/studio/use-design";
+import { useLayerActions, useStudioKeys } from "@/components/studio/use-layer-actions";
+import { usePrintCheck } from "@/components/studio/use-print-check";
+import { extraSpotCents, printedSpots } from "@/lib/studio/print-spots";
+import { newId } from "@/lib/studio/layer-edits";
 import { useBlank } from "@/components/studio/use-blank";
 import { chatBlanks, demoHoodieId, keepPlacement, namedColors } from "@/lib/studio/blanks";
 import { studioErrorText } from "@/lib/studio/notes";
-import { printGround } from "@/lib/studio/ink";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { AOP_ORDER_CLOSED, canOrderProduct } from "@/lib/studio/garments";
-import {
-  canPublish,
-  effectiveDpi,
-  layerReach,
-  preflightVerdict,
-  runPrintChecks,
-  type ImageFacts,
-} from "@/lib/studio/preflight";
+import { canPublish } from "@/lib/studio/preflight";
 import { fontShorthand } from "@/lib/studio/fonts";
 import { MAX_LAYERS } from "@/lib/studio/validate";
 import { DesignChat, type RunResult } from "@/components/studio/design-chat";
@@ -69,12 +64,6 @@ import {
 } from "@/lib/studio/chat";
 
 type Photos = { key: string; photos: { placement: string; url: string }[] };
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-function newId(kind: string): string {
-  return `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-}
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,8 +110,11 @@ export function Editor({ designId }: { designId: string }) {
     garment,
     setGarment,
   } = blank;
-  const [printOverride, setPrintOverride] = useState(false);
-  const [imageFacts, setImageFacts] = useState<ImageFacts[]>([]);
+  const check = usePrintCheck({ design, blank });
+  const { checks, verdict, softIds, activeDpi, sharpUpTo, printOverride, setPrintOverride } = check;
+  const actions = useLayerActions({ design, area, factsFor: check.factsFor, onNote: setNote });
+  const { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align } = actions;
+  useStudioKeys({ design, actions });
   const [title, setTitle] = useState("Night shift tee");
   const [savedId, setSavedId] = useState(designId);
   const [collectionId, setCollectionId] = useState("");
@@ -143,7 +135,6 @@ export function Editor({ designId }: { designId: string }) {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
   const flight = useRef(createSingleFlight());
-  const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void Promise.resolve()
@@ -202,145 +193,6 @@ export function Editor({ designId }: { designId: string }) {
         .catch((error) => setNote(studioErrorText(error)));
     }
   }, [chooseProduct, designId, setGarment, setLayers, setPlacement, setSelected, setSpotLayers]);
-
-  const atLayerLimit = layers.length >= MAX_LAYERS;
-
-  /* ------------------------------------------------------------- layers */
-
-  function patchLayer(id: string, patch: Partial<DesignLayer>) {
-    setLayers((current) =>
-      current.map((layer) => {
-        if (layer.id !== id) return layer;
-        const next = { ...layer, ...patch } as DesignLayer;
-        // Undefined means "take it off", so the saved layer does not carry an empty key.
-        for (const key of Object.keys(patch) as (keyof DesignLayer)[]) {
-          if (patch[key] === undefined) delete (next as Record<string, unknown>)[key];
-        }
-        return next;
-      }),
-    );
-  }
-
-  function addText() {
-    if (layers.length >= MAX_LAYERS) return;
-    arm();
-    const id = newId("text");
-    const ink = layers.find((layer) => layer.type === "text")?.color === "#ff2d95" ? "#d6ff3c" : "#ff2d95";
-    setLayers((current) =>
-      current.length >= MAX_LAYERS
-        ? current
-        : [
-            ...current,
-            {
-              id,
-              type: "text",
-              text: "NEW",
-              font: "Archivo Black",
-              color: ink,
-              x: 0.5,
-              y: current.length === 0 ? 0.3 : 0.62,
-              scale: 0.8,
-              rotation: 0,
-            },
-          ],
-    );
-    setSelected(id);
-    window.setTimeout(() => {
-      textRef.current?.focus();
-      textRef.current?.select();
-    }, 30);
-  }
-
-  async function onUpload(file: File | undefined) {
-    if (!file) return;
-    if (layers.length >= MAX_LAYERS) {
-      setNote("Eight layers is the limit.");
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      setNote("That is not a picture. Use a PNG, JPEG or WebP.");
-      return;
-    }
-    try {
-      setNote("Reading the picture.");
-      const raw = await readFileAsDataUrl(file);
-      // A PNG, WebP or GIF can carry a transparent backdrop. Keeping it as a PNG keeps that; a JPEG would fill it in.
-      // Kept as large as the upload limit allows, so it prints sharp at a bigger size.
-      const keepsAlpha = /^image\/(png|webp|gif)$/.test(file.type);
-      const src = keepsAlpha
-        ? fitPng(await loadPixels(raw, 2400))
-        : await compressDataUrl(raw, 2400, 0.9);
-      addArt(src, src);
-      setNote("");
-    } catch (error) {
-      setNote(studioErrorText(error));
-    }
-  }
-
-  function addArt(src: string, original: string) {
-    if (layers.length >= MAX_LAYERS) {
-      setNote("Eight layers is the limit.");
-      return;
-    }
-    arm();
-    const id = newId("img");
-    originals.current.set(id, original);
-    setLayers((current) => {
-      if (current.length >= MAX_LAYERS) return current;
-      return [...current, { id, type: "image" as const, src, x: 0.5, y: 0.45, scale: 1, rotation: 0 }];
-    });
-    setSelected(id);
-  }
-
-  function duplicate(id: string) {
-    const layer = layers.find((item) => item.id === id);
-    if (!layer || layers.length >= MAX_LAYERS) return;
-    const copyId = newId(layer.type === "text" ? "text" : "img");
-    if (layer.type === "image") originals.current.set(copyId, originals.current.get(id) ?? layer.src);
-    const twin = { ...layer, id: copyId, x: clamp(layer.x + 0.05, 0, 1), y: clamp(layer.y + 0.05, 0, 1) };
-    setLayers((current) => {
-      const at = current.findIndex((item) => item.id === id);
-      return [...current.slice(0, at + 1), twin, ...current.slice(at + 1)];
-    });
-    setSelected(copyId);
-  }
-
-  function drop(id: string) {
-    originals.current.delete(id);
-    setLayers((current) => current.filter((layer) => layer.id !== id));
-    setSelected("");
-  }
-
-  /** Moves a layer up (towards the front) or down the stack. */
-  function restack(id: string, towardsFront: boolean) {
-    setLayers((current) => {
-      const at = current.findIndex((layer) => layer.id === id);
-      const to = towardsFront ? at + 1 : at - 1;
-      if (at < 0 || to < 0 || to >= current.length) return current;
-      const next = [...current];
-      [next[at], next[to]] = [next[to]!, next[at]!];
-      return next;
-    });
-  }
-
-  const factsFor = (id: string) => imageFacts.find((item) => item.layerId === id);
-
-  function align(kind: AlignKind) {
-    if (!active) return;
-    const reach = layerReach(active, area, factsFor(active.id));
-    if (kind === "left") patchLayer(active.id, { x: clamp(reach.x, 0, 1) });
-    else if (kind === "right") patchLayer(active.id, { x: clamp(1 - reach.x, 0, 1) });
-    else if (kind === "centre") patchLayer(active.id, { x: 0.5 });
-    else if (kind === "top") patchLayer(active.id, { y: clamp(reach.y, 0, 1) });
-    else if (kind === "bottom") patchLayer(active.id, { y: clamp(1 - reach.y, 0, 1) });
-    else if (kind === "middle") patchLayer(active.id, { y: 0.5 });
-    else {
-      // Grow or shrink until the layer spans the area, then centre it.
-      const grow = 0.96 / Math.max(0.02, reach.x * 2);
-      const scale = clamp(active.scale * grow, 0.15, 3);
-      patchLayer(active.id, { scale: Math.round(scale * 100) / 100, x: 0.5 });
-    }
-  }
 
   /* --------------------------------------------------------------- chat */
 
@@ -482,71 +334,6 @@ export function Editor({ designId }: { designId: string }) {
     }
   }
 
-  /* ----------------------------------------------------------- keyboard */
-
-  const keys = useRef({ undo, redo, duplicate, drop, patchLayer, active, arm });
-  keys.current = { undo, redo, duplicate, drop, patchLayer, active, arm };
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
-      ) {
-        return;
-      }
-      const k = keys.current;
-      const mod = event.metaKey || event.ctrlKey;
-      const key = event.key.toLowerCase();
-      if (mod && key === "z") {
-        event.preventDefault();
-        k.arm();
-        if (event.shiftKey) k.redo();
-        else k.undo();
-        return;
-      }
-      if (mod && key === "y") {
-        event.preventDefault();
-        k.redo();
-        return;
-      }
-      const layer = k.active;
-      if (!layer) return;
-      k.arm();
-      if (mod && key === "d") {
-        event.preventDefault();
-        k.duplicate(layer.id);
-        return;
-      }
-      if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        k.drop(layer.id);
-        return;
-      }
-      if (event.key === "Escape") {
-        setSelected("");
-        return;
-      }
-      const step = event.shiftKey ? 0.03 : 0.005;
-      const move =
-        event.key === "ArrowLeft"
-          ? { x: clamp(layer.x - step, 0, 1) }
-          : event.key === "ArrowRight"
-            ? { x: clamp(layer.x + step, 0, 1) }
-            : event.key === "ArrowUp"
-              ? { y: clamp(layer.y - step, 0, 1) }
-              : event.key === "ArrowDown"
-                ? { y: clamp(layer.y + step, 0, 1) }
-                : null;
-      if (!move) return;
-      event.preventDefault();
-      k.patchLayer(layer.id, move);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [setSelected]);
-
   /* ------------------------------------------------------------ mockups */
 
   useEffect(() => {
@@ -569,12 +356,7 @@ export function Editor({ designId }: { designId: string }) {
   }
 
   // Every spot of this product that has art, in the product's own order.
-  const spots = (product?.placements ?? [])
-    .map((item) => ({
-      placement: item.placement,
-      layers: item.placement === placement ? layers : (spotLayers[item.placement] ?? []),
-    }))
-    .filter((spot) => spot.layers.length > 0);
+  const spots = printedSpots(product, placement, layers, spotLayers);
 
   /**
    * Everything a save sends. The first spot with art travels with the save;
@@ -817,57 +599,8 @@ export function Editor({ designId }: { designId: string }) {
     });
   }
 
-  /* ------------------------------------------------------------- checks */
-
-  const spotCost = (key: "extraRetailCents" | "extraWholesaleCents") =>
-    aop
-      ? 0
-      : spots.reduce(
-          (sum, spot) =>
-            sum + (product?.placements.find((item) => item.placement === spot.placement)?.[key] ?? 0),
-          0,
-        );
-  const spotExtra = spotCost("extraRetailCents");
-  const spotWholesale = spotCost("extraWholesaleCents");
-  // The print check measures ink against the garment actually selected, never one left over from an all-over visit.
-  const groundHex = printGround({
-    aopTemplateId: aop ? product?.aopTemplateId : null,
-    garment,
-    variantHex: variant?.colorHex,
-  });
-  const checks = useMemo(
-    () => runPrintChecks({ layers, area, garmentHex: groundHex, images: imageFacts }),
-    [area, groundHex, imageFacts, layers],
-  );
-  const verdict = preflightVerdict(checks);
-  const want = area.dpi || 150;
-  const softIds = useMemo(() => {
-    const soft = new Set<string>();
-    for (const layer of layers) {
-      const facts = imageFacts.find((item) => item.layerId === layer.id);
-      if (layer.type === "image" && facts && effectiveDpi(facts, layer, area) < want * 0.6) soft.add(layer.id);
-    }
-    return soft;
-  }, [area, imageFacts, layers, want]);
-  const activeFacts = active?.type === "image" ? factsFor(active.id) : undefined;
-  const activeDpi = active && activeFacts ? effectiveDpi(activeFacts, active, area) : undefined;
-  const sharpUpTo = activeFacts ? activeFacts.widthPx / (want * 0.52 * Math.max(0.5, area.widthIn)) : undefined;
-
-  useEffect(() => {
-    let cancel = false;
-    void (async () => {
-      const facts: ImageFacts[] = [];
-      for (const layer of layers) {
-        if (layer.type !== "image") continue;
-        const size = await readImageSize(layer.src);
-        if (size) facts.push({ layerId: layer.id, widthPx: size.width, heightPx: size.height });
-      }
-      if (!cancel) setImageFacts(facts);
-    })();
-    return () => {
-      cancel = true;
-    };
-  }, [layers]);
+  const spotExtra = extraSpotCents(product, spots, aop, "extraRetailCents");
+  const spotWholesale = extraSpotCents(product, spots, aop, "extraWholesaleCents");
 
   /* ------------------------------------------------------------- render */
 
@@ -1516,13 +1249,4 @@ function PhotoView({
       </Button>
     </div>
   );
-}
-
-function readImageSize(src: string): Promise<{ width: number; height: number } | null> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-    image.onerror = () => resolve(null);
-    image.src = src;
-  });
 }
