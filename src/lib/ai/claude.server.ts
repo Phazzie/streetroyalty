@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { recordSpend, spentToday } from "./budget.server.ts";
-import { CLAUDE_MODEL, costMicroUsd, dailyCapMicroUsd, microToCents, underCap } from "./claude-cost.ts";
+import { reserveSpend, settleSpend } from "./budget.server.ts";
+import { CLAUDE_MODEL, costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents } from "./claude-cost.ts";
 
 /**
  * The studio's one door to Claude. Every text and thinking job goes through `askClaude`,
- * which checks the day's dollar cap first, records what the call cost afterwards, and
- * answers null instead of throwing whenever Claude can't help (no key, cap reached,
+ * which holds the most the call could cost against the day's dollar cap before it
+ * starts, settles the hold against the real cost afterwards, and answers null instead
+ * of throwing whenever Claude can't help (no key, cap reached, meter unreadable,
  * declined, timed out), so the caller can fall back to Grok or the free reader.
  */
 
@@ -55,20 +56,24 @@ export type ClaudeAnswer = { text: string; microUsd: number };
 export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const apiKey = key();
   if (!apiKey) return null;
-  const cap = dailyCapMicroUsd(process.env);
-  if (!underCap(await spentToday(CLAUDE_PROVIDER), cap)) return null;
   const messages = ask.messages.filter((message) => message.content.trim());
   if (messages.length === 0 || messages.at(-1)?.role !== "user") return null;
+  const maxTokens = ask.maxTokens ?? 4000;
+  const inputChars = ask.system.length + messages.reduce((sum, message) => sum + message.content.length, 0);
+  const hold = maxCostMicroUsd(inputChars, maxTokens);
+  // One clock for the hold and its settlement, so a call that spans midnight settles the day it was held on.
+  const now = new Date();
+  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now))) return null;
+  let microUsd = 0;
   try {
     const response = await client(apiKey).messages.create({
       model: CLAUDE_MODEL,
-      max_tokens: ask.maxTokens ?? 4000,
+      max_tokens: maxTokens,
       system: [{ type: "text", text: ask.system, cache_control: { type: "ephemeral" } }],
       messages,
       output_config: { effort: ask.effort ?? "low" },
     });
-    const microUsd = costMicroUsd(response.usage);
-    await recordSpend(CLAUDE_PROVIDER, microUsd);
+    microUsd = costMicroUsd(response.usage);
     console.info("claude", {
       cents: microToCents(microUsd),
       input: response.usage.input_tokens,
@@ -89,5 +94,7 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       console.error("claude", error);
     }
     return null;
+  } finally {
+    await settleSpend(CLAUDE_PROVIDER, hold, microUsd, now);
   }
 }

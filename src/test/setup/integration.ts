@@ -48,7 +48,6 @@ const AMBIENT = [
 /** Module-level caches the app keeps on globalThis so they survive hot reloads. */
 const CACHES = [
   "__srAiUsage__",
-  "__srAiSpend__",
   "__srSandboxOrders",
   "__srSandboxSeq",
 ];

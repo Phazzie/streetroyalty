@@ -1,32 +1,34 @@
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { recordSpend, resetSpendMemoryForTests, spentToday } from "./budget.server.ts";
+import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
+import { askClaude } from "./claude.server.ts";
+import { claudeMessage } from "../../test/fixtures/anthropic.ts";
+import { seenTo, server } from "../../test/msw/server.ts";
 
 vi.mock("../db.ts", () => ({
   getSql: () => Promise.reject(new Error("connection refused")),
 }));
 
-/** If the database is unreachable the dollar meter keeps counting in memory, so the cap stays on. */
+/**
+ * The meter is shared through the database. If it can't be reached, no instance can
+ * know what the others spent, so Claude is treated as unavailable rather than given a
+ * fresh budget, and the studio falls back to Grok or the free reader.
+ */
 describe("the Claude meter with the database down", () => {
   beforeEach(() => {
-    resetSpendMemoryForTests();
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
-  it("keeps adding up what was spent today", async () => {
-    await recordSpend("claude", 500);
-    await recordSpend("claude", 250.2);
-    expect(await spentToday("claude")).toBe(751);
-    expect(await spentToday("grok")).toBe(0);
+  it("grants no hold and reads as unknown", async () => {
+    expect(await reserveSpend("claude", 100, 1_000_000)).toBe(false);
+    expect(await spentToday("claude")).toBeNull();
+    await expect(settleSpend("claude", 100, 50)).resolves.toBeUndefined();
   });
 
-  it("starts a fresh count on a new day", async () => {
-    await recordSpend("claude", 900, new Date("2026-12-01T12:00:00Z"));
-    expect(await spentToday("claude", new Date("2026-12-01T20:00:00Z"))).toBe(900);
-    expect(await spentToday("claude", new Date("2026-12-02T12:00:00Z"))).toBe(0);
-  });
-
-  it("never counts a negative cost", async () => {
-    await recordSpend("claude", -50);
-    expect(await spentToday("claude")).toBe(0);
+  it("makes no Claude call at all", async () => {
+    server.use(http.post("https://api.anthropic.com/v1/messages", () => HttpResponse.json(claudeMessage("hi"))));
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    expect(seenTo("api.anthropic.com")).toEqual([]);
   });
 });

@@ -38,6 +38,16 @@ export function costMicroUsd(usage: TokenUsage | null | undefined): number {
   return Math.ceil(micro);
 }
 
+/**
+ * The most a call could cost, held from the day's budget before it starts. Input is
+ * guessed high at one token per three characters and priced as a cache write, the
+ * dearest input rate; output is the full max_tokens allowance.
+ */
+export function maxCostMicroUsd(inputChars: number, maxTokens: number): number {
+  const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
+  return Math.ceil(inputTokens * CLAUDE_PRICES.cacheWrite + Math.max(0, maxTokens) * CLAUDE_PRICES.output);
+}
+
 /** Default monthly Claude budget: the $200 of credits, less $10 of headroom. */
 export const DEFAULT_MONTHLY_USD = 190;
 
@@ -54,11 +64,6 @@ export function dailyCapMicroUsd(env: Record<string, string | undefined>): numbe
     if (Number.isFinite(value) && value >= 0) monthly = Math.min(10_000, value);
   }
   return Math.floor((monthly / 30) * 1_000_000);
-}
-
-/** Whether another call may start. A call that is already running may finish a few cents over. */
-export function underCap(spentMicro: number, capMicro: number): boolean {
-  return capMicro > 0 && spentMicro < capMicro;
 }
 
 /** Cents, for logs and the proof pack. */

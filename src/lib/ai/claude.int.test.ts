@@ -1,8 +1,8 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText, textReady, thinkChat, turnTaking } from "./brain.server.ts";
-import { recordSpend, spentToday } from "./budget.server.ts";
+import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
 import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
 import { dailyCapMicroUsd } from "./claude-cost.ts";
 import { admit, providerReady } from "./guard.server.ts";
@@ -72,9 +72,37 @@ describe("one call to Claude", () => {
 
   it("makes no call once today's share of the budget is spent", async () => {
     process.env.AI_CLAUDE_MONTHLY_USD = "30"; // $1 a day
-    await recordSpend(CLAUDE_PROVIDER, dailyCapMicroUsd(process.env));
+    const cap = dailyCapMicroUsd(process.env);
+    expect(await reserveSpend(CLAUDE_PROVIDER, cap, cap)).toBe(true);
     expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
     expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+
+  it("lets only as many calls start at once as today's budget can cover", async () => {
+    // $0.30 a day is a cent a day; each call below holds about 8 cents, so only the first may start.
+    process.env.AI_CLAUDE_MONTHLY_USD = "0.3";
+    // Claude is slow to answer, so every other ask checks the meter while the first is still running.
+    server.use(
+      http.post(CLAUDE_URL, async () => {
+        await delay(300);
+        return HttpResponse.json(claudeMessage("ok", { input_tokens: 10, output_tokens: 10 }));
+      }),
+    );
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, () => askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })),
+    );
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    // The hold was swapped for the real cost: 10 in at $4/M plus 10 out at $20/M.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(240);
+  });
+
+  it("hands a hold back when the call never ran", async () => {
+    expect(await reserveSpend(CLAUDE_PROVIDER, 5000, 1_000_000)).toBe(true);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(5000);
+    await settleSpend(CLAUDE_PROVIDER, 5000, 0);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(0);
+    expect(await meterRows()).toEqual([{ provider: "claude", micro_usd: expect.anything(), calls: 0 }]);
   });
 
   it("makes no call with no key, a zero budget, or nothing for Claude to answer", async () => {

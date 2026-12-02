@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costMicroUsd, dailyCapMicroUsd, microToCents, underCap } from "./claude-cost.ts";
+import { costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents } from "./claude-cost.ts";
 
 describe("what a Claude call costs", () => {
   it("prices each kind of token at its own rate", () => {
@@ -32,7 +32,6 @@ describe("how much Claude may spend in a day", () => {
   it("follows AI_CLAUDE_MONTHLY_USD, and 0 switches Claude off", () => {
     expect(dailyCapMicroUsd({ AI_CLAUDE_MONTHLY_USD: "30" })).toBe(1_000_000);
     expect(dailyCapMicroUsd({ AI_CLAUDE_MONTHLY_USD: "0" })).toBe(0);
-    expect(underCap(0, 0)).toBe(false);
   });
 
   it("falls back to the default, never to no limit, when the setting is unreadable", () => {
@@ -43,8 +42,10 @@ describe("how much Claude may spend in a day", () => {
     expect(dailyCapMicroUsd({ AI_CLAUDE_MONTHLY_USD: "1e9" })).toBe(Math.floor((10_000 / 30) * 1_000_000));
   });
 
-  it("lets a call start only while today's spend is under the cap", () => {
-    expect(underCap(999, 1000)).toBe(true);
-    expect(underCap(1000, 1000)).toBe(false);
+  it("holds the most a call could cost before it starts", () => {
+    // 3,000 characters is at most 1,000 tokens at the cache-write rate, plus all 4,000 output tokens.
+    expect(maxCostMicroUsd(3000, 4000)).toBe(1000 * 5 + 4000 * 20);
+    expect(maxCostMicroUsd(1, 0)).toBe(5);
+    expect(maxCostMicroUsd(-10, -10)).toBe(0);
   });
 });
