@@ -37,6 +37,7 @@ import { isUnauthorized } from "@/lib/ai/access";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { createSingleFlight } from "@/lib/ui/single-flight";
+import { useDesign } from "@/components/studio/use-design";
 import { designVisualKey } from "@/lib/studio/design-key";
 import {
   garmentInk,
@@ -88,25 +89,7 @@ type CatalogCard = {
   construction?: "placement" | "aop";
 };
 
-type Snapshot = {
-  placement: string;
-  layers: DesignLayer[];
-  spotLayers: Record<string, DesignLayer[]>;
-};
-
 type Photos = { key: string; photos: { placement: string; url: string }[] };
-
-const starter: DesignLayer = {
-  id: "tagline",
-  type: "text",
-  text: "STREET ROYALTY",
-  font: "Archivo Black",
-  color: "#d6ff3c",
-  x: 0.5,
-  y: 0.3,
-  scale: 1,
-  rotation: -8,
-};
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -126,18 +109,32 @@ function wait(ms: number) {
 export function Editor({ designId }: { designId: string }) {
   const navigate = useNavigate();
   const ai = useAiPrompt();
+  const design = useDesign();
+  const {
+    placement,
+    setPlacement,
+    layers,
+    setLayers,
+    spotLayers,
+    setSpotLayers,
+    selected,
+    setSelected,
+    active,
+    originals,
+    switchSpot,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    arm,
+    settle,
+  } = design;
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
   const [product, setProduct] = useState<CatalogProduct | null>(null);
   const [variantId, setVariantId] = useState("");
-  const [placement, setPlacement] = useState("front");
-  const [layers, setLayers] = useState<DesignLayer[]>([starter]);
-  // Art on the spots that are not on screen right now, by placement. A regular
-  // piece prints every spot that has art.
-  const [spotLayers, setSpotLayers] = useState<Record<string, DesignLayer[]>>({});
   const [garment, setGarment] = useState<GarmentDesign | null>(null);
   const [printOverride, setPrintOverride] = useState(false);
   const [imageFacts, setImageFacts] = useState<ImageFacts[]>([]);
-  const [selected, setSelected] = useState("tagline");
   const [title, setTitle] = useState("Night shift tee");
   const [savedId, setSavedId] = useState(designId);
   const [collectionId, setCollectionId] = useState("");
@@ -160,16 +157,6 @@ export function Editor({ designId }: { designId: string }) {
   const [needSignIn, setNeedSignIn] = useState(false);
   const flight = useRef(createSingleFlight());
   const textRef = useRef<HTMLInputElement>(null);
-  // The untouched picture behind each image layer, so a print effect can always start over.
-  const originals = useRef(new Map<string, string>());
-
-  useEffect(() => {
-    for (const layer of layers) {
-      if (layer.type === "image" && !originals.current.has(layer.id)) {
-        originals.current.set(layer.id, layer.src);
-      }
-    }
-  }, [layers]);
 
   useEffect(() => {
     void Promise.resolve()
@@ -177,84 +164,6 @@ export function Editor({ designId }: { designId: string }) {
       .then((config) => setPhotoReady(Boolean(config?.photoMockups)))
       .catch(() => setPhotoReady(false));
   }, []);
-
-  /* ------------------------------------------------------------ history */
-
-  const history = useRef({
-    undo: [] as Snapshot[],
-    redo: [] as Snapshot[],
-    settled: null as Snapshot | null,
-    pendingFrom: null as Snapshot | null,
-    timer: 0,
-    restoring: false,
-    armed: false,
-  });
-  const [, setHistoryTick] = useState(0);
-
-  const settle = useCallback(() => {
-    const h = history.current;
-    window.clearTimeout(h.timer);
-    if (!h.pendingFrom) return;
-    h.undo.push(h.pendingFrom);
-    if (h.undo.length > 80) h.undo.shift();
-    h.pendingFrom = null;
-    h.redo = [];
-    setHistoryTick((tick) => tick + 1);
-  }, []);
-
-  useEffect(() => {
-    const h = history.current;
-    const now = { placement, layers, spotLayers };
-    if (h.restoring) {
-      h.restoring = false;
-      h.settled = now;
-      return;
-    }
-    if (!h.armed || !h.settled) {
-      h.settled = now;
-      return;
-    }
-    if (!h.pendingFrom) {
-      h.pendingFrom = h.settled;
-      setHistoryTick((tick) => tick + 1);
-    }
-    h.settled = now;
-    window.clearTimeout(h.timer);
-    h.timer = window.setTimeout(settle, 450);
-  }, [layers, placement, settle, spotLayers]);
-
-  function restore(target: Snapshot) {
-    history.current.restoring = true;
-    setPlacement(target.placement);
-    setLayers(target.layers);
-    setSpotLayers(target.spotLayers);
-    if (!target.layers.some((layer) => layer.id === selected)) setSelected("");
-    setHistoryTick((tick) => tick + 1);
-  }
-
-  function undo() {
-    settle();
-    const h = history.current;
-    const target = h.undo.pop();
-    if (!target || !h.settled) return;
-    h.redo.push(h.settled);
-    restore(target);
-  }
-
-  function redo() {
-    settle();
-    const h = history.current;
-    const target = h.redo.pop();
-    if (!target || !h.settled) return;
-    h.undo.push(h.settled);
-    restore(target);
-  }
-
-  const canUndo = history.current.undo.length > 0 || history.current.pendingFrom != null;
-  const canRedo = history.current.redo.length > 0;
-  const arm = () => {
-    history.current.armed = true;
-  };
 
   /* ------------------------------------------------------------ catalog */
 
@@ -269,7 +178,7 @@ export function Editor({ designId }: { designId: string }) {
         : (detail.placements[0]?.placement ?? "front"),
     );
     return detail;
-  }, []);
+  }, [setPlacement]);
 
   useEffect(() => {
     void listCatalog({ data: { offset: 0, limit: 24 } })
@@ -326,7 +235,7 @@ export function Editor({ designId }: { designId: string }) {
         })
         .catch((error) => setNote(errorText(error)));
     }
-  }, [chooseProduct, designId]);
+  }, [chooseProduct, designId, setLayers, setPlacement, setSelected, setSpotLayers]);
 
   const variant = product?.variants.find((item) => item.id === variantId) ?? null;
   const colorKey = (item: { color: string; colorCode?: string }) => item.colorCode ?? item.color;
@@ -341,7 +250,6 @@ export function Editor({ designId }: { designId: string }) {
       variant?.printAreas[0] ?? { placement, widthIn: 12, heightIn: 16, dpi: AOP_DPI },
     [placement, variant],
   );
-  const active = layers.find((layer) => layer.id === selected) ?? null;
   const atLayerLimit = layers.length >= MAX_LAYERS;
   const aop = product?.construction === "aop" && Boolean(product.aopTemplateId);
 
@@ -630,8 +538,8 @@ export function Editor({ designId }: { designId: string }) {
 
   /* ----------------------------------------------------------- keyboard */
 
-  const keys = useRef({ undo, redo, duplicate, drop, patchLayer, active });
-  keys.current = { undo, redo, duplicate, drop, patchLayer, active };
+  const keys = useRef({ undo, redo, duplicate, drop, patchLayer, active, arm });
+  keys.current = { undo, redo, duplicate, drop, patchLayer, active, arm };
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -647,7 +555,7 @@ export function Editor({ designId }: { designId: string }) {
       const key = event.key.toLowerCase();
       if (mod && key === "z") {
         event.preventDefault();
-        history.current.armed = true;
+        k.arm();
         if (event.shiftKey) k.redo();
         else k.undo();
         return;
@@ -659,7 +567,7 @@ export function Editor({ designId }: { designId: string }) {
       }
       const layer = k.active;
       if (!layer) return;
-      history.current.armed = true;
+      k.arm();
       if (mod && key === "d") {
         event.preventDefault();
         k.duplicate(layer.id);
@@ -691,7 +599,7 @@ export function Editor({ designId }: { designId: string }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [setSelected]);
 
   /* ------------------------------------------------------------ mockups */
 
@@ -719,19 +627,6 @@ export function Editor({ designId }: { designId: string }) {
       variant?.printAreas.find((item) => item.placement === key) ??
       variant?.printAreas[0] ?? { placement: key, widthIn: 12, heightIn: 16, dpi: AOP_DPI }
     );
-  }
-
-  /** Puts the art on screen away under its spot and brings up the art of the next one. */
-  function switchSpot(next: string) {
-    if (next === placement) return;
-    const incoming = spotLayers[next] ?? [];
-    setSpotLayers((current) => {
-      const { [next]: _taken, ...rest } = current;
-      return layers.length > 0 ? { ...rest, [placement]: layers } : rest;
-    });
-    setLayers(incoming);
-    setSelected(incoming[incoming.length - 1]?.id ?? "");
-    setPlacement(next);
   }
 
   // Every spot of this product that has art, in the product's own order.
@@ -1060,7 +955,7 @@ export function Editor({ designId }: { designId: string }) {
       setLayers(moved.layers);
       setNote(swapNote(count));
     }
-  }, [productId, aopTemplateId]);
+  }, [productId, aopTemplateId, setLayers]);
 
   useEffect(() => {
     let cancel = false;
