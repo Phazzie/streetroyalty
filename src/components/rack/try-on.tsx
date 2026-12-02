@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
+import { FaceLock } from "@/components/tryon/face-lock";
 import { FittingMirror, type CurtainState } from "@/components/tryon/mirror";
 import { generateLook } from "@/lib/lab-api";
 import { tryOnStatus } from "@/lib/tryon/api";
@@ -11,8 +12,8 @@ import {
   askSentence,
   buildTryOn,
   failKind,
+  faceLocked,
   failSentence,
-  pickFaces,
   type TryOnFail,
 } from "@/lib/tryon/words";
 import { useLab } from "@/lib/store";
@@ -23,7 +24,8 @@ type Step = "idle" | "asking" | "dressing" | "shown";
 /**
  * The fitting room on a rack piece page. Hold the piece up to the mirror, ask
  * to try it on, wait behind the curtain, and see a generated picture of it worn:
- * on the visitor if a face was saved on this device earlier, otherwise on the house model.
+ * on the visitor once they have locked their face here (three photos kept on this
+ * device), otherwise on the house model.
  */
 export function TryOn({
   slug,
@@ -45,10 +47,14 @@ export function TryOn({
   /** Null until the server has said whether try-on is on. */
   const [open, setOpen] = useState<boolean | null>(null);
   const [perDay, setPerDay] = useState<number | null>(null);
-  /** Null until this device's lab has been read. It follows the lab's own store, so it is right whoever read the lab first. */
+  /** Null until this device's saved face has been read. It follows the store, so it is right whoever read it first. */
   const labRead = useLab((state) => state.ready);
   const labRefs = useLab((state) => state.refs);
-  const hasFace = labRead ? pickFaces(labRefs).length > 0 : null;
+  const forgetFace = useLab((state) => state.forgetFace);
+  const hasFace = labRead ? faceLocked(labRefs) : null;
+  /** True while the visitor is taking or uploading their three face photos. */
+  const [locking, setLocking] = useState(false);
+  const [faceNote, setFaceNote] = useState("");
   /** Undefined while the reference is being drawn, null when the mockup cannot be read. */
   const [reference, setReference] = useState<string | null | undefined>(undefined);
   const [image, setImage] = useState("");
@@ -91,6 +97,11 @@ export function TryOn({
       live = false;
     };
   }, [slug, mockupUrl]);
+
+  function startLock() {
+    setFaceNote("");
+    setLocking(true);
+  }
 
   function ask() {
     setFail(null);
@@ -197,6 +208,14 @@ export function TryOn({
                 The picture of the piece shows the real placement.
               </p>
             </>
+          ) : locking ? (
+            <FaceLock
+              onDone={() => {
+                setLocking(false);
+                setFaceNote("Your face is saved. The mirror shows you now.");
+              }}
+              onCancel={() => setLocking(false)}
+            />
           ) : step === "shown" ? (
             <>
               <p className="max-w-prose text-fg">
@@ -219,6 +238,11 @@ export function TryOn({
                 >
                   Save picture
                 </a>
+                {hasFace === false ? (
+                  <Button variant="ghost" onClick={startLock}>
+                    Use my face
+                  </Button>
+                ) : null}
               </div>
             </>
           ) : step === "asking" ? (
@@ -242,9 +266,14 @@ export function TryOn({
                     ? "Hold the piece up to the mirror, then try it on."
                     : hasFace
                       ? "Your face is saved on this phone, so the mirror shows you."
-                      : "The mirror shows the house model."}
+                      : "The mirror shows the house model. Add your face to see pieces on you."}
                 </p>
               )}
+              {faceNote ? (
+                <p role="status" className="max-w-prose text-sm text-fg">
+                  {faceNote}
+                </p>
+              ) : null}
               {spent ? null : (
                 <div className="flex flex-wrap gap-3">
                   <Button
@@ -257,8 +286,29 @@ export function TryOn({
                         ? "See it on the house model"
                         : "See it on you"}
                   </Button>
+                  {hasFace === false && step !== "dressing" ? (
+                    <Button variant="ghost" onClick={startLock}>
+                      Use my face
+                    </Button>
+                  ) : null}
                 </div>
               )}
+              {hasFace && step !== "dressing" ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="quiet" onClick={startLock}>
+                    Change my photos
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    onClick={() => {
+                      forgetFace();
+                      setFaceNote("Your face photos are gone from this phone.");
+                    }}
+                  >
+                    Forget my face
+                  </Button>
+                </div>
+              ) : null}
               {spent ? null : (
                 <p className="max-w-prose text-sm text-muted">
                   {step === "dressing"
