@@ -63,8 +63,13 @@ export function tryOnWords(piece: TryOnPiece, hasReference: boolean): string {
   return `the exact ${tone} ${kind.noun} shown in the clothing reference${howWorn(kind)}, with the same print in the same place ${spot}, same colours and same size, ${rest}`;
 }
 
-/** The lab's face slots, best first. Two is as many as the picture maker uses. */
+/** The face slots, best first. Two is as many as the picture maker uses. */
 const SLOT_ORDER = ["front", "side", "threequarter"];
+
+/** A face is locked once all three photos are in: front, side and half turn. */
+export function faceLocked(refs: readonly { id: string; dataUrl?: string }[]): boolean {
+  return SLOT_ORDER.every((slot) => usableImage(refs.find((ref) => ref.id === slot)?.dataUrl));
+}
 
 export function pickFaces(refs: readonly { id: string; dataUrl?: string }[]): string[] {
   return SLOT_ORDER.map((slot) => refs.find((ref) => ref.id === slot)?.dataUrl)

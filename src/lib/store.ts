@@ -58,6 +58,8 @@ type LabState = Persisted & {
   dropPiece: (id: string) => void;
   rebuildPiece: (id: string) => void;
   lockIn: () => void;
+  /** Drops the face photos from this device. Nothing about them lives on a server. */
+  forgetFace: () => void;
   saveDraft: () => void;
   openSaved: (id: string) => void;
   dropLook: (id: string) => void;
@@ -711,6 +713,10 @@ export const useLab = create<LabState>((set, get) => ({
     set({ view: "hub", status: "" });
     persist();
     speak(copy.lockedIn);
+  },
+  forgetFace: () => {
+    set({ refs: [], view: "lock", status: "" });
+    persist();
   },
   saveDraft: () => {
     const draft = get().draft;

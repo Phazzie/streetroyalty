@@ -7,6 +7,7 @@ import {
   containBox,
   failKind,
   failSentence,
+  faceLocked,
   pickFaces,
   tryOnWords,
   usableImage,
@@ -157,6 +158,35 @@ describe("pickFaces", () => {
     expect(pickFaces([])).toEqual([]);
     expect(pickFaces([{ id: "extra", dataUrl: FACE }])).toEqual([]);
     expect(pickFaces([{ id: "front" }])).toEqual([]);
+  });
+});
+
+describe("faceLocked", () => {
+  it("needs all three photos, not just one", () => {
+    const three = "data:image/jpeg;base64,three";
+    expect(faceLocked([])).toBe(false);
+    expect(faceLocked([{ id: "front", dataUrl: FACE }])).toBe(false);
+    expect(
+      faceLocked([
+        { id: "front", dataUrl: FACE },
+        { id: "side", dataUrl: SIDE },
+        { id: "extra", dataUrl: three },
+      ]),
+    ).toBe(false);
+    expect(
+      faceLocked([
+        { id: "front", dataUrl: FACE },
+        { id: "side", dataUrl: SIDE },
+        { id: "threequarter", dataUrl: three },
+      ]),
+    ).toBe(true);
+    expect(
+      faceLocked([
+        { id: "front", dataUrl: FACE },
+        { id: "side", dataUrl: SIDE },
+        { id: "threequarter", dataUrl: "https://files.example/face.png" },
+      ]),
+    ).toBe(false);
   });
 });
 
