@@ -29,8 +29,6 @@ const OPEN: Record<string, string> = {
   rackPiece: "a public rack page",
   makerPage: "a maker's public shop window, published pieces only",
   pieceFamily: "a published piece's public family tree",
-  nextBattle: "anyone can watch a battle; reads published pieces only, writes nothing",
-  throne: "the public battle leaderboard",
   tryOnStatus: "says whether try-on is on and the daily allowance; the same for everyone",
   goLiveBoard: "lists services and missing variable names; per-variable status only for admins",
 };

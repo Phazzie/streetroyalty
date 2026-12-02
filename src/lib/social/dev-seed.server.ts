@@ -5,7 +5,7 @@ import { generateMockup, publishDesign, saveDesign } from "../studio/designs.ser
 
 /**
  * Fills an empty local database with a handful of makers and published pieces so the
- * rack, maker pages and battles have something to draw while they are being built.
+ * rack and maker pages have something to draw while they are being built.
  *
  * It only runs when SR_DEV_SEED=1 and printing is in sandbox. Production never sets
  * that variable, so none of this can reach a real shop. The makers are placeholders
@@ -286,21 +286,9 @@ export async function runDevSeed(): Promise<{ seeded: boolean; makers: number; p
     }
   }
 
-  // A few battles and street scans, so the throne and the scan counter have numbers.
+  // A few street scans, so the scan counter has numbers.
   const today = new Date().toISOString().slice(0, 10);
   for (const [index, piece] of ids.entries()) {
-    const rival = ids[(index + 3) % ids.length];
-    if (!rival || rival.maker === piece.maker) continue;
-    const pairKey = [piece.id, rival.id].sort().join(":");
-    for (const voter of crowners) {
-      if (voter === piece.maker || voter === rival.maker) continue;
-      const pieceWins = (index + voter.length) % 3 !== 0;
-      await sql`
-        insert into battle_votes (id, voter_id, pair_key, winner_id, loser_id)
-        values (${crypto.randomUUID()}, ${voter}, ${pairKey}, ${pieceWins ? piece.id : rival.id}, ${pieceWins ? rival.id : piece.id})
-        on conflict do nothing
-      `;
-    }
     if (index % 2 === 0) {
       await sql`
         insert into tag_scans (design_id, day, scans) values (${piece.id}, ${today}, ${index + 2})

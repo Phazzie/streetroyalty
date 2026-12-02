@@ -10,7 +10,6 @@ const NAV = [
   { to: "/rack", label: "The Rack", wide: false },
   { to: "/lab", label: "Outfit Lab", wide: false },
   { to: "/studio", label: "Studio", wide: false },
-  { to: "/battles", label: "Battles", wide: true },
 ] as const;
 
 /** Smaller doors, shown under the big ones in the phone menu. */
@@ -205,7 +204,6 @@ export function SiteFooter() {
           links={[
             { to: "/rack", label: "The rack" },
             { to: "/cart", label: "Cart" },
-            { to: "/battles", label: "Battles" },
             { to: "/orders", label: "Orders" },
           ]}
         />
@@ -259,7 +257,6 @@ function FooterColumn({
       | "/studio"
       | "/gallery"
       | "/login"
-      | "/battles"
       | "/made"
       | "/math"
       | "/shipping"
