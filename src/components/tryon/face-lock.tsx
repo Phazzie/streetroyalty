@@ -20,6 +20,8 @@ const WORDS = {
   cameraBlocked: "The camera is blocked. Upload a photo instead.",
   cameraWait: "The camera isn't ready yet. Try again.",
   notPhoto: "That file isn't a photo. Choose a picture.",
+  notSaved: "The photos didn't save on this phone. Try again.",
+  saving: "Saving…",
 } as const;
 
 const SLOT_NAME: Record<Slot, string> = {
@@ -38,7 +40,6 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
   const titleId = useId();
   const fileId = useId();
   const saved = useLab((state) => state.refs);
-  const setRef = useLab((state) => state.setRef);
   /** The photos being taken. They start from any saved ones and are only saved on "Use these photos". */
   const [refs, setRefs] = useState<CharacterRef[]>(() =>
     saved.filter((ref) => REQUIRED_SLOTS.includes(ref.id)),
@@ -51,6 +52,7 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
   const streamRef = useRef<MediaStream | null>(null);
   const [live, setLive] = useState(false);
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
   const [slot, setSlot] = useState<Slot>(
     () => REQUIRED_SLOTS.find((id) => !refs.some((ref) => ref.id === id)) ?? "front",
   );
@@ -128,12 +130,24 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
     }
   }
 
-  function finish() {
-    if (!ready) return;
+  async function finish() {
+    if (!ready || saving) return;
     stopCamera();
-    for (const ref of refs) setRef(ref);
-    lockIn();
-    onDone();
+    const before = useLab.getState().refs;
+    setSaving(true);
+    // One write for the whole set, so a refused write can't leave half a face on the device.
+    useLab.setState({
+      refs: [...before.filter((ref) => !refs.some((item) => item.id === ref.id)), ...refs],
+    });
+    const ok = await lockIn();
+    setSaving(false);
+    if (ok) {
+      onDone();
+      return;
+    }
+    // Not on the device, so the fitting room must not claim it is. Keep the photos here to retry.
+    useLab.setState({ refs: before });
+    if (useLab.getState().status !== copy.storageFull) setNote(WORDS.notSaved);
   }
 
   function cancel() {
@@ -233,8 +247,8 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
       <p className="text-sm text-muted">{WORDS.stay}</p>
 
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!ready} onClick={finish}>
-          {WORDS.usePhotos}
+        <Button disabled={!ready || saving} onClick={() => void finish()}>
+          {saving ? WORDS.saving : WORDS.usePhotos}
         </Button>
         <Button variant="quiet" onClick={cancel}>
           {WORDS.notNow}

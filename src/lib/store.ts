@@ -21,8 +21,11 @@ type LabState = Persisted & {
   /** A note for the visitor, such as the phone being full. Empty when there is nothing to say. */
   status: string;
   setRef: (ref: CharacterRef) => void;
-  /** Confirms a full set of photos. Does nothing until all three are in. */
-  lockIn: () => void;
+  /**
+   * Confirms a full set of photos and saves them on this device. Resolves true once they are
+   * saved, false when the set is not complete or the device refused the write.
+   */
+  lockIn: () => Promise<boolean>;
   /** Drops the face photos from this device. Nothing about them lives on a server. */
   forgetFace: () => void;
 };
@@ -30,14 +33,20 @@ type LabState = Persisted & {
 let hydrated = false;
 let persistQueue: Promise<void> = Promise.resolve();
 
-function persist() {
+/** Queues a write of the face photos. Resolves true once they are on the device, false if not. */
+function persist(): Promise<boolean> {
   const data: Persisted = { refs: useLab.getState().refs };
-  persistQueue = persistQueue
+  // The queue never rejects, so each write waits for the one before it.
+  const saved = persistQueue
     .then(() => idbSet("lab", data))
+    .then(() => true)
     .catch((error: unknown) => {
       const name = error instanceof DOMException ? error.name : "";
       if (name === "QuotaExceededError") useLab.setState({ status: copy.storageFull });
+      return false;
     });
+  persistQueue = saved.then(() => undefined);
+  return saved;
 }
 
 function readRefs(value: unknown): CharacterRef[] {
@@ -73,9 +82,9 @@ export const useLab = create<LabState>((set, get) => ({
   },
   lockIn: () => {
     const ready = REQUIRED_SLOTS.every((slot) => get().refs.some((ref) => ref.id === slot));
-    if (!ready) return;
+    if (!ready) return Promise.resolve(false);
     set({ status: "" });
-    persist();
+    return persist();
   },
   forgetFace: () => {
     set({ refs: [], status: "" });

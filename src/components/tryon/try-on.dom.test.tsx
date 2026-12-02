@@ -36,7 +36,7 @@ vi.mock("@/lib/store", async () => {
     refs: Ref[];
     status: string;
     setRef: (ref: Ref) => void;
-    lockIn: () => void;
+    lockIn: () => Promise<boolean>;
     forgetFace: () => void;
   };
   const useLab = create<Lab>((set, get) => ({
@@ -44,7 +44,7 @@ vi.mock("@/lib/store", async () => {
     refs: [],
     status: "",
     setRef: (ref) => set({ refs: [...get().refs.filter((item) => item.id !== ref.id), ref] }),
-    lockIn: vi.fn(),
+    lockIn: vi.fn(() => Promise.resolve(true)),
     forgetFace: () => set({ refs: [] }),
   }));
   return { useLab };
@@ -237,6 +237,25 @@ describe("the fitting room", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "See it on you" })).toBeTruthy();
     expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("keeps the photos on the page and says so when the phone refuses to save them", async () => {
+    vi.mocked(useLab.getState().lockIn).mockResolvedValueOnce(false);
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+    await addPhotos(["front", "side", "half"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use these photos" }));
+
+    expect(
+      await screen.findByText("The photos didn't save on this phone. Try again."),
+    ).toBeTruthy();
+    // Still open, nothing claimed: the room doesn't say it's you, and the store holds no half face.
+    expect(screen.getByRole("group", { name: "Your face" })).toBeTruthy();
+    expect(useLab.getState().refs).toEqual([]);
+    expect(
+      screen.queryByText("Your face is saved on this phone, so the mirror shows you."),
+    ).toBeNull();
   });
 
   it("saves nothing when the visitor stops part way with Not now", async () => {
