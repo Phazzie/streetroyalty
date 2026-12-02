@@ -87,11 +87,6 @@ const SIDE_B = [
   { to: "/battles", title: "Battles", line: "Two pieces, one vote. The throne keeps score." },
   { to: "/say", title: "Say it", line: "Say what you want on it. It lays the piece out for you." },
   {
-    to: "/patterns",
-    title: "Pattern lab",
-    line: "Chain link, flames, bandana. Drawn fresh on every roll.",
-  },
-  {
     to: "/rack",
     title: "Makers",
     line: "Every piece on the rack carries its maker's name. Follow the ones you rate.",
@@ -230,7 +225,7 @@ export function HomePage() {
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
           <SectionHead eyebrow="Side B" title="The street decides">
             <p className="max-w-sm text-muted">
-              Six more doors. Every one works without knowing a thing about design.
+              More doors. Every one works without knowing a thing about design.
             </p>
           </SectionHead>
           <ol className="mt-10 border-t-2 border-ink">

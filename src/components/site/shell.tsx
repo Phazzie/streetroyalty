@@ -16,7 +16,6 @@ const NAV = [
 /** Smaller doors, shown under the big ones in the phone menu. */
 const MORE = [
   { to: "/say", label: "Say it" },
-  { to: "/patterns", label: "Pattern lab" },
   { to: "/made", label: "How it's made" },
   { to: "/math", label: "Do the math" },
   { to: "/me", label: "Your page" },
@@ -217,8 +216,7 @@ export function SiteFooter() {
             { to: "/lab", label: "Outfit Lab" },
             { to: "/studio", label: "Design studio" },
             { to: "/say", label: "Say it" },
-            { to: "/patterns", label: "Pattern lab" },
-            { to: "/gallery", label: "Saved pieces" },
+                      { to: "/gallery", label: "Saved pieces" },
           ]}
         />
         <FooterColumn
@@ -265,7 +263,6 @@ function FooterColumn({
       | "/login"
       | "/battles"
       | "/say"
-      | "/patterns"
       | "/made"
       | "/math"
       | "/shipping"
