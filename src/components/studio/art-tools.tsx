@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { copy } from "@/lib/copy";
 import { ART_STYLES, type ArtStyleId } from "@/lib/ai/art-styles";
-import { fitPng, garmentPreview, loadPixels, urlToDataUrl } from "@/lib/gfx/canvas";
+import { fitPng, garmentPreview, loadPixels } from "@/lib/gfx/canvas";
 import {
   halftone,
   hexToRgb,
@@ -15,8 +15,8 @@ import {
   type Pixels,
 } from "@/lib/gfx/effects";
 import { generateLook } from "@/lib/lab-api";
-import { hydrate, useLab } from "@/lib/store";
 import type { GarmentDesign } from "@/lib/studio/garments";
+import { tryOnFaces } from "@/lib/tryon/faces";
 import { allOverSheet } from "@/lib/tryon/flat";
 import { allOverWords, placementWords } from "@/lib/tryon/garment";
 import { mockupReference } from "@/lib/tryon/reference";
@@ -223,18 +223,6 @@ export function ArtEffects({
   );
 }
 
-const HOUSE_MODEL = ["/model/lilac.jpg", "/wild/side-lilac.jpg"];
-
-async function faces(): Promise<{ images: string[]; yours: boolean }> {
-  await hydrate();
-  const refs = useLab.getState().refs;
-  const locked = ["front", "side", "threequarter"]
-    .map((slot) => refs.find((ref) => ref.id === slot)?.dataUrl)
-    .filter((url): url is string => Boolean(url));
-  if (locked.length > 0) return { images: locked.slice(0, 2), yours: true };
-  return { images: await Promise.all(HOUSE_MODEL.map((url) => urlToDataUrl(url))), yours: false };
-}
-
 /**
  * The picture and the words the picture maker gets for a piece. A placement piece is its print
  * on the blank's colour; an all-over piece is the whole garment, front and back, in its colourway.
@@ -260,7 +248,7 @@ async function clothing(input: {
   };
 }
 
-/** Shows the design worn: on the visitor's own locked face if the lab has one, otherwise on the house model. */
+/** Shows the design worn: on the visitor's own face if all three photos are saved on this device, otherwise on the house model. */
 export function WornPreview({
   ready,
   exportPrint,
@@ -295,7 +283,7 @@ export function WornPreview({
       setBusy(true);
       onNote("Putting it on the model. Give it a moment.");
       try {
-        const [print, who] = await Promise.all([exportPrint(), faces()]);
+        const [print, who] = await Promise.all([exportPrint(), tryOnFaces()]);
         const piece = await clothing({
           print,
           colorHex,
@@ -326,7 +314,7 @@ export function WornPreview({
         onNote(
           who.yours
             ? "That is you in it."
-            : "That is the house model. Lock your face in the lab to see it on you.",
+            : "That is the house model. To see it on you, add your face in the fitting room on any piece on the rack.",
         );
       } catch (reason: unknown) {
         if (ai.refused(reason)) {
@@ -355,15 +343,21 @@ export function WornPreview({
         </>
       ) : (
         <p className="text-sm text-muted">
-          See the piece on a person before you print it. If your face is locked in the lab, it is
-          you.
+          See the piece on a person before you print it. If you added your face in a rack piece's
+          fitting room, it is you.
         </p>
       )}
       {ai.showSignIn ? (
-        <SignInCall>Sign in to see this piece worn. It uses the studio's daily allowance.</SignInCall>
+        <SignInCall>
+          Sign in to see this piece worn. It uses the studio's daily allowance.
+        </SignInCall>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant={image ? "ghost" : "primary"} disabled={busy || !ready || ai.blocked} onClick={wear}>
+        <Button
+          variant={image ? "ghost" : "primary"}
+          disabled={busy || !ready || ai.blocked}
+          onClick={wear}
+        >
           {busy ? "Dressing" : image ? "Try again" : "See it worn"}
         </Button>
         {image ? (
