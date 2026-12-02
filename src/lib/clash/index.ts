@@ -16,20 +16,3 @@ export {
   type ClashLabel,
   type ClashResult,
 } from "./score";
-export {
-  addKept,
-  decodeColorway,
-  DEFAULT_COLORWAY,
-  describeColorway,
-  encodeColorway,
-  KEPT_KEY,
-  KEPT_LIMIT,
-  paletteOf,
-  parseKept,
-  PRESETS,
-  REEL_COLORS,
-  REEL_KEYS,
-  removeKept,
-  type Colorway,
-  type ReelKey,
-} from "./colorway";
