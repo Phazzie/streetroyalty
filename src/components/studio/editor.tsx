@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,48 +8,25 @@ import { DesignStage, type StageView } from "@/components/studio/design-stage";
 import { LayerInspector } from "@/components/studio/layer-inspector";
 import { PreflightPanel } from "@/components/studio/preflight-panel";
 import { Note, Panel } from "@/components/studio/shell";
-import { renderPreview, renderPrintFile } from "@/components/studio/print-file";
-import { garmentMockupSvg } from "@/lib/gfx/garments";
 import "@/components/studio/studio-fonts.css";
 import { copy } from "@/lib/copy";
 import { formatMoney } from "@/lib/pod/money";
-import {
-  addCollection,
-  cartAdd,
-  getStudioConfig,
-  keepSpotFile,
-  makeMockup,
-  myCollections,
-  myDesign,
-  photoMockup,
-  photoMockupStatus,
-  publishPiece,
-  savePiece,
-} from "@/lib/studio/api";
 import { suggestLines } from "@/lib/ai/api";
-import { isUnauthorized } from "@/lib/ai/access";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
-import { createSingleFlight } from "@/lib/ui/single-flight";
 import { useDesign } from "@/components/studio/use-design";
 import { useLayerActions, useStudioKeys } from "@/components/studio/use-layer-actions";
 import { usePrintCheck } from "@/components/studio/use-print-check";
 import { extraSpotCents, printedSpots } from "@/lib/studio/print-spots";
 import { useBlank } from "@/components/studio/use-blank";
+import { usePhotos } from "@/components/studio/use-photos";
+import { useSave } from "@/components/studio/use-save";
+import { useStudioStatus } from "@/components/studio/use-studio-status";
 import { useChatLink } from "@/components/studio/use-chat-link";
 import { studioErrorText } from "@/lib/studio/notes";
-import { designVisualKey } from "@/lib/studio/design-key";
 import { AOP_ORDER_CLOSED, canOrderProduct } from "@/lib/studio/garments";
-import { canPublish } from "@/lib/studio/preflight";
 import { fontShorthand } from "@/lib/studio/fonts";
-import { MAX_LAYERS } from "@/lib/studio/validate";
 import { DesignChat } from "@/components/studio/design-chat";
-
-type Photos = { key: string; photos: { placement: string; url: string }[] };
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 export function Editor({ designId }: { designId: string }) {
   const navigate = useNavigate();
@@ -59,9 +36,7 @@ export function Editor({ designId }: { designId: string }) {
     placement,
     setPlacement,
     layers,
-    setLayers,
     spotLayers,
-    setSpotLayers,
     selected,
     setSelected,
     active,
@@ -73,7 +48,8 @@ export function Editor({ designId }: { designId: string }) {
     canRedo,
     arm,
   } = design;
-  const [note, setNote] = useState("");
+  const status = useStudioStatus();
+  const { note, setNote, busy, needSignIn } = status;
   const blank = useBlank({ designId, design, onNote: setNote });
   const {
     catalog,
@@ -85,7 +61,6 @@ export function Editor({ designId }: { designId: string }) {
     colors,
     sizes,
     area,
-    areaFor,
     aop,
     placementTitle,
     garment,
@@ -96,13 +71,6 @@ export function Editor({ designId }: { designId: string }) {
   const actions = useLayerActions({ design, area, factsFor: check.factsFor, onNote: setNote });
   const { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align } = actions;
   useStudioKeys({ design, actions });
-  const [title, setTitle] = useState("Night shift tee");
-  const [savedId, setSavedId] = useState(designId);
-  const [collectionId, setCollectionId] = useState("");
-  const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
-  const [mockupUrl, setMockupUrl] = useState("");
-  const mockupStamp = useRef("");
-  const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [tab, setTab] = useState<"design" | "photo" | "worn">("design");
   const [view, setView] = useState<StageView>("garment");
@@ -111,336 +79,24 @@ export function Editor({ designId }: { designId: string }) {
     if (window.matchMedia?.("(max-width: 639px)").matches) setView("flat");
   }, []);
   const [pinned, setPinned] = useState(true);
-  const [photoReady, setPhotoReady] = useState(false);
-  const [photos, setPhotos] = useState<Photos | null>(null);
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [needSignIn, setNeedSignIn] = useState(false);
-  const flight = useRef(createSingleFlight());
-
-  useEffect(() => {
-    void Promise.resolve()
-      .then(() => getStudioConfig())
-      .then((config) => setPhotoReady(Boolean(config?.photoMockups)))
-      .catch(() => setPhotoReady(false));
-  }, []);
-
-  useEffect(() => {
-    void myCollections()
-      .then(setCollections)
-      .catch(() => setCollections([]));
-  }, []);
-
-  useEffect(() => {
-    if (!designId) {
-      const art = sessionStorage.getItem("sr-print-art");
-      if (!art) return;
-      sessionStorage.removeItem("sr-print-art");
-      setLayers((current) => {
-        if (current.length >= MAX_LAYERS) return current;
-        return [
-          ...current,
-          { id: `art-${Date.now()}`, type: "image", src: art, x: 0.5, y: 0.5, scale: 0.9, rotation: 0 },
-        ];
-      });
-    } else {
-      void myDesign({ data: { designId } })
-        .then(async (design) => {
-          setSavedId(design.id);
-          setTitle(design.title);
-          setLayers(design.layers);
-          setSelected("");
-          setSpotLayers(
-            Object.fromEntries(
-              (design.spots ?? [])
-                .filter((spot) => spot.placement !== design.placement)
-                .map((spot) => [spot.placement, spot.layers]),
-            ),
-          );
-          setGarment(design.garment);
-          setPlacement(design.placement);
-          setCollectionId(design.collectionId ?? "");
-          setMockupUrl("");
-          await chooseProduct(design.productId, design.variantId);
-          const key = designVisualKey({
-            productId: design.productId,
-            variantId: design.variantId,
-            placement: design.placement,
-            layers: design.layers,
-            garment: design.garment,
-          });
-          mockupStamp.current = design.mockupUrl ? key : "";
-          setMockupUrl(design.mockupUrl ?? "");
-        })
-        .catch((error) => setNote(studioErrorText(error)));
-    }
-  }, [chooseProduct, designId, setGarment, setLayers, setPlacement, setSelected, setSpotLayers]);
-
-  const chat = useChatLink({ design, blank, onApplied: () => setTab("design") });
-
-  /* ------------------------------------------------------------ mockups */
-
-  useEffect(() => {
-    if (!mockupUrl) return;
-    const key = designVisualKey({
-      productId: product?.id ?? "",
-      variantId,
-      placement,
-      layers,
-      garment: product?.construction === "aop" && product.aopTemplateId ? garment : null,
-    });
-    if (mockupStamp.current !== key) {
-      mockupStamp.current = "";
-      setMockupUrl("");
-    }
-  }, [garment, layers, mockupUrl, placement, product?.aopTemplateId, product?.construction, product?.id, variantId]);
-
-  async function exportPrint() {
-    return renderPrintFile(area, layers);
-  }
-
   // Every spot of this product that has art, in the product's own order.
   const spots = printedSpots(product, placement, layers, spotLayers);
-
-  /**
-   * Everything a save sends. The first spot with art travels with the save;
-   * every other spot's print file goes up first on its own, so no single
-   * request carries more than one picture.
-   */
-  async function savePayload() {
-    if (aop || spots.length <= 1) {
-      const only = spots[0] ?? { placement, layers };
-      return {
-        placement: only.placement,
-        layers: only.layers,
-        printFile: await renderPrintFile(areaFor(only.placement), only.layers),
-        spots: [],
-      };
-    }
-    const [first, ...rest] = spots;
-    const printFile = await renderPrintFile(areaFor(first!.placement), first!.layers);
-    const extra = [];
-    for (const spot of rest) {
-      const file = await renderPrintFile(areaFor(spot.placement), spot.layers);
-      const kept = await keepSpotFile({ data: { printFile: file } });
-      extra.push({ placement: spot.placement, layers: spot.layers, printFileId: kept.id });
-    }
-    return { placement: first!.placement, layers: first!.layers, printFile, spots: extra };
-  }
-
-  const photoKey = JSON.stringify({
-    product: product?.id,
-    variantId,
-    spots: spots.map((spot) => designVisualKey({ productId: "", variantId: "", placement: spot.placement, layers: spot.layers, garment: null })),
+  const pictures = usePhotos({ design, blank, status, spots, onShowPhoto: () => setTab("photo") });
+  const { photoReady, photoBusy, mockupUrl, exportPrint, onPhotos, photosCurrent } = pictures;
+  const keep = useSave({
+    designId,
+    design,
+    blank,
+    status,
+    photos: pictures,
+    spots,
+    verdict,
+    printOverride,
+    goTo: (to: "/rack" | "/cart") => void navigate({ to }),
   });
-  const photosCurrent = photos != null && photos.key === photoKey;
+  const { title, setTitle, collectionId, setCollectionId, collections, onSave, onPublish, onCart } = keep;
 
-  function failed(error: unknown) {
-    if (isUnauthorized(error)) setNeedSignIn(true);
-    setNote(studioErrorText(error));
-  }
-
-  /** Printful's own photos of every printed spot. Null when Printful is still busy. */
-  async function shootPhotos(): Promise<Photos["photos"] | null> {
-    if (!product || !variant) return null;
-    const sent = [];
-    for (const spot of spots) {
-      const file = await renderPrintFile(areaFor(spot.placement), spot.layers);
-      const kept = await keepSpotFile({ data: { printFile: file } });
-      sent.push({ placement: spot.placement, printFileId: kept.id });
-    }
-    let result = await photoMockup({
-      data: { productId: product.id, variantId: variant.id, spots: sent },
-    });
-    for (let tries = 0; result.status === "pending" && tries < 12; tries += 1) {
-      await wait(2500);
-      result = await photoMockupStatus({ data: { taskId: result.taskId } });
-    }
-    if (result.photos.length === 0) return null;
-    // The spot on screen first, so the rack shows what the maker was looking at.
-    const photos = [...result.photos].sort(
-      (a, b) => Number(b.placement === spots[0]?.placement) - Number(a.placement === spots[0]?.placement),
-    );
-    setPhotos({ key: photoKey, photos });
-    return photos;
-  }
-
-  /**
-   * The drawn mockup. A regular piece is drawn here from the same paint as the print file,
-   * so the type is the type that prints; an all-over piece is drawn by the server from its panels.
-   */
-  async function drawMockup(): Promise<string> {
-    if (!product || !variant) return "";
-    let url: string;
-    if (aop) {
-      const result = await makeMockup({
-        data: { productId: product.id, variantId: variant.id, placement, layers, printFile: await exportPrint(), garment },
-      });
-      url = result.mockupUrl;
-    } else {
-      const front = spots[0] ?? { placement, layers };
-      const print = await renderPreview(areaFor(front.placement), front.layers);
-      url = garmentMockupSvg({
-        shape: product.type,
-        colorHex: variant.colorHex,
-        placement: front.placement,
-        printArea: areaFor(front.placement),
-        layers: [{ id: "print", type: "image", src: print, x: 0.5, y: 0.5, scale: 1 / 0.52, rotation: 0 }],
-      });
-    }
-    mockupStamp.current = designVisualKey({
-      productId: product.id,
-      variantId: variant.id,
-      placement,
-      layers,
-      garment: aop ? garment : null,
-    });
-    setMockupUrl(url);
-    return url;
-  }
-
-  /** Real photos from Printful when the shop has its key; the drawn mockup otherwise. */
-  async function onPhotos() {
-    if (!product || !variant) return;
-    setTab("photo");
-    if (spots.length === 0 && !aop) {
-      setNote("Put art on a spot first.");
-      return;
-    }
-    await flight.current(async () => {
-      setPhotoBusy(true);
-      try {
-        if (!photoReady || aop) {
-          await drawMockup();
-          setNote("");
-          return;
-        }
-        setNote("Printful is shooting the piece. This takes up to half a minute.");
-        const photos = await shootPhotos();
-        setNote(photos ? "" : "Printful is still working on it. Try again in a minute.");
-      } catch (error) {
-        failed(error);
-      } finally {
-        setPhotoBusy(false);
-      }
-    });
-  }
-
-  /** The picture the rack shows: Printful's photo of the front when there is one. */
-  function bestMockup(): string {
-    if (photosCurrent && photos.photos[0]) return photos.photos[0].url;
-    return mockupUrl;
-  }
-
-  async function onSave() {
-    if (!product || !variant) return;
-    await flight.current(async () => {
-      setBusy(true);
-      setNote("Saving.");
-      try {
-        const saved = await savePiece({
-          data: {
-            id: savedId || undefined,
-            title,
-            collectionId: collectionId || null,
-            productId: product.id,
-            variantId: variant.id,
-            ...(await savePayload()),
-            mockupUrl: bestMockup() || null,
-            garment: aop ? garment : undefined,
-          },
-        });
-        setSavedId(saved.id);
-        setNeedSignIn(false);
-        setNote(saved.warnings?.length ? saved.warnings.join(" ") : "Saved to your rack.");
-        return saved.id;
-      } catch (error) {
-        failed(error);
-        return "";
-      } finally {
-        setBusy(false);
-      }
-    });
-  }
-
-  async function onPublish() {
-    if (!product || !variant) return;
-    await flight.current(async () => {
-      setBusy(true);
-      try {
-        if (!canPublish(verdict, printOverride)) {
-          setNote("The print check failed. Read it, or say you are publishing anyway.");
-          return;
-        }
-        setNote("Putting it on the rack.");
-        const key = designVisualKey({
-          productId: product.id,
-          variantId: variant.id,
-          placement,
-          layers,
-          garment: aop ? garment : null,
-        });
-        let url = bestMockup();
-        if (url && !photosCurrent && mockupStamp.current !== key) url = "";
-        if (!url && photoReady && !aop) {
-          setNote("Printful is shooting the piece for the rack.");
-          url = (await shootPhotos())?.[0]?.url ?? "";
-        }
-        if (!url) url = await drawMockup();
-        const saved = await savePiece({
-          data: {
-            id: savedId || undefined,
-            title,
-            collectionId: collectionId || null,
-            productId: product.id,
-            variantId: variant.id,
-            ...(await savePayload()),
-            mockupUrl: url,
-            garment: aop ? garment : undefined,
-          },
-        });
-        setSavedId(saved.id);
-        await publishPiece({ data: { designId: saved.id } });
-        setNote("On the shop rack.");
-        void navigate({ to: "/rack" });
-      } catch (error) {
-        failed(error);
-      } finally {
-        setBusy(false);
-      }
-    });
-  }
-
-  async function onCart() {
-    if (!product || !variant) return;
-    await flight.current(async () => {
-      setBusy(true);
-      try {
-        let id = savedId;
-        if (!id) {
-          const saved = await savePiece({
-            data: {
-              title,
-              collectionId: collectionId || null,
-              productId: product.id,
-              variantId: variant.id,
-              ...(await savePayload()),
-              mockupUrl: bestMockup() || null,
-              garment: aop ? garment : undefined,
-            },
-          });
-          id = saved.id;
-          setSavedId(id);
-        }
-        await cartAdd({ data: { designId: id, variantId: variant.id } });
-        setNote("In the cart.");
-        void navigate({ to: "/cart" });
-      } catch (error) {
-        failed(error);
-      } finally {
-        setBusy(false);
-      }
-    });
-  }
+  const chat = useChatLink({ design, blank, onApplied: () => setTab("design") });
 
   const spotExtra = extraSpotCents(product, spots, aop, "extraRetailCents");
   const spotWholesale = extraSpotCents(product, spots, aop, "extraWholesaleCents");
@@ -534,8 +190,8 @@ export function Editor({ designId }: { designId: string }) {
           )
         ) : tab === "photo" ? (
           <PhotoView
-            photos={photosCurrent ? photos.photos : null}
-            stale={photos != null && !photosCurrent}
+            photos={pictures.photos}
+            stale={pictures.photosStale}
             drawn={mockupUrl}
             busy={photoBusy || busy}
             live={photoReady && !aop}
@@ -959,12 +615,7 @@ export function Editor({ designId }: { designId: string }) {
               onClick={() => {
                 const name = window.prompt("Collection name");
                 if (!name) return;
-                void addCollection({ data: { name } })
-                  .then((collection) => {
-                    setCollections((current) => [...current, collection]);
-                    setCollectionId(collection.id);
-                  })
-                  .catch((error) => failed(error));
+                keep.newCollection(name);
               }}
             >
               New collection
