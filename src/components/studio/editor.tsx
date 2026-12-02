@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,16 +14,13 @@ import "@/components/studio/studio-fonts.css";
 import { fitPng, loadPixels } from "@/lib/gfx/canvas";
 import { copy } from "@/lib/copy";
 import { compressDataUrl, readFileAsDataUrl } from "@/lib/images";
-import { AOP_DPI } from "@/lib/pod/aop-printful";
-import type { CatalogProduct, DesignLayer, PrintArea } from "@/lib/pod/types";
+import type { DesignLayer } from "@/lib/pod/types";
 import { formatMoney } from "@/lib/pod/money";
 import {
   addCollection,
   cartAdd,
-  getCatalogProduct,
   getStudioConfig,
   keepSpotFile,
-  listCatalog,
   makeMockup,
   myCollections,
   myDesign,
@@ -38,22 +35,12 @@ import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { useDesign } from "@/components/studio/use-design";
+import { useBlank } from "@/components/studio/use-blank";
+import { chatBlanks, demoHoodieId, keepPlacement, namedColors } from "@/lib/studio/blanks";
+import { studioErrorText } from "@/lib/studio/notes";
+import { printGround } from "@/lib/studio/ink";
 import { designVisualKey } from "@/lib/studio/design-key";
-import {
-  garmentInk,
-  printGround,
-  restoreInk,
-  restoreNote,
-  swapForAllOver,
-  swapNote,
-  type InkSwap,
-} from "@/lib/studio/ink";
-import {
-  AOP_ORDER_CLOSED,
-  canOrderProduct,
-  defaultGarment,
-  type GarmentDesign,
-} from "@/lib/studio/garments";
+import { AOP_ORDER_CLOSED, canOrderProduct } from "@/lib/studio/garments";
 import {
   canPublish,
   effectiveDpi,
@@ -81,22 +68,9 @@ import {
   type LocalDesign,
 } from "@/lib/studio/chat";
 
-type CatalogCard = {
-  id: string;
-  name: string;
-  type: string;
-  imageUrl?: string;
-  construction?: "placement" | "aop";
-};
-
 type Photos = { key: string; photos: { placement: string; url: string }[] };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-function errorText(error: unknown): string {
-  if (isUnauthorized(error)) return "Sign in to keep this. Your design stays right here while you do.";
-  return error instanceof Error ? error.message : "That did not land.";
-}
 
 function newId(kind: string): string {
   return `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -129,10 +103,24 @@ export function Editor({ designId }: { designId: string }) {
     arm,
     settle,
   } = design;
-  const [catalog, setCatalog] = useState<CatalogCard[]>([]);
-  const [product, setProduct] = useState<CatalogProduct | null>(null);
-  const [variantId, setVariantId] = useState("");
-  const [garment, setGarment] = useState<GarmentDesign | null>(null);
+  const [note, setNote] = useState("");
+  const blank = useBlank({ designId, design, onNote: setNote });
+  const {
+    catalog,
+    product,
+    chooseProduct,
+    variantId,
+    setVariantId,
+    variant,
+    colors,
+    sizes,
+    area,
+    areaFor,
+    aop,
+    placementTitle,
+    garment,
+    setGarment,
+  } = blank;
   const [printOverride, setPrintOverride] = useState(false);
   const [imageFacts, setImageFacts] = useState<ImageFacts[]>([]);
   const [title, setTitle] = useState("Night shift tee");
@@ -141,7 +129,6 @@ export function Editor({ designId }: { designId: string }) {
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
   const [mockupUrl, setMockupUrl] = useState("");
   const mockupStamp = useRef("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [tab, setTab] = useState<"design" | "photo" | "worn">("design");
@@ -165,32 +152,11 @@ export function Editor({ designId }: { designId: string }) {
       .catch(() => setPhotoReady(false));
   }, []);
 
-  /* ------------------------------------------------------------ catalog */
-
-  const chooseProduct = useCallback(async (productId: string, nextVariant?: string): Promise<CatalogProduct> => {
-    const detail = await getCatalogProduct({ data: { productId } });
-    setProduct(detail);
-    const variant = detail.variants.find((item) => item.id === nextVariant) ?? detail.variants[0];
-    setVariantId(variant?.id ?? "");
-    setPlacement((current) =>
-      detail.placements.some((item) => item.placement === current)
-        ? current
-        : (detail.placements[0]?.placement ?? "front"),
-    );
-    return detail;
-  }, [setPlacement]);
-
   useEffect(() => {
-    void listCatalog({ data: { offset: 0, limit: 24 } })
-      .then((page) => {
-        setCatalog(page.products);
-        if (!designId && page.products[0]) void chooseProduct(page.products[0].id);
-      })
-      .catch((error) => setNote(errorText(error)));
     void myCollections()
       .then(setCollections)
       .catch(() => setCollections([]));
-  }, [chooseProduct, designId]);
+  }, []);
 
   useEffect(() => {
     if (!designId) {
@@ -233,25 +199,11 @@ export function Editor({ designId }: { designId: string }) {
           mockupStamp.current = design.mockupUrl ? key : "";
           setMockupUrl(design.mockupUrl ?? "");
         })
-        .catch((error) => setNote(errorText(error)));
+        .catch((error) => setNote(studioErrorText(error)));
     }
-  }, [chooseProduct, designId, setLayers, setPlacement, setSelected, setSpotLayers]);
+  }, [chooseProduct, designId, setGarment, setLayers, setPlacement, setSelected, setSpotLayers]);
 
-  const variant = product?.variants.find((item) => item.id === variantId) ?? null;
-  const colorKey = (item: { color: string; colorCode?: string }) => item.colorCode ?? item.color;
-  const colors = product
-    ? [...new Map(product.variants.map((item) => [colorKey(item), item])).values()]
-    : [];
-  const sizes =
-    product?.variants.filter((item) => colorKey(item) === (variant ? colorKey(variant) : "")) ?? [];
-  const area: PrintArea = useMemo(
-    () =>
-      variant?.printAreas.find((item) => item.placement === placement) ??
-      variant?.printAreas[0] ?? { placement, widthIn: 12, heightIn: 16, dpi: AOP_DPI },
-    [placement, variant],
-  );
   const atLayerLimit = layers.length >= MAX_LAYERS;
-  const aop = product?.construction === "aop" && Boolean(product.aopTemplateId);
 
   /* ------------------------------------------------------------- layers */
 
@@ -321,7 +273,7 @@ export function Editor({ designId }: { designId: string }) {
       addArt(src, src);
       setNote("");
     } catch (error) {
-      setNote(errorText(error));
+      setNote(studioErrorText(error));
     }
   }
 
@@ -396,11 +348,7 @@ export function Editor({ designId }: { designId: string }) {
   const live = useRef({ placement, layers, spotLayers, selected, product, variant });
   live.current = { placement, layers, spotLayers, selected, product, variant };
 
-  const cheyBlankId = catalog.find((item) => /hoodie/i.test(`${item.type} ${item.name}`) && item.construction !== "aop")?.id ?? null;
-
-  function productColors(detail: CatalogProduct) {
-    return [...new Map(detail.variants.map((item) => [item.color, { name: item.color, hex: item.colorHex }])).values()];
-  }
+  const cheyBlankId = demoHoodieId(catalog);
 
   function chatCanvas(): Canvas {
     const now = live.current;
@@ -413,9 +361,9 @@ export function Editor({ designId }: { designId: string }) {
     const canvas = chatCanvas();
     return {
       blank: { id: now.product.id, name: now.product.name, type: now.product.type },
-      blanks: catalog.filter((item) => item.construction !== "aop").map((item) => ({ id: item.id, name: item.name, type: item.type })),
+      blanks: chatBlanks(catalog),
       color: now.variant?.color ?? "",
-      colors: productColors(now.product).map((color) => color.name),
+      colors: namedColors(now.product).map((color) => color.name),
       placement: canvas.placement,
       spots: now.product.placements.map((item) => ({ placement: item.placement, title: item.title })),
       selected: canvas.selected,
@@ -431,8 +379,8 @@ export function Editor({ designId }: { designId: string }) {
     return {
       canvas: chatCanvas(),
       blank: { id: now.product.id, name: now.product.name, type: now.product.type },
-      blanks: catalog.filter((item) => item.construction !== "aop").map((item) => ({ id: item.id, name: item.name, type: item.type })),
-      colors: productColors(now.product),
+      blanks: chatBlanks(catalog),
+      colors: namedColors(now.product),
     };
   }
 
@@ -453,16 +401,14 @@ export function Editor({ designId }: { designId: string }) {
       if (!card || card.construction === "aop") skipped.push("That blank isn't one the shop prints on.");
       else {
         detail = await chooseProduct(card.id, undefined);
-        placementNow = detail.placements.some((item) => item.placement === placementNow)
-          ? placementNow
-          : (detail.placements[0]?.placement ?? "front");
+        placementNow = keepPlacement(detail, placementNow);
         changed++;
       }
     }
     if (!detail) return { changed, skipped: [...skipped, "Pick a blank first."] };
     const colorOp = [...ops].reverse().find((op): op is Extract<ChatOp, { op: "set_color" }> => op.op === "set_color");
     if (colorOp) {
-      const match = matchGarmentColor(colorOp.color, productColors(detail));
+      const match = matchGarmentColor(colorOp.color, namedColors(detail));
       const size = live.current.variant?.size;
       const pick = match
         ? (detail.variants.find((item) => item.color === match.name && item.size === size) ??
@@ -473,7 +419,7 @@ export function Editor({ designId }: { designId: string }) {
         changed++;
       } else {
         skipped.push(
-          `The ${detail.name} doesn't come in ${colorOp.color.toLowerCase()}. It comes in ${productColors(detail).map((color) => color.name).join(", ")}.`,
+          `The ${detail.name} doesn't come in ${colorOp.color.toLowerCase()}. It comes in ${namedColors(detail).map((color) => color.name).join(", ")}.`,
         );
       }
     }
@@ -622,13 +568,6 @@ export function Editor({ designId }: { designId: string }) {
     return renderPrintFile(area, layers);
   }
 
-  function areaFor(key: string): PrintArea {
-    return (
-      variant?.printAreas.find((item) => item.placement === key) ??
-      variant?.printAreas[0] ?? { placement: key, widthIn: 12, heightIn: 16, dpi: AOP_DPI }
-    );
-  }
-
   // Every spot of this product that has art, in the product's own order.
   const spots = (product?.placements ?? [])
     .map((item) => ({
@@ -672,7 +611,7 @@ export function Editor({ designId }: { designId: string }) {
 
   function failed(error: unknown) {
     if (isUnauthorized(error)) setNeedSignIn(true);
-    setNote(errorText(error));
+    setNote(studioErrorText(error));
   }
 
   /** Printful's own photos of every printed spot. Null when Printful is still busy. */
@@ -914,49 +853,6 @@ export function Editor({ designId }: { designId: string }) {
   const activeDpi = active && activeFacts ? effectiveDpi(activeFacts, active, area) : undefined;
   const sharpUpTo = activeFacts ? activeFacts.widthPx / (want * 0.52 * Math.max(0.5, area.widthIn)) : undefined;
 
-  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink comes back.
-  // Null while the piece is on any other blank.
-  const inkSwap = useRef<InkSwap | null>(null);
-  // A saved piece opens on its own blank in the ink it was saved in.
-  const opening = useRef(Boolean(designId));
-  const latest = useRef({ layers, garment });
-  latest.current = { layers, garment };
-  const productId = product?.id;
-  const aopTemplateId = product?.aopTemplateId;
-
-  useEffect(() => {
-    if (!productId) return;
-    const opened = opening.current;
-    opening.current = false;
-    if (!aopTemplateId) {
-      const swap = inkSwap.current;
-      inkSwap.current = null;
-      if (!swap) return;
-      const back = restoreInk(latest.current.layers, swap);
-      if (back.restored > 0) {
-        setLayers(back.layers);
-        setNote(restoreNote(back.restored));
-      }
-      return;
-    }
-    const current = latest.current.garment;
-    const next = current?.templateId === aopTemplateId ? current : defaultGarment(aopTemplateId);
-    setGarment((now) => (now?.templateId === aopTemplateId ? now : next));
-    // Already on an all-over blank: the swap, if any, was made and told when the piece arrived.
-    if (inkSwap.current) return;
-    if (opened) {
-      inkSwap.current = {};
-      return;
-    }
-    const moved = swapForAllOver(latest.current.layers, garmentInk(next));
-    inkSwap.current = moved.swap;
-    const count = Object.keys(moved.swap).length;
-    if (count > 0) {
-      setLayers(moved.layers);
-      setNote(swapNote(count));
-    }
-  }, [productId, aopTemplateId, setLayers]);
-
   useEffect(() => {
     let cancel = false;
     void (async () => {
@@ -975,7 +871,6 @@ export function Editor({ designId }: { designId: string }) {
 
   /* ------------------------------------------------------------- render */
 
-  const placementTitle = product?.placements.find((item) => item.placement === placement)?.title ?? "Front";
   const signedOut = ai.signedOut;
 
   const stagePanel = (
@@ -1270,7 +1165,7 @@ export function Editor({ designId }: { designId: string }) {
                         })
                         .catch((error) => {
                           if (ai.refused(error)) setNote(copy.signInToDraw);
-                          else setNote(errorText(error));
+                          else setNote(studioErrorText(error));
                         });
                     }}
                   >
@@ -1338,7 +1233,7 @@ export function Editor({ designId }: { designId: string }) {
                   key={item.id}
                   type="button"
                   aria-pressed={product?.id === item.id}
-                  onClick={() => void chooseProduct(item.id).catch((error) => setNote(errorText(error)))}
+                  onClick={() => void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)))}
                   className={`studio-card flex w-32 shrink-0 flex-col border-2 p-1.5 text-left lg:w-full lg:flex-row lg:items-center lg:gap-2 ${product?.id === item.id ? "border-accent" : "border-line"}`}
                 >
                   {item.imageUrl ? (
