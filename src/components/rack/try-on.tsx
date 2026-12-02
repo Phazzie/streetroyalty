@@ -209,13 +209,7 @@ export function TryOn({
               </p>
             </>
           ) : locking ? (
-            <FaceLock
-              onDone={() => {
-                setLocking(false);
-                setFaceNote("Your face is saved. The mirror shows you now.");
-              }}
-              onCancel={() => setLocking(false)}
-            />
+            <FaceLock onDone={() => setLocking(false)} onCancel={() => setLocking(false)} />
           ) : step === "shown" ? (
             <>
               <p className="max-w-prose text-fg">
@@ -295,11 +289,12 @@ export function TryOn({
               )}
               {hasFace && step !== "dressing" ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="quiet" onClick={startLock}>
+                  <Button variant="quiet" className="h-11 px-3 text-sm" onClick={startLock}>
                     Change my photos
                   </Button>
                   <Button
                     variant="quiet"
+                    className="h-11 px-3 text-sm"
                     onClick={() => {
                       forgetFace();
                       setFaceNote("Your face photos are gone from this phone.");
