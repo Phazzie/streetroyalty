@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { copy } from "@/lib/copy";
 import { compressDataUrl, frameToDataUrl, readFileAsDataUrl } from "@/lib/images";
 import { useLab } from "@/lib/store";
-import { REQUIRED_SLOTS, type Slot } from "@/lib/types";
+import { REQUIRED_SLOTS, type CharacterRef, type Slot } from "@/lib/types";
 
 const WORDS = {
   title: "Your face",
@@ -31,13 +31,19 @@ const SLOT_NAME: Record<Slot, string> = {
 
 /**
  * Locks the visitor's face for try-on: three photos, by camera or upload. The photos are
- * shrunk and kept in the lab store on this device, which is where try-on reads them from.
+ * shrunk and held here until "Use these photos". Only then are they written to the store on
+ * this device, which is where try-on reads them from. "Not now" leaves nothing behind.
  */
 export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const titleId = useId();
   const fileId = useId();
-  const refs = useLab((state) => state.refs);
+  const saved = useLab((state) => state.refs);
   const setRef = useLab((state) => state.setRef);
+  /** The photos being taken. They start from any saved ones and are only saved on "Use these photos". */
+  const [refs, setRefs] = useState<CharacterRef[]>(() =>
+    saved.filter((ref) => REQUIRED_SLOTS.includes(ref.id)),
+  );
+  const latest = useRef(refs);
   const lockIn = useLab((state) => state.lockIn);
   const status = useLab((state) => state.status);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -88,10 +94,12 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
 
   async function savePhoto(dataUrl: string, target: Slot) {
     const image = await compressDataUrl(dataUrl);
-    setRef({ id: target, dataUrl: image, createdAt: Date.now() });
-    const next = REQUIRED_SLOTS.find(
-      (id) => id !== target && !useLab.getState().refs.some((ref) => ref.id === id),
-    );
+    const photo: CharacterRef = { id: target, dataUrl: image, createdAt: Date.now() };
+    // Two quick photos must not drop one, so the list is built from the latest copy, not a render's.
+    const after = [...latest.current.filter((ref) => ref.id !== target), photo];
+    latest.current = after;
+    setRefs(after);
+    const next = REQUIRED_SLOTS.find((id) => !after.some((ref) => ref.id === id));
     if (next) setSlot(next);
   }
 
@@ -121,7 +129,9 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
   }
 
   function finish() {
+    if (!ready) return;
     stopCamera();
+    for (const ref of refs) setRef(ref);
     lockIn();
     onDone();
   }

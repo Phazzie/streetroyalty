@@ -75,6 +75,17 @@ const THREE_FACES = [
   { id: "threequarter", dataUrl: "data:image/jpeg;base64,half" },
 ] as const;
 
+/** Uploads one photo per name into the open face lock, waiting until each shows in its slot. */
+async function addPhotos(names: string[]) {
+  const input = screen.getByTestId("face-photo");
+  for (const name of names) {
+    fireEvent.change(input, { target: { files: [new File(["x"], name, { type: "image/jpeg" })] } });
+    await waitFor(() =>
+      expect(document.querySelector(`img[src="data:image/jpeg;base64,${name}"]`)).not.toBeNull(),
+    );
+  }
+}
+
 function setFaces(refs: readonly { id: string; dataUrl: string }[]) {
   useLab.setState({ ready: true, refs: refs.map((ref) => ({ ...ref })) as never });
 }
@@ -208,29 +219,58 @@ describe("the fitting room", () => {
     expect(use.disabled).toBe(true);
     expect(screen.getByText("0 of 3. Still need Front, Side, Half turn.")).toBeTruthy();
 
-    const input = screen.getByTestId("face-photo");
-    for (const name of ["front", "side", "half"]) {
-      const before = useLab.getState().refs.length;
-      fireEvent.change(input, {
-        target: { files: [new File(["x"], name, { type: "image/jpeg" })] },
-      });
-      await waitFor(() => expect(useLab.getState().refs.length).toBe(before + 1));
-    }
+    await addPhotos(["front", "side", "half"]);
     expect(await screen.findByText("All three are in.")).toBeTruthy();
+    // Held on the page until the visitor says to use them.
+    expect(useLab.getState().refs).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use these photos" }));
+    expect(useLab.getState().lockIn).toHaveBeenCalledTimes(1);
     expect(
       useLab
         .getState()
         .refs.map((ref) => ref.id)
         .sort(),
     ).toEqual(["front", "side", "threequarter"]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Use these photos" }));
-    expect(useLab.getState().lockIn).toHaveBeenCalledTimes(1);
     expect(
       await screen.findByText("Your face is saved on this phone, so the mirror shows you."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "See it on you" })).toBeTruthy();
     expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing when the visitor stops part way with Not now", async () => {
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Use my face" }));
+    await addPhotos(["front", "side"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Forget my face" })).toBeNull();
+  });
+
+  it("keeps the saved face when changing photos is called off", async () => {
+    setFaces(THREE_FACES);
+    await room();
+    fireEvent.click(await screen.findByRole("button", { name: "Change my photos" }));
+    expect(await screen.findByText("All three are in.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Front, photo added" }));
+    await addPhotos(["new-front"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(useLab.getState().refs.find((ref) => ref.id === "front")?.dataUrl).toBe(FACE);
+  });
+
+  it("lets unfinished photos from before be forgotten", async () => {
+    setFaces([{ id: "front", dataUrl: FACE }]);
+    await room();
+
+    expect(await screen.findByRole("button", { name: "See it on the house model" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change my photos" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Forget my face" }));
+    expect(useLab.getState().refs).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Forget my face" })).toBeNull();
   });
 
   it("refuses a file that is not a photo", async () => {

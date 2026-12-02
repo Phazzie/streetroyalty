@@ -287,11 +287,14 @@ export function TryOn({
                   ) : null}
                 </div>
               )}
-              {hasFace && step !== "dressing" ? (
+              {/* Any saved face photo, even an unfinished set from the old lab, can be forgotten. */}
+              {labRefs.length > 0 && step !== "dressing" ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="quiet" className="h-11 px-3 text-sm" onClick={startLock}>
-                    Change my photos
-                  </Button>
+                  {hasFace ? (
+                    <Button variant="quiet" className="h-11 px-3 text-sm" onClick={startLock}>
+                      Change my photos
+                    </Button>
+                  ) : null}
                   <Button
                     variant="quiet"
                     className="h-11 px-3 text-sm"
