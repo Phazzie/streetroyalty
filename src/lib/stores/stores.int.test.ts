@@ -78,7 +78,7 @@ describe("the designer's own price", () => {
   it("is refused below the floor, so a piece never sells at a loss", async () => {
     const piece = await seedDesign("ada", { published: true });
     await expect(setPiecePrice("ada", piece.id, 1200)).rejects.toThrow(
-      /lowest price for this piece is \$17/,
+      /lowest price for this piece is \$18/,
     );
   });
 
@@ -177,6 +177,22 @@ describe("the split of a sale", () => {
     const started = await startCheckout("bo", STANDARD);
     const [line] = await splits(started.orderId);
     expect(line).toMatchObject({ house_bps: 1000, house_cents: 350 });
+  });
+
+  it("never counts test-mode orders as real money once the shop is live", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    await completeSandboxPayment("bo", started.orderId);
+    const practice = await earningsFor("ada");
+    expect(practice.practice).toBe(true);
+    expect(practice.owedCents).toBeGreaterThan(0);
+    vi.stubEnv("POD_MODE", "live");
+    expect(await earningsFor("ada")).toMatchObject({
+      practice: false,
+      owedCents: 0,
+      piecesSold: 0,
+    });
   });
 
   it("does not count canceled orders", async () => {

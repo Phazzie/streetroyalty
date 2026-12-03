@@ -5,17 +5,18 @@ const OPEN = { houseBps: 0, minKeepCents: 0 };
 
 describe("the price floor", () => {
   it("is the lowest whole-dollar price that does not lose money", () => {
-    // Making 1560. At $17: 1700 - 1560 - (49 + 30) = 61 kept. At $16: 1600 - 1560 - 76 < 0.
-    expect(floorCents(1560, OPEN)).toBe(1700);
-    expect(keepFor(1700, 1560, OPEN)).toBeGreaterThanOrEqual(0);
-    expect(keepFor(1600, 1560, OPEN)).toBeLessThan(0);
+    // Making 1560, plus the fee on $25 of shipping (73). At $18: 1800 - 1560 - (52 + 30) - 73 = 85.
+    // At $17: 1700 - 1560 - 79 - 73 < 0.
+    expect(floorCents(1560, OPEN)).toBe(1800);
+    expect(keepFor(1800, 1560, OPEN)).toBeGreaterThanOrEqual(0);
+    expect(keepFor(1700, 1560, OPEN)).toBeLessThan(0);
   });
 
   it("rises with the site's cut and the minimum a designer must keep", () => {
     const withCut = floorCents(1560, { houseBps: 2000, minKeepCents: 0 });
     const withKeep = floorCents(1560, { houseBps: 0, minKeepCents: 500 });
-    expect(withCut).toBeGreaterThan(1700);
-    expect(withKeep).toBeGreaterThan(1700);
+    expect(withCut).toBeGreaterThan(1800);
+    expect(withKeep).toBeGreaterThan(1800);
     expect(keepFor(withKeep, 1560, { houseBps: 0, minKeepCents: 500 })).toBeGreaterThanOrEqual(500);
     expect(withCut % 100).toBe(0);
   });
@@ -39,7 +40,7 @@ describe("the price a buyer pays", () => {
 
   it("never drops below the floor, even if the printer raised its price later", () => {
     expect(unitCents({ siteCents: 3500, makingCents: 1560, deltaCents: -3000, rules: OPEN })).toBe(
-      1700,
+      1800,
     );
   });
 });
@@ -96,6 +97,20 @@ describe("splitting an order", () => {
     );
     expect(two.reduce((sum, item) => sum + item.cardFeeCents, 0)).toBe(
       Math.round((3500 + 6303 + 845) * 0.029) + 30,
+    );
+  });
+
+  it("never leaves the designer owing: the house covers a short line", () => {
+    // A piece at its floor, shipped on its own for $40: the fee on shipping is more than the allowance.
+    const [line] = splitOrder(
+      [{ key: "a", quantity: 1, unitCents: 1800, makingCents: 1700 }],
+      0,
+      4000,
+    );
+    expect(line?.makerCents).toBe(0);
+    expect(line?.houseCents).toBeLessThan(0);
+    expect((line?.makingCents ?? 0) + (line?.cardFeeCents ?? 0) + (line?.houseCents ?? 0)).toBe(
+      1800,
     );
   });
 

@@ -16,6 +16,13 @@ function cents(value: number): number {
 
 export type PriceRules = { houseBps: number; minKeepCents: number };
 
+/**
+ * The card fee is also taken on shipping, which a piece's line pays its share of. The floor
+ * allows for the fee on this much shipping, so one piece shipped on its own still doesn't
+ * lose money. Shipping above it is rare; the house covers any gap (see splitOrder).
+ */
+export const SHIPPING_FEE_ALLOWANCE_CENTS = 2500;
+
 /** What the designer keeps from one piece at this price. It can be below zero. */
 export function keepFor(priceCents: number, makingCents: number, rules: PriceRules): number {
   const price = Math.max(0, cents(priceCents));
@@ -23,6 +30,7 @@ export function keepFor(priceCents: number, makingCents: number, rules: PriceRul
     price -
     Math.max(0, cents(makingCents)) -
     cardFee(price, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS) -
+    shareOf(SHIPPING_FEE_ALLOWANCE_CENTS, CARD_FEE_BPS) -
     shareOf(price, rules.houseBps)
   );
 }
@@ -93,7 +101,8 @@ export type LineSplit = {
  * Who gets what from each line of one order. The card fee is charged once on the whole
  * charge, shipping included. Each line pays the percent on its own price, and the rest of
  * the fee (the fixed part, and the percent on shipping) is shared out by each line's size,
- * so the lines always add up to the real fee. Shipping itself goes to the printer.
+ * so the lines always add up to the real fee. Shipping itself goes to the printer. A line
+ * never leaves the designer below zero; the house covers the gap.
  */
 export function splitOrder(
   lines: readonly SplitLine[],
@@ -124,7 +133,11 @@ export function splitOrder(
     const gross = grosses[index] ?? 0;
     const making = cents(line.makingCents) * quantity;
     const fee = gross > 0 ? (own[index] ?? 0) + (shares[index] ?? 0) : 0;
-    const house = shareOf(gross, houseBps);
+    const cut = shareOf(gross, houseBps);
+    // A designer is never left owing: if a line comes up short (big shipping on a piece
+    // priced at the floor), the house takes the gap out of its own share.
+    const short = Math.max(0, making + fee + cut - gross);
+    const house = cut - short;
     return {
       key: line.key,
       quantity,

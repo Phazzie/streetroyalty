@@ -124,6 +124,8 @@ export async function recordSaleSplits(
 export type Earnings = {
   /** Owed from paid orders. Nothing has been paid out: payouts are record-only for now. */
   owedCents: number;
+  /** True while the shop is in test mode: these are practice orders, not money owed. */
+  practice: boolean;
   piecesSold: number;
   /** Orders started but not paid yet. */
   waitingCents: number;
@@ -131,6 +133,8 @@ export type Earnings = {
 };
 
 export async function earningsFor(ownerId: string): Promise<Earnings> {
+  // Test-mode orders never count as real money. In test mode they show, marked as practice.
+  const practice = readPodMode(process.env) === "sandbox";
   const sql = await getSql();
   const rows = await sql<{ paid: boolean; cents: number | string; pieces: number | string }>`
     select (o.payment_status = 'paid') as paid,
@@ -139,12 +143,14 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
     from sale_splits s
     join orders o on o.id = s.order_id
     where s.maker_id = ${ownerId} and s.store_kind = 'designer' and o.status <> 'canceled'
+      and o.sandbox = ${practice}
     group by (o.payment_status = 'paid')
   `;
   const paid = rows.find((row) => row.paid === true);
   const waiting = rows.find((row) => row.paid !== true);
   return {
     owedCents: Number(paid?.cents ?? 0),
+    practice,
     piecesSold: Number(paid?.pieces ?? 0),
     waitingCents: Number(waiting?.cents ?? 0),
     payouts: readStoreSettings().payouts,
