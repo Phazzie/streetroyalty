@@ -90,6 +90,7 @@ describe("server functions", () => {
   it("refuses a signed-out caller on every route that spends on xAI, Claude or Recraft", () => {
     const paid = [
       "cleanUpArt",
+      "ideaCards",
       "lookAtArt",
       "generateArt",
       "generateLook",

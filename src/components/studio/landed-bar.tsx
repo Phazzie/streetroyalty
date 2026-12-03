@@ -1,0 +1,109 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useAiPrompt } from "@/components/ai/use-paid-ai";
+import { Button } from "@/components/ui/button";
+import type { Studio } from "@/components/studio/use-studio";
+import type { StudioStart } from "@/lib/studio/ideas";
+
+/**
+ * The short way to finish on a phone: the look's name, the one AI picture it may still
+ * need, and Publish, all above the piece. The full studio stays below for anything else.
+ */
+export function LandedBar({
+  studio,
+  start,
+  onBack,
+}: {
+  studio: Studio;
+  start: StudioStart;
+  onBack: () => void;
+}) {
+  const ai = useAiPrompt();
+  const { title, setTitle, onPublish } = studio.keep;
+  const { busy, note } = studio.status;
+  const art = start.kind === "idea" ? start.card.art : null;
+  const [drawing, setDrawing] = useState(false);
+  const [drawn, setDrawn] = useState(false);
+  const [artNote, setArtNote] = useState("");
+
+  async function draw() {
+    if (!art || drawing) return;
+    setDrawing(true);
+    setArtNote("");
+    const failed = await studio.chat.drawArt(art);
+    setDrawing(false);
+    if (failed) setArtNote(failed);
+    else setDrawn(true);
+  }
+
+  return (
+    <section
+      aria-label="Your look"
+      className="border-2 border-ink bg-surface p-3 sticker-shadow lg:col-span-3 lg:flex lg:items-end lg:gap-4"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <p className="tag">Your look</p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-sm font-bold text-muted underline-offset-4 hover:underline"
+          >
+            ← Other looks
+          </button>
+        </div>
+        <label htmlFor="landed-title" className="sr-only">
+          Name
+        </label>
+        <input
+          id="landed-title"
+          value={title}
+          maxLength={60}
+          onChange={(event) => setTitle(event.target.value)}
+          className="mt-2 w-full border-b-2 border-line bg-transparent pb-1 font-display text-2xl leading-none tracking-tight uppercase focus:border-accent focus:outline-none"
+        />
+        {start.kind === "idea" ? (
+          <p className="mt-2 text-sm text-muted">{start.card.pitch}</p>
+        ) : null}
+        {start.kind === "logo" ? (
+          <p className="mt-2 text-sm text-muted">
+            Your logo is on. Drag it, pinch it, or clean it up below.
+          </p>
+        ) : null}
+        {art && !drawn ? (
+          <p className="mt-2 text-sm text-fg">
+            This look has a picture to draw: <span className="text-accent">{art.idea}</span>
+          </p>
+        ) : null}
+        {artNote ? (
+          <p role="status" className="mt-2 text-sm text-pipe">
+            {artNote}
+          </p>
+        ) : null}
+        {note ? (
+          <p role="status" className="mt-2 text-sm text-fg">
+            {note}
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-3 grid gap-2 lg:mt-0 lg:w-72">
+        {art && !drawn ? (
+          ai.signedOut ? null : (
+            <Button variant="ghost" disabled={drawing} onClick={() => void draw()}>
+              {drawing ? "Drawing it…" : "Draw the picture · 1 AI picture"}
+            </Button>
+          )
+        ) : null}
+        {ai.signedOut ? (
+          <Button asChild>
+            <Link to="/login">Sign in to publish</Link>
+          </Button>
+        ) : (
+          <Button disabled={busy} onClick={() => void onPublish()}>
+            {busy ? "Working…" : "Publish it"}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}

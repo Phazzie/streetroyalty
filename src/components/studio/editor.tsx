@@ -1,18 +1,39 @@
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { DesignChat } from "@/components/studio/design-chat";
+import { LandedBar } from "@/components/studio/landed-bar";
 import { LayersPanel } from "@/components/studio/studio-layers";
-import { BlanksPanel, KeepPanel, PiecePanel, PrintCheckPanel } from "@/components/studio/studio-panels";
+import {
+  BlanksPanel,
+  KeepPanel,
+  PiecePanel,
+  PrintCheckPanel,
+} from "@/components/studio/studio-panels";
 import { StagePanel } from "@/components/studio/studio-stage";
+import { useStartLanding } from "@/components/studio/use-start-landing";
 import { useStudio } from "@/components/studio/use-studio";
+import type { StudioStart } from "@/lib/studio/ideas";
 import "@/components/studio/studio-fonts.css";
 
 /**
  * The desktop studio. All of its state and actions live in useStudio; this file only
  * lays the panels out. On a phone the same panels stack, in the order the classes set.
  */
-export function Editor({ designId, pieceId = "" }: { designId: string; pieceId?: string }) {
+export function Editor({
+  designId,
+  pieceId = "",
+  start = null,
+  onBack,
+}: {
+  designId: string;
+  pieceId?: string;
+  /** A look picked on the start screen, put on the fresh piece once its blank opens. */
+  start?: StudioStart | null;
+  /** Back to the start screen's looks. */
+  onBack?: () => void;
+}) {
   const ai = useAiPrompt();
   const studio = useStudio(designId, pieceId);
+  useStartLanding(studio, start);
   const { product, aop } = studio.blank;
   const { arm } = studio.design;
   const { chat } = studio;
@@ -23,9 +44,12 @@ export function Editor({ designId, pieceId = "" }: { designId: string; pieceId?:
       onPointerDownCapture={arm}
       onKeyDownCapture={arm}
     >
+      {start ? <LandedBar studio={studio} start={start} onBack={onBack ?? (() => {})} /> : null}
+
       {ai.signedOut ? (
         <p className="order-7 border-2 border-line bg-surface px-3 py-2 text-sm text-muted lg:order-none lg:col-span-3">
-          Design as much as you like signed out. Sign in when you want to save it, see it worn, make AI art or buy it.
+          Design as much as you like signed out. Sign in when you want to save it, see it worn, make
+          AI art or buy it.
         </p>
       ) : null}
 
