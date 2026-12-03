@@ -311,10 +311,11 @@ export async function syncCatalog(options: {
         // A bad key or Printful asking to slow down affects every product, so the run stops.
         if (error instanceof CatalogReadError && (error.status === 401 || error.status === 403 || error.status === 429)) throw error;
         // Anything else is this product's trouble: note it, send it to the back of the
-        // queue and carry on, so one broken product never blocks the rest.
+        // queue and carry on, so one broken product never blocks the rest. Its time is set
+        // just past stale, so it stays due and is tried again on the next run, after the rest.
         report.failed = (report.failed ?? 0) + 1;
         console.error("catalog detail", row.product_id, error);
-        await sql`update pod_catalog set detailed_at = ${now} where product_id = ${row.product_id}`;
+        await sql`update pod_catalog set detailed_at = ${new Date(stale.getTime() - 1000)} where product_id = ${row.product_id}`;
       }
     }
   } catch (error) {

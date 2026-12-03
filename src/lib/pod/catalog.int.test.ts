@@ -196,6 +196,18 @@ describe("keeping runs safe", () => {
     expect(second).toMatchObject({ detailed: 1, shown: 2 });
   });
 
+  it("keeps a piece whose weekly refresh failed due, so old prices aren't kept another week", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    printfulHas([catalogProduct(71)]);
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ error: { message: "Internal" } }, { status: 500 })));
+    const failed = await syncCatalog({ reader: reader(), now: new Date("2026-12-09T06:00:00Z") });
+    expect(failed).toMatchObject({ detailed: 0, failed: 1, shown: 1 });
+    printfulHas([catalogProduct(71)]);
+    const retried = await syncCatalog({ reader: reader(), now: new Date("2026-12-09T07:00:00Z") });
+    expect(retried).toMatchObject({ listed: 0, detailed: 1 });
+  });
+
   it("stops the whole run when Printful turns the key away", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     printfulHas(LINEUP);
