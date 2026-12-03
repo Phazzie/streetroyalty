@@ -1,7 +1,8 @@
 #!/bin/sh
 # Portable check used by Vercel, Bitbucket Pipelines, and Depot.
 # Each step is an npm script so a runner only needs Node and this repo.
-# Browser checks (npm run test:browser, npm run e2e) need Chromium and run in their own job.
+# Browser checks (npm run test:browser, npm run e2e) need Chromium and run in their own job:
+# .github/workflows/browser-checks.yml on every pull request and every push to main.
 set -eu
 cd "$(dirname "$0")/.."
 npm run lint

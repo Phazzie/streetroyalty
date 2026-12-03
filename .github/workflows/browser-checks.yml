@@ -1,0 +1,51 @@
+name: Browser checks
+
+# The click-through journeys (sign up, design a tee, check out, see the order) and the
+# print-file checks in real Chromium. `npm run ci`, which Vercel runs on every deploy,
+# skips these because they need a browser, so without this job nothing runs them.
+#
+# Everything here is practice mode: sandbox printing, sandbox payments, a throwaway
+# in-memory database and no AI keys. No secrets are needed and nothing is spent.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push cancels the run for the previous push.
+concurrency:
+  group: browser-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Print files in a real browser
+        run: npm run test:browser
+      - name: Build the app the way it ships
+        run: npm run build
+      - name: Journeys against the built app, on a phone and a laptop
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -37,7 +37,7 @@ export const designChat = createServerFn({ method: "POST" })
     const thought = await thinkChat(systemPrompt(), [
       ...data.history.map((line) => ({ role: line.role, content: line.text })),
       { role: "user" as const, content: turnPrompt(data.context, data.message) },
-    ]);
+    ], context.userId);
     const answer = thought ? parseAnswer(thought.raw) : null;
     if (!answer) return { ok: false, kind: "missed" };
     return { ok: true, ...answer, textLeft: await remaining("text", context.userId) };

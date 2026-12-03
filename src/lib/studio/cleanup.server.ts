@@ -91,7 +91,7 @@ const NO_KEY: Refusal = {
 };
 
 /** Claude's look at the picture, or the rules' guess when Claude can't help. */
-export async function choosePlan(facts: PictureFacts, preview: Picture): Promise<CleanPlan> {
+export async function choosePlan(facts: PictureFacts, preview: Picture, userId?: string): Promise<CleanPlan> {
   const image: ClaudeImage = {
     mediaType: preview.mime as ClaudeImage["mediaType"],
     data: Buffer.from(preview.bytes).toString("base64"),
@@ -102,6 +102,7 @@ export async function choosePlan(facts: PictureFacts, preview: Picture): Promise
     images: [image],
     maxTokens: 1500,
     effort: "low",
+    userId,
   });
   return (answer ? parsePlan(answer.text, facts) : null) ?? rulesPlan(facts);
 }
@@ -115,7 +116,7 @@ export async function lookAtPicture(userId: string, input: { preview?: unknown; 
   if (!(await count("clean-look", LOOK_CAP, userId)).ok) {
     return { ok: false, kind: "limit", message: "That's today's clean-ups used up. They come back tomorrow." };
   }
-  const plan = await choosePlan(facts, preview);
+  const plan = await choosePlan(facts, preview, userId);
   return { ok: true, plan, steps: planSteps(plan, facts) };
 }
 

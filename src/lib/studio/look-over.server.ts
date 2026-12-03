@@ -101,6 +101,7 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
     images: pictures,
     maxTokens: 2500,
     effort: "low",
+    userId,
   });
   const layers = new Map(facts.spots.flatMap((spot) => spot.layers.map((layer) => [layer.id, spot.placement] as const)));
   const look = answer ? parseLookOver(answer.text, { layers, firstSpot: facts.spots[0]!.placement }) : null;
