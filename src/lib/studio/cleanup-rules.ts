@@ -271,13 +271,16 @@ export function parsePlan(raw: string, facts: PictureFacts): CleanPlan | null {
     // Too small to print a full front sharp, so it gets sharpened whatever it looks like.
     return { path: facts.colors <= 10 ? "flat" : "photo", cut: false, say: say || rulesPlan(facts).say, famous, by: "claude" };
   }
+  const crop = path === "keep" ? null : readCrop(parsed.crop);
   return {
     path,
-    cut: path === "drawing" ? true : path === "keep" || seeThrough ? false : parsed.cut === true,
+    // A see-through border says nothing about what a crop keeps, so with a crop the cut
+    // stands until the studio has looked at the cropped part.
+    cut: path === "drawing" ? true : path === "keep" || (seeThrough && !crop) ? false : parsed.cut === true,
     say: say || rulesPlan(facts).say,
     famous: /^(none|no|n\/a|null)$/i.test(famous) ? "" : famous,
     by: "claude",
-    crop: path === "keep" ? null : readCrop(parsed.crop),
+    crop,
   };
 }
 

@@ -142,6 +142,10 @@ describe("reading Claude's choice", () => {
     const plan = parsePlan('{"path":"flat","cut":true,"crop":[0.1,0.08,0.9,0.7],"say":"A logo in a screenshot."}', facts());
     expect(plan?.crop).toEqual([0.1, 0.08, 0.9, 0.7]);
     expect(parsePlan('{"path":"flat","cut":true,"crop":[0,0,1,1],"say":"x"}', facts())?.crop).toBeNull();
+    // A see-through margin around an opaque logo: the cut stands for the cropped part.
+    const margin = facts({ clearEdge: 1 });
+    expect(parsePlan('{"path":"flat","cut":true,"crop":[0.2,0.2,0.8,0.8],"say":"x"}', margin)?.cut).toBe(true);
+    expect(parsePlan('{"path":"flat","cut":true,"say":"x"}', margin)?.cut).toBe(false);
     expect(parsePlan('{"path":"flat","cut":true,"crop":[0.5,0,0.55,1],"say":"x"}', facts())?.crop).toBeNull();
     expect(parsePlan('{"path":"flat","cut":true,"crop":"top half","say":"x"}', facts())?.crop).toBeNull();
     expect(parsePlan('{"path":"drawing","cut":false,"say":"Pen on paper."}', facts())).toMatchObject({ path: "drawing", cut: true });

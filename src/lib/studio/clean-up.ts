@@ -118,24 +118,29 @@ export async function cleanUpLayer(original: string, onStep?: (words: string) =>
   // big picture that needs nothing else is still made, and a small part may need enlarging.
   let source = original;
   let steps = look.steps;
-  if (look.plan.crop) {
+  let plan = look.plan;
+  if (plan.crop) {
     onStep?.("Trimming the edges");
-    const cropped = cropPixels(await loadPixels(original, 4096), look.plan.crop);
+    const cropped = cropPixels(await loadPixels(original, 4096), plan.crop);
     source = fitPng(cropped, SEND_CHARS);
-    steps = planSteps(look.plan, { width: cropped.width, height: cropped.height, clearEdge: facts.clearEdge });
+    // The cut is decided on what the crop kept: a part already see-through all round
+    // needs no cut, whatever the border around it was.
+    const kept = readFacts(cropPixels(small, plan.crop), cropped);
+    if (plan.path !== "drawing" && kept.clearEdge >= 0.9) plan = { ...plan, cut: false };
+    steps = planSteps(plan, { width: cropped.width, height: cropped.height, clearEdge: kept.clearEdge });
   }
   if (steps.length === 0) {
     // A crop alone still goes on the layer, so it is fitted to the layer size limit too.
     const layer = source === original ? { src: original, ...size } : await toLayer(source);
-    return { ok: true, plan: look.plan, steps: [], microUsd: 0, ...layer };
+    return { ok: true, plan, steps: [], microUsd: 0, ...layer };
   }
 
-  onStep?.(look.plan.path === "drawing" ? "Lifting it off the paper" : look.plan.path === "photo" ? "Sharpening it" : "Tracing clean lines");
-  const image = await prepare(source, look.plan, steps);
+  onStep?.(plan.path === "drawing" ? "Lifting it off the paper" : plan.path === "photo" ? "Sharpening it" : "Tracing clean lines");
+  const image = await prepare(source, plan, steps);
   if (typeof image !== "string") return image;
   const done = await cleanUpArt({ data: { image, steps } });
   if (!done.ok) return done;
   onStep?.("Putting it on the piece");
   const layer = await toLayer(await collect(done));
-  return { ok: true, plan: look.plan, steps: done.steps, microUsd: done.microUsd, ...layer };
+  return { ok: true, plan, steps: done.steps, microUsd: done.microUsd, ...layer };
 }

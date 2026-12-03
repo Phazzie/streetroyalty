@@ -28,7 +28,17 @@ vi.mock("@/lib/gfx/canvas", () => ({
   loadPixels: async (src: string, edge: number) => {
     const { width, height } = sizeOf(src);
     const scale = Math.min(1, edge / Math.max(width, height));
-    return blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), src.startsWith("opaque"));
+    const out = blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), src.startsWith("opaque"));
+    // "margin:": an opaque square in the middle fifth to four-fifths, see-through around it.
+    if (src.startsWith("margin")) {
+      for (let y = 0; y < out.height; y += 1) {
+        for (let x = 0; x < out.width; x += 1) {
+          const inside = x >= out.width * 0.2 && x < out.width * 0.8 && y >= out.height * 0.2 && y < out.height * 0.8;
+          if (inside) out.data.fill(255, (y * out.width + x) * 4, (y * out.width + x) * 4 + 4);
+        }
+      }
+    }
+    return out;
   },
   scalePixels: (pixels: Pixels, scale: number) =>
     blank(Math.round(pixels.width * scale), Math.round(pixels.height * scale), pixels.data[3] === 255),
@@ -67,6 +77,22 @@ describe("Claude's crop", () => {
     const steps = ["crispUpscale", "removeBackground"];
     expect(mocks.cleanUpArt).toHaveBeenCalledWith({ data: { image: "png:707x530", steps } });
     expect(done).toMatchObject({ ok: true, steps });
+  });
+});
+
+describe("the cut with a crop", () => {
+  it("stands for an opaque logo inside a see-through margin", async () => {
+    mocks.lookAtArt.mockResolvedValue({ ok: true, plan: plan({ cut: true, crop: [0.2, 0.2, 0.8, 0.8] }), steps: ["vectorize"] });
+    const done = await cleanUpLayer("margin:1000x1000");
+    expect(mocks.cleanUpArt).toHaveBeenCalledWith({ data: { image: "png:600x600", steps: ["removeBackground", "vectorize"] } });
+    expect(done).toMatchObject({ ok: true, plan: { cut: true } });
+  });
+
+  it("is dropped when the part kept is already see-through all round", async () => {
+    mocks.lookAtArt.mockResolvedValue({ ok: true, plan: plan({ cut: true, crop: [0.1, 0.1, 0.9, 0.9] }), steps: ["vectorize"] });
+    const done = await cleanUpLayer("margin:1000x1000");
+    expect(mocks.cleanUpArt).toHaveBeenCalledWith({ data: { image: "png:800x800", steps: ["vectorize"] } });
+    expect(done).toMatchObject({ ok: true, plan: { cut: false } });
   });
 });
 
