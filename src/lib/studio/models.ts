@@ -42,7 +42,10 @@ export type DesignSummary = {
 export type ShopPiece = DesignSummary & {
   /** Every spot that carries art, front first. The price already counts each one. */
   placements: string[];
-  sizes: { variantId: string; label: string; retailCents: number }[];
+  /** makingCents is what the printer charges for that size, when it is known. */
+  sizes: { variantId: string; label: string; retailCents: number; makingCents: number | null }[];
+  /** Whose store it sells in, and the site's cut today, for "where the money goes". */
+  store: { kind: "house" | "designer"; houseBps: number };
   colorways: Colorway[];
   activeColorwayId: string | null;
   materialNote: string | null;

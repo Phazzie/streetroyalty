@@ -262,6 +262,9 @@ function ProductPage() {
                 <MoneySplit
                   retailCents={size?.retailCents ?? piece.retailCents}
                   productType={piece.productType}
+                  makingCents={size?.makingCents ?? null}
+                  storeKind={piece.store.kind}
+                  houseBps={piece.store.houseBps}
                 />
               </div>
             </div>

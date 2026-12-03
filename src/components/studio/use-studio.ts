@@ -27,7 +27,13 @@ export function useStudio(designId: string, pieceId = "") {
   // Every spot of this product that has art, in the product's own order.
   const spots = printedSpots(blank.product, design.placement, design.layers, design.spotLayers);
   const check = usePrintCheck({ design, blank, spots });
-  const actions = useLayerActions({ design, area: blank.area, factsFor: check.factsFor, onNote: status.setNote });
+  const actions = useLayerActions({
+    design,
+    area: blank.area,
+    factsFor: check.factsFor,
+    onNote: status.setNote,
+    hasSpot: (spot) => blank.product?.placements.some((item) => item.placement === spot) ?? false,
+  });
   useStudioKeys({ design, actions });
   // Which picture of the piece is showing: the design itself, photos of it, or it worn.
   const [tab, setTab] = useState<StudioTab>("design");

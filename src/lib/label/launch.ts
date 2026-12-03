@@ -42,6 +42,9 @@ export const LABEL_MAKER = {
   bio: "The label's own pieces. Crown never came off.",
 } as const;
 
+/** The label's own shops. Their stores are house stores: what a sale leaves goes to the house. */
+export const HOUSE_MAKER_IDS: ReadonlySet<string> = new Set([LABEL_MAKER.id]);
+
 const LIME = "#d6ff3c";
 const PINK = "#ff2d95";
 const CREAM = "#f5ebdd";

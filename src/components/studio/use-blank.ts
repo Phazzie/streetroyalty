@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { CatalogProduct, PrintArea } from "@/lib/pod/types";
 import { getCatalogProduct, listCatalog } from "@/lib/studio/api";
 import {
@@ -30,23 +30,49 @@ export function useBlank({
   design: DesignState;
   onNote: (text: string) => void;
 }) {
-  const { placement, setPlacement, layers, setLayers } = design;
+  const { placement, setPlacement, layers, setLayers, pick, setPick } = design;
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
+  // The full detail of the picked blank. The pick itself lives with the design, so undo
+  // can bring it back; this follows it.
   const [product, setProduct] = useState<CatalogProduct | null>(null);
-  const [variantId, setVariantId] = useState("");
-  const [garment, setGarment] = useState<GarmentDesign | null>(null);
+  const details = useRef(new Map<string, CatalogProduct>());
+  const { variantId, garment } = pick;
+
+  const loadDetail = useCallback(async (productId: string): Promise<CatalogProduct> => {
+    const known = details.current.get(productId);
+    if (known) return known;
+    const detail = await getCatalogProduct({ data: { productId } });
+    details.current.set(productId, detail);
+    return detail;
+  }, []);
+
+  // Both keep the same pick when nothing changes, so following the blank after an undo
+  // is never recorded as a new edit (which would wipe the redo steps).
+  const setVariantId = useCallback(
+    (id: string) => setPick((now) => (now.variantId === id ? now : { ...now, variantId: id })),
+    [setPick],
+  );
+
+  const setGarment = useCallback(
+    (next: SetStateAction<GarmentDesign | null>) =>
+      setPick((now) => {
+        const garment = typeof next === "function" ? next(now.garment) : next;
+        return garment === now.garment ? now : { ...now, garment };
+      }),
+    [setPick],
+  );
 
   /** Puts the piece on another blank. Resolves with the blank's full detail. */
   const chooseProduct = useCallback(
     async (productId: string, nextVariant?: string): Promise<CatalogProduct> => {
-      const detail = await getCatalogProduct({ data: { productId } });
+      const detail = await loadDetail(productId);
       setProduct(detail);
       const variant = detail.variants.find((item) => item.id === nextVariant) ?? detail.variants[0];
-      setVariantId(variant?.id ?? "");
+      setPick((now) => ({ ...now, productId: detail.id, variantId: variant?.id ?? "" }));
       setPlacement((current) => keepPlacement(detail, current));
       return detail;
     },
-    [setPlacement],
+    [loadDetail, setPick, setPlacement],
   );
 
   // A fresh piece starts on the piece picked on the All pieces screen, else on the
@@ -71,6 +97,20 @@ export function useBlank({
       })
       .catch((error) => note.current(studioErrorText(error)));
   }, [chooseProduct, designId, pieceId]);
+
+  // Undo or redo can put the design back on another blank: fetch that blank's detail to match.
+  useEffect(() => {
+    if (!pick.productId || pick.productId === product?.id) return;
+    let live = true;
+    void loadDetail(pick.productId)
+      .then((detail) => {
+        if (live) setProduct(detail);
+      })
+      .catch((error) => note.current(studioErrorText(error)));
+    return () => {
+      live = false;
+    };
+  }, [loadDetail, pick.productId, product?.id]);
 
   // The picker always offers the piece on screen, even one from beyond the house shelf.
   const offered = useMemo<CatalogCard[]>(() => {
@@ -97,13 +137,17 @@ export function useBlank({
 
   /* ------------------------------------------------- all-over ink swap */
 
-  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink comes back.
-  // Null while the piece is on any other blank.
-  const inkSwap = useRef<InkSwap | null>(null);
+  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink
+  // comes back. It lives in the pick, so undo and redo bring it back with the layers it
+  // describes: following a blank through history then finds nothing left to swap.
+  const setInkSwap = useCallback(
+    (inkSwap: InkSwap | null) => setPick((now) => (now.inkSwap === inkSwap ? now : { ...now, inkSwap })),
+    [setPick],
+  );
   // A saved piece opens on its own blank in the ink it was saved in.
   const opening = useRef(Boolean(designId));
-  const latest = useRef({ layers, garment });
-  latest.current = { layers, garment };
+  const latest = useRef({ layers, garment, inkSwap: pick.inkSwap });
+  latest.current = { layers, garment, inkSwap: pick.inkSwap };
   const productId = product?.id;
   const aopTemplateId = product?.aopTemplateId;
 
@@ -112,9 +156,9 @@ export function useBlank({
     const opened = opening.current;
     opening.current = false;
     if (!aopTemplateId) {
-      const swap = inkSwap.current;
-      inkSwap.current = null;
+      const swap = latest.current.inkSwap;
       if (!swap) return;
+      setInkSwap(null);
       const back = restoreInk(latest.current.layers, swap);
       if (back.restored > 0) {
         setLayers(back.layers);
@@ -126,19 +170,19 @@ export function useBlank({
     const next = current?.templateId === aopTemplateId ? current : defaultGarment(aopTemplateId);
     setGarment((now) => (now?.templateId === aopTemplateId ? now : next));
     // Already on an all-over blank: the swap, if any, was made and told when the piece arrived.
-    if (inkSwap.current) return;
+    if (latest.current.inkSwap) return;
     if (opened) {
-      inkSwap.current = {};
+      setInkSwap({});
       return;
     }
     const moved = swapForAllOver(latest.current.layers, garmentInk(next));
-    inkSwap.current = moved.swap;
+    setInkSwap(moved.swap);
     const count = Object.keys(moved.swap).length;
     if (count > 0) {
       setLayers(moved.layers);
       note.current(swapNote(count));
     }
-  }, [productId, aopTemplateId, setLayers]);
+  }, [productId, aopTemplateId, setGarment, setInkSwap, setLayers]);
 
   return {
     catalog: offered,

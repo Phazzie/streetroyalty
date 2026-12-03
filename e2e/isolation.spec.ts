@@ -21,14 +21,10 @@ test("one account cannot see or reach another account's design, cart or order", 
   await page.getByRole("button", { name: "Shipping rates" }).click();
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
-
-  // What Ada's bag adds up to now, so the end can check Bo's shopping never touched it.
-  // Read from the page rather than typed in here, so a price change doesn't break the check.
+  // What Ada's bag adds up to now. Bo's shopping must not change it.
   await page.goto("/cart");
-  const adaTotal = page.getByText(/before shipping/);
-  await expect(adaTotal).toBeVisible();
-  const adaBefore = (await adaTotal.textContent())?.trim() ?? "";
-  expect(adaBefore).toMatch(/^\$\d/);
+  const adaTotal = (await page.getByText(/\$[\d,.]+ before shipping/).first().textContent())?.trim() ?? "";
+  expect(adaTotal).toMatch(/before shipping/);
 
   // Bo signs up in a separate browser with no shared cookies.
   const context = await browser.newContext();
@@ -56,7 +52,7 @@ test("one account cannot see or reach another account's design, cart or order", 
   await expect(bo.getByRole("heading", { name: "Cart" })).toBeVisible();
   await expect(bo.getByRole("main").getByText(title)).toBeVisible();
   await page.goto("/cart");
-  await expect(page.getByText(/before shipping/)).toHaveText(adaBefore);
+  await expect(page.getByText(adaTotal, { exact: true }).first()).toBeVisible();
 
   await context.close();
 });

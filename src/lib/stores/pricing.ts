@@ -1,0 +1,153 @@
+/**
+ * Store prices and the split of a sale. Pure, whole cents, safe on the client.
+ *
+ * A designer sets one price for a piece. It is kept as an amount on top of the site price
+ * (price_delta_cents), so a bigger size still costs what the printer adds for it. The floor
+ * is the lowest whole-dollar price where the designer keeps at least the minimum after the
+ * making cost, the card fee and the site's cut.
+ */
+import { CARD_FEE_BPS, CARD_FEE_FIXED_CENTS, cardFee, shareOf } from "../made/math.ts";
+
+const MAX_CENTS = 10_000_000;
+
+function cents(value: number): number {
+  return Number.isFinite(value) ? Math.round(value) : 0;
+}
+
+export type PriceRules = { houseBps: number; minKeepCents: number };
+
+/**
+ * The card fee is also taken on shipping, which a piece's line pays its share of. The floor
+ * allows for the fee on this much shipping, so one piece shipped on its own still doesn't
+ * lose money. Shipping above it is rare; the house covers any gap (see splitOrder).
+ */
+export const SHIPPING_FEE_ALLOWANCE_CENTS = 2500;
+
+/** What the designer keeps from one piece at this price. It can be below zero. */
+export function keepFor(priceCents: number, makingCents: number, rules: PriceRules): number {
+  const price = Math.max(0, cents(priceCents));
+  return (
+    price -
+    Math.max(0, cents(makingCents)) -
+    cardFee(price, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS) -
+    shareOf(SHIPPING_FEE_ALLOWANCE_CENTS, CARD_FEE_BPS) -
+    shareOf(price, rules.houseBps)
+  );
+}
+
+/** The lowest whole-dollar price that keeps at least the minimum. */
+export function floorCents(makingCents: number, rules: PriceRules): number {
+  const need = Math.max(0, cents(rules.minKeepCents));
+  let low = 0;
+  let high = MAX_CENTS;
+  if (keepFor(high, makingCents, rules) < need) return high;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (keepFor(middle, makingCents, rules) >= need) high = middle;
+    else low = middle + 1;
+  }
+  return Math.ceil(low / 100) * 100;
+}
+
+/**
+ * The price a buyer pays for one piece in one size: the site price plus the designer's
+ * change, never below the floor. The floor catches a printer price rise after the
+ * designer set their price.
+ */
+export function unitCents(input: {
+  siteCents: number;
+  makingCents: number;
+  deltaCents: number;
+  rules: PriceRules;
+}): number {
+  const asked = cents(input.siteCents) + cents(input.deltaCents);
+  return Math.min(MAX_CENTS, Math.max(asked, floorCents(input.makingCents, input.rules)));
+}
+
+/** What making one piece costs, from the printer's price. Falls back to the markup estimate. */
+export function makingCentsOf(input: {
+  wholesaleCents: number | null | undefined;
+  extraWholesaleCents: number;
+  siteCents: number;
+  markup: number;
+}): number {
+  if (input.wholesaleCents != null && Number.isFinite(input.wholesaleCents)) {
+    return cents(input.wholesaleCents) + cents(input.extraWholesaleCents);
+  }
+  const factor = Number.isFinite(input.markup) && input.markup >= 1 ? input.markup : 1;
+  return Math.round(cents(input.siteCents) / factor);
+}
+
+export type SplitLine = {
+  key: string;
+  quantity: number;
+  unitCents: number;
+  makingCents: number;
+};
+
+export type LineSplit = {
+  key: string;
+  quantity: number;
+  unitCents: number;
+  grossCents: number;
+  makingCents: number;
+  cardFeeCents: number;
+  houseBps: number;
+  houseCents: number;
+  makerCents: number;
+};
+
+/**
+ * Who gets what from each line of one order. The card fee is charged once on the whole
+ * charge, shipping included. Each line pays the percent on its own price, and the rest of
+ * the fee (the fixed part, and the percent on shipping) is shared out by each line's size,
+ * so the lines always add up to the real fee. Shipping itself goes to the printer. A line
+ * never leaves the designer below zero; the house covers the gap.
+ */
+export function splitOrder(
+  lines: readonly SplitLine[],
+  houseBps: number,
+  shippingCents = 0,
+): LineSplit[] {
+  const grosses = lines.map(
+    (line) => cents(line.unitCents) * Math.max(0, Math.round(line.quantity)),
+  );
+  const subtotal = grosses.reduce((sum, gross) => sum + gross, 0);
+  const own = grosses.map((gross) => (gross > 0 ? shareOf(gross, CARD_FEE_BPS) : 0));
+  const total =
+    subtotal > 0
+      ? cardFee(subtotal + Math.max(0, cents(shippingCents)), CARD_FEE_BPS, CARD_FEE_FIXED_CENTS)
+      : 0;
+  const shared = Math.max(0, total - own.reduce((sum, fee) => sum + fee, 0));
+  const shares = grosses.map((gross) =>
+    subtotal > 0 ? Math.floor((shared * gross) / subtotal) : 0,
+  );
+  let spare = shared - shares.reduce((sum, share) => sum + share, 0);
+  for (let index = 0; spare > 0 && index < shares.length; index += 1) {
+    if ((grosses[index] ?? 0) <= 0) continue;
+    shares[index] = (shares[index] ?? 0) + 1;
+    spare -= 1;
+  }
+  return lines.map((line, index) => {
+    const quantity = Math.max(0, Math.round(line.quantity));
+    const gross = grosses[index] ?? 0;
+    const making = cents(line.makingCents) * quantity;
+    const fee = gross > 0 ? (own[index] ?? 0) + (shares[index] ?? 0) : 0;
+    const cut = shareOf(gross, houseBps);
+    // A designer is never left owing: if a line comes up short (big shipping on a piece
+    // priced at the floor), the house takes the gap out of its own share.
+    const short = Math.max(0, making + fee + cut - gross);
+    const house = cut - short;
+    return {
+      key: line.key,
+      quantity,
+      unitCents: cents(line.unitCents),
+      grossCents: gross,
+      makingCents: making,
+      cardFeeCents: fee,
+      houseBps,
+      houseCents: house,
+      makerCents: gross - making - fee - house,
+    };
+  });
+}

@@ -22,13 +22,32 @@ describe("where the money goes", () => {
     expect(screen.getByText("Estimate")).toBeTruthy();
     const bar = screen.getByRole("img");
     expect(bar.getAttribute("aria-label")).toBe(
-      "Making it $21.82, The card fee $1.69, What is left $24.49",
+      "Making it $21.82, The card fee $1.69, The label $24.49",
     );
-    expect(screen.getByText(/Maker payouts are not switched on yet/)).toBeTruthy();
-    expect(screen.getByText(/goes to Street Royalty/)).toBeTruthy();
+    expect(screen.getByText(/goes to the label/)).toBeTruthy();
     expect(screen.getByText(/The blank hoodie and the print/)).toBeTruthy();
     // The "Do the math" page is gone, so nothing links to it.
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("uses the printer's price for a designer's piece, and says the share is owed, not paid", async () => {
+    config.mockResolvedValue({ markup: 2.2, currency: "USD", podMode: "sandbox" });
+    render(
+      <MoneySplit
+        retailCents={4500}
+        productType="Tee"
+        makingCents={1560}
+        storeKind="designer"
+        houseBps={1000}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("Where the money goes")).toBeTruthy());
+    expect(screen.queryByText("Estimate")).toBeNull();
+    // 4500 - 1560 making - (131 + 30) card fee - 450 site cut = 2329 for the designer.
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
+      "Making it $15.60, The card fee $1.61, The site $4.50, The designer $23.29",
+    );
+    expect(screen.getByText(/owed, not paid/)).toBeTruthy();
   });
 
   it("shows nothing when the markup can not be read", async () => {

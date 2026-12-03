@@ -30,11 +30,14 @@ export function useLayerActions({
   area,
   factsFor,
   onNote,
+  hasSpot = () => true,
 }: {
   design: DesignState;
   area: PrintArea;
   factsFor: (id: string) => ImageFacts | undefined;
   onNote: (text: string) => void;
+  /** Whether the blank on screen prints this spot. Art asked for on a spot the blank lost lands on screen instead. */
+  hasSpot?: (spot: string) => boolean;
 }) {
   const { layers, setLayers, setSelected, active, originals, arm } = design;
   // The words field of the picked layer, so a new line of words opens ready to type.
@@ -58,20 +61,21 @@ export function useLayerActions({
     }, 30);
   }
 
-  /** Puts a picture on the spot. `original` is the untouched picture a print effect starts over from. */
-  function addArt(src: string, original: string) {
-    if (layers.length >= MAX_LAYERS) {
-      onNote("Eight layers is the limit.");
-      return;
-    }
+  /**
+   * Puts a picture on a spot: the one on screen, or `spot` when the art was asked for
+   * there. `original` is the untouched picture a print effect starts over from. Says
+   * where it landed: "moved" when the blank changed and no longer has `spot`, so the art
+   * went on the spot on screen instead; "full" when the target already holds eight layers.
+   */
+  function addArt(src: string, original: string, spot?: string): ArtLanding {
     arm();
     const id = newId("img");
+    const lost = spot !== undefined && !hasSpot(spot);
+    const landed = design.addLayer(newImageLayer(id, src), lost ? undefined : spot);
+    if (landed === "full") return landed;
     originals.current.set(id, original);
-    setLayers((current) => {
-      if (current.length >= MAX_LAYERS) return current;
-      return [...current, newImageLayer(id, src)];
-    });
-    setSelected(id);
+    if (landed === "here") setSelected(id);
+    return lost ? "moved" : landed;
   }
 
   async function onUpload(file: File | undefined) {
@@ -91,8 +95,7 @@ export function useLayerActions({
       // Kept as large as the upload limit allows, so it prints sharp at a bigger size.
       const keepsAlpha = /^image\/(png|webp|gif)$/.test(file.type);
       const src = keepsAlpha ? fitPng(await loadPixels(raw, 2400)) : await compressDataUrl(raw, 2400, 0.9);
-      addArt(src, src);
-      onNote("");
+      onNote(addArt(src, src) === "full" ? "Eight layers is the limit." : "");
     } catch (error) {
       onNote(studioErrorText(error));
     }
@@ -132,6 +135,9 @@ export function useLayerActions({
 }
 
 export type LayerActions = ReturnType<typeof useLayerActions>;
+
+/** Where a picture went: the spot on screen, a spot put away, the spot on screen because the asked-for one is gone, or nowhere. */
+export type ArtLanding = "here" | "away" | "moved" | "full";
 
 /**
  * The studio's keyboard: undo and redo, copy and drop the picked layer, Escape to let go
