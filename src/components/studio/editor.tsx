@@ -10,9 +10,9 @@ import "@/components/studio/studio-fonts.css";
  * The desktop studio. All of its state and actions live in useStudio; this file only
  * lays the panels out. On a phone the same panels stack, in the order the classes set.
  */
-export function Editor({ designId }: { designId: string }) {
+export function Editor({ designId, pieceId = "" }: { designId: string; pieceId?: string }) {
   const ai = useAiPrompt();
-  const studio = useStudio(designId);
+  const studio = useStudio(designId, pieceId);
   const { product, aop } = studio.blank;
   const { arm } = studio.design;
   const { chat } = studio;

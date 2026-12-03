@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyProduct,
+  dtgSpots,
+  groupFor,
+  pricedSummary,
+  readPrices,
+  readVariants,
+  REASONS,
+  retailFromCents,
+  shapeForGroup,
+  sizeRange,
+  spotTitle,
+} from "./catalog-rules.ts";
+import { catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
+
+describe("which group a Printful product belongs to", () => {
+  it.each([
+    ["T-SHIRT", "Unisex Staple T-Shirt", "tees"],
+    ["HOODIE", "Unisex Premium Pullover Hoodie", "hoodies"],
+    ["SWEATSHIRT", "Unisex Crew Neck Sweatshirt", "sweatshirts"],
+    ["", "Unisex Fleece Sweatpants", "bottoms"],
+    ["", "Men's Long Sleeve Shirt", "long-sleeves"],
+    ["", "Unisex Tank Top", "tanks"],
+    ["", "Youth Heavy Blend Hoodie", "kids"],
+    ["", "Baby Short Sleeve One Piece", "kids"],
+    ["", "Large Organic Tote Bag", "bags"],
+    ["", "Unisex Windbreaker Jacket", "jackets"],
+    ["", "Distressed Dad Hat", "hats"],
+    ["", "Women's Crop Top", "tees"],
+    ["T-SHIRT", "Unisex Staple T-Shirt | Bella + Canvas 3001", "tees"],
+    ["HOODIE", "Unisex Sponge Fleece Hoodie | Bella+Canvas 3719", "hoodies"],
+    ["", "Large Canvas Tote", "bags"],
+  ])("%s %s is %s", (type, name, group) => {
+    expect(groupFor(type, name)).toBe(group);
+  });
+
+  it("is nothing for things that are not clothing or bags", () => {
+    expect(groupFor("MUG", "White Glossy Mug")).toBeNull();
+    expect(groupFor("POSTER", "Enhanced Matte Paper Poster")).toBeNull();
+    expect(groupFor("", "Sweatshirt Blanket")).toBeNull();
+    expect(groupFor("", "Pet Hoodie")).toBeNull();
+    expect(groupFor("", "Ankle Socks")).toBeNull();
+    expect(groupFor("CANVAS", "Canvas (in)")).toBeNull();
+    // An all-over hoodie is clothing; it is left out later, for how it is printed.
+    expect(groupFor("", "All-Over Print Hoodie")).toBe("hoodies");
+  });
+
+  it("draws each group as a garment the sandbox knows", () => {
+    expect(shapeForGroup("hoodies")).toBe("hoodie");
+    expect(shapeForGroup("bottoms")).toBe("jogger");
+    expect(shapeForGroup("tanks")).toBe("tee");
+    expect(shapeForGroup("long-sleeves")).toBe("longsleeve");
+    expect(shapeForGroup("sweatshirts")).toBe("crew");
+    expect(shapeForGroup("jackets")).toBe("trackjacket");
+    expect(shapeForGroup("bags")).toBe("tote");
+    expect(shapeForGroup("hats")).toBe("hat");
+  });
+});
+
+describe("the spots the studio can print", () => {
+  it("keeps DTG picture spots, skips labels, embroidery and a spot that clashes with one taken", () => {
+    const spots = dtgSpots(catalogProduct(71) as unknown as Record<string, unknown>);
+    expect(spots.map((spot) => spot.placement)).toEqual(["front", "back", "sleeve_left"]);
+    expect(spots[2]?.title).toBe("Left sleeve");
+  });
+
+  it("names a spot it has no title for", () => {
+    expect(spotTitle("pocket_area")).toBe("Pocket");
+    expect(spotTitle("lower_hem")).toBe("Lower hem");
+    expect(spotTitle("")).toBe("Print");
+  });
+});
+
+describe("deciding a product", () => {
+  it("shows a DTG tee with its spots, colours and sizes", () => {
+    const verdict = classifyProduct(catalogProduct(71));
+    expect(verdict).toMatchObject({ id: "71", printable: true, reason: "" });
+    expect(verdict?.summary).toMatchObject({
+      group: "tees",
+      brand: "Bella + Canvas",
+      sizes: ["S", "M"],
+      colors: [
+        { name: "Black", hex: "#0c0c0c" },
+        { name: "White", hex: "#ffffff" },
+      ],
+    });
+  });
+
+  it.each([
+    [catalogProduct(1, { is_discontinued: true }), REASONS.discontinued],
+    [catalogProduct(2, { type: "MUG", name: "White Glossy Mug" }), REASONS.notClothing],
+    [catalogProduct(3, { techniques: [{ key: "sublimation" }], name: "All-Over Print Hoodie" }), REASONS.allOver],
+    [catalogProduct(4, { techniques: [{ key: "cut_sew" }] }), REASONS.allOver],
+    [catalogProduct(5, { techniques: [{ key: "embroidery" }], name: "Dad Hat" }), REASONS.embroidery],
+    [catalogProduct(6, { techniques: [{ key: "dtfilm" }] }), REASONS.otherTechnique],
+    [catalogProduct(7, { placements: [{ placement: "label_inside", technique: "dtg" }] }), REASONS.noSpots],
+    [catalogProduct(8, { placements: [{ placement: "front", technique: "dtg", layers: [{ type: "text" }] }] }), REASONS.noSpots],
+  ])("leaves out %#: %s", (raw, reason) => {
+    const verdict = classifyProduct(raw);
+    expect(verdict).toMatchObject({ printable: false, reason, summary: null });
+  });
+
+  it("skips anything that is not a product", () => {
+    expect(classifyProduct(null)).toBeNull();
+    expect(classifyProduct({ name: "no id" })).toBeNull();
+    expect(classifyProduct([1, 2])).toBeNull();
+  });
+});
+
+describe("prices and variants", () => {
+  const summary = classifyProduct(catalogProduct(71))!.summary!;
+  const prices = readPrices(catalogPrices(71, [12.5, 12.5, 13.5, 14]).data);
+  const variants = readVariants(catalogVariants(71).data, prices, summary.spots);
+
+  it("reads the DTG price of each variant and each spot's surcharge, ignoring embroidery", () => {
+    expect(prices.variants.get("7101")).toBe(1250);
+    expect(prices.variants.get("7104")).toBe(1400);
+    expect(prices.spots.get("back")).toBe(595);
+    expect(prices.spots.has("embroidery_chest_left")).toBe(false);
+    expect(prices.titles.get("back")).toBe("Back");
+  });
+
+  it("keeps each variant's print areas for the studio's spots only", () => {
+    expect(variants).toHaveLength(4);
+    expect(variants[0]).toMatchObject({ id: "7101", size: "S", color: "Black", hex: "#0c0c0c", cents: 1250 });
+    expect(variants[0]?.areas.map((area) => area.placement)).toEqual(["front", "back", "sleeve_left"]);
+  });
+
+  it("drops a variant Printful gives no DTG price for", () => {
+    const partial = readPrices(catalogPrices(71, [12.5]).data);
+    expect(readVariants(catalogVariants(71).data, partial, summary.spots).map((item) => item.id)).toEqual(["7101"]);
+  });
+
+  it("puts the surcharges and the starting price on the summary", () => {
+    const priced = pricedSummary(summary, prices, variants);
+    expect(priced.fromCents).toBe(1250);
+    expect(priced.spots).toEqual([
+      { placement: "front", title: "Front" },
+      { placement: "back", title: "Back", extraCents: 595 },
+      { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
+    ]);
+    expect(retailFromCents(priced, 2.2)).toBe(2800);
+    expect(retailFromCents({}, 2.2)).toBeNull();
+  });
+
+  it("counts the front as the print the variant price pays for when every spot has a price", () => {
+    const every = { ...prices, spots: new Map([["front", 595], ["back", 595], ["sleeve_left", 249]]) };
+    expect(pricedSummary(summary, every, variants).spots).toEqual([
+      { placement: "front", title: "Front" },
+      { placement: "back", title: "Back", extraCents: 595 },
+      { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
+    ]);
+    const noFront = { ...summary, spots: summary.spots.filter((spot) => spot.placement !== "front") };
+    expect(pricedSummary(noFront, every, variants).spots).toEqual([
+      { placement: "back", title: "Back" },
+      { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
+    ]);
+  });
+
+  it("reads nothing from a shape it doesn't know", () => {
+    expect(readPrices(null).variants.size).toBe(0);
+    expect(readVariants({ nope: true }, prices, summary.spots)).toEqual([]);
+  });
+
+  it("says a size range plainly", () => {
+    expect(sizeRange(["S", "M", "L", "3XL"])).toBe("S to 3XL");
+    expect(sizeRange(["One size"])).toBe("One size");
+    expect(sizeRange([])).toBe("");
+  });
+});

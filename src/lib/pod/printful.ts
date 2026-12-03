@@ -1,4 +1,5 @@
 import { AOP_DPI, aopOnSale, PRINTFUL_AOP } from "./aop-printful.ts";
+import { pieceProduct, type PiecesSource } from "./catalog-product.ts";
 import { HOUSE_BLANKS, houseBlankByPrintfulId, houseVariantIds } from "./house-blanks.ts";
 import { aopFieldsFor, isPrintfulPlacementProduct } from "./garment-map.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
@@ -19,6 +20,8 @@ export type PrintfulClientOptions = {
    * pieces and the all-over pieces: the products the studio knows how to make.
    */
   catalog?: readonly string[];
+  /** Synced Printful pieces beyond the house blanks, read from the shop's own copy of the catalog. */
+  pieces?: PiecesSource;
 };
 
 /** The products the studio sells on Printful. All-over pieces only while `aopOnSale()`. */
@@ -434,6 +437,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       return { products, total: catalog.length, offset, limit } satisfies CatalogPage;
     },
     async getProduct(productId) {
+      // A synced piece beyond the house blanks: the DTG spots and priced variants the sync read.
+      if (options.pieces && !houseBlankByPrintfulId(productId)) {
+        const piece = await options.pieces.piece(productId);
+        if (piece) return pieceProduct(piece, markup);
+      }
       const envelope = await request(`/v2/catalog-products/${encodeURIComponent(productId)}`);
       const raw = asRecord(payloadOf(envelope));
       if (!raw) throw new PodError(`Printful product ${productId} was not found`, 404);

@@ -19,11 +19,13 @@ import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import type { CartLine } from "./models.ts";
 import { designSpots, fileUrl, spotExtraCents, sumCents, type DesignRow } from "./shared.server.ts";
 
+export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick another one from All pieces.";
+
 /**
  * Refuses a piece the printer cannot make yet. A known all-over id stays closed
  * until its panel files exist. Anything else is ordered only when it is a
- * sandbox placement blank, or a Printful product whose techniques are placement
- * prints. A bare catalog number is not enough.
+ * sandbox placement blank, or a Printful product the catalog sync found
+ * printable. A bare catalog number is not enough.
  */
 function printerNow() {
   return activePrinter(readPodMode(process.env));
@@ -58,6 +60,10 @@ async function assertOrderable(productId: string): Promise<void> {
     }
     return;
   }
+  // Beyond the house blanks, only a piece the catalog sync found printable: DTG spots,
+  // priced variants, still listed by Printful. Embroidery and all-over pieces never are.
+  const { catalogPiece } = await import("../pod/catalog.server.ts");
+  if (!(await catalogPiece(productId))) throw new Error(PIECE_NOT_PRINTABLE);
   const product = await getPodProvider().getProduct(productId);
   const techniques = product.techniques.map((item) => item.key);
   if (product.construction === "aop" || !isPrintfulPlacementProduct(productId, techniques)) {

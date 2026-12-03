@@ -13,7 +13,7 @@ import { truncateAll } from "../../test/db.ts";
 import { PRINTFUL_TEE, fakePrintful } from "../../test/msw/printful.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 import { pngDataUrl } from "../../test/png.ts";
-import { RECIPIENT, seedDesign, seedUser } from "../../test/seed.ts";
+import { RECIPIENT, seedCatalogPiece, seedDesign, seedUser } from "../../test/seed.ts";
 import { STRIPE_WEBHOOK_SECRET, stripeEvent } from "../../test/webhooks.ts";
 
 /**
@@ -48,6 +48,7 @@ function stripeSession(session: Record<string, unknown>) {
 
 async function cartWithTee(userId = "ada") {
   await seedUser(userId, `${userId}@example.com`);
+  await seedCatalogPiece();
   const design = await seedDesign(userId, PRINTFUL_TEE);
   await addToCart(userId, design.id, PRINTFUL_TEE.variantId);
   return design;

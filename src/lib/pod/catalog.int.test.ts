@@ -1,0 +1,236 @@
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getSql } from "../db.ts";
+import { catalogPiece, catalogStatus, listPieces, pieceForVariant, syncCatalog } from "./catalog.server.ts";
+import { createCatalogReader } from "./catalog-reader.server.ts";
+import { REASONS } from "./catalog-rules.ts";
+import { truncateAll } from "../../test/db.ts";
+import { catalogPage, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
+import { seenTo, server } from "../../test/msw/server.ts";
+
+const API = "https://api.printful.com/v2/catalog-products";
+
+/** Printful with these products; each printable one has four priced variants. */
+function printfulHas(products: ReturnType<typeof catalogProduct>[], options: { pageSize?: number } = {}) {
+  const pageSize = options.pageSize ?? 100;
+  server.use(
+    http.get(API, ({ request }) => {
+      const url = new URL(request.url);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      return HttpResponse.json(catalogPage(products.slice(offset, offset + pageSize), products.length, offset));
+    }),
+    http.get(`${API}/:id/prices`, ({ params }) => HttpResponse.json(catalogPrices(Number(params.id)))),
+    http.get(`${API}/:id/catalog-variants`, ({ params }) => HttpResponse.json(catalogVariants(Number(params.id)))),
+  );
+}
+
+const reader = () => createCatalogReader({ apiKey: "pf-test-key", pauseMs: 0 });
+
+const LINEUP = [
+  catalogProduct(71),
+  catalogProduct(146, { type: "HOODIE", name: "Unisex Heavy Blend Hoodie" }),
+  catalogProduct(19, { type: "MUG", name: "White Glossy Mug" }),
+  catalogProduct(388, { techniques: [{ key: "sublimation" }], name: "All-Over Print Hoodie" }),
+  catalogProduct(206, { techniques: [{ key: "embroidery" }], name: "Dad Hat" }),
+  catalogProduct(12, { is_discontinued: true }),
+];
+
+beforeEach(async () => {
+  await truncateAll();
+});
+
+describe("reading Printful's catalog", () => {
+  it("shows the pieces the studio can print, with prices, and says why the rest are left out", async () => {
+    printfulHas(LINEUP);
+    const report = await syncCatalog({ reader: reader() });
+    expect(report).toMatchObject({ listed: 6, printfulTotal: 6, detailed: 2, shown: 2, leftOut: 4 });
+    expect(report.error).toBeUndefined();
+
+    const pieces = await listPieces();
+    expect(pieces.map((piece) => [piece.id, piece.group, piece.fromCents])).toEqual([
+      ["146", "hoodies", 1250],
+      ["71", "tees", 1250],
+    ]);
+
+    const status = await catalogStatus();
+    expect(status).toMatchObject({ printfulTotal: 6, shown: 2, waiting: 0 });
+    expect(status.leftOut).toEqual(
+      expect.arrayContaining([
+        { reason: REASONS.notClothing, count: 1, names: ["White Glossy Mug"] },
+        { reason: REASONS.allOver, count: 1, names: ["All-Over Print Hoodie"] },
+        { reason: REASONS.embroidery, count: 1, names: ["Dad Hat"] },
+        { reason: REASONS.discontinued, count: 1, names: ["Unisex Tee 12"] },
+      ]),
+    );
+    expect(status.lastReport?.shown).toBe(2);
+    // Only printable pieces cost a detail read.
+    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(2);
+  });
+
+  it("opens one piece with its variants, and finds a piece by one of its variants", async () => {
+    printfulHas(LINEUP);
+    await syncCatalog({ reader: reader() });
+    const piece = await catalogPiece("71");
+    expect(piece?.variants.map((variant) => variant.id)).toEqual(["7101", "7102", "7103", "7104"]);
+    expect(piece?.summary.spots.find((spot) => spot.placement === "back")?.extraCents).toBe(595);
+    expect(await pieceForVariant("7103")).toBe("71");
+    expect(await pieceForVariant("999999")).toBeNull();
+    expect(await pieceForVariant("71'; drop table pod_catalog; --")).toBeNull();
+    expect(await catalogPiece("19")).toBeNull();
+    expect(await catalogPiece("not-a-number")).toBeNull();
+  });
+
+  it("pages through a long list", async () => {
+    const many = Array.from({ length: 250 }, (_, index) => catalogProduct(1000 + index));
+    printfulHas(many);
+    const report = await syncCatalog({ reader: reader(), detailBudget: 3 });
+    expect(report).toMatchObject({ listed: 250, printfulTotal: 250, detailed: 3, shown: 3 });
+    expect((await catalogStatus()).waiting).toBe(247);
+  });
+
+  it("reads the rest of the details on the next run, without listing again the same day", async () => {
+    printfulHas(LINEUP);
+    const first = new Date("2026-12-03T06:00:00Z");
+    await syncCatalog({ reader: reader(), now: first, detailBudget: 1 });
+    expect((await catalogStatus()).waiting).toBe(1);
+    const lists = () => seenTo("api.printful.com").filter((call) => new URL(call.url).pathname === "/v2/catalog-products").length;
+    const before = lists();
+    const second = await syncCatalog({ reader: reader(), now: new Date("2026-12-03T07:00:00Z") });
+    expect(second).toMatchObject({ listed: 0, detailed: 1, shown: 2 });
+    expect(lists()).toBe(before);
+  });
+
+  it("drops a piece Printful no longer lists", async () => {
+    printfulHas(LINEUP);
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    printfulHas(LINEUP.filter((item) => item.id !== 146));
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-02T06:00:00Z") });
+    expect((await listPieces()).map((piece) => piece.id)).toEqual(["71"]);
+    expect(await catalogPiece("146")).toBeNull();
+    const gone = (await catalogStatus()).leftOut.find((group) => group.reason === REASONS.gone);
+    expect(gone?.names).toEqual(["Unisex Heavy Blend Hoodie"]);
+  });
+
+  it("leaves out a piece Printful gives no priced sizes for", async () => {
+    printfulHas([catalogProduct(71)]);
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ data: { currency: "USD", product: { placements: [] }, variants: [] } })));
+    const report = await syncCatalog({ reader: reader() });
+    expect(report).toMatchObject({ shown: 0, leftOut: 1 });
+    expect((await catalogStatus()).leftOut[0]?.reason).toBe(REASONS.noVariants);
+  });
+
+  it("reads a piece again once Printful prices it, without waiting a week", async () => {
+    printfulHas([catalogProduct(71)]);
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ data: { currency: "USD", product: { placements: [] }, variants: [] } })));
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    expect(await listPieces()).toEqual([]);
+    printfulHas([catalogProduct(71)]);
+    const report = await syncCatalog({ reader: reader(), now: new Date("2026-12-02T06:00:00Z") });
+    expect(report).toMatchObject({ detailed: 1, shown: 1 });
+  });
+});
+
+describe("keeping runs safe", () => {
+  it("does nothing without a Printful key", async () => {
+    expect(await syncCatalog({ reader: null })).toMatchObject({ skipped: "no-key", shown: 0 });
+  });
+
+  it("waits half an hour between runs unless forced, and never runs twice at once", async () => {
+    printfulHas(LINEUP);
+    const now = new Date("2026-12-03T06:00:00Z");
+    await syncCatalog({ reader: reader(), now });
+    expect(await syncCatalog({ reader: reader(), now: new Date("2026-12-03T06:10:00Z") })).toMatchObject({ skipped: "recent" });
+    expect((await syncCatalog({ reader: reader(), now: new Date("2026-12-03T06:10:00Z"), force: true })).skipped).toBeUndefined();
+
+    const sql = await getSql();
+    await sql`update pod_catalog_state set lock_until = ${new Date("2026-12-03T09:05:00Z")} where id = 1`;
+    expect(await syncCatalog({ reader: reader(), now: new Date("2026-12-03T09:00:00Z"), force: true })).toMatchObject({ skipped: "running" });
+    // A lock left by a run that died expires.
+    expect((await syncCatalog({ reader: reader(), now: new Date("2026-12-03T09:06:00Z") })).skipped).toBeUndefined();
+  });
+
+  it("stops reading details at the deadline and finishes cleanly", async () => {
+    printfulHas(LINEUP);
+    const report = await syncCatalog({ reader: reader(), deadline: Date.now() - 1 });
+    expect(report).toMatchObject({ listed: 6, detailed: 0, shown: 0 });
+    expect((await catalogStatus()).waiting).toBe(2);
+  });
+
+  it("records a Printful failure instead of throwing, and keeps what it had", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    printfulHas(LINEUP);
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    server.use(http.get(API, () => HttpResponse.json({ error: { message: "Bad key" } }, { status: 401 })));
+    const report = await syncCatalog({ reader: reader(), now: new Date("2026-12-02T06:00:00Z") });
+    expect(report.error).toBe("Bad key");
+    expect(report.shown).toBe(2);
+    expect((await listPieces()).length).toBe(2);
+  });
+
+  it("waits when Printful asks it to slow down", async () => {
+    printfulHas([catalogProduct(71)]);
+    let first = true;
+    server.use(
+      http.get(`${API}/71/prices`, () => {
+        if (!first) return HttpResponse.json(catalogPrices(71));
+        first = false;
+        return new HttpResponse(null, { status: 429, headers: { "retry-after": "0.01" } });
+      }),
+    );
+    expect(await syncCatalog({ reader: reader() })).toMatchObject({ shown: 1 });
+  });
+});
+
+describe("reading prices", () => {
+  it("reads every page of variant prices, so later colours keep their price", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get(`${API}/71/prices`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
+        seen.push(String(offset));
+        const ids = Array.from({ length: offset === 0 ? 100 : 20 }, (_, index) => offset + index + 1);
+        return HttpResponse.json({
+          data: {
+            currency: "USD",
+            product: { id: 71, placements: [] },
+            variants: ids.map((id) => ({ id, techniques: [{ technique_key: "dtg", price: "10.00" }] })),
+          },
+          paging: { total: 120, offset, limit: 100 },
+        });
+      }),
+    );
+    const prices = (await reader().prices("71")) as { variants: unknown[]; currency: string };
+    expect(seen).toEqual(["0", "100"]);
+    expect(prices.variants).toHaveLength(120);
+    expect(prices.currency).toBe("USD");
+  });
+});
+
+describe("GET /api/cron/catalog", () => {
+  type Handler = (ctx: { request: Request; params: Record<string, string> }) => Promise<Response>;
+  async function call(authorization?: string): Promise<Response> {
+    const { Route } = await import("@/routes/api/cron/catalog.ts");
+    const get = (Route as unknown as { options: { server: { handlers: { GET: Handler } } } }).options.server.handlers.GET;
+    return get({
+      request: new Request("https://streetroyalty.test/api/cron/catalog", {
+        headers: authorization ? { authorization } : {},
+      }),
+      params: {},
+    });
+  }
+
+  it("refuses everything while CRON_SECRET is unset", async () => {
+    delete process.env.CRON_SECRET;
+    expect((await call("Bearer ")).status).toBe(401);
+    expect((await call()).status).toBe(401);
+  });
+
+  it("answers only the scheduler's secret", async () => {
+    process.env.CRON_SECRET = "a-long-cron-secret-123";
+    delete process.env.PRINTFUL_API_KEY;
+    expect((await call("Bearer wrong")).status).toBe(401);
+    const response = await call("Bearer a-long-cron-secret-123");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ skipped: "no-key" });
+  });
+});

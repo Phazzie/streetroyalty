@@ -6,7 +6,7 @@ import type { PhotoSet, PrintfulProvider } from "../pod/printful.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
-import { seedUser } from "../../test/seed.ts";
+import { seedCatalogPiece, seedUser } from "../../test/seed.ts";
 
 type Sent = Parameters<PrintfulProvider["createPhotoSet"]>[0];
 
@@ -120,6 +120,24 @@ describe("real photo mockups", () => {
     expect(sent[0]?.spots[0]?.area).toMatchObject({ widthIn: 12, heightIn: 16 });
   });
 
+  it("shoot a piece the catalog sync found printable, on its own spots only", async () => {
+    await seedCatalogPiece("71");
+    const front = await storePrintFile("ada", pngDataUrl(1800, 2400));
+    const { provider, sent } = fakePrintful();
+    await makePhotoMockup(
+      "ada",
+      { productId: "71", variantId: "4011", spots: [{ placement: "front", printFileId: front }] },
+      { provider },
+    );
+    expect(sent[0]).toMatchObject({ productId: "71", variantId: "4011", technique: "dtg" });
+    await expect(
+      makePhotoMockup("ada", { productId: "71", variantId: "4011", spots: [{ placement: "back", printFileId: front }] }, { provider }),
+    ).rejects.toThrow(/not on this piece/);
+    await expect(
+      makePhotoMockup("ada", { productId: "72", variantId: "4011", spots: [{ placement: "front", printFileId: front }] }, { provider }),
+    ).rejects.toThrow(/pieces the shop can print/);
+  });
+
   it("still ask for photos when Printful's product details do not load", async () => {
     const front = await storePrintFile("ada", pngDataUrl(600, 800));
     const { provider, sent } = fakePrintful({ product: new Error("down") });
@@ -141,7 +159,7 @@ describe("real photo mockups", () => {
         { productId: "tee-heavy", variantId: "tee-heavy-black-m", ...input },
         { provider },
       );
-    await expect(ask({ productId: "made-up", spots: [] })).rejects.toThrow(/shop's own pieces/);
+    await expect(ask({ productId: "made-up", spots: [] })).rejects.toThrow(/pieces the shop can print/);
     await expect(ask({ variantId: "nope", spots: [] })).rejects.toThrow(/colour and size/);
     await expect(ask({ spots: [] })).rejects.toThrow(/Put art/);
     await expect(ask({ spots: "front" })).rejects.toThrow(/Put art/);

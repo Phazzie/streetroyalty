@@ -26,6 +26,7 @@ describe("the database handle", () => {
       "0019_label_stock.sql",
       "0020_order_emails.sql",
       "0021_ai_spend.sql",
+      "0022_pod_catalog.sql",
     ]);
   });
 

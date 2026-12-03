@@ -17,11 +17,11 @@ export type StudioTab = "design" | "photo" | "worn";
  * actions, the print check, photos, saving, and the AI design partner's link. The desktop
  * screen in editor.tsx draws it; a phone screen, or an agent, can drive the same model.
  */
-export function useStudio(designId: string) {
+export function useStudio(designId: string, pieceId = "") {
   const navigate = useNavigate();
   const design = useDesign();
   const status = useStudioStatus();
-  const blank = useBlank({ designId, design, onNote: status.setNote });
+  const blank = useBlank({ designId, pieceId, design, onNote: status.setNote });
   const check = usePrintCheck({ design, blank });
   const actions = useLayerActions({ design, area: blank.area, factsFor: check.factsFor, onNote: status.setNote });
   useStudioKeys({ design, actions });
