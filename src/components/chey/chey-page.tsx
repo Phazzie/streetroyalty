@@ -50,13 +50,13 @@ function useCheyPieces(): State {
   return state;
 }
 
-function Hero() {
+export function CheyHero() {
   return (
     <section className="relative isolate min-h-[100svh] overflow-hidden pt-16">
       <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 pt-10 pb-56 sm:px-6 md:grid-cols-[1.15fr_1fr] md:items-center md:pt-16 md:pb-64">
         <div className="relative z-10 min-w-0">
           <p className="chey-kicker chey-rise text-sm" style={{ "--d": "60ms" } as React.CSSProperties}>
-            A Street Royalty shop · Made to order
+            Made to order · Printed when you buy
           </p>
           <h1 className="mt-5">
             <span
@@ -107,7 +107,7 @@ function Hero() {
   );
 }
 
-function Tape() {
+export function CheyTape() {
   const words = [...TAPE, ...TAPE, ...TAPE];
   return (
     <div className="overflow-hidden border-y border-[var(--chey-line)] bg-[var(--chey-red)] py-3" aria-hidden="true">
@@ -149,7 +149,7 @@ function PieceCard({ piece }: { piece: RackPiece }) {
   );
 }
 
-function Shop() {
+export function CheyShop() {
   const state = useCheyPieces();
   return (
     <section id="chey-shop" className="mx-auto w-full max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6 md:py-28">
@@ -190,7 +190,7 @@ function Shop() {
   );
 }
 
-function Looks() {
+export function CheyLooks() {
   return (
     <section id="chey-looks" className="scroll-mt-20 border-t border-[var(--chey-line)] py-20 md:py-28">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-end justify-between gap-6 px-4 sm:px-6">
@@ -243,10 +243,10 @@ export function CheyPage() {
   return (
     <SiteShell overlayHeader>
       <div className="chey">
-        <Hero />
-        <Tape />
-        <Shop />
-        <Looks />
+        <CheyHero />
+        <CheyTape />
+        <CheyShop />
+        <CheyLooks />
         <Outro />
       </div>
     </SiteShell>

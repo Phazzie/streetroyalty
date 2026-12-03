@@ -101,7 +101,7 @@ function PrintSheet({ facts }: { facts: TagFacts }) {
       </div>
       <p className="srt-sheet-fold">fold here, between the two faces</p>
       <p className="srt-sheet-how">
-        Street Royalty crown tag for {facts.title}. Print at 100 percent, not fit to page. Each face
+        Chey Society tag for {facts.title}. Print at 100 percent, not fit to page. Each face
         is 2 by 3.5 inches. Cut around the outside, fold down the middle, glue the halves back to
         back and punch the hole.
       </p>

@@ -40,7 +40,7 @@ function page(lines: { heading: string; body: string[]; button?: { label: string
     : "";
   return `<!doctype html><html><body style="margin:0;background:#0b0614;color:#f6f1ff;font-family:Helvetica,Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto;padding:32px 22px">
-<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#d6ff3c">&#9813; Street Royalty</p>
+<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">Chey Society</p>
 <h1 style="margin:0 0 18px;font-size:30px;line-height:1.05;font-style:italic;text-transform:uppercase">${escape(lines.heading)}</h1>
 ${body}${button}
 <p style="margin:28px 0 0;font-size:13px;color:#b7a8d4">Reply to this email if something's wrong. A person reads it.</p>
@@ -74,7 +74,7 @@ export function placedEmail(mail: OrderMail): Rendered {
       "",
       ordersUrl ? `We'll email again when it ships. Your orders: ${ordersUrl}` : "We'll email again when it ships.",
       "",
-      "Street Royalty",
+      "Chey Society",
     ].join("\n"),
     html: page({
       heading: "Your order is in.",
@@ -105,7 +105,7 @@ export function shippedEmail(mail: OrderMail): Rendered {
       ...(number ? ["", number] : []),
       ...(track ? [`Track it: ${track}`] : []),
       "",
-      "Street Royalty",
+      "Chey Society",
     ].join("\n"),
     html: page({
       heading: "It shipped.",

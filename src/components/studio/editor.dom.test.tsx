@@ -178,7 +178,7 @@ describe("a regular piece with art on every spot", () => {
     const chip = (name: RegExp) => screen.getByRole("button", { name });
     // The starter line sits on the front only.
     expect(chip(/^Front, has art$/)).toBeTruthy();
-    const starter = () => screen.queryAllByRole("button", { name: "STREET ROYALTY" });
+    const starter = () => screen.queryAllByRole("button", { name: "CHEY SOCIETY" });
     expect(starter().length).toBeGreaterThan(0);
     expect(screen.queryByText(/Includes/)).toBeNull();
 

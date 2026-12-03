@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { FineSection, HelpPage } from "@/components/help/help-page";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({ meta: [{ title: "Privacy · Street Royalty" }] }),
+  head: () => ({ meta: [{ title: "Privacy · Chey Society" }] }),
   component: PrivacyPage,
 });
 
