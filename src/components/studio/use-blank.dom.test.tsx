@@ -48,6 +48,8 @@ function blank(id: string, name: string, spots: string[]): CatalogProduct {
 
 const TEE = blank("tee", "Tee", ["front", "back"]);
 const HOODIE = blank("hoodie", "Hoodie", ["front"]);
+const ALL_OVER = { ...blank("aop", "All-over hoodie", ["front"]), construction: "aop" as const, aopTemplateId: "aop-hoodie" };
+const DETAILS: Record<string, CatalogProduct> = { tee: TEE, hoodie: HOODIE, aop: ALL_OVER };
 
 const api = vi.hoisted(() => ({
   listCatalog: vi.fn(),
@@ -75,9 +77,7 @@ describe("undo and the blank", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.clearAllMocks();
     api.listCatalog.mockResolvedValue({ products: [TEE, HOODIE], total: 2, offset: 0, limit: 24 });
-    api.getCatalogProduct.mockImplementation(async ({ data }: { data: { productId: string } }) =>
-      data.productId === "hoodie" ? HOODIE : TEE,
-    );
+    api.getCatalogProduct.mockImplementation(async ({ data }: { data: { productId: string } }) => DETAILS[data.productId] ?? TEE);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -128,6 +128,29 @@ describe("undo and the blank", () => {
     expect(result.current.design.placement).toBe("back");
     // The tee's detail was already known: undo does not fetch it again.
     expect(api.getCatalogProduct).toHaveBeenCalledTimes(2);
+  });
+
+  it("undoes back onto an all-over blank and can still redo", async () => {
+    const { result } = renderHook(useBlankStudio);
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
+    act(() => result.current.design.arm());
+    await act(async () => {
+      await result.current.blank.chooseProduct("aop");
+    });
+    await settle();
+    expect(result.current.blank.garment?.templateId).toBe("aop-hoodie");
+    await act(async () => {
+      await result.current.blank.chooseProduct("hoodie");
+    });
+    await settle();
+
+    act(() => result.current.design.undo());
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("aop"));
+    await settle();
+    // Following the blank back did not count as an edit, so redo is still there.
+    expect(result.current.design.canRedo).toBe(true);
+    act(() => result.current.design.redo());
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("hoodie"));
   });
 
   it("puts a late picture on the spot it was asked for, not the one on screen", async () => {

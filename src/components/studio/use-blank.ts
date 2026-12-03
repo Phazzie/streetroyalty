@@ -46,11 +46,19 @@ export function useBlank({
     return detail;
   }, []);
 
-  const setVariantId = useCallback((id: string) => setPick((now) => ({ ...now, variantId: id })), [setPick]);
+  // Both keep the same pick when nothing changes, so following the blank after an undo
+  // is never recorded as a new edit (which would wipe the redo steps).
+  const setVariantId = useCallback(
+    (id: string) => setPick((now) => (now.variantId === id ? now : { ...now, variantId: id })),
+    [setPick],
+  );
 
   const setGarment = useCallback(
     (next: SetStateAction<GarmentDesign | null>) =>
-      setPick((now) => ({ ...now, garment: typeof next === "function" ? next(now.garment) : next })),
+      setPick((now) => {
+        const garment = typeof next === "function" ? next(now.garment) : next;
+        return garment === now.garment ? now : { ...now, garment };
+      }),
     [setPick],
   );
 
