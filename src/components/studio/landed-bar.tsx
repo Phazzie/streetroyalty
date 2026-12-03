@@ -4,6 +4,7 @@ import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import type { Studio } from "@/components/studio/use-studio";
 import type { StudioStart } from "@/lib/studio/ideas";
+import { savePendingLook } from "@/lib/studio/pending-look";
 
 /**
  * The short way to finish on a phone: the look's name, the one AI picture it may still
@@ -96,10 +97,17 @@ export function LandedBar({
         ) : null}
         {ai.signedOut ? (
           <Button asChild>
-            <Link to="/login">Sign in to publish</Link>
+            <Link
+              to="/login"
+              search={{ next: `/studio?piece=${encodeURIComponent(start.card.piece.id)}` }}
+              onClick={() => savePendingLook(start)}
+            >
+              Sign in to publish
+            </Link>
           </Button>
         ) : (
-          <Button disabled={busy} onClick={() => void onPublish()}>
+          // Not while the look's picture is drawing, or the piece would go up without it.
+          <Button disabled={busy || drawing} onClick={() => void onPublish()}>
             {busy ? "Working…" : "Publish it"}
           </Button>
         )}

@@ -19,6 +19,16 @@ export type IdeaPiece = Pick<
   imageUrl?: string;
 };
 
+export type SpotArea = { widthIn: number; heightIn: number };
+
+/** A spot's print area from the piece card, when it has one. */
+export function spotArea(piece: Pick<IdeaPiece, "spots">, placement: string): { area?: SpotArea } {
+  const spot = piece.spots.find((item) => item.placement === placement);
+  return spot?.widthIn && spot.heightIn
+    ? { area: { widthIn: spot.widthIn, heightIn: spot.heightIn } }
+    : {};
+}
+
 export type IdeaArt = {
   op: "make_art";
   spot: string;
@@ -39,6 +49,8 @@ export type IdeaCard = {
   color: { name: string; hex: string };
   /** The spot the card shows, the one most of the look is on. */
   placement: string;
+  /** That spot's print area, when the piece card knows it, so the card lays out as the studio will. */
+  area?: SpotArea;
   /** Words and stamps, as design chat edits. Free to put on. */
   ops: ChatOp[];
   /** A picture to draw with AI after the card is picked. Costs one of the day's pictures. */
@@ -213,6 +225,7 @@ export function parseCard(
     piece: { id: piece.id, name: piece.name, shape: piece.shape },
     color,
     placement: mainSpot(ops, art, spots),
+    ...spotArea(piece, mainSpot(ops, art, spots)),
     ops,
     art,
     by: "claude",
@@ -463,6 +476,7 @@ export function houseIdeas(
       piece: { id: piece.id, name: piece.name, shape: piece.shape },
       color,
       placement: spot,
+      ...spotArea(piece, spot),
       ops,
       art: picture
         ? { op: "make_art", spot, idea: picture, style: "ink", y: 0.36, scale: 1.1 }
@@ -480,6 +494,7 @@ export type LogoCard = {
   piece: { id: string; name: string; shape: string };
   color: { name: string; hex: string };
   placement: string;
+  area?: SpotArea;
 };
 
 /**
@@ -510,6 +525,7 @@ export function logoCards(
       piece: { id: piece.id, name: piece.name, shape: piece.shape },
       color,
       placement: piece.spots[0]!.placement,
+      ...spotArea(piece, piece.spots[0]!.placement),
     };
   });
 }

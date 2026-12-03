@@ -4,7 +4,7 @@ import { garmentStage } from "@/lib/gfx/garments";
 import { renderStamp } from "@/lib/gfx/stamps";
 import type { DesignLayer } from "@/lib/pod/types";
 import { applyOps, stampKey, stampsNeeded, type ChatOp } from "@/lib/studio/chat";
-import type { IdeaArt } from "@/lib/studio/ideas";
+import type { IdeaArt, SpotArea } from "@/lib/studio/ideas";
 import { newImageLayer } from "@/lib/studio/layer-edits";
 import "@/components/studio/studio-fonts.css";
 
@@ -41,25 +41,38 @@ export function LookPreview({
   logo,
   art,
   label,
+  printArea,
 }: {
   shape: string;
   colorHex: string;
   placement: string;
+  /** The spot's real print area, when known. Without it the drawing's own window stands in. */
+  printArea?: SpotArea;
   ops?: ChatOp[];
   logo?: string;
   art?: IdeaArt | null;
   label: string;
 }) {
+  const widthIn = printArea?.widthIn;
+  const heightIn = printArea?.heightIn;
+  // The same stage the studio draws, shaped to the real print area when the card knows it.
   const stage = useMemo(
-    () => garmentStage({ shape, colorHex, placement }),
-    [colorHex, placement, shape],
+    () =>
+      garmentStage({
+        shape,
+        colorHex,
+        placement,
+        ...(widthIn && heightIn ? { printArea: { widthIn, heightIn } } : {}),
+      }),
+    [colorHex, heightIn, placement, shape, widthIn],
   );
   const { box } = stage;
-  // The print area's shape, in inches, from the box it fills on the drawing.
+  // The print area in inches: the real one, else its shape from the box it fills on the drawing.
   const area = useMemo(() => {
+    if (widthIn && heightIn) return { placement, widthIn, heightIn, dpi: 150 };
     const ratio = (box.w * 480) / Math.max(1, box.h * 600);
     return { placement, widthIn: 12, heightIn: 12 / Math.max(0.2, ratio), dpi: 150 };
-  }, [box.h, box.w, placement]);
+  }, [box.h, box.w, heightIn, placement, widthIn]);
   const [overlay, setOverlay] = useState("");
 
   useEffect(() => {
@@ -67,7 +80,7 @@ export function LookPreview({
     void (async () => {
       try {
         const layers = logo
-          ? [{ ...newImageLayer(previewId("img"), logo), y: 0.4 }]
+          ? [newImageLayer(previewId("img"), logo)]
           : await cardLayers(placement, ops);
         const png = layers.length > 0 ? await renderPreview(area, layers, 360) : "";
         if (live) setOverlay(png);

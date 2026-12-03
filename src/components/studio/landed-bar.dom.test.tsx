@@ -15,8 +15,24 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/use-current-user", () => ({ useCurrentUserState: () => mocks.session }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
-    <a href={to} className={className}>
+  Link: ({
+    to,
+    search,
+    children,
+    className,
+    onClick,
+  }: {
+    to: string;
+    search?: { next?: string };
+    children: ReactNode;
+    className?: string;
+    onClick?: () => void;
+  }) => (
+    <a
+      href={search?.next ? `${to}?next=${search.next}` : to}
+      className={className}
+      onClick={onClick}
+    >
       {children}
     </a>
   ),
@@ -86,6 +102,21 @@ describe("landing a picked look", () => {
 });
 
 describe("the bar above a landed look", () => {
+  it("holds Publish while the look's picture is drawing, so the piece never goes up without it", async () => {
+    const [card] = houseIdeas([tee], "a tiger made of neon for my brother");
+    const studio = fakeStudio(true);
+    let finish: (value: string | null) => void = () => undefined;
+    studio.chat.drawArt.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    render(
+      <LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Draw the picture/ }));
+    const publish = screen.getByRole("button", { name: "Publish it" }) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+    await act(async () => finish(null));
+    expect(publish.disabled).toBe(false);
+  });
+
   it("publishes, renames, and goes back to the looks", () => {
     const [card] = houseIdeas([tee], "NO SLEEP");
     const studio = fakeStudio(true);
@@ -131,9 +162,14 @@ describe("the bar above a landed look", () => {
         onBack={() => undefined}
       />,
     );
-    expect(screen.getByRole("link", { name: "Sign in to publish" }).getAttribute("href")).toBe(
-      "/login",
-    );
+    const link = screen.getByRole("link", { name: "Sign in to publish" });
+    // Back to the same piece after sign-in, with the look kept for the trip.
+    expect(link.getAttribute("href")).toBe("/login?next=/studio?piece=house-tee");
+    fireEvent.click(link);
+    expect(JSON.parse(window.sessionStorage.getItem("studio:pending-look") ?? "null")).toMatchObject({
+      kind: "idea",
+      card: { id: card!.id },
+    });
     expect(screen.queryByRole("button", { name: /Publish it|Draw the picture/ })).toBeNull();
   });
 });

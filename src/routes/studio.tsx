@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Editor } from "@/components/studio/editor";
 import { StudioShell } from "@/components/studio/shell";
 import { StartScreen } from "@/components/studio/start-screen";
 import type { StudioStart } from "@/lib/studio/ideas";
+import { takePendingLook } from "@/lib/studio/pending-look";
 
 export const Route = createFileRoute("/studio")({
   validateSearch: (
@@ -33,6 +34,15 @@ function StudioPage() {
   // The look picked on the start screen. It only applies while the studio is open on its piece.
   const [start, setStart] = useState<StudioStart | null>(null);
   const landing = start && start.card.piece.id === piece ? start : null;
+
+  // Back from signing in to publish: the look picked before, on its piece.
+  useEffect(() => {
+    if (design || !piece) return;
+    const kept = takePendingLook(piece);
+    if (kept) setStart(kept);
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!design && !piece && !open) {
     return (

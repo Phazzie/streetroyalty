@@ -118,6 +118,7 @@ function LookCardBody({ item }: { item: DeckCard }) {
             shape={card.piece.shape}
             colorHex={card.color.hex}
             placement={card.placement}
+            {...(card.area ? { printArea: card.area } : {})}
             logo={item.src}
             label={`Your logo on the ${piece}`}
           />
@@ -141,6 +142,7 @@ function LookCardBody({ item }: { item: DeckCard }) {
           shape={idea.piece.shape}
           colorHex={idea.color.hex}
           placement={idea.placement}
+          {...(idea.area ? { printArea: idea.area } : {})}
           ops={idea.ops}
           art={idea.art}
           label={`${idea.title} on the ${piece}`}

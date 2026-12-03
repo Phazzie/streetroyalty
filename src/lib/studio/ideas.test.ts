@@ -240,6 +240,18 @@ describe("logo cards for a logo of more than one ink", () => {
   });
 });
 
+describe("the print area on a card", () => {
+  it("comes from the piece when it knows its spot's size, so the card lays out as the studio will", () => {
+    const sized: IdeaPiece = {
+      ...tee,
+      spots: [{ placement: "front", title: "Front", extraCents: 0, widthIn: 4.5, heightIn: 13 }],
+    };
+    expect(houseIdeas([sized])[0]!.area).toEqual({ widthIn: 4.5, heightIn: 13 });
+    expect(logoCards([sized], "#111111", true)[0]!.area).toEqual({ widthIn: 4.5, heightIn: 13 });
+    expect(houseIdeas([tee])[0]!.area).toBeUndefined();
+  });
+});
+
 describe("landing a picked card", () => {
   it("clears the starter words, shows the card's spot, sets its colour, then puts its edits on", () => {
     const [card] = houseIdeas([tee], "NO SLEEP", 0);
