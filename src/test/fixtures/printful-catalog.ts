@@ -1,6 +1,6 @@
 /**
- * Printful v2 catalog payloads, in the shape `GET /v2/catalog-products`, `/prices` and
- * `/catalog-variants` return. The live job checks the keys the app reads still exist.
+ * Printful v2 catalog payloads, in the shape `GET /v2/catalog-products`, `/prices`,
+ * `/catalog-variants` and `/availability` return. The live job checks the keys the app reads still exist.
  */
 
 type Placement = { placement: string; technique: string; layers?: { type: string }[]; conflicting_placements?: string[] };
@@ -40,6 +40,8 @@ export function catalogProduct(
       { placement: "back", technique: "dtg", layers: [{ type: "file" }] },
       { placement: "sleeve_left", technique: "dtg", layers: [{ type: "file" }] },
       { placement: "label_inside", technique: "dtg", layers: [{ type: "file" }] },
+      // Printful lists this on real products (Gildan 5000, id 438). It only draws mockups.
+      { placement: "mockup", technique: "dtg", layers: [{ type: "file" }] },
       { placement: "embroidery_chest_left", technique: "embroidery", layers: [{ type: "file" }] },
     ],
   };
@@ -101,9 +103,33 @@ export function catalogVariants(id: number) {
   };
 }
 
+/**
+ * `GET /v2/catalog-products/{id}/availability` for the variants `${id}01`…, each "in stock"
+ * unless listed in `notInStock` with Printful's word for it ("out of stock", "not fulfillable").
+ */
+export function catalogAvailability(id: number, notInStock: Record<number, string> = {}, count = 4) {
+  return {
+    data: Array.from({ length: count }, (_, index) => {
+      const variant = Number(`${id}0${index + 1}`);
+      return {
+        catalog_variant_id: variant,
+        techniques: [
+          {
+            technique: "dtg",
+            selling_regions: [{ name: "usa", availability: notInStock[variant] ?? "in stock", placement_option_availability: [] }],
+          },
+          { technique: "embroidery", selling_regions: [{ name: "usa", availability: "in stock", placement_option_availability: [] }] },
+        ],
+      };
+    }),
+    paging: { total: count, offset: 0, limit: 100 },
+  };
+}
+
 export const CATALOG_KEYS = {
   list: ["data", "paging"],
   product: ["id", "name", "type", "techniques", "placements", "is_discontinued"],
   prices: ["product", "variants"],
   variant: ["id", "size", "color", "color_code", "placement_dimensions"],
+  availability: ["catalog_variant_id", "techniques"],
 };

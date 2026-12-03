@@ -5,7 +5,7 @@ import { catalogPiece, catalogStatus, listPieces, pieceForVariant, syncCatalog }
 import { createCatalogReader } from "./catalog-reader.server.ts";
 import { REASONS } from "./catalog-rules.ts";
 import { truncateAll } from "../../test/db.ts";
-import { catalogPage, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
+import { catalogAvailability, catalogPage, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 
 const API = "https://api.printful.com/v2/catalog-products";
@@ -21,6 +21,7 @@ function printfulHas(products: ReturnType<typeof catalogProduct>[], options: { p
     }),
     http.get(`${API}/:id/prices`, ({ params }) => HttpResponse.json(catalogPrices(Number(params.id)))),
     http.get(`${API}/:id/catalog-variants`, ({ params }) => HttpResponse.json(catalogVariants(Number(params.id)))),
+    http.get(`${API}/:id/availability`, ({ params }) => HttpResponse.json(catalogAvailability(Number(params.id)))),
   );
 }
 
@@ -100,6 +101,18 @@ describe("reading Printful's catalog", () => {
     expect(lists()).toBe(before);
   });
 
+  it("reads every piece again, without waiting a week, once the reading rules change", async () => {
+    printfulHas(LINEUP);
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-03T06:00:00Z") });
+    const sql = await getSql();
+    // A piece read under the old rules: no version on its details.
+    const [row] = await sql<{ detail_json: string }>`select detail_json from pod_catalog where product_id = '71'`;
+    const { v: _v, ...old } = JSON.parse(row!.detail_json) as Record<string, unknown>;
+    await sql`update pod_catalog set detail_json = ${JSON.stringify(old)} where product_id = '71'`;
+    const again = await syncCatalog({ reader: reader(), now: new Date("2026-12-03T07:00:00Z") });
+    expect(again).toMatchObject({ listed: 0, detailed: 1 });
+  });
+
   it("drops a piece Printful no longer lists", async () => {
     printfulHas(LINEUP);
     await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
@@ -130,7 +143,80 @@ describe("reading Printful's catalog", () => {
   });
 });
 
+describe("what can really be ordered", () => {
+  it("offers only the colours and sizes Printful has in stock", async () => {
+    printfulHas([catalogProduct(71)]);
+    server.use(
+      http.get(`${API}/71/availability`, () =>
+        HttpResponse.json(catalogAvailability(71, { 7102: "out of stock", 7103: "not fulfillable" })),
+      ),
+    );
+    await syncCatalog({ reader: reader() });
+    const piece = await catalogPiece("71");
+    expect(piece?.variants.map((variant) => variant.id)).toEqual(["7101", "7104"]);
+    expect(piece?.summary.sizes).toEqual(["S", "M"]);
+    expect(piece?.summary.colors.map((color) => color.name)).toEqual(["Black", "White"]);
+    expect(await pieceForVariant("7102")).toBeNull();
+  });
+
+  it("leaves out a piece with nothing in stock, and says so", async () => {
+    printfulHas([catalogProduct(71)]);
+    server.use(
+      http.get(`${API}/71/availability`, () =>
+        HttpResponse.json(catalogAvailability(71, { 7101: "out of stock", 7102: "out of stock", 7103: "out of stock", 7104: "not fulfillable" })),
+      ),
+    );
+    expect(await syncCatalog({ reader: reader() })).toMatchObject({ shown: 0, leftOut: 1 });
+    expect((await catalogStatus()).leftOut[0]?.reason).toBe(REASONS.soldOut);
+  });
+
+  it("never offers the mockup placement, so the front isn't charged twice", async () => {
+    printfulHas([catalogProduct(71)]);
+    await syncCatalog({ reader: reader() });
+    const piece = await catalogPiece("71");
+    expect(piece?.summary.spots.map((spot) => spot.placement)).toEqual(["front", "back", "sleeve_left"]);
+    expect(piece?.summary.spots[0]).toEqual({ placement: "front", title: "Front" });
+  });
+});
+
 describe("keeping runs safe", () => {
+  it("carries on past a product Printful fails on, and tries it again later", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    printfulHas(LINEUP);
+    // Printful fails on the tee every time; the hoodie must still be read.
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ error: { message: "Internal" } }, { status: 500 })));
+    const first = await syncCatalog({ reader: reader(), now: new Date("2026-12-03T06:00:00Z") });
+    expect(first).toMatchObject({ detailed: 1, failed: 1, shown: 1 });
+    expect(first.error).toBeUndefined();
+    expect((await listPieces()).map((piece) => piece.id)).toEqual(["146"]);
+    expect((await catalogStatus()).waiting).toBe(1);
+
+    printfulHas(LINEUP);
+    const second = await syncCatalog({ reader: reader(), now: new Date("2026-12-03T07:00:00Z") });
+    expect(second).toMatchObject({ detailed: 1, shown: 2 });
+  });
+
+  it("keeps a piece whose weekly refresh failed due, so old prices aren't kept another week", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    printfulHas([catalogProduct(71)]);
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ error: { message: "Internal" } }, { status: 500 })));
+    const failed = await syncCatalog({ reader: reader(), now: new Date("2026-12-09T06:00:00Z") });
+    expect(failed).toMatchObject({ detailed: 0, failed: 1, shown: 1 });
+    printfulHas([catalogProduct(71)]);
+    const retried = await syncCatalog({ reader: reader(), now: new Date("2026-12-09T07:00:00Z") });
+    expect(retried).toMatchObject({ listed: 0, detailed: 1 });
+  });
+
+  it("stops the whole run when Printful turns the key away", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    printfulHas(LINEUP);
+    server.use(http.get(`${API}/:id/prices`, () => HttpResponse.json({ error: { message: "Bad key" } }, { status: 401 })));
+    const report = await syncCatalog({ reader: reader() });
+    expect(report.error).toBe("Bad key");
+    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(1);
+  });
+
   it("does nothing without a Printful key", async () => {
     expect(await syncCatalog({ reader: null })).toMatchObject({ skipped: "no-key", shown: 0 });
   });

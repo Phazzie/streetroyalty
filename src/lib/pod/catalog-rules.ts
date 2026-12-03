@@ -60,6 +60,17 @@ const GROUP_WORDS: readonly [PieceGroup, RegExp][] = [
 const NOT_WORN =
   /\b(blankets?|pillows?|mugs?|posters?|canvas(?! (tote|bag|backpack))|stickers?|cases?|towels?|tumblers?|bottles?|ornaments?|puzzles?|mouse ?pads?|desk mats?|flags?|rugs?|tapestr(y|ies)|aprons?|socks|shoes|sneakers|flip[- ]?flops|slides|masks?|bandanas?|pet|dog|cat|journals?|notebooks?|candles?|magnets?|coasters?|framed|prints?)\b/;
 
+/**
+ * Clothing the studio has no shelf for. Such a piece is still left out, but for how it is
+ * printed (all-over, embroidery), not as "not clothing", so the left-out list is honest.
+ */
+const WORN_ELSEWHERE =
+  /\b(bras?|sports bra|swim ?suits?|swimwear|bikinis?|rash ?guards?|jerseys?|socks|boxers?|briefs|underwear|aprons?|leggings|dress(es)?|skirts?|bodysuits?|one-?piece|robes?|pajamas?|onesies?|headbands?|beanies?|caps?|hats?|gloves?|scarf|scarves|face masks?|shoes|sneakers|flip[- ]?flops|slides)\b/;
+
+export function wornElsewhere(type: string, name: string): boolean {
+  return WORN_ELSEWHERE.test(` ${type} ${name} `.toLowerCase());
+}
+
 /** The group a product belongs to, or null when it is not clothing or a bag. */
 export function groupFor(type: string, name: string): PieceGroup | null {
   // "Bella + Canvas" is a clothing brand, not wall art.
@@ -124,8 +135,12 @@ export function spotTitle(placement: string): string {
 }
 
 /** Labels are printed inside the collar, not designed, so they are never a spot. */
+/**
+ * Placements Printful lists that are not a spot a designer prints on: neck and sleeve
+ * labels, and "mockup", the placement Printful uses only to draw mockups.
+ */
 function isLabel(placement: string): boolean {
-  return /label/.test(placement);
+  return /label/.test(placement) || placement === "mockup";
 }
 
 /* --------------------------------------------------------------- reading */
@@ -185,6 +200,7 @@ export const REASONS = {
   otherTechnique: "Printed a way the studio can't make files for yet",
   noSpots: "No spot the studio can print a picture on",
   noVariants: "Printful lists no colours or sizes for it",
+  soldOut: "Every colour and size is out of stock at Printful",
   gone: "No longer in Printful's catalog",
 } as const;
 
@@ -221,11 +237,11 @@ export function classifyProduct(input: unknown): Verdict | null {
   const out = (reason: string): Verdict => ({ id, name, type, printable: false, reason, summary: null });
 
   if (raw.is_discontinued === true) return out(REASONS.discontinued);
-  const group = groupFor(type, name);
-  if (!group) return out(REASONS.notClothing);
-
   const techniques = list(raw.techniques).map((entry) => techniqueKey(record(entry)?.key ?? record(entry)?.technique_key));
-  if (!techniques.includes("dtg")) {
+  const group = groupFor(type, name);
+  if (!group && !(wornElsewhere(type, name) && !techniques.includes("dtg"))) return out(REASONS.notClothing);
+
+  if (!group || !techniques.includes("dtg")) {
     if (techniques.some((key) => ALL_OVER.has(key))) return out(REASONS.allOver);
     if (techniques.length > 0 && techniques.every((key) => key === "embroidery")) return out(REASONS.embroidery);
     return out(REASONS.otherTechnique);
@@ -343,8 +359,30 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
   });
 }
 
+/**
+ * The variants Printful can print by DTG in the USA right now, from
+ * `GET /v2/catalog-products/{id}/availability`. Anything else ("out of stock",
+ * "not fulfillable", no DTG entry at all) can't be ordered, so it isn't offered.
+ */
+export function readAvailability(input: unknown): Set<string> {
+  const inStock = new Set<string>();
+  for (const entry of list(input)) {
+    const item = record(entry);
+    const id = str(item?.catalog_variant_id ?? item?.id);
+    if (!item || !id) continue;
+    const dtg = list(item.techniques).map(record).find((technique) => techniqueKey(technique?.technique ?? technique?.technique_key) === "dtg");
+    const regions = list(dtg?.selling_regions).map(record);
+    if (regions.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
+  }
+  return inStock;
+}
+
 /** A summary with Printful's prices on it: spot surcharges, spot titles and the starting price. */
 export function pricedSummary(summary: CatalogSummary, prices: CatalogPrices, variants: readonly CatalogPieceVariant[]): CatalogSummary {
+  // A spot counts only when Printful gives it a size on at least one variant: a spot with
+  // no print area can't get a print file, and its price would be charged for nothing.
+  const sized = new Set(variants.flatMap((variant) => variant.areas.map((area) => area.placement)));
+  summary = { ...summary, spots: summary.spots.filter((spot) => sized.has(spot.placement)) };
   const charged = (placement: string) => {
     const extra = prices.spots.get(placement);
     return extra != null && extra > 0 ? extra : 0;

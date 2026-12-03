@@ -4,6 +4,7 @@ import {
   dtgSpots,
   groupFor,
   pricedSummary,
+  readAvailability,
   readPrices,
   readVariants,
   REASONS,
@@ -12,7 +13,7 @@ import {
   sizeRange,
   spotTitle,
 } from "./catalog-rules.ts";
-import { catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
+import { catalogAvailability, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
 
 describe("which group a Printful product belongs to", () => {
   it.each([
@@ -65,6 +66,12 @@ describe("the spots the studio can print", () => {
     expect(spots[2]?.title).toBe("Left sleeve");
   });
 
+  it("never offers Printful's mockup placement, which only draws mockups", () => {
+    const raw = catalogProduct(438, { placements: [{ placement: "mockup", technique: "dtg", layers: [{ type: "file" }] }] });
+    expect(dtgSpots(raw as unknown as Record<string, unknown>)).toEqual([]);
+    expect(classifyProduct(raw)).toMatchObject({ printable: false, reason: REASONS.noSpots });
+  });
+
   it("names a spot it has no title for", () => {
     expect(spotTitle("pocket_area")).toBe("Pocket");
     expect(spotTitle("lower_hem")).toBe("Lower hem");
@@ -95,6 +102,10 @@ describe("deciding a product", () => {
     [catalogProduct(5, { techniques: [{ key: "embroidery" }], name: "Dad Hat" }), REASONS.embroidery],
     [catalogProduct(6, { techniques: [{ key: "dtfilm" }] }), REASONS.otherTechnique],
     [catalogProduct(7, { placements: [{ placement: "label_inside", technique: "dtg" }] }), REASONS.noSpots],
+    [catalogProduct(9, { techniques: [{ key: "sublimation" }], name: "All-Over Print Sports Bra", type: "" }), REASONS.allOver],
+    [catalogProduct(10, { techniques: [{ key: "cut-sew" }], name: "Rash Guard", type: "" }), REASONS.allOver],
+    [catalogProduct(11, { techniques: [{ key: "embroidery" }], name: "Unisex Apron", type: "" }), REASONS.embroidery],
+    [catalogProduct(12, { techniques: [{ key: "sublimation" }], name: "White Glossy Mug", type: "MUG" }), REASONS.notClothing],
     [catalogProduct(8, { placements: [{ placement: "front", technique: "dtg", layers: [{ type: "text" }] }] }), REASONS.noSpots],
   ])("leaves out %#: %s", (raw, reason) => {
     const verdict = classifyProduct(raw);
@@ -156,6 +167,29 @@ describe("prices and variants", () => {
       { placement: "back", title: "Back" },
       { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
     ]);
+  });
+
+  it("drops a spot no variant gives a print size for, so nothing is charged for a spot that can't print", () => {
+    const withPocket = { ...summary, spots: [...summary.spots, { placement: "pocket", title: "Pocket" }] };
+    const pricey = { ...prices, spots: new Map([...prices.spots, ["pocket", 300]]) };
+    const priced = pricedSummary(withPocket, pricey, variants);
+    expect(priced.spots.map((spot) => spot.placement)).toEqual(["front", "back", "sleeve_left"]);
+    expect(pricedSummary(summary, prices, []).spots).toEqual([]);
+  });
+
+  it("keeps only variants Printful can print by DTG in the USA today", () => {
+    const stock = readAvailability(catalogAvailability(71, { 7102: "out of stock", 7103: "not fulfillable" }).data);
+    expect([...stock]).toEqual(["7101", "7104"]);
+    // No DTG entry at all is not sellable either.
+    expect(
+      readAvailability([
+        { catalog_variant_id: 1, techniques: [{ technique: "embroidery", selling_regions: [{ name: "usa", availability: "in stock" }] }] },
+        { catalog_variant_id: 2, techniques: [{ technique: "dtg", selling_regions: [] }] },
+        { techniques: [] },
+        null,
+      ]).size,
+    ).toBe(0);
+    expect(readAvailability(null).size).toBe(0);
   });
 
   it("reads nothing from a shape it doesn't know", () => {
