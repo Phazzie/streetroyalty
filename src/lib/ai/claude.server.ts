@@ -1,11 +1,20 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { reserveSpend, settleSpend } from "./budget.server.ts";
-import { CLAUDE_MODEL, costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents } from "./claude-cost.ts";
+import {
+  CLAUDE_MODEL,
+  costMicroUsd,
+  dailyCapMicroUsd,
+  maxCostMicroUsd,
+  microToCents,
+  personDailyCapMicroUsd,
+} from "./claude-cost.ts";
+import { usageDay } from "./limits.ts";
+import { meterPerson } from "./person.server.ts";
 
 /**
  * The studio's one door to Claude. Every text and thinking job goes through `askClaude`,
- * which holds the most the call could cost against the day's dollar cap before it
- * starts, settles the hold against the real cost afterwards, and answers null instead
+ * which holds the most the call could cost against the day's dollar cap, and against the
+ * person's own share of it, before it starts, settles the hold against the real cost afterwards, and answers null instead
  * of throwing whenever Claude can't help (no key, cap reached, meter unreadable,
  * declined, timed out), so the caller can fall back to Grok or the free reader.
  */
@@ -54,6 +63,8 @@ export type ClaudeAsk = {
   /** Room for thinking and the answer together. */
   maxTokens?: number;
   effort?: "low" | "medium" | "high";
+  /** The signed-in account the call is for, so it is charged to their share of the day. */
+  userId?: string;
 };
 
 export type ClaudeAnswer = { text: string; microUsd: number };
@@ -98,7 +109,10 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const hold = maxCostMicroUsd(inputChars, maxTokens);
   // One clock for the hold and its settlement, so a call that spans midnight settles the day it was held on.
   const now = new Date();
-  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now))) return null;
+  const who = meterPerson(usageDay(now), ask.userId);
+  if (!who) return null;
+  const share = { who, capMicro: personDailyCapMicroUsd(process.env) };
+  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
   let charge = hold;
@@ -135,6 +149,6 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
     }
     return null;
   } finally {
-    await settleSpend(CLAUDE_PROVIDER, hold, charge, now);
+    await settleSpend(CLAUDE_PROVIDER, hold, charge, now, who);
   }
 }

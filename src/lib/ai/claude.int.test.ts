@@ -67,7 +67,9 @@ describe("one call to Claude", () => {
     await askClaude({ system: "s", messages: [{ role: "user", content: "b" }] });
     // 8,000 for the first; 40 + 200 + 200 for the second.
     expect(await spentToday(CLAUDE_PROVIDER)).toBe(8440);
-    expect(await meterRows()).toEqual([{ provider: "claude", micro_usd: expect.anything(), calls: 2 }]);
+    expect((await meterRows()).filter((row) => row.provider === "claude")).toEqual([
+      { provider: "claude", micro_usd: expect.anything(), calls: 2 },
+    ]);
   });
 
   it("makes no call once today's share of the budget is spent", async () => {

@@ -66,6 +66,30 @@ export function dailyCapMicroUsd(env: Record<string, string | undefined>): numbe
   return Math.floor((monthly / 30) * 1_000_000);
 }
 
+/** Default most one person can spend on Claude in a day. */
+export const DEFAULT_PERSON_DAILY_USD = 1.5;
+
+/**
+ * One person's ceiling for the day in millionths of a dollar, so a heavy designer can't
+ * use the whole site's day. AI_CLAUDE_PERSON_DAILY_USD sets it; 0 turns Claude off for
+ * everyone. It is never more than the site's own daily cap, and anything unreadable
+ * falls back to the default.
+ */
+export function personDailyCapMicroUsd(env: Record<string, string | undefined>): number {
+  return Math.min(dailyCapMicroUsd(env), readDollars(env.AI_CLAUDE_PERSON_DAILY_USD, DEFAULT_PERSON_DAILY_USD));
+}
+
+/** A dollar setting as millionths of a dollar. Blank or unreadable gives the default; at most $10,000. */
+export function readDollars(raw: string | undefined, fallbackUsd: number): number {
+  let usd = fallbackUsd;
+  const text = raw?.trim();
+  if (text) {
+    const value = Number(text);
+    if (Number.isFinite(value) && value >= 0) usd = Math.min(10_000, value);
+  }
+  return Math.floor(usd * 1_000_000);
+}
+
 /** Cents, for logs and the proof pack. */
 export function microToCents(micro: number): number {
   return Math.round(micro / 100) / 100;

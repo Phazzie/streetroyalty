@@ -136,6 +136,7 @@ export async function describeStore(
     messages: [{ role: "user", content: describePrompt(profile.display_name, description) }],
     maxTokens: 600,
     effort: "low",
+    userId: ownerId,
   });
   const look = answer ? parseDescribedLook(answer.text, cleanLook(input.current)) : null;
   if (!look) return { ok: false, kind: "missed" };

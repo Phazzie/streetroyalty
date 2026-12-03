@@ -40,7 +40,12 @@ function accountId(userId?: string): string | null {
   return id;
 }
 
-function visitorBucket(day: string, userId?: string): string {
+/**
+ * Who a call is for today: a salted hash of the account, or of the address when there is
+ * no account. It changes every day, so nobody can be followed from one day to the next.
+ * The dollar meters use it to give each person their own share of a day's AI budget.
+ */
+export function visitorBucket(day: string, userId?: string): string {
   // The day is part of the hash, so the same person cannot be followed from one day to the next.
   const salt = usageSalt();
   const account = accountId(userId);

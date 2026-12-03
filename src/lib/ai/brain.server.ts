@@ -38,11 +38,11 @@ export function turnTaking(lines: ClaudeMessage[]): ClaudeMessage[] {
 }
 
 /** A conversation turn that should come back as JSON, such as the design chat. */
-export async function thinkChat(system: string, lines: ClaudeMessage[]): Promise<Thought | null> {
+export async function thinkChat(system: string, lines: ClaudeMessage[], userId?: string): Promise<Thought | null> {
   const messages = turnTaking(lines);
-  const claude = await askClaude({ system, messages, maxTokens: 4000, effort: "low" });
+  const claude = await askClaude({ system, messages, maxTokens: 4000, effort: "low", userId });
   if (claude) return { raw: claude.text, by: "claude" };
-  const grok = await completeChat([{ role: "system", content: system }, ...messages]);
+  const grok = await completeChat([{ role: "system", content: system }, ...messages], 700, userId);
   return grok ? { raw: grok, by: "grok" } : null;
 }
 
@@ -60,7 +60,8 @@ export async function guardedText(prompt: string, maxTokens = 180, userId?: stri
     messages: [{ role: "user", content: prompt.slice(0, 1200) }],
     maxTokens: Math.max(1500, maxTokens),
     effort: "low",
+    userId,
   });
   if (claude) return claude.text;
-  return completeText(prompt, maxTokens);
+  return completeText(prompt, maxTokens, userId);
 }

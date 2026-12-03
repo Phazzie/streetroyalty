@@ -46,7 +46,7 @@ export const ideaCards = createServerFn({ method: "POST" })
     const { thinkChat } = await import("../ai/brain.server.ts");
     const thought = await thinkChat(ideas.ideaSystemPrompt(), [
       { role: "user", content: ideas.ideaPrompt(pieces, data.idea, data.seed) },
-    ]);
+    ], context.userId);
     const cards = thought ? ideas.parseIdeas(thought.raw, pieces) : [];
     if (cards.length === 0) return { ok: false, kind: "missed" };
     return { ok: true, cards, textLeft: await remaining("text", context.userId) };
