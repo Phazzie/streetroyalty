@@ -144,6 +144,17 @@ describe("a bigger share for the people on the list", () => {
     expect(await callsUntilRefused("chey")).toBe(13);
     expect(await callsUntilRefused("bo")).toBe(12);
   });
+
+  it("gives nothing extra for an email typed into sign-up but never proven", async () => {
+    process.env.AI_CLAUDE_PERSON_DAILY_USD = "0.1";
+    process.env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD = "0.2";
+    const sql = await getSql();
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified")
+      values ('claimer', 'claimer', 'chey@cheysociety.com', false)
+    `;
+    expect(await callsUntilRefused("claimer")).toBe(13);
+  });
 });
 
 describe("Grok's dollar meter", () => {

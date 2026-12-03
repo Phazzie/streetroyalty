@@ -56,5 +56,7 @@ describe("the daily Grok and per-person caps", () => {
     expect(personCapForEmail("ada@example.com", { AI_CLAUDE_BIGGER_SHARE_EMAILS: "ada@example.com" })).toBe(4_000_000);
     expect(personCapForEmail("chey@cheysociety.com", { AI_CLAUDE_BIGGER_SHARE_EMAILS: "" })).toBe(1_500_000);
     expect(personCapForEmail("chey@cheysociety.com", { AI_CLAUDE_BIGGER_SHARE_DAILY_USD: "100" })).toBe(6_333_333);
+    // Turning Claude off for everyone turns it off for the list too.
+    expect(personCapForEmail("chey@cheysociety.com", { AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
   });
 });

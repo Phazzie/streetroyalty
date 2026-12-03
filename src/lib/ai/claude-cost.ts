@@ -89,7 +89,8 @@ export const DEFAULT_BIGGER_SHARE_DAILY_USD = 4;
  * One person's Claude ceiling for the day, given their sign-in email. People listed in
  * AI_CLAUDE_BIGGER_SHARE_EMAILS (comma-separated; Cheyenne by default) get
  * AI_CLAUDE_BIGGER_SHARE_DAILY_USD ($4 by default); everyone else gets the usual share.
- * Nobody ever gets more than the site's own daily cap.
+ * Nobody ever gets more than the site's own daily cap, and a usual share of 0 still turns
+ * Claude off for everyone.
  */
 export function personCapForEmail(email: string | null | undefined, env: Record<string, string | undefined>): number {
   const listed = (env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS)
@@ -97,7 +98,9 @@ export function personCapForEmail(email: string | null | undefined, env: Record<
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
   const address = email?.trim().toLowerCase();
-  if (!address || !listed.includes(address)) return personDailyCapMicroUsd(env);
+  const usual = personDailyCapMicroUsd(env);
+  // A zero share is the switch that turns Claude off for everyone, the list included.
+  if (usual === 0 || !address || !listed.includes(address)) return usual;
   return Math.min(
     dailyCapMicroUsd(env),
     readDollars(env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD, DEFAULT_BIGGER_SHARE_DAILY_USD),
