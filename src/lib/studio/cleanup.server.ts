@@ -1,7 +1,7 @@
 import { reserveSpend, settleSpend } from "../ai/budget.server.ts";
 import { askClaude, type ClaudeImage } from "../ai/claude.server.ts";
 import { count } from "../ai/guard.server.ts";
-import { createRecraftClient, recraftKey, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
+import { createRecraftClient, RecraftRefusal, recraftKey, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
 import {
   cleanFacts,
   cleanSteps,
@@ -138,7 +138,14 @@ export async function cleanUpPicture(
   let current = picture;
   try {
     for (const step of steps) {
-      current = await recraft.run(step, current);
+      try {
+        current = await recraft.run(step, current);
+      } catch (error) {
+        // Only a refusal is sure to be free. A timeout or an unusable answer may have been
+        // billed already, so the meter keeps that step's cost.
+        if (!(error instanceof RecraftRefusal)) spent += planCost([step]);
+        throw error;
+      }
       spent += planCost([step]);
     }
     if (current.bytes.length > MAX_RESULT_BYTES) {

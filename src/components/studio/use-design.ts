@@ -11,6 +11,7 @@ import {
   stepForward,
   type Snapshot,
 } from "@/lib/studio/history";
+import { patchLayers } from "@/lib/studio/layer-edits";
 
 /** What a fresh piece opens with. */
 export const STARTER_LAYER: DesignLayer = {
@@ -39,6 +40,14 @@ export function useDesign() {
   const [selected, setSelected] = useState("tagline");
   // The untouched picture behind each image layer, so a print effect can always start over.
   const originals = useRef(new Map<string, string>());
+
+  // Where a print effect starts over from, by the picture a layer shows rather than by
+  // layer, so undo and redo bring back the right starting point along with the picture.
+  const bases = useRef(new Map<string, string>());
+
+  /** The picture a print effect on this layer starts from. */
+  const baseFor = (layer: { id: string; src: string }) =>
+    bases.current.get(layer.src) ?? originals.current.get(layer.id) ?? layer.src;
 
   useEffect(() => {
     for (const layer of layers) {
@@ -107,6 +116,18 @@ export function useDesign() {
     setPlacement(next);
   }
 
+  /**
+   * Changes a layer wherever it is, on screen or under another spot. For results that
+   * arrive late, after the designer may have moved to another spot.
+   */
+  function patchAnywhere(id: string, patch: Partial<DesignLayer>) {
+    setLayers((current) => (current.some((layer) => layer.id === id) ? patchLayers(current, id, patch) : current));
+    setSpotLayers((current) => {
+      const spot = Object.keys(current).find((key) => current[key].some((layer) => layer.id === id));
+      return spot ? { ...current, [spot]: patchLayers(current[spot], id, patch) } : current;
+    });
+  }
+
   const active = layers.find((layer) => layer.id === selected) ?? null;
 
   return {
@@ -120,6 +141,9 @@ export function useDesign() {
     setSelected,
     active,
     originals,
+    bases,
+    baseFor,
+    patchAnywhere,
     switchSpot,
     undo,
     redo,

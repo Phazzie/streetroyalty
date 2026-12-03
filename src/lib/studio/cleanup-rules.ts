@@ -214,12 +214,17 @@ export function parsePlan(raw: string, facts: PictureFacts): CleanPlan | null {
  * it is traced, or the trace keeps the backdrop as a shape. A photo already big enough
  * to print sharp is not enlarged.
  */
-export function planSteps(plan: Pick<CleanPlan, "path" | "cut">, facts?: Pick<PictureFacts, "width" | "height">): CleanStep[] {
+export function planSteps(
+  plan: Pick<CleanPlan, "path" | "cut">,
+  facts?: Pick<PictureFacts, "width" | "height"> & Partial<Pick<PictureFacts, "clearEdge">>,
+): CleanStep[] {
   if (plan.path === "keep") return [];
   if (plan.path === "flat") return plan.cut ? ["removeBackground", "vectorize"] : ["vectorize"];
   const big = facts ? Math.max(facts.width, facts.height) >= SHARP_LONG_SIDE : false;
   if (big) return plan.cut ? ["removeBackground"] : [];
-  return plan.cut ? ["crispUpscale", "removeBackground"] : ["crispUpscale"];
+  // Enlarging fills see-through parts with white, so a picture already cut out is cut again after.
+  const cutOut = (facts?.clearEdge ?? 0) >= 0.5;
+  return plan.cut || cutOut ? ["crispUpscale", "removeBackground"] : ["crispUpscale"];
 }
 
 /** The step lists a client may ask for. Anything else is refused. */

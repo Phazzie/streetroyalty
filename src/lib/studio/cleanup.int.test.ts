@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { spentToday } from "../ai/budget.server.ts";
-import type { Picture, RecraftClient } from "../ai/recraft.server.ts";
+import { RecraftRefusal, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
 import { cleanUpPicture, lookAtPicture, pictureDailyCapMicroUsd, RECRAFT_PROVIDER } from "./cleanup.server.ts";
 import type { CleanStep } from "./cleanup-rules.ts";
 import { truncateAll } from "../../test/db.ts";
@@ -23,12 +23,13 @@ const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x4
 const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="M0 0h1v1z"/></svg>');
 
 /** A Recraft stand-in that records each step and answers with a picture of the right kind. */
-function fakeRecraft(options: { failOn?: CleanStep; bytes?: number } = {}) {
+function fakeRecraft(options: { failOn?: CleanStep; timeOut?: CleanStep; bytes?: number } = {}) {
   const ran: { step: CleanStep; mime: string }[] = [];
   const client: RecraftClient = {
     async run(step, picture: Picture) {
       ran.push({ step, mime: picture.mime });
-      if (step === options.failOn) throw new Error("The picture service said: busy");
+      if (step === options.failOn) throw new RecraftRefusal("The picture service said: busy", 503);
+      if (step === options.timeOut) throw new Error("The picture service took too long.");
       if (step === "vectorize") return { bytes: SVG, mime: "image/svg+xml" };
       return { bytes: options.bytes ? new Uint8Array(options.bytes) : WEBP, mime: "image/webp" };
     },
@@ -118,6 +119,14 @@ describe("the paid steps", () => {
     const result = await cleanUpPicture("ada", { image: LOGO, steps: ["crispUpscale", "removeBackground"] }, { recraft: client });
     expect(result).toEqual({ ok: false, kind: "failed", message: "The picture service said: busy" });
     expect(await spentToday(RECRAFT_PROVIDER)).toBe(4_000);
+  });
+
+  it("keeps the charge for a step that may have been billed before it failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { client } = fakeRecraft({ timeOut: "removeBackground" });
+    const result = await cleanUpPicture("ada", { image: LOGO, steps: ["crispUpscale", "removeBackground"] }, { recraft: client });
+    expect(result).toMatchObject({ ok: false, kind: "failed" });
+    expect(await spentToday(RECRAFT_PROVIDER)).toBe(14_000);
   });
 
   it("makes no call once today's picture budget is spent", async () => {

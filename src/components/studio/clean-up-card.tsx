@@ -25,7 +25,6 @@ const PATH_TAG: Record<CleanPath, string> = {
 
 type Done = {
   before: string;
-  beforeOriginal: string;
   after: string;
   say: string;
   famous: string;
@@ -55,7 +54,7 @@ export function CleanUpCard({
   original: string;
   ai: ReturnType<typeof useAiPrompt>;
   onClean: (src: string) => void;
-  onRestore: (src: string, original: string) => void;
+  onRestore: (src: string) => void;
   onNote: (text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -79,7 +78,6 @@ export function CleanUpCard({
         if (result.steps.length > 0) onClean(result.src);
         setDone({
           before: src,
-          beforeOriginal: original,
           after: result.src,
           say: result.plan.say,
           famous: result.plan.famous,
@@ -149,7 +147,7 @@ export function CleanUpCard({
                 type="button"
                 className="chip"
                 onClick={() => {
-                  onRestore(done.before, done.beforeOriginal);
+                  onRestore(done.before);
                   setDone(null);
                   onNote("Back to the picture as it was.");
                 }}

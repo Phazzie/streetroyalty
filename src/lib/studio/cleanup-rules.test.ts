@@ -133,6 +133,8 @@ describe("steps and cost", () => {
     expect(planSteps({ path: "photo", cut: true }, { width: 2400, height: 1600 })).toEqual(["removeBackground"]);
     expect(planSteps({ path: "photo", cut: false }, { width: 2400, height: 1600 })).toEqual([]);
     expect(planSteps({ path: "photo", cut: false }, { width: 900, height: 600 })).toEqual(["crispUpscale"]);
+    // Enlarging turns see-through parts white, so a cut-out photo is cut again after.
+    expect(planSteps({ path: "photo", cut: false }, { width: 900, height: 600, clearEdge: 1 })).toEqual(["crispUpscale", "removeBackground"]);
   });
 
   it("takes only step lists a plan can make", () => {

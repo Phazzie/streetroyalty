@@ -62,6 +62,19 @@ export function sniff(bytes: Uint8Array): string | null {
   return null;
 }
 
+/**
+ * Recraft turned the request away, so nothing was charged. Any other failure (a timeout,
+ * a result the shop can't use) may come after the work was done and billed.
+ */
+export class RecraftRefusal extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RecraftRefusal";
+    this.status = status;
+  }
+}
+
 export function createRecraftClient(options: {
   apiKey: string;
   fetch?: typeof fetch;
@@ -112,7 +125,7 @@ export function createRecraftClient(options: {
       } catch {
         json = null;
       }
-      if (!response.ok) throw new Error(reason(response.status, json));
+      if (!response.ok) throw new RecraftRefusal(reason(response.status, json), response.status);
       return readResult(json);
     },
   };

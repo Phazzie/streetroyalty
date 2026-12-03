@@ -18,7 +18,7 @@ import { studioErrorText } from "@/lib/studio/notes";
  */
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
   const { design, blank, status, check, actions, keep } = studio;
-  const { layers, selected, setSelected, active, originals, arm } = design;
+  const { layers, selected, setSelected, active, bases, baseFor, patchAnywhere, arm } = design;
   const { area, aop, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
@@ -196,24 +196,29 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                   <CleanUpCard
                     key={`clean-${active.id}`}
                     src={active.src}
-                    original={originals.current.get(active.id) ?? active.src}
+                    original={baseFor(active)}
                     ai={ai}
                     onClean={(src) => {
                       arm();
-                      originals.current.set(active.id, src);
-                      patchLayer(active.id, { src });
+                      // The cleaned picture is where print effects start from now. It can
+                      // land after the designer moved to another spot, so it is put on the
+                      // layer wherever it is.
+                      bases.current.set(src, src);
+                      patchAnywhere(active.id, { src });
                     }}
-                    onRestore={(src, original) => {
+                    onRestore={(src) => {
                       arm();
-                      originals.current.set(active.id, original);
-                      patchLayer(active.id, { src });
+                      patchAnywhere(active.id, { src });
                     }}
                     onNote={setNote}
                   />
                   <ArtEffects
-                    key={`${active.id}-${originals.current.get(active.id)?.length ?? 0}`}
-                    original={originals.current.get(active.id) ?? active.src}
-                    onResult={(src) => patchLayer(active.id, { src })}
+                    key={`${active.id}-${baseFor(active).length}`}
+                    original={baseFor(active)}
+                    onResult={(src) => {
+                      bases.current.set(src, baseFor(active));
+                      patchLayer(active.id, { src });
+                    }}
                     onNote={setNote}
                   />
                 </div>

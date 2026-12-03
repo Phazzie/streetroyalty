@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRecraftClient, sniff } from "./recraft.server.ts";
+import { createRecraftClient, RecraftRefusal, sniff } from "./recraft.server.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
@@ -41,6 +41,7 @@ describe("the Recraft client", () => {
   it("says what went wrong in plain words", async () => {
     const run = (response: Response) => clientWith(() => response).client.run("vectorize", { bytes: PNG, mime: "image/png" });
     await expect(run(new Response("nope", { status: 401 }))).rejects.toThrow(/turned the shop's key away/);
+    await expect(run(new Response("nope", { status: 401 }))).rejects.toBeInstanceOf(RecraftRefusal);
     await expect(run(new Response("{}", { status: 429 }))).rejects.toThrow(/busy/);
     await expect(run(Response.json({ code: "image_too_large" }, { status: 400 }))).rejects.toThrow(/image_too_large/);
     await expect(run(Response.json({}, { status: 500 }))).rejects.toThrow(/could not clean/);

@@ -69,7 +69,7 @@ describe("CleanUpCard", () => {
     expect(screen.getByAltText("After clean-up").getAttribute("src")).toBe("data:image/png;base64,CLEAN");
 
     fireEvent.click(screen.getByRole("button", { name: "Undo clean-up" }));
-    expect(props.onRestore).toHaveBeenCalledWith("data:image/png;base64,SHOWN", "data:image/png;base64,ORIG");
+    expect(props.onRestore).toHaveBeenCalledWith("data:image/png;base64,SHOWN");
     expect(screen.getByRole("button", { name: "Clean it up" })).toBeTruthy();
   });
 
