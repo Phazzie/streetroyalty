@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pixels } from "./effects.ts";
-import { clearBounds, cropPixels, inkShare, liftInk } from "./ink.ts";
+import { clearBounds, cropPixels, inkShare, liftInk, padPixels } from "./ink.ts";
 
 function picture(width: number, height: number, paint: (x: number, y: number) => [number, number, number, number]): Pixels {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -62,5 +62,30 @@ describe("the box around the art", () => {
     expect(clearBounds(mark, 0)).toEqual([0.4, 0.2, 0.6, 0.4]);
     expect(clearBounds(mark, 0.02)).toEqual([0.38, 0.16, 0.62, 0.44]);
     expect(clearBounds(picture(4, 4, () => [0, 0, 0, 0]))).toBeNull();
+  });
+});
+
+describe("a drawing with filled areas", () => {
+  // A light sheet with a solid dark square, wider than the paper grid's cells.
+  const sheet = picture(280, 280, (x, y) => (x >= 70 && x < 210 && y >= 70 && y < 210 ? [20, 20, 24, 255] : [236, 232, 224, 255]));
+  const lifted = liftInk(sheet);
+
+  it("keeps the whole square, middle included", () => {
+    expect(alphaAt(lifted, 140, 140)).toBe(255);
+    expect(alphaAt(lifted, 100, 180)).toBe(255);
+    expect(alphaAt(lifted, 30, 30)).toBe(0);
+    expect(inkShare(lifted)).toBeCloseTo(0.25, 2);
+  });
+});
+
+describe("padding a thin picture", () => {
+  it("centres it on its own edge colour until the short side is long enough", () => {
+    const strip = picture(10, 4, (x, y) => (x === 5 && y === 1 ? [0, 0, 0, 255] : [200, 100, 50, 255]));
+    const padded = padPixels(strip, 8);
+    expect([padded.width, padded.height]).toEqual([10, 8]);
+    expect(Array.from(padded.data.slice(0, 4))).toEqual([200, 100, 50, 255]);
+    // Two rows of border above, so the dot moves from row 1 to row 3.
+    expect(Array.from(padded.data.slice((3 * 10 + 5) * 4, (3 * 10 + 5) * 4 + 4))).toEqual([0, 0, 0, 255]);
+    expect(padPixels(strip, 4)).toBe(strip);
   });
 });

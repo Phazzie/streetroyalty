@@ -5,12 +5,14 @@ import {
   cleanSteps,
   costLabel,
   lookPrompt,
+  minSendSide,
   parsePlan,
   planCost,
   planSteps,
   readFacts,
   rulesPlan,
   sendEdge,
+  sendLong,
   sendSize,
   type PictureFacts,
 } from "./cleanup-rules.ts";
@@ -154,6 +156,17 @@ describe("reading Claude's choice", () => {
 });
 
 describe("steps and cost", () => {
+  it("knows how big a picture must be sent so every step after the first gets 256 pixels", () => {
+    expect(minSendSide(["crispUpscale", "removeBackground", "vectorize"])).toBe(64);
+    expect(minSendSide(["crispUpscale", "removeBackground"])).toBe(64);
+    expect(minSendSide(["crispUpscale"])).toBe(0);
+    expect(minSendSide(["removeBackground", "vectorize"])).toBe(256);
+    expect(minSendSide(["vectorize"])).toBe(256);
+    expect(minSendSide([])).toBe(0);
+    expect(sendLong(["crispUpscale", "removeBackground"])).toBe(1024);
+    expect(sendLong(["vectorize"])).toBe(2048);
+  });
+
   it("lists each path's paid steps in order", () => {
     expect(planSteps({ path: "flat", cut: true })).toEqual(["removeBackground", "vectorize"]);
     // The cut and the trace refuse under 256 pixels a side, so a small logo is enlarged first.

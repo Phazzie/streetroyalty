@@ -313,6 +313,24 @@ export function sendSize(steps: readonly CleanStep[], size: Size): Size {
   return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 
+/** How much Recraft's crisp upscale enlarges a picture, each way. */
+export const UPSCALE_FACTOR = 4;
+
+/**
+ * The short side a picture must have when it is sent, so every step after the first gets
+ * at least the 256 pixels it needs: 256 for a cut or a trace, a quarter of that before an
+ * upscale that is followed by one. Zero when nothing needs it.
+ */
+export function minSendSide(steps: readonly CleanStep[]): number {
+  if (steps[0] === "crispUpscale") return steps.length > 1 ? Math.ceil(MIN_STEP_SIDE / UPSCALE_FACTOR) : 0;
+  return steps.length > 0 ? MIN_STEP_SIDE : 0;
+}
+
+/** The longest side a picture may be sent at for these steps. */
+export function sendLong(steps: readonly CleanStep[]): number {
+  return steps.includes("crispUpscale") ? ENLARGE_LONG : SEND_LONG;
+}
+
 /** How big, on its long side, to send a picture for these steps. */
 export function sendEdge(steps: readonly CleanStep[], size: Size): number {
   const sent = sendSize(steps, size);

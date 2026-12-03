@@ -1,9 +1,9 @@
 import { drawAt, fitPng, loadPixels, naturalSize, scalePixels } from "@/lib/gfx/canvas";
 import type { Pixels } from "@/lib/gfx/effects";
-import { clearBounds, cropPixels, inkShare, liftInk } from "@/lib/gfx/ink";
+import { clearBounds, cropPixels, inkShare, liftInk, padPixels } from "@/lib/gfx/ink";
 import { compressDataUrl } from "@/lib/images";
 import { cleanUpArt, cleanUpArtPart, lookAtArt } from "./cleanup-api.ts";
-import { MIN_STEP_SIDE, planSteps, readFacts, sendSize, type CleanPlan, type CleanStep } from "./cleanup-rules.ts";
+import { minSendSide, planSteps, readFacts, sendLong, sendSize, type CleanPlan, type CleanStep } from "./cleanup-rules.ts";
 
 /**
  * The studio's side of "Clean it up". Measures the picture and shows Claude a small
@@ -55,11 +55,23 @@ async function prepare(source: string, plan: CleanPlan, steps: readonly CleanSte
     const box = clearBounds(pixels);
     if (box) pixels = cropPixels(pixels, box);
   }
-  const traced = steps.includes("vectorize") && !steps.includes("crispUpscale");
-  const short = Math.min(pixels.width, pixels.height);
-  if (traced && short < MIN_STEP_SIDE) pixels = scalePixels(pixels, MIN_STEP_SIDE / short);
+  pixels = reachSide(pixels, steps);
   if (!steps.includes("vectorize") && !hasClear(pixels)) return compressDataUrl(source, edge, 0.92);
   return fitPng(pixels, SEND_CHARS);
+}
+
+/**
+ * Enlarged, then if it has to be padded, so every paid step gets a picture as big as it
+ * accepts. A long thin logo can't be enlarged far enough without its long side getting too
+ * big to send, so it gets a border of its own edge colour instead, which the cut removes.
+ */
+function reachSide(pixels: Pixels, steps: readonly CleanStep[]): Pixels {
+  const need = minSendSide(steps);
+  const short = Math.min(pixels.width, pixels.height);
+  if (short >= need) return pixels;
+  const scale = Math.min(need / short, sendLong(steps) / Math.max(pixels.width, pixels.height));
+  const grown = scale > 1 ? scalePixels(pixels, scale) : pixels;
+  return padPixels(grown, need);
 }
 
 /** The cleaned picture as a data URL, fetched in parts when it was too big for one answer. */
@@ -100,11 +112,9 @@ export async function cleanUpLayer(original: string, onStep?: (words: string) =>
   const facts = readFacts(small, size);
   const look = await lookAtArt({ data: { preview: fitPng(await loadPixels(original, 512), 380_000), facts } });
   if (!look.ok) return look;
-  if (look.steps.length === 0) {
-    return { ok: true, src: original, plan: look.plan, steps: [], microUsd: 0, ...size };
-  }
 
-  // Claude asked to keep only part of it: the steps follow the cropped size.
+  // Claude asked to keep only part of it: the steps follow the cropped size, so a crop of a
+  // big picture that needs nothing else is still made, and a small part may need enlarging.
   let source = original;
   let steps = look.steps;
   if (look.plan.crop) {
@@ -112,6 +122,9 @@ export async function cleanUpLayer(original: string, onStep?: (words: string) =>
     const cropped = cropPixels(await loadPixels(original, 4096), look.plan.crop);
     source = fitPng(cropped, SEND_CHARS);
     steps = planSteps(look.plan, { width: cropped.width, height: cropped.height, clearEdge: facts.clearEdge });
+  }
+  if (steps.length === 0) {
+    return { ok: true, src: source, plan: look.plan, steps: [], microUsd: 0, ...(await naturalSize(source)) };
   }
 
   onStep?.(look.plan.path === "drawing" ? "Lifting it off the paper" : look.plan.path === "photo" ? "Sharpening it" : "Tracing clean lines");

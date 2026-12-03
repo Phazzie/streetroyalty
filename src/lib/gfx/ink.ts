@@ -21,6 +21,73 @@ export function cropPixels(source: Pixels, box: ShareBox): Pixels {
   return { data: out, width: x1 - x0, height: y1 - y0 };
 }
 
+/** How much darker than the paper beside it a cell's bright end may be and still be paper. */
+const INK_CELL = 0.72;
+
+/**
+ * A cell filled with ink (a solid letter, a shaded area) has no paper in it, so its bright
+ * end is the ink's. Such a cell is far darker than the paper beside it, where a shadow only
+ * shades off slowly; it takes the paper of its brightest neighbour instead, and the fill
+ * works inward until every cell inside a filled area has paper to compare with.
+ */
+function fillInkCells(paper: Float32Array, cols: number, rows: number) {
+  for (let pass = 0; pass < cols + rows; pass += 1) {
+    let changed = false;
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        let brightest = 0;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const y = row + dy;
+            const x = col + dx;
+            if ((dx || dy) && y >= 0 && y < rows && x >= 0 && x < cols) brightest = Math.max(brightest, paper[y * cols + x]);
+          }
+        }
+        if (paper[row * cols + col] < brightest * INK_CELL) {
+          paper[row * cols + col] = brightest;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+  }
+}
+
+/**
+ * The picture made at least `side` pixels on its short side by adding a border of its own
+ * edge colour, centred. Used when enlarging alone would make the long side too big to send.
+ */
+export function padPixels(source: Pixels, side: number): Pixels {
+  const { data, width, height } = source;
+  const outWidth = Math.max(width, side);
+  const outHeight = Math.max(height, side);
+  if (outWidth === width && outHeight === height) return source;
+  const sum = [0, 0, 0, 0];
+  let count = 0;
+  const add = (x: number, y: number) => {
+    const at = (y * width + x) * 4;
+    for (let channel = 0; channel < 4; channel += 1) sum[channel] += data[at + channel];
+    count += 1;
+  };
+  for (let x = 0; x < width; x += 1) {
+    add(x, 0);
+    add(x, height - 1);
+  }
+  for (let y = 0; y < height; y += 1) {
+    add(0, y);
+    add(width - 1, y);
+  }
+  const edge = sum.map((value) => Math.round(value / Math.max(1, count)));
+  const out = new Uint8ClampedArray(outWidth * outHeight * 4);
+  for (let at = 0; at < out.length; at += 4) out.set(edge, at);
+  const left = Math.floor((outWidth - width) / 2);
+  const top = Math.floor((outHeight - height) / 2);
+  for (let y = 0; y < height; y += 1) {
+    out.set(data.subarray(y * width * 4, (y + 1) * width * 4), ((y + top) * outWidth + left) * 4);
+  }
+  return { data: out, width: outWidth, height: outHeight };
+}
+
 const smooth = (edge0: number, edge1: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -57,6 +124,7 @@ export function liftInk(source: Pixels): Pixels {
       paper[row * cols + col] = seen[Math.floor((seen.length - 1) * 0.85)] ?? 255;
     }
   }
+  fillInkCells(paper, cols, rows);
   const paperAt = (x: number, y: number) => {
     const gx = Math.min(cols - 1, Math.max(0, x / cell - 0.5));
     const gy = Math.min(rows - 1, Math.max(0, y / cell - 0.5));
