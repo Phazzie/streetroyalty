@@ -14,6 +14,9 @@ import type { SpotToCheck } from "@/lib/studio/design-check";
 /** What a look-over said, and the design it said it about. */
 type Seen = { key: string; verdict: string; issues: DesignIssue[] };
 
+/** Every spot the house blanks print on: front, back and both sleeves. Matches the server's picture limit. */
+const MAX_LOOK_SPOTS = 4;
+
 const NOTES = {
   unavailable: "Claude can't look right now. The free checks above still stand.",
   limit: "That's today's AI asks used up. The free checks above still stand.",
@@ -109,7 +112,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
     setNote("");
     const asked = { key, listing: listingNow };
     try {
-      const printing = spots.filter((spot) => spot.layers.length > 0).slice(0, 3);
+      const printing = spots.filter((spot) => spot.layers.length > 0).slice(0, MAX_LOOK_SPOTS);
       const pictures = [];
       for (const spot of printing) {
         pictures.push(

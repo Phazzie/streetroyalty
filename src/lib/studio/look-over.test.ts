@@ -33,7 +33,7 @@ describe("Claude's look over a piece", () => {
     {"verdict":"Strong front, but the logo has a white box.",
      "issues":[
        {"layer":"p1","title":"White box behind the logo","say":"The logo's white backdrop will print as a square on the black hoodie.","fix":{"label":"Take it off","ops":[{"op":"remove","layer":"p1"}]}},
-       {"layer":"w1","title":"Spelling","say":"NIGHT SHFIT looks misspelled.","fix":{"label":"Fix the spelling","ops":[{"op":"edit","layer":"w1","text":"NIGHT SHIFT"},{"op":"make_art","idea":"a moon"},{"op":"set_blank","blank":"x"}]}},
+       {"layer":"w1","title":"Spelling","say":"NIGHT SHFIT looks misspelled.","fix":{"label":"Fix the spelling","ops":[{"op":"edit","layer":"w1","text":"NIGHT SHIFT"},{"op":"make_art","idea":"a moon"},{"op":"set_blank","blank":"x"},{"op":"set_color","color":"white"}]}},
        {"layer":"ghost","title":"Lost","say":"A layer that isn't there."},
        {"title":"Sits low","say":"Everything sits a little low for a tee."}
      ],
@@ -45,7 +45,7 @@ describe("Claude's look over a piece", () => {
       ["front", "w1", "claude", "warn"],
       ["front", undefined, "claude", "warn"],
     ]);
-    // Paid art and blank swaps never ride along on a fix.
+    // Paid art, blank swaps and garment colours (which Undo can't put back) never ride along on a fix.
     expect(look?.issues[1]?.fix?.ops).toEqual([{ op: "edit", layer: "w1", text: "NIGHT SHIFT" }]);
     expect(look?.issues[2]?.fix).toBeUndefined();
     expect(look?.listing).toEqual({

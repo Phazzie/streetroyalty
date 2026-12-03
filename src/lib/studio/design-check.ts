@@ -100,17 +100,25 @@ function boxOf(layer: DesignLayer, area: PrintArea, image?: ImageFacts): Box {
 
 /** Moves and, if it must, shrinks a layer so its box sits inside `room`. */
 function fitInto(layer: DesignLayer, area: PrintArea, room: Box, image?: ImageFacts) {
-  const reach = layerReach(layer, area, image);
   const roomW = Math.max(0.01, room.right - room.left);
   const roomH = Math.max(0.01, room.bottom - room.top);
-  const shrink = Math.min(1, roomW / Math.max(0.001, 2 * reach.x), roomH / Math.max(0.001, 2 * reach.y));
-  const rx = reach.x * shrink;
-  const ry = reach.y * shrink;
+  // Words squeezed to the area's width don't shrink in step with their scale, so measure
+  // again at each smaller size until the box really fits.
+  let scale = layer.scale;
+  let reach = layerReach(layer, area, image);
+  for (let tries = 0; tries < 12; tries += 1) {
+    const ratio = Math.min(roomW / Math.max(0.001, 2 * reach.x), roomH / Math.max(0.001, 2 * reach.y));
+    if (ratio >= 1 || scale <= 0.15) break;
+    scale = Math.max(0.15, Math.floor(scale * Math.min(ratio, 0.98) * 1000) / 1000);
+    reach = layerReach({ ...layer, scale } as DesignLayer, area, image);
+  }
+  const rx = Math.min(reach.x, roomW / 2);
+  const ry = Math.min(reach.y, roomH / 2);
   return {
     x: round(clamp(layer.x, room.left + rx, room.right - rx)),
     y: round(clamp(layer.y, room.top + ry, room.bottom - ry)),
-    scale: round(Math.max(0.15, layer.scale * shrink)),
-    shrink,
+    scale,
+    shrink: scale / layer.scale,
   };
 }
 

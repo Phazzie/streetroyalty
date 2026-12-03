@@ -186,6 +186,16 @@ describe("the design check's fixes never half-apply or pass what it didn't check
     expect(check([upsideDown]).issues.find((issue) => issue.kind === "tiny-words")?.fix?.label).toBe("Break it onto two lines");
   });
 
+  it("pulls squeezed, turned words fully inside a narrow sleeve", () => {
+    const sleeve: PrintArea = { placement: "sleeve_right", widthIn: 3.5, heightIn: 12, dpi: 150 };
+    const wide = words({ text: "NO DAYS OFF", scale: 3, rotation: 30, x: 0.5, y: 0.5 });
+    const { input, issues } = check([wide], { area: sleeve });
+    const found = issues.find((issue) => issue.kind === "clip");
+    expect(found?.fix?.label).toBe("Pull it inside");
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "clip")).toEqual([]);
+  });
+
   it("never calls a picture clean before its size is known", () => {
     const { issues } = check([picture()]);
     expect(issues.find((issue) => issue.kind === "blurry")).toMatchObject({ level: "warn", title: "Sharpness not checked" });

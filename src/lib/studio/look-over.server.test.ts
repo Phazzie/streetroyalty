@@ -63,8 +63,9 @@ describe("the look-over on the server", () => {
     ]);
   });
 
-  it("takes up to three pictures of the piece, and nothing that isn't one", () => {
-    expect(readPictures([JPEG, JPEG, JPEG, JPEG])).toHaveLength(3);
+  it("takes one picture per printed spot, up to four, and nothing that isn't one", () => {
+    expect(readPictures([JPEG, JPEG, JPEG, JPEG])).toHaveLength(4);
+    expect(readPictures([JPEG, JPEG, JPEG, JPEG, JPEG])).toHaveLength(4);
     expect(() => readPictures([])).toThrow(/no picture/);
     expect(() => readPictures(["data:text/html;base64,AAAA"])).toThrow(/PNG, JPEG or WebP/);
     const huge = `data:image/png;base64,${Buffer.alloc(500_000).toString("base64")}`;

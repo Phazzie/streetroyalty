@@ -22,7 +22,8 @@ export type LookOverResult =
 
 /** Largest picture of one spot, decoded. */
 const MAX_PICTURE_BYTES = 400_000;
-const MAX_PICTURES = 3;
+/** One per printed spot: the house blanks print on up to four. */
+export const MAX_PICTURES = 4;
 const DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 export function readPictures(input: unknown): ClaudeImage[] {

@@ -48,8 +48,11 @@ export const MAX_TAGS = 8;
 export const NAME_MAX = 60;
 export const DESCRIPTION_MAX = 280;
 
-/** The edits a fix may make. Nothing that costs money, and nothing that swaps the piece. */
-const FIX_OPS = new Set<ChatOp["op"]>(["edit", "nudge", "remove", "stack", "set_color", "add_text"]);
+/**
+ * The edits a fix may make: only ones Undo puts back in one step. Nothing that costs
+ * money, and nothing that changes the garment (its colour isn't part of Undo yet).
+ */
+const FIX_OPS = new Set<ChatOp["op"]>(["edit", "nudge", "remove", "stack", "add_text"]);
 
 const clip = (value: unknown, max: number) =>
   String(value ?? "")
@@ -63,7 +66,7 @@ export function lookOverSystemPrompt(): string {
     "You see one picture for each printed spot: the garment drawn in its real colour with the art where it will print. The facts give each layer's id, its words or that it is a picture, where it sits, its printed size in inches, and a picture's dots per inch.",
     "Free checks have already looked for: words that vanish on the garment, words too small, blurry pictures, art over seams or zips, art past the edge, and art off centre. Do not repeat those. Look for what an eye catches: a picture that disappears on the garment colour, a white box behind a logo, art sitting too low or crowding the collar, things that clash or fight each other, spelling mistakes in the words, a famous brand's logo or name, anything that would embarrass the maker.",
     `Name at most ${MAX_EYE_ISSUES} real problems, worst first. If it looks good, name none. Be kind and plain, like a friend who knows printing. No jargon such as DPI, kerning, or vector.`,
-    'A fix is optional and is a list of edits on layers by id: {"op":"edit","layer":"id","x":0-1,"y":0-1,"scale":0.15-3,"rotation":-180-180,"color":"#rrggbb","text":"..."}, {"op":"nudge","layer":"id","dx":-1-1,"dy":-1-1,"grow":0.2-5}, {"op":"remove","layer":"id"}, {"op":"stack","layer":"id","to":"front"|"back"}, {"op":"set_color","color":"a garment colour name"}. Only give a fix you are sure improves it.',
+    'A fix is optional and is a list of edits on layers by id: {"op":"edit","layer":"id","x":0-1,"y":0-1,"scale":0.15-3,"rotation":-180-180,"color":"#rrggbb","text":"..."}, {"op":"nudge","layer":"id","dx":-1-1,"dy":-1-1,"grow":0.2-5}, {"op":"remove","layer":"id"}, {"op":"stack","layer":"id","to":"front"|"back"}. Never change the garment colour in a fix; say it in words instead. Only give a fix you are sure improves it.',
     "Then write the store listing: a name of at most 40 characters in the maker's voice (keep their name if it already works), a description of one or two sentences under 220 characters that says what is on it and how it feels, never inventing materials or promises, and 3 to 8 lowercase tags a shopper would search, such as the piece type, colour, mood and words on it.",
     'Answer with JSON only: {"verdict":"one short line on how it looks","issues":[{"layer":"id or empty","title":"at most 6 words","say":"one sentence, at most 25 words","fix":{"label":"2 to 5 words, such as Move it up","ops":[...]}}],"listing":{"name":"...","description":"...","tags":["..."]}}',
   ].join("\n\n");
