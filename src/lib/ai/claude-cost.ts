@@ -79,6 +79,34 @@ export function personDailyCapMicroUsd(env: Record<string, string | undefined>):
   return Math.min(dailyCapMicroUsd(env), readDollars(env.AI_CLAUDE_PERSON_DAILY_USD, DEFAULT_PERSON_DAILY_USD));
 }
 
+/** Who gets a bigger daily Claude share by default: Cheyenne, Chey Society's designer. */
+export const DEFAULT_BIGGER_SHARE_EMAILS = "chey@cheysociety.com";
+
+/** Default daily Claude share for the people on the bigger-share list. */
+export const DEFAULT_BIGGER_SHARE_DAILY_USD = 4;
+
+/**
+ * One person's Claude ceiling for the day, given their sign-in email. People listed in
+ * AI_CLAUDE_BIGGER_SHARE_EMAILS (comma-separated; Cheyenne by default) get
+ * AI_CLAUDE_BIGGER_SHARE_DAILY_USD ($4 by default); everyone else gets the usual share.
+ * Nobody ever gets more than the site's own daily cap, and a usual share of 0 still turns
+ * Claude off for everyone.
+ */
+export function personCapForEmail(email: string | null | undefined, env: Record<string, string | undefined>): number {
+  const listed = (env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS)
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  const address = email?.trim().toLowerCase();
+  const usual = personDailyCapMicroUsd(env);
+  // A zero share is the switch that turns Claude off for everyone, the list included.
+  if (usual === 0 || !address || !listed.includes(address)) return usual;
+  return Math.min(
+    dailyCapMicroUsd(env),
+    readDollars(env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD, DEFAULT_BIGGER_SHARE_DAILY_USD),
+  );
+}
+
 /** A dollar setting as millionths of a dollar. Blank or unreadable gives the default; at most $10,000. */
 export function readDollars(raw: string | undefined, fallbackUsd: number): number {
   let usd = fallbackUsd;

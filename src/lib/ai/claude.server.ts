@@ -6,10 +6,10 @@ import {
   dailyCapMicroUsd,
   maxCostMicroUsd,
   microToCents,
-  personDailyCapMicroUsd,
+  personCapForEmail,
 } from "./claude-cost.ts";
 import { usageDay } from "./limits.ts";
-import { meterPerson } from "./person.server.ts";
+import { accountEmail, meterPerson } from "./person.server.ts";
 
 /**
  * The studio's one door to Claude. Every text and thinking job goes through `askClaude`,
@@ -111,7 +111,7 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const now = new Date();
   const who = meterPerson(usageDay(now), ask.userId);
   if (!who) return null;
-  const share = { who, capMicro: personDailyCapMicroUsd(process.env) };
+  const share = { who, capMicro: personCapForEmail(await accountEmail(ask.userId), process.env) };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
