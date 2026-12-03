@@ -11,6 +11,7 @@ import { claudeMessage } from "../../test/fixtures/anthropic.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 import { asVisitor } from "../../test/request.ts";
+import { seedUser } from "../../test/seed.ts";
 
 /**
  * Each person gets their own share of the day's AI budget, so one or two heavy designers
@@ -112,6 +113,36 @@ describe("each person's share of Claude", () => {
     const person = rows.find((row) => row.provider === personMeter(CLAUDE_PROVIDER, "u:test"));
     expect(Number(person?.micro_usd)).toBe(1234);
     expect(await spentToday(CLAUDE_PROVIDER)).toBe(1234);
+  });
+});
+
+describe("a bigger share for the people on the list", () => {
+  async function callsUntilRefused(userId: string): Promise<number> {
+    let made = 0;
+    while (made < 100 && (await askClaude({ system: "s", messages: hi, userId }))) made += 1;
+    return made;
+  }
+
+  it("gives Cheyenne a bigger day than everyone else by default", async () => {
+    process.env.AI_CLAUDE_PERSON_DAILY_USD = "0.1";
+    process.env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD = "0.2";
+    await seedUser("chey", "Chey@CheySociety.com");
+    await seedUser("ada");
+    // 0.8 cents a call: about 10 cents' worth for Ada, about 20 for Cheyenne.
+    expect(await callsUntilRefused("ada")).toBe(13);
+    expect(await callsUntilRefused("chey")).toBe(25);
+  });
+
+  it("follows the list and amount in the settings, and never goes past the site's day", async () => {
+    process.env.AI_CLAUDE_BIGGER_SHARE_EMAILS = "bo@example.com, someone@else.test";
+    process.env.AI_CLAUDE_PERSON_DAILY_USD = "0.1";
+    process.env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD = "50";
+    process.env.AI_CLAUDE_MONTHLY_USD = "6"; // 20 cents a day
+    await seedUser("chey", "chey@cheysociety.com");
+    await seedUser("bo");
+    // Cheyenne isn't on this list, so she has the usual share; Bo has the rest of the site's day.
+    expect(await callsUntilRefused("chey")).toBe(13);
+    expect(await callsUntilRefused("bo")).toBe(12);
   });
 });
 
