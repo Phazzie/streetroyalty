@@ -136,22 +136,28 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   // Test-mode orders never count as real money. In test mode they show, marked as practice.
   const practice = readPodMode(process.env) === "sandbox";
   const sql = await getSql();
-  const rows = await sql<{ paid: boolean; cents: number | string; pieces: number | string }>`
-    select (o.payment_status = 'paid') as paid,
+  // Owed: paid and on its way to the buyer. Waiting: not paid yet, or paid but held at the
+  // printer for a retry. A canceled order, or one held for a refund, counts for nothing.
+  const rows = await sql<{ bucket: string; cents: number | string; pieces: number | string }>`
+    select
+      case
+        when o.payment_status = 'paid' and o.status in ('paid', 'submitted', 'shipped', 'delivered') then 'owed'
+        when o.status in ('draft', 'awaiting_payment', 'failed') then 'waiting'
+        else 'none'
+      end as bucket,
       coalesce(sum(s.maker_cents), 0) as cents,
       coalesce(sum(s.quantity), 0) as pieces
     from sale_splits s
     join orders o on o.id = s.order_id
-    where s.maker_id = ${ownerId} and s.store_kind = 'designer' and o.status <> 'canceled'
-      and o.sandbox = ${practice}
-    group by (o.payment_status = 'paid')
+    where s.maker_id = ${ownerId} and s.store_kind = 'designer' and o.sandbox = ${practice}
+    group by 1
   `;
-  const paid = rows.find((row) => row.paid === true);
-  const waiting = rows.find((row) => row.paid !== true);
+  const owed = rows.find((row) => row.bucket === "owed");
+  const waiting = rows.find((row) => row.bucket === "waiting");
   return {
-    owedCents: Number(paid?.cents ?? 0),
+    owedCents: Number(owed?.cents ?? 0),
     practice,
-    piecesSold: Number(paid?.pieces ?? 0),
+    piecesSold: Number(owed?.pieces ?? 0),
     waitingCents: Number(waiting?.cents ?? 0),
     payouts: readStoreSettings().payouts,
   };

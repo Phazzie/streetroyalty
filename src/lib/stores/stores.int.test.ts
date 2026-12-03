@@ -195,6 +195,19 @@ describe("the split of a sale", () => {
     });
   });
 
+  it("does not count an order held for a refund", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'needs_review', payment_status = 'paid' where id = ${started.orderId}`;
+    expect(await earningsFor("ada")).toMatchObject({
+      owedCents: 0,
+      piecesSold: 0,
+      waitingCents: 0,
+    });
+  });
+
   it("does not count canceled orders", async () => {
     const piece = await seedDesign("ada", { published: true });
     await addToCart("bo", piece.id, TEE.variantId);
