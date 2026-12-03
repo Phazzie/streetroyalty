@@ -68,6 +68,8 @@ describe("Claude's look-over never lands on a piece that changed while it looked
     expect(view.applyListing).toHaveBeenCalledWith(REPLY.listing);
     expect(view.result.current.issues.map((issue) => issue.title)).toEqual(["Spelling"]);
     expect(view.result.current.verdict).toBe(REPLY.verdict);
+    // The free checks passed, but Claude's find means the piece no longer reads as clean.
+    expect(view.result.current.level).toBe("warn");
   });
 
   it("keeps the designer's own listing when they edited it while Claude looked", async () => {

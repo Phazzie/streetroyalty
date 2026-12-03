@@ -166,6 +166,14 @@ describe("the design check's fixes never half-apply or pass what it didn't check
     expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "THEY SAID I WOULD NEVER MAKE IT OUT" });
   });
 
+  it("offers no two-line break on turned words, where the lines would land on each other", () => {
+    const turned = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 90 });
+    const found = check([turned]).issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.fix?.label).not.toBe("Break it onto two lines");
+    const upsideDown = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 178 });
+    expect(check([upsideDown]).issues.find((issue) => issue.kind === "tiny-words")?.fix?.label).toBe("Break it onto two lines");
+  });
+
   it("never calls a picture clean before its size is known", () => {
     const { issues } = check([picture()]);
     expect(issues.find((issue) => issue.kind === "blurry")).toMatchObject({ level: "warn", title: "Sharpness not checked" });

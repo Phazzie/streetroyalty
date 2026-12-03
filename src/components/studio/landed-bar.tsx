@@ -25,8 +25,7 @@ export function LandedBar({
   const ai = useAiPrompt();
   const { title, setTitle, onPublish } = studio.keep;
   const { busy, note } = studio.status;
-  const { verdict } = studio.check;
-  const { issues } = studio.lookOver;
+  const { issues, level: verdict } = studio.lookOver;
   const art = start.kind === "idea" ? start.card.art : null;
   const [drawing, setDrawing] = useState(false);
   const [drawn, setDrawn] = useState(false);

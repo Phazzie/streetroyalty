@@ -129,8 +129,7 @@ export function PiecePanel({ studio }: { studio: Studio }) {
 
 /** What will print badly, each with its fix, Claude's look, and the say-so to publish anyway. */
 export function PrintCheckPanel({ studio }: { studio: Studio }) {
-  const { verdict } = studio.check;
-  const { issues } = studio.lookOver;
+  const { issues, level: verdict } = studio.lookOver;
   const { product, aop } = studio.blank;
   const closed = aop && product && !canOrderProduct(product.id);
   return (

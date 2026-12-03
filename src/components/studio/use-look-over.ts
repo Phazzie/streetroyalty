@@ -5,7 +5,7 @@ import type { PrintCheckState } from "@/components/studio/use-print-check";
 import type { SaveState } from "@/components/studio/use-save";
 import { isUnauthorized } from "@/lib/ai/access";
 import { designVisualKey } from "@/lib/studio/design-key";
-import { sortIssues, type DesignIssue } from "@/lib/studio/design-check";
+import { issuesVerdict, sortIssues, type DesignIssue } from "@/lib/studio/design-check";
 import { lookOver as askLookOver } from "@/lib/studio/look-over-api";
 import { textFit, type ImageFacts } from "@/lib/studio/preflight";
 import type { LookFacts } from "@/lib/studio/look-over";
@@ -157,7 +157,10 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   /** The free checks and Claude's finds together, worst first. */
   const issues = useMemo(() => sortIssues([...check.issues, ...(current?.issues ?? [])]), [check.issues, current]);
 
-  return { issues, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
+  /** How the piece stands with Claude's finds counted too, so "Clean" never sits above one of them. */
+  const level = issuesVerdict(issues);
+
+  return { issues, level, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
 }
 
 export type LookOverState = ReturnType<typeof useLookOver>;

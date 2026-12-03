@@ -89,7 +89,7 @@ function fakeStudio(ready: boolean, issues: DesignIssue[] = []) {
       setPrintOverride: vi.fn(),
       spotsChecked: [{ placement: "front", title: "Front", layers: [{ id: "t1" }] }],
     },
-    lookOver: { issues, verdict: "", looked: false, looking: false, note: "", run: vi.fn(async () => undefined) },
+    lookOver: { issues, level: issuesVerdict(issues), verdict: "", looked: false, looking: false, note: "", run: vi.fn(async () => undefined) },
   };
   return studio as typeof studio & Studio;
 }

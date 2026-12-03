@@ -170,7 +170,9 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   const smallSay = `${quote(layer.text)} prints only ${inches(fit.letterIn)} tall. Nobody reads that from more than a step away.`;
   // Too many words for one line: two lines get far bigger letters than one squeezed line.
   // The second line is a new layer, so it needs room under the layer limit.
-  if (halves && spot.layers.length < MAX_LAYERS && (thin || fit.widthIn >= area.widthIn * 0.85)) {
+  // A turned line would need its second line moved across the turn, so turned words get the plain fixes.
+  const upright = Math.abs(((((layer.rotation ?? 0) % 180) + 270) % 180) - 90) <= 10;
+  if (halves && upright && spot.layers.length < MAX_LAYERS && (thin || fit.widthIn >= area.widthIn * 0.85)) {
     const [first, second] = halves;
     // Each line at the size that fits without squeezing, never bigger than it was.
     let scale = layer.scale;
