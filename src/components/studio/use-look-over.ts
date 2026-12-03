@@ -96,12 +96,17 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
     [aop, garment, product?.id, spots, variant?.id],
   );
   const current = seen && seen.key === key ? seen : null;
+  // The latest design and listing, read when Claude answers, so a slow answer never lands on a changed piece.
+  const latest = useRef({ key, listing: "" });
+  const listingNow = JSON.stringify([keep.title, keep.blurb, keep.tags]);
+  latest.current = { key, listing: listingNow };
 
   async function run() {
     if (busy.current || !product || spots.every((spot) => spot.layers.length === 0)) return;
     busy.current = true;
     setLooking(true);
     setNote("");
+    const asked = { key, listing: listingNow };
     try {
       const printing = spots.filter((spot) => spot.layers.length > 0).slice(0, 3);
       const pictures = [];
@@ -129,9 +134,18 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
         setNote(NOTES[result.kind]);
         return;
       }
-      setSeen({ key, verdict: result.verdict, issues: result.issues });
-      if (result.listing) keep.applyListing(result.listing);
-      setNote(`${result.textLeft} AI ask${result.textLeft === 1 ? "" : "s"} left today.`);
+      const left = `${result.textLeft} AI ask${result.textLeft === 1 ? "" : "s"} left today.`;
+      if (latest.current.key !== asked.key) {
+        setNote(`The piece changed while Claude looked, so its read is set aside. Look again for a fresh one. ${left}`);
+        return;
+      }
+      setSeen({ key: asked.key, verdict: result.verdict, issues: result.issues });
+      if (result.listing && latest.current.listing === asked.listing) {
+        keep.applyListing(result.listing);
+        setNote(left);
+      } else {
+        setNote(result.listing ? `You edited the listing while Claude looked, so yours stays. ${left}` : left);
+      }
     } catch (error) {
       setNote(isUnauthorized(error) ? "Sign in and Claude will look it over." : NOTES.failed);
     } finally {

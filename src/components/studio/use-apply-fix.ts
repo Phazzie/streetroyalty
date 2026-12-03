@@ -11,7 +11,11 @@ export function useApplyFix(studio: Studio) {
     try {
       const result = await studio.chat.applyDesignOps(issue.fix.ops);
       studio.status.setNote(
-        result.changed > 0 ? `${issue.fix.label}: done. Undo puts it back.` : (result.skipped[0] ?? "That fix didn't take."),
+        result.changed === 0
+          ? (result.skipped[0] ?? "That fix didn't take.")
+          : result.skipped.length > 0
+            ? `${issue.fix.label}: only part of it took (${result.skipped[0]}). Undo puts it back.`
+            : `${issue.fix.label}: done. Undo puts it back.`,
       );
     } finally {
       setFixing("");

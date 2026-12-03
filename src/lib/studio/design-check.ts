@@ -10,6 +10,7 @@ import { contrastRatio } from "../contrast.ts";
 import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
+import { MAX_LAYERS } from "./validate.ts";
 import {
   effectiveDpi,
   FAIL_CONTRAST,
@@ -168,7 +169,8 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   const squeezedSay = `${quote(layer.text)} is squeezed to ${Math.round(fit.squeeze * 100)}% of its width to fit, so the letters print thin and crowded.`;
   const smallSay = `${quote(layer.text)} prints only ${inches(fit.letterIn)} tall. Nobody reads that from more than a step away.`;
   // Too many words for one line: two lines get far bigger letters than one squeezed line.
-  if (halves && (thin || fit.widthIn >= area.widthIn * 0.85)) {
+  // The second line is a new layer, so it needs room under the layer limit.
+  if (halves && spot.layers.length < MAX_LAYERS && (thin || fit.widthIn >= area.widthIn * 0.85)) {
     const [first, second] = halves;
     // Each line at the size that fits without squeezing, never bigger than it was.
     let scale = layer.scale;
@@ -226,7 +228,20 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
 }
 
 function blurryIssue(layer: DesignLayer, spot: SpotToCheck, facts?: ImageFacts): DesignIssue | null {
-  if (layer.type !== "image" || !facts || facts.widthPx <= 0) return null;
+  if (layer.type !== "image") return null;
+  // A picture whose size can't be read hasn't been checked, so it never passes as clean.
+  if (!facts || facts.widthPx <= 0) {
+    return {
+      id: `blurry:${spot.placement}:${layer.id}`,
+      kind: "blurry",
+      level: "warn",
+      spot: spot.placement,
+      layer: layer.id,
+      title: "Sharpness not checked",
+      say: "The studio couldn't measure this picture yet, so it can't tell how sharp it will print.",
+      by: "rules",
+    };
+  }
   const { area } = spot;
   const want = area.dpi && area.dpi > 0 ? area.dpi : 150;
   const dpi = effectiveDpi(facts, layer, area);

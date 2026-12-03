@@ -153,6 +153,26 @@ describe("the design check catches each planted problem, and its one tap fixes i
   });
 });
 
+describe("the design check's fixes never half-apply or pass what it didn't check", () => {
+  it("offers no two-line break on a spot already at the layer limit", () => {
+    const long = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2 });
+    const others = Array.from({ length: 7 }, (_, index) =>
+      words({ id: `w${index + 2}`, text: "X", y: 0.1 + index * 0.1, scale: 0.6 }),
+    );
+    const { input, issues } = check([long, ...others]);
+    const found = issues.find((issue) => issue.kind === "tiny-words" && issue.layer === "w1");
+    expect(found?.fix?.label).toBe("Unsqueeze it");
+    const fixed = afterFix(input, found!);
+    expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "THEY SAID I WOULD NEVER MAKE IT OUT" });
+  });
+
+  it("never calls a picture clean before its size is known", () => {
+    const { issues } = check([picture()]);
+    expect(issues.find((issue) => issue.kind === "blurry")).toMatchObject({ level: "warn", title: "Sharpness not checked" });
+    expect(issuesVerdict(issues)).not.toBe("pass");
+  });
+});
+
 describe("the design check stays quiet when nothing is wrong", () => {
   it("passes a clean centred line", () => {
     const { issues } = check([words()]);
