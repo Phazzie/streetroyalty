@@ -1,6 +1,6 @@
 import { drawAt, fitPng, loadPixels, naturalSize, scalePixels } from "@/lib/gfx/canvas";
 import type { Pixels } from "@/lib/gfx/effects";
-import { cropPixels, inkShare, liftInk } from "@/lib/gfx/ink";
+import { clearBounds, cropPixels, inkShare, liftInk } from "@/lib/gfx/ink";
 import { compressDataUrl } from "@/lib/images";
 import { cleanUpArt, cleanUpArtPart, lookAtArt } from "./cleanup-api.ts";
 import { MIN_STEP_SIDE, planSteps, readFacts, sendSize, type CleanPlan, type CleanStep } from "./cleanup-rules.ts";
@@ -21,6 +21,8 @@ export type CleanedUp =
 
 /** How big a traced logo is drawn: a 12-inch front at 250 pixels an inch. */
 const VECTOR_EDGE = 3000;
+/** The most a trace is ever drawn at before trimming, so a phone doesn't run out of memory. */
+const VECTOR_MAX_DRAW = 5000;
 /** The most characters a sent picture may take: about 2.9 MB once decoded. */
 const SEND_CHARS = 3_900_000;
 
@@ -49,6 +51,9 @@ async function prepare(source: string, plan: CleanPlan, steps: readonly CleanSte
   if (plan.path === "drawing") {
     pixels = liftInk(pixels);
     if (inkShare(pixels) < 0.002) return DRAWING_FAILED;
+    // Only the ink goes on, not the whole page, so the art fills the print.
+    const box = clearBounds(pixels);
+    if (box) pixels = cropPixels(pixels, box);
   }
   const traced = steps.includes("vectorize") && !steps.includes("crispUpscale");
   const short = Math.min(pixels.width, pixels.height);
@@ -72,7 +77,14 @@ async function collect(done: { image: string | null; parts: { id: string; count:
 /** Turns the service's answer into a layer source the studio can save and print. */
 async function toLayer(image: string): Promise<{ src: string; width: number; height: number }> {
   if (image.startsWith("data:image/svg+xml")) {
-    const src = fitPng(await drawAt(image, VECTOR_EDGE));
+    // Trimmed to the art, then drawn so the art itself is 3,000 pixels on its long side.
+    const probe = await drawAt(image, 1200);
+    const box = clearBounds(probe, 0.01);
+    if (!box) throw new Error("The traced picture came back empty.");
+    const probeLong = Math.max(probe.width, probe.height);
+    const artLong = Math.max((box[2] - box[0]) * probe.width, (box[3] - box[1]) * probe.height);
+    const drawLong = Math.min(VECTOR_MAX_DRAW, Math.round((VECTOR_EDGE * probeLong) / Math.max(1, artLong)));
+    const src = fitPng(cropPixels(await drawAt(image, drawLong), box));
     return { src, ...(await naturalSize(src)) };
   }
   const pixels = await loadPixels(image, 4096);

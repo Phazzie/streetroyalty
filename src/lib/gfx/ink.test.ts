@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pixels } from "./effects.ts";
-import { cropPixels, inkShare, liftInk } from "./ink.ts";
+import { clearBounds, cropPixels, inkShare, liftInk } from "./ink.ts";
 
 function picture(width: number, height: number, paint: (x: number, y: number) => [number, number, number, number]): Pixels {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -53,5 +53,14 @@ describe("cropping by shares of the picture", () => {
     const kept = cropPixels(grid, [0.2, 0.3, 0.6, 1]);
     expect([kept.width, kept.height]).toEqual([4, 7]);
     expect(Array.from(kept.data.subarray(0, 4))).toEqual([20, 30, 0, 255]);
+  });
+});
+
+describe("the box around the art", () => {
+  it("finds what isn't see-through, with a margin", () => {
+    const mark = picture(100, 50, (x, y) => (x >= 40 && x < 60 && y >= 10 && y < 20 ? [0, 0, 0, 255] : [0, 0, 0, 0]));
+    expect(clearBounds(mark, 0)).toEqual([0.4, 0.2, 0.6, 0.4]);
+    expect(clearBounds(mark, 0.02)).toEqual([0.38, 0.16, 0.62, 0.44]);
+    expect(clearBounds(picture(4, 4, () => [0, 0, 0, 0]))).toBeNull();
   });
 });

@@ -126,3 +126,31 @@ export function inkShare({ data }: Pixels): number {
   for (let at = 3; at < data.length; at += 4) if (data[at] > 0) inked += 1;
   return inked / Math.max(1, data.length / 4);
 }
+
+/**
+ * The box around everything not see-through, as shares of the picture, with a margin of
+ * `margin` of the long side. Null when the picture is all see-through.
+ */
+export function clearBounds({ data, width, height }: Pixels, margin = 0.02): ShareBox | null {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] <= 16) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right < 0) return null;
+  const pad = margin * Math.max(width, height);
+  return [
+    Math.max(0, (left - pad) / width),
+    Math.max(0, (top - pad) / height),
+    Math.min(1, (right + 1 + pad) / width),
+    Math.min(1, (bottom + 1 + pad) / height),
+  ];
+}
