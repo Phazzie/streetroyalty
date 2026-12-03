@@ -91,6 +91,25 @@ describe("CleanUpCard", () => {
     expect(screen.getByText(/This looks like Nike's mark/)).toBeTruthy();
   });
 
+  it("puts a crop on the piece even when nothing paid ran, with a way back", async () => {
+    mocks.cleanUpLayer.mockResolvedValue({
+      ok: true,
+      src: "data:image/png;base64,CROPPED",
+      plan: { path: "keep", cut: false, say: "A logo inside a screenshot.", famous: "", by: "claude", crop: [0.1, 0.1, 0.9, 0.9] },
+      steps: [],
+      microUsd: 0,
+      width: 2000,
+      height: 1500,
+    });
+    const props = renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Clean it up" }));
+    expect(await screen.findByText("Trimmed the edges · free")).toBeTruthy();
+    expect(screen.getByText("Trimmed")).toBeTruthy();
+    expect(props.onClean).toHaveBeenCalledWith("data:image/png;base64,CROPPED");
+    fireEvent.click(screen.getByRole("button", { name: "Undo clean-up" }));
+    expect(props.onRestore).toHaveBeenCalledWith("data:image/png;base64,SHOWN");
+  });
+
   it("passes on a refusal as a note", async () => {
     mocks.cleanUpLayer.mockResolvedValue({ ok: false, kind: "limit", message: "That's today's clean-ups used up." });
     const props = renderCard();

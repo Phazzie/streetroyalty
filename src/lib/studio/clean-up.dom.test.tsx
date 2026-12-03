@@ -15,7 +15,11 @@ const sizeOf = (src: string) => {
   const match = /(\d+)x(\d+)/.exec(src);
   return match ? { width: Number(match[1]), height: Number(match[2]) } : { width: 1000, height: 1000 };
 };
-const blank = (width: number, height: number): Pixels => ({ data: new Uint8ClampedArray(width * height * 4), width, height });
+const blank = (width: number, height: number, opaque = false): Pixels => ({
+  data: new Uint8ClampedArray(width * height * 4).fill(opaque ? 255 : 0),
+  width,
+  height,
+});
 
 vi.mock("./cleanup-api.ts", () => mocks);
 vi.mock("@/lib/images", () => ({ compressDataUrl: async (src: string) => src }));
@@ -24,10 +28,12 @@ vi.mock("@/lib/gfx/canvas", () => ({
   loadPixels: async (src: string, edge: number) => {
     const { width, height } = sizeOf(src);
     const scale = Math.min(1, edge / Math.max(width, height));
-    return blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+    return blank(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), src.startsWith("opaque"));
   },
-  scalePixels: (pixels: Pixels, scale: number) => blank(Math.round(pixels.width * scale), Math.round(pixels.height * scale)),
+  scalePixels: (pixels: Pixels, scale: number) =>
+    blank(Math.round(pixels.width * scale), Math.round(pixels.height * scale), pixels.data[3] === 255),
   fitPng: (pixels: Pixels) => `png:${pixels.width}x${pixels.height}`,
+  pixelsToJpeg: (pixels: Pixels) => `jpg:${pixels.width}x${pixels.height}`,
   drawAt: async () => blank(10, 10),
 }));
 
@@ -83,5 +89,11 @@ describe("a picture too small for the steps after an upscale", () => {
     mocks.lookAtArt.mockResolvedValue({ ok: true, plan: plan({ path: "photo", cut: true }), steps: ["crispUpscale", "removeBackground"] });
     await cleanUpLayer("png:900x600");
     expect(mocks.cleanUpArt).toHaveBeenCalledWith({ data: { image: "png:750x500", steps: ["crispUpscale", "removeBackground"] } });
+  });
+
+  it("sends an opaque photo as JPEG from the prepared pixels, border included", async () => {
+    mocks.lookAtArt.mockResolvedValue({ ok: true, plan: plan({ path: "photo", cut: true }), steps: ["removeBackground"] });
+    await cleanUpLayer("opaque:2000x100");
+    expect(mocks.cleanUpArt).toHaveBeenCalledWith({ data: { image: "jpg:2048x256", steps: ["removeBackground"] } });
   });
 });

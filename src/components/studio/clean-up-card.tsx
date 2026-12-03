@@ -31,6 +31,8 @@ type Done = {
   famous: string;
   path: CleanPath;
   steps: CleanStep[];
+  /** Whether the layer was changed, which a crop alone does too. */
+  changed: boolean;
   microUsd: number;
   inchesBefore: number;
   inchesAfter: number;
@@ -76,7 +78,8 @@ export function CleanUpCard({
           onNote(result.message);
           return;
         }
-        if (result.steps.length > 0) onClean(result.src);
+        // A crop with nothing paid after it still changes the picture.
+        if (result.src !== original) onClean(result.src);
         setDone({
           before: src,
           after: result.src,
@@ -84,6 +87,7 @@ export function CleanUpCard({
           famous: result.plan.famous,
           path: result.plan.path,
           steps: result.steps,
+          changed: result.src !== original,
           microUsd: result.microUsd,
           inchesBefore: inches(Math.max(before.width, before.height)),
           inchesAfter: inches(Math.max(result.width, result.height)),
@@ -128,7 +132,7 @@ export function CleanUpCard({
           </div>
           <p className="text-sm">
             <span className="mr-1.5 inline-block border border-ink bg-accent px-1.5 py-0.5 font-display text-[0.62rem] tracking-widest text-accent-fg uppercase">
-              {PATH_TAG[done.path]}
+              {done.path === "keep" && done.changed ? "Trimmed" : PATH_TAG[done.path]}
             </span>
             {done.say}
           </p>
@@ -136,6 +140,8 @@ export function CleanUpCard({
             <p className="text-xs text-subtle">
               {done.steps.map((step) => STEP_WORDS[step]).join(" → ")} · {costLabel(done.microUsd)}
             </p>
+          ) : done.changed ? (
+            <p className="text-xs text-subtle">Trimmed the edges · free</p>
           ) : null}
           {done.famous ? (
             <p className="border-2 border-amber p-2 text-sm">
@@ -143,7 +149,7 @@ export function CleanUpCard({
             </p>
           ) : null}
           <div className="flex gap-2">
-            {done.steps.length > 0 ? (
+            {done.changed ? (
               <button
                 type="button"
                 className="chip"

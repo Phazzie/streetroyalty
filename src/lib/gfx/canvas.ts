@@ -89,6 +89,16 @@ export function fitPng(pixels: Pixels, maxChars = 1_250_000): string {
   return png;
 }
 
+/** An opaque picture as a JPEG, lowering the quality if it has to fit `maxChars`. */
+export function pixelsToJpeg(pixels: Pixels, maxChars: number, quality = 0.92): string {
+  const canvas = draw(pixels);
+  let jpeg = canvas.toDataURL("image/jpeg", quality);
+  for (let next = quality - 0.1; jpeg.length > maxChars && next >= 0.5; next -= 0.1) {
+    jpeg = canvas.toDataURL("image/jpeg", next);
+  }
+  return jpeg;
+}
+
 /** The print laid on a flat field of the garment colour, small enough to send as a clothing reference. */
 export async function garmentPreview(printFile: string, colorHex: string): Promise<string> {
   const print = await loadImage(printFile);

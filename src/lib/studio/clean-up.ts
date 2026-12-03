@@ -1,4 +1,4 @@
-import { drawAt, fitPng, loadPixels, naturalSize, scalePixels } from "@/lib/gfx/canvas";
+import { drawAt, fitPng, loadPixels, naturalSize, pixelsToJpeg, scalePixels } from "@/lib/gfx/canvas";
 import type { Pixels } from "@/lib/gfx/effects";
 import { clearBounds, cropPixels, inkShare, liftInk, padPixels } from "@/lib/gfx/ink";
 import { compressDataUrl } from "@/lib/images";
@@ -56,7 +56,8 @@ async function prepare(source: string, plan: CleanPlan, steps: readonly CleanSte
     if (box) pixels = cropPixels(pixels, box);
   }
   pixels = reachSide(pixels, steps);
-  if (!steps.includes("vectorize") && !hasClear(pixels)) return compressDataUrl(source, edge, 0.92);
+  // The prepared pixels are what is sent, so an enlargement or a border is kept.
+  if (!steps.includes("vectorize") && !hasClear(pixels)) return pixelsToJpeg(pixels, SEND_CHARS);
   return fitPng(pixels, SEND_CHARS);
 }
 
