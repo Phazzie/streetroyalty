@@ -42,7 +42,8 @@ function variantOnPrinter(printer: string, variantId: string): string {
   return printfulVariantFor(variantId) ?? variantId;
 }
 
-function findVariant(product: CatalogProduct, printer: string, variantId: string | null | undefined) {
+/** The product's size for a saved size id, mapped from a sandbox id when the printer is live. */
+export function findVariant(product: CatalogProduct, printer: string, variantId: string | null | undefined) {
   if (!variantId) return undefined;
   const wanted = variantOnPrinter(printer, variantId);
   return product.variants.find((item) => item.id === wanted);

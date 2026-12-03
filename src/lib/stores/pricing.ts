@@ -90,20 +90,30 @@ export type LineSplit = {
 };
 
 /**
- * Who gets what from each line of one order. The card fee's fixed part is charged once per
- * order, so it is shared out by each line's size, and the lines always add up to it.
- * Shipping is not split: the buyer pays it to the printer through the house.
+ * Who gets what from each line of one order. The card fee is charged once on the whole
+ * charge, shipping included. Each line pays the percent on its own price, and the rest of
+ * the fee (the fixed part, and the percent on shipping) is shared out by each line's size,
+ * so the lines always add up to the real fee. Shipping itself goes to the printer.
  */
-export function splitOrder(lines: readonly SplitLine[], houseBps: number): LineSplit[] {
+export function splitOrder(
+  lines: readonly SplitLine[],
+  houseBps: number,
+  shippingCents = 0,
+): LineSplit[] {
   const grosses = lines.map(
     (line) => cents(line.unitCents) * Math.max(0, Math.round(line.quantity)),
   );
   const subtotal = grosses.reduce((sum, gross) => sum + gross, 0);
-  const fixed = subtotal > 0 ? CARD_FEE_FIXED_CENTS : 0;
+  const own = grosses.map((gross) => (gross > 0 ? shareOf(gross, CARD_FEE_BPS) : 0));
+  const total =
+    subtotal > 0
+      ? cardFee(subtotal + Math.max(0, cents(shippingCents)), CARD_FEE_BPS, CARD_FEE_FIXED_CENTS)
+      : 0;
+  const shared = Math.max(0, total - own.reduce((sum, fee) => sum + fee, 0));
   const shares = grosses.map((gross) =>
-    subtotal > 0 ? Math.floor((fixed * gross) / subtotal) : 0,
+    subtotal > 0 ? Math.floor((shared * gross) / subtotal) : 0,
   );
-  let spare = fixed - shares.reduce((sum, share) => sum + share, 0);
+  let spare = shared - shares.reduce((sum, share) => sum + share, 0);
   for (let index = 0; spare > 0 && index < shares.length; index += 1) {
     if ((grosses[index] ?? 0) <= 0) continue;
     shares[index] = (shares[index] ?? 0) + 1;
@@ -113,7 +123,7 @@ export function splitOrder(lines: readonly SplitLine[], houseBps: number): LineS
     const quantity = Math.max(0, Math.round(line.quantity));
     const gross = grosses[index] ?? 0;
     const making = cents(line.makingCents) * quantity;
-    const fee = gross > 0 ? shareOf(gross, CARD_FEE_BPS) + (shares[index] ?? 0) : 0;
+    const fee = gross > 0 ? (own[index] ?? 0) + (shares[index] ?? 0) : 0;
     const house = shareOf(gross, houseBps);
     return {
       key: line.key,

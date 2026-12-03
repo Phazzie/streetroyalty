@@ -138,7 +138,8 @@ describe("the split of a sale", () => {
     const started = await startCheckout("bo", STANDARD);
     const [line] = await splits(started.orderId);
     const gross = 4500 * 2;
-    const fee = Math.round(gross * 0.029) + 30;
+    // The card fee is on the whole charge, sandbox standard shipping (845) included.
+    const fee = Math.round((gross + 845) * 0.029) + 30;
     expect(line).toMatchObject({
       design_id: piece.id,
       store_id: storeIdFor("ada"),

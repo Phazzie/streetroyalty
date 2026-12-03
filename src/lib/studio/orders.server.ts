@@ -161,6 +161,7 @@ export async function startCheckout(
         makingCents: line.makingCents,
         makerId: line.makerId,
       })),
+      rate.rateCents,
     );
     if (config.paymentsMode === "sandbox") {
       return { mode: "sandbox" as const, orderId, totalCents };

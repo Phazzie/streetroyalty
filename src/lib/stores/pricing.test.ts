@@ -74,8 +74,29 @@ describe("splitting an order", () => {
     }
     // The fixed 30 cents is charged once per order, shared across the lines.
     const fees = lines.reduce((sum, line) => sum + line.cardFeeCents, 0);
-    expect(fees).toBe(Math.round(9000 * 0.029) + Math.round(3333 * 0.029) + 30);
+    expect(fees).toBe(Math.round(12333 * 0.029) + 30);
     expect(lines[0]).toMatchObject({ grossCents: 9000, makingCents: 3120, houseCents: 900 });
+  });
+
+  it("charges the lines the card fee on shipping too, since it is one charge", () => {
+    // $35 piece, $10 shipping: the fee on $45 is 131 + 30 = 161, all of it on the piece.
+    const [line] = splitOrder(
+      [{ key: "a", quantity: 1, unitCents: 3500, makingCents: 1560 }],
+      0,
+      1000,
+    );
+    expect(line).toMatchObject({ cardFeeCents: 161, makerCents: 3500 - 1560 - 161 });
+    const two = splitOrder(
+      [
+        { key: "a", quantity: 1, unitCents: 3500, makingCents: 1560 },
+        { key: "b", quantity: 3, unitCents: 2101, makingCents: 900 },
+      ],
+      0,
+      845,
+    );
+    expect(two.reduce((sum, item) => sum + item.cardFeeCents, 0)).toBe(
+      Math.round((3500 + 6303 + 845) * 0.029) + 30,
+    );
   });
 
   it("gives a zero-cut house nothing and the designer the rest", () => {

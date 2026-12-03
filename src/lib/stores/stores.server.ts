@@ -4,6 +4,7 @@ import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { formatMoney } from "../pod/money.ts";
 import { isStudioAdmin } from "../studio/admin.ts";
 import { activePrinter, catalogLookupId } from "../studio/garments.ts";
+import { findVariant } from "../studio/cart.server.ts";
 import { ownedDesign, type DesignRow } from "../studio/shared.server.ts";
 import { pricePiece, type PiecePrice } from "./price.server.ts";
 import { splitOrder } from "./pricing.ts";
@@ -93,10 +94,15 @@ export function saleLineKey(line: Pick<SaleLine, "designId" | "variantId" | "col
  * Writes who gets what from each line of an order, once, when checkout starts. The rows
  * are never edited. What a designer is owed is read from the orders that were paid.
  */
-export async function recordSaleSplits(sql: Sql, orderId: string, lines: readonly SaleLine[]) {
+export async function recordSaleSplits(
+  sql: Sql,
+  orderId: string,
+  lines: readonly SaleLine[],
+  shippingCents = 0,
+) {
   const settings = readStoreSettings();
   const keyed = lines.map((line) => ({ ...line, key: saleLineKey(line) }));
-  const splits = splitOrder(keyed, settings.houseBps);
+  const splits = splitOrder(keyed, settings.houseBps, shippingCents);
   for (const [index, split] of splits.entries()) {
     const line = keyed[index];
     if (!line) continue;
@@ -155,7 +161,8 @@ export async function basePrice(row: DesignRow): Promise<PiecePrice> {
   );
   if (!lookup) throw new Error("That piece is not on the printer's list right now.");
   const product = await getPodProvider().getProduct(lookup);
-  const variant = product.variants.find((item) => item.id === row.variant_id);
+  // A piece saved in sandbox keeps its sandbox size id. Map it to the printer's before looking.
+  const variant = findVariant(product, printer, row.variant_id);
   const price = variant ? pricePiece(row, product, variant) : null;
   if (!price) throw new Error("The printer has no price for that piece right now.");
   return price;
