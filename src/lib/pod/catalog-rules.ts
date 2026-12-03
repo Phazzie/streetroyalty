@@ -60,6 +60,17 @@ const GROUP_WORDS: readonly [PieceGroup, RegExp][] = [
 const NOT_WORN =
   /\b(blankets?|pillows?|mugs?|posters?|canvas(?! (tote|bag|backpack))|stickers?|cases?|towels?|tumblers?|bottles?|ornaments?|puzzles?|mouse ?pads?|desk mats?|flags?|rugs?|tapestr(y|ies)|aprons?|socks|shoes|sneakers|flip[- ]?flops|slides|masks?|bandanas?|pet|dog|cat|journals?|notebooks?|candles?|magnets?|coasters?|framed|prints?)\b/;
 
+/**
+ * Clothing the studio has no shelf for. Such a piece is still left out, but for how it is
+ * printed (all-over, embroidery), not as "not clothing", so the left-out list is honest.
+ */
+const WORN_ELSEWHERE =
+  /\b(bras?|sports bra|swim ?suits?|swimwear|bikinis?|rash ?guards?|jerseys?|socks|boxers?|briefs|underwear|aprons?|leggings|dress(es)?|skirts?|bodysuits?|one-?piece|robes?|pajamas?|onesies?|headbands?|beanies?|caps?|hats?|gloves?|scarf|scarves|face masks?|shoes|sneakers|flip[- ]?flops|slides)\b/;
+
+export function wornElsewhere(type: string, name: string): boolean {
+  return WORN_ELSEWHERE.test(` ${type} ${name} `.toLowerCase());
+}
+
 /** The group a product belongs to, or null when it is not clothing or a bag. */
 export function groupFor(type: string, name: string): PieceGroup | null {
   // "Bella + Canvas" is a clothing brand, not wall art.
@@ -226,11 +237,11 @@ export function classifyProduct(input: unknown): Verdict | null {
   const out = (reason: string): Verdict => ({ id, name, type, printable: false, reason, summary: null });
 
   if (raw.is_discontinued === true) return out(REASONS.discontinued);
-  const group = groupFor(type, name);
-  if (!group) return out(REASONS.notClothing);
-
   const techniques = list(raw.techniques).map((entry) => techniqueKey(record(entry)?.key ?? record(entry)?.technique_key));
-  if (!techniques.includes("dtg")) {
+  const group = groupFor(type, name);
+  if (!group && !(wornElsewhere(type, name) && !techniques.includes("dtg"))) return out(REASONS.notClothing);
+
+  if (!group || !techniques.includes("dtg")) {
     if (techniques.some((key) => ALL_OVER.has(key))) return out(REASONS.allOver);
     if (techniques.length > 0 && techniques.every((key) => key === "embroidery")) return out(REASONS.embroidery);
     return out(REASONS.otherTechnique);

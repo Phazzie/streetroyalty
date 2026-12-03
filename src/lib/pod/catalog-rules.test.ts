@@ -102,6 +102,10 @@ describe("deciding a product", () => {
     [catalogProduct(5, { techniques: [{ key: "embroidery" }], name: "Dad Hat" }), REASONS.embroidery],
     [catalogProduct(6, { techniques: [{ key: "dtfilm" }] }), REASONS.otherTechnique],
     [catalogProduct(7, { placements: [{ placement: "label_inside", technique: "dtg" }] }), REASONS.noSpots],
+    [catalogProduct(9, { techniques: [{ key: "sublimation" }], name: "All-Over Print Sports Bra", type: "" }), REASONS.allOver],
+    [catalogProduct(10, { techniques: [{ key: "cut-sew" }], name: "Rash Guard", type: "" }), REASONS.allOver],
+    [catalogProduct(11, { techniques: [{ key: "embroidery" }], name: "Unisex Apron", type: "" }), REASONS.embroidery],
+    [catalogProduct(12, { techniques: [{ key: "sublimation" }], name: "White Glossy Mug", type: "MUG" }), REASONS.notClothing],
     [catalogProduct(8, { placements: [{ placement: "front", technique: "dtg", layers: [{ type: "text" }] }] }), REASONS.noSpots],
   ])("leaves out %#: %s", (raw, reason) => {
     const verdict = classifyProduct(raw);
