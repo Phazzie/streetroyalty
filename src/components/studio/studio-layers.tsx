@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
+import { CleanUpCard } from "@/components/studio/clean-up-card";
 import { LayerInspector } from "@/components/studio/layer-inspector";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
@@ -191,12 +192,31 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
             }
             imageTools={
               active.type === "image" ? (
-                <ArtEffects
-                  key={active.id}
-                  original={originals.current.get(active.id) ?? active.src}
-                  onResult={(src) => patchLayer(active.id, { src })}
-                  onNote={setNote}
-                />
+                <div className="flex flex-col gap-3">
+                  <CleanUpCard
+                    key={`clean-${active.id}`}
+                    src={active.src}
+                    original={originals.current.get(active.id) ?? active.src}
+                    ai={ai}
+                    onClean={(src) => {
+                      arm();
+                      originals.current.set(active.id, src);
+                      patchLayer(active.id, { src });
+                    }}
+                    onRestore={(src, original) => {
+                      arm();
+                      originals.current.set(active.id, original);
+                      patchLayer(active.id, { src });
+                    }}
+                    onNote={setNote}
+                  />
+                  <ArtEffects
+                    key={`${active.id}-${originals.current.get(active.id)?.length ?? 0}`}
+                    original={originals.current.get(active.id) ?? active.src}
+                    onResult={(src) => patchLayer(active.id, { src })}
+                    onNote={setNote}
+                  />
+                </div>
               ) : undefined
             }
           />

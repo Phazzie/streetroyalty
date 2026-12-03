@@ -1,0 +1,155 @@
+import { reserveSpend, settleSpend } from "../ai/budget.server.ts";
+import { askClaude, type ClaudeImage } from "../ai/claude.server.ts";
+import { count } from "../ai/guard.server.ts";
+import { createRecraftClient, recraftKey, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
+import {
+  cleanFacts,
+  cleanSteps,
+  LOOK_SYSTEM,
+  lookPrompt,
+  parsePlan,
+  planCost,
+  planSteps,
+  rulesPlan,
+  type CleanPlan,
+  type CleanStep,
+  type PictureFacts,
+} from "./cleanup-rules.ts";
+
+/**
+ * "Clean it up" in two calls. First Claude looks at a small preview and picks a path;
+ * then, with the picture sized for that path, Recraft does the paid steps. Each call is
+ * counted against the designer's day, and the steps against the site's picture budget,
+ * before anything is spent.
+ */
+
+export const RECRAFT_PROVIDER = "recraft";
+
+/** Largest picture taken, decoded. Vercel takes 4.5 MB a request, and base64 adds a third. */
+const MAX_PICTURE_BYTES = 3_000_000;
+/** Largest preview Claude is shown, decoded. */
+const MAX_PREVIEW_BYTES = 400_000;
+/** Largest cleaned picture sent back, so the answer fits in one response. */
+const MAX_RESULT_BYTES = 3_200_000;
+
+/** Looks and clean-ups per designer and for the whole site, per day. */
+export const LOOK_CAP = { visitor: 30, global: 600 };
+export const CLEAN_CAP = { visitor: 12, global: 300 };
+
+/** Default monthly picture budget in dollars; AI_PICTURE_MONTHLY_USD changes it, 0 turns it off. */
+export const DEFAULT_PICTURE_MONTHLY_USD = 30;
+
+export function pictureDailyCapMicroUsd(env: Record<string, string | undefined>): number {
+  const raw = env.AI_PICTURE_MONTHLY_USD?.trim();
+  let monthly = DEFAULT_PICTURE_MONTHLY_USD;
+  if (raw) {
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0) monthly = Math.min(1000, value);
+  }
+  return Math.floor((monthly / 30) * 1_000_000);
+}
+
+type Refusal = { ok: false; kind: "unavailable" | "limit" | "budget" | "failed"; message: string };
+
+export type LookResult = { ok: true; plan: CleanPlan; steps: CleanStep[] } | Refusal;
+
+export type CleanResult =
+  | {
+      ok: true;
+      steps: CleanStep[];
+      /** What the steps cost at list price, in millionths of a dollar. */
+      microUsd: number;
+      /** The cleaned picture as a data URL: SVG for a traced logo, otherwise PNG, JPEG or WebP. */
+      image: string;
+    }
+  | Refusal;
+
+const DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
+
+function decode(dataUrl: unknown, maxBytes: number, what: string): Picture {
+  const match = typeof dataUrl === "string" ? DATA_URL.exec(dataUrl) : null;
+  if (!match) throw new Error(`The ${what} has to be a PNG, JPEG or WebP.`);
+  const bytes = new Uint8Array(Buffer.from(match[2], "base64"));
+  if (bytes.length === 0) throw new Error(`The ${what} is empty.`);
+  if (bytes.length > maxBytes) throw new Error(`The ${what} is too big. Use a smaller one.`);
+  return { bytes, mime: match[1] };
+}
+
+const toDataUrl = (picture: Picture) => `data:${picture.mime};base64,${Buffer.from(picture.bytes).toString("base64")}`;
+
+const NO_KEY: Refusal = {
+  ok: false,
+  kind: "unavailable",
+  message: "Clean-up needs the picture service's key, which this shop hasn't set yet.",
+};
+
+/** Claude's look at the picture, or the rules' guess when Claude can't help. */
+export async function choosePlan(facts: PictureFacts, preview: Picture): Promise<CleanPlan> {
+  const image: ClaudeImage = {
+    mediaType: preview.mime as ClaudeImage["mediaType"],
+    data: Buffer.from(preview.bytes).toString("base64"),
+  };
+  const answer = await askClaude({
+    system: LOOK_SYSTEM,
+    messages: [{ role: "user", content: lookPrompt(facts) }],
+    images: [image],
+    maxTokens: 1500,
+    effort: "low",
+  });
+  return (answer ? parsePlan(answer.text, facts) : null) ?? rulesPlan(facts);
+}
+
+/** Step one: what the picture is and what will be done to it. Costs a Claude look, no pictures. */
+export async function lookAtPicture(userId: string, input: { preview?: unknown; facts?: unknown }): Promise<LookResult> {
+  const preview = decode(input.preview, MAX_PREVIEW_BYTES, "preview");
+  const facts = cleanFacts(input.facts);
+  if (!facts) throw new Error("The picture's size could not be read.");
+  if (!recraftKey()) return NO_KEY;
+  if (!(await count("clean-look", LOOK_CAP, userId)).ok) {
+    return { ok: false, kind: "limit", message: "That's today's clean-ups used up. They come back tomorrow." };
+  }
+  const plan = await choosePlan(facts, preview);
+  return { ok: true, plan, steps: planSteps(plan, facts) };
+}
+
+/** Step two: the paid steps, on a picture the studio sized for them. */
+export async function cleanUpPicture(
+  userId: string,
+  input: { image?: unknown; steps?: unknown },
+  deps: { recraft?: RecraftClient | null; now?: Date } = {},
+): Promise<CleanResult> {
+  const picture = decode(input.image, MAX_PICTURE_BYTES, "picture");
+  const steps = cleanSteps(input.steps);
+  if (!steps) throw new Error("Those clean-up steps aren't ones the studio makes.");
+
+  const key = recraftKey();
+  const recraft = deps.recraft !== undefined ? deps.recraft : key ? createRecraftClient({ apiKey: key }) : null;
+  if (!recraft) return NO_KEY;
+  if (!(await count("clean", CLEAN_CAP, userId)).ok) {
+    return { ok: false, kind: "limit", message: "That's today's clean-ups used up. They come back tomorrow." };
+  }
+
+  const hold = planCost(steps);
+  const now = deps.now ?? new Date();
+  if (!(await reserveSpend(RECRAFT_PROVIDER, hold, pictureDailyCapMicroUsd(process.env), now))) {
+    return { ok: false, kind: "budget", message: "The shop's picture budget for today is spent. Try again tomorrow." };
+  }
+  let spent = 0;
+  let current = picture;
+  try {
+    for (const step of steps) {
+      current = await recraft.run(step, current);
+      spent += planCost([step]);
+    }
+    if (current.bytes.length > MAX_RESULT_BYTES) {
+      return { ok: false, kind: "failed", message: "The cleaned-up picture came back too big. Try a smaller one." };
+    }
+    console.info("recraft", { steps, cents: spent / 10_000 });
+    return { ok: true, steps, microUsd: spent, image: toDataUrl(current) };
+  } catch (error) {
+    console.error("recraft", error);
+    return { ok: false, kind: "failed", message: error instanceof Error ? error.message : "That picture could not be cleaned up." };
+  } finally {
+    await settleSpend(RECRAFT_PROVIDER, hold, spent, now);
+  }
+}

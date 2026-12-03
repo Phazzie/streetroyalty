@@ -34,6 +34,27 @@ export async function loadPixels(src: string, maxEdge = 900): Promise<Pixels> {
   return { data: frame.data, width: canvas.width, height: canvas.height };
 }
 
+/**
+ * The picture drawn with its long side at `longEdge` pixels, larger or smaller than it came.
+ * For a vector this is how sharp it ends up; for anything else, prefer loadPixels.
+ */
+export async function drawAt(src: string, longEdge: number): Promise<Pixels> {
+  const image = await loadImage(src);
+  const natural = Math.max(image.naturalWidth, image.naturalHeight, 1);
+  const scale = longEdge / natural;
+  const { canvas, ctx } = surface(image.naturalWidth * scale, image.naturalHeight * scale);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: frame.data, width: canvas.width, height: canvas.height };
+}
+
+/** The picture's own size in pixels. */
+export async function naturalSize(src: string): Promise<{ width: number; height: number }> {
+  const image = await loadImage(src);
+  return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
 function draw(pixels: Pixels): HTMLCanvasElement {
   const { canvas, ctx } = surface(pixels.width, pixels.height);
   ctx.putImageData(
