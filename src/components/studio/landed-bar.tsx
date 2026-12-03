@@ -2,13 +2,16 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
+import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
+import { verdictLine } from "@/lib/studio/design-check";
 import type { Studio } from "@/components/studio/use-studio";
 import type { StudioStart } from "@/lib/studio/ideas";
 import { savePendingLook } from "@/lib/studio/pending-look";
 
 /**
  * The short way to finish on a phone: the look's name, the one AI picture it may still
- * need, and Publish, all above the piece. The full studio stays below for anything else.
+ * need, what will print badly with its fixes, Claude's look and the listing, and
+ * Publish, all above the piece. The full studio stays below for anything else.
  */
 export function LandedBar({
   studio,
@@ -22,6 +25,7 @@ export function LandedBar({
   const ai = useAiPrompt();
   const { title, setTitle, onPublish } = studio.keep;
   const { busy, note } = studio.status;
+  const { issues, level: verdict } = studio.lookOver;
   const art = start.kind === "idea" ? start.card.art : null;
   const [drawing, setDrawing] = useState(false);
   const [drawn, setDrawn] = useState(false);
@@ -86,6 +90,26 @@ export function LandedBar({
             {note}
           </p>
         ) : null}
+        <div className="mt-3 border-t-2 border-line pt-3">
+          <p className={`text-sm font-bold ${verdict === "pass" ? "text-lime" : verdict === "fail" ? "text-pipe" : "text-amber"}`}>
+            {verdictLine(verdict, issues.length)}
+          </p>
+          <div className="mt-2">
+            <IssueList issues={issues} studio={studio} limit={3} />
+          </div>
+          <PublishAnyway studio={studio} />
+        </div>
+        <details className="mt-3 border-t-2 border-line pt-3">
+          <summary className="cursor-pointer text-sm font-bold">
+            Store listing{" "}
+            <span className="font-normal text-muted">
+              · {studio.keep.blurb ? "yours" : "draft ready"}
+            </span>
+          </summary>
+          <div className="mt-2">
+            <ListingFields studio={studio} />
+          </div>
+        </details>
       </div>
       <div className="mt-3 grid gap-2 lg:mt-0 lg:w-72">
         {art && !drawn ? (
@@ -95,6 +119,7 @@ export function LandedBar({
             </Button>
           )
         ) : null}
+        <LookOverButton studio={studio} />
         {ai.signedOut ? (
           <Button asChild>
             <Link

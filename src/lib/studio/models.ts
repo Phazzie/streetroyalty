@@ -34,6 +34,9 @@ export type DesignSummary = {
   /** Our garment id. Placement blanks use their sandbox id. */
   templateId: string;
   provider: "sandbox" | "printful";
+  /** The listing: a short description and the tags shoppers search by. Empty on older pieces. */
+  blurb: string;
+  tags: string[];
 };
 
 export type ShopPiece = DesignSummary & {

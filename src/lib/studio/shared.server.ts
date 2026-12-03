@@ -39,8 +39,20 @@ export type DesignRow = {
   garment_json?: string | null;
   spots_json?: string | null;
   set_id?: string | null;
+  blurb?: string | null;
+  tags_json?: string | null;
   updated_at: string;
 };
+
+/** A stored tag list, or none when it doesn't read. */
+function readTags(json: string | null | undefined): string[] {
+  try {
+    const raw: unknown = JSON.parse(json ?? "[]");
+    return Array.isArray(raw) ? raw.filter((tag): tag is string => typeof tag === "string").slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function summary(row: DesignRow): DesignSummary {
   return {
@@ -66,6 +78,8 @@ export function summary(row: DesignRow): DesignSummary {
     updatedAt: String(row.updated_at),
     templateId: row.template_id ?? row.product_id,
     provider: row.provider === "printful" ? "printful" : "sandbox",
+    blurb: row.blurb ?? "",
+    tags: readTags(row.tags_json),
   };
 }
 

@@ -108,6 +108,19 @@ describe("saving a design", () => {
     expect(await listDesigns("ada")).toHaveLength(1);
   });
 
+  it("keeps the listing, cleaned, and leaves it alone when a save doesn't send one", async () => {
+    const first = await saveDesign("ada", {
+      ...BASE,
+      blurb: "  Block letters,\n  heavy tee. ",
+      tags: ["Tee", "#Crown", "tee", "<b>bold</b>"],
+    });
+    expect(first).toMatchObject({ blurb: "Block letters, heavy tee.", tags: ["tee", "crown", "bboldb"] });
+    const kept = await saveDesign("ada", { ...BASE, id: first.id, title: "Renamed" });
+    expect(kept).toMatchObject({ blurb: "Block letters, heavy tee.", tags: ["tee", "crown", "bboldb"] });
+    const cleared = await saveDesign("ada", { ...BASE, id: first.id, blurb: "", tags: [] });
+    expect(cleared).toMatchObject({ blurb: "", tags: [] });
+  });
+
   it("refuses to save over someone else's design", async () => {
     const theirs = await seedDesign("ada");
     await expect(saveDesign("bo", { ...BASE, id: theirs.id, title: "Mine now" })).rejects.toThrow(

@@ -317,9 +317,9 @@ describe("the print file the studio exports", () => {
     expect(rightInk).toBeGreaterThan(leftInk * 1.3);
   });
 
-  it("asks for both studio fonts before it draws any text", async () => {
+  it("asks for every font its words use before it draws any text", async () => {
     const load = vi.spyOn(document.fonts, "load");
-    await renderPrintFile(TEE_FRONT, [WORD]);
+    await renderPrintFile(TEE_FRONT, [WORD, { ...WORD, id: "t2", font: "Outfit", y: 0.7 }]);
     const asked = load.mock.calls.map((call) => String(call[0]));
     expect(asked.some((font) => font.includes("Archivo Black"))).toBe(true);
     expect(asked.some((font) => font.includes("Outfit"))).toBe(true);

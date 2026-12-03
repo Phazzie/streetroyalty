@@ -28,6 +28,7 @@ describe("the database handle", () => {
       "0021_ai_spend.sql",
       "0022_pod_catalog.sql",
       "0023_clean_results.sql",
+      "0024_listing.sql",
     ]);
   });
 

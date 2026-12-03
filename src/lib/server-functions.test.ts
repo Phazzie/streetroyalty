@@ -91,6 +91,7 @@ describe("server functions", () => {
     const paid = [
       "cleanUpArt",
       "ideaCards",
+      "lookOver",
       "lookAtArt",
       "generateArt",
       "generateLook",

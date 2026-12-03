@@ -7,6 +7,7 @@ import type { StudioStatus } from "@/components/studio/use-studio-status";
 import { addCollection, cartAdd, keepSpotFile, myCollections, myDesign, publishPiece, savePiece } from "@/lib/studio/api";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { studioErrorText } from "@/lib/studio/notes";
+import { localListing, type Listing } from "@/lib/studio/look-over";
 import { canPublish, type CheckLevel } from "@/lib/studio/preflight";
 import type { PrintedSpot } from "@/lib/studio/print-spots";
 import { MAX_LAYERS } from "@/lib/studio/validate";
@@ -43,6 +44,9 @@ export function useSave({
   const { setNote, setBusy, setNeedSignIn, flight, failed } = status;
   const { setMockupUrl, mockupStamp, bestMockup, photosCurrent, photoReady, shootPhotos, drawMockup } = photos;
   const [title, setTitle] = useState("Night shift tee");
+  // The listing's description and tags. Left empty, the plain listing below goes up instead.
+  const [blurb, setBlurb] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [savedId, setSavedId] = useState(designId);
   const [collectionId, setCollectionId] = useState("");
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
@@ -71,6 +75,8 @@ export function useSave({
         .then(async (design) => {
           setSavedId(design.id);
           setTitle(design.title);
+          setBlurb(design.blurb ?? "");
+          setTags(design.tags ?? []);
           setLayers(design.layers);
           setSelected("");
           setSpotLayers(
@@ -109,6 +115,26 @@ export function useSave({
     setSelected,
     setSpotLayers,
   ]);
+
+  /** The listing written from what is on the piece, with no AI. */
+  const plainListing: Listing = localListing({
+    title,
+    piece: product?.name ?? "",
+    color: variant?.color ?? "",
+    words: spots.flatMap((spot) => spot.layers.flatMap((layer) => (layer.type === "text" ? [layer.text] : []))),
+    spots: spots.map(
+      (spot) => product?.placements.find((item) => item.placement === spot.placement)?.title ?? spot.placement,
+    ),
+  });
+  /** What the listing saves as: the designer's or Claude's words, else the plain ones. */
+  const listing = { blurb: blurb.trim() || plainListing.description, tags: tags.length > 0 ? tags : plainListing.tags };
+
+  /** Puts a written listing in the fields, name included. */
+  function applyListing(next: Listing) {
+    setTitle(next.name);
+    setBlurb(next.description);
+    setTags(next.tags);
+  }
 
   /**
    * Everything a save sends. The first spot with art travels with the save;
@@ -152,6 +178,7 @@ export function useSave({
             ...(await savePayload()),
             mockupUrl: bestMockup() || null,
             garment: aop ? garment : undefined,
+            ...listing,
           },
         });
         setSavedId(saved.id);
@@ -201,6 +228,7 @@ export function useSave({
             ...(await savePayload()),
             mockupUrl: url,
             garment: aop ? garment : undefined,
+            ...listing,
           },
         });
         setSavedId(saved.id);
@@ -231,6 +259,7 @@ export function useSave({
               ...(await savePayload()),
               mockupUrl: bestMockup() || null,
               garment: aop ? garment : undefined,
+              ...listing,
             },
           });
           id = saved.id;
@@ -260,6 +289,12 @@ export function useSave({
   return {
     title,
     setTitle,
+    blurb,
+    setBlurb,
+    tags,
+    setTags,
+    plainListing,
+    applyListing,
     collectionId,
     setCollectionId,
     collections,

@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+import { areaSeams } from "../gfx/garments/seams.ts";
+import { HOUSE_BLANKS } from "../pod/house-blanks.ts";
+import type { DesignLayer, PrintArea } from "../pod/types.ts";
+import { applyOps, stampKey, stampsNeeded, type ChatOp } from "./chat.ts";
+import {
+  designIssues,
+  issuesVerdict,
+  SMALL_LETTER_IN,
+  verdictLine,
+  type CheckInput,
+  type DesignIssue,
+  type SpotToCheck,
+} from "./design-check.ts";
+import { houseIdeas, landingOps, type IdeaPiece } from "./ideas.ts";
+import { textFit, type ImageFacts } from "./preflight.ts";
+
+const TEE: PrintArea = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
+const BLACK = "#080808";
+
+const words = (patch: Partial<Extract<DesignLayer, { type: "text" }>> = {}): DesignLayer => ({
+  id: "w1",
+  type: "text",
+  text: "NIGHT SHIFT",
+  font: "Anton",
+  color: "#ffffff",
+  x: 0.5,
+  y: 0.35,
+  scale: 1,
+  rotation: 0,
+  ...patch,
+});
+
+const picture = (patch: Partial<Extract<DesignLayer, { type: "image" }>> = {}): DesignLayer => ({
+  id: "p1",
+  type: "image",
+  src: "data:image/png;base64,AAAA",
+  x: 0.5,
+  y: 0.4,
+  scale: 1,
+  rotation: 0,
+  ...patch,
+});
+
+function spot(layers: DesignLayer[], area: PrintArea = TEE, shape = "tee"): SpotToCheck {
+  return {
+    placement: area.placement,
+    title: "Front",
+    layers,
+    area,
+    seams: areaSeams({ shape, placement: area.placement, printArea: area }),
+  };
+}
+
+function check(layers: DesignLayer[], options: { garment?: string; area?: PrintArea; shape?: string; images?: ImageFacts[] } = {}) {
+  const shape = options.shape ?? "tee";
+  const input: CheckInput = {
+    spots: [spot(layers, options.area, shape)],
+    garmentHex: options.garment ?? BLACK,
+    images: options.images ?? [],
+    shape,
+  };
+  return { input, issues: designIssues(input) };
+}
+
+/** Puts an issue's fix on the design the way the studio does, then checks again. */
+function afterFix(input: CheckInput, issue: DesignIssue): { layers: DesignLayer[]; issues: DesignIssue[] } {
+  const first = input.spots[0]!;
+  const { canvas, skipped } = applyOps(
+    { placement: first.placement, spots: { [first.placement]: first.layers }, selected: "" },
+    issue.fix!.ops,
+    { placements: [first.placement], stamps: {}, newId: (kind) => `${kind}-new` },
+  );
+  expect(skipped).toEqual([]);
+  const layers = canvas.spots[first.placement] ?? [];
+  return { layers, issues: designIssues({ ...input, spots: [{ ...first, layers }] }) };
+}
+
+describe("the design check catches each planted problem, and its one tap fixes it", () => {
+  it("1. words that vanish on the garment", () => {
+    const { input, issues } = check([words({ color: "#1c1c1c" })]);
+    const found = issues.find((issue) => issue.kind === "contrast");
+    expect(found).toMatchObject({ level: "fail", layer: "w1", title: "Words disappear", fix: { label: "Make it white" } });
+    expect(issuesVerdict(issues)).toBe("fail");
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "contrast")).toEqual([]);
+    expect(issuesVerdict(fixed.issues)).toBe("pass");
+  });
+
+  it("2. a design off to one side", () => {
+    const { input, issues } = check([words({ x: 0.33, text: "NO DAYS OFF" })]);
+    const found = issues.find((issue) => issue.kind === "off-centre");
+    expect(found?.say).toMatch(/inches left of centre/);
+    expect(found?.fix?.label).toBe("Centre it");
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues).toEqual([]);
+  });
+
+  it("2b. leaves a small chest hit alone, since it is off to the side on purpose", () => {
+    const { issues } = check([words({ x: 0.25, y: 0.15, scale: 0.4, text: "SR" })]);
+    expect(issues.filter((issue) => issue.kind === "off-centre")).toEqual([]);
+  });
+
+  it("3. words too small to read", () => {
+    const { input, issues } = check([words({ text: "est. 2026", scale: 0.15 })]);
+    const found = issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.say).toMatch(/prints only 0\.3 inches tall|prints only 0\.2 inches tall/);
+    expect(found?.fix?.label).toMatch(/^Make it .* tall$/);
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "tiny-words")).toEqual([]);
+    const grown = fixed.layers[0] as Extract<DesignLayer, { type: "text" }>;
+    expect(textFit(grown, TEE).letterIn).toBeGreaterThanOrEqual(SMALL_LETTER_IN);
+  });
+
+  it("3b. a long line squeezed thin breaks onto two lines", () => {
+    const long = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2 });
+    const { input, issues } = check([long]);
+    const found = issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.title).toBe("Words squeezed thin");
+    expect(found?.fix?.label).toBe("Break it onto two lines");
+    const fixed = afterFix(input, found!);
+    expect(fixed.layers.map((layer) => (layer.type === "text" ? layer.text : ""))).toEqual([
+      "THEY SAID I WOULD",
+      "NEVER MAKE IT OUT",
+    ]);
+    expect(fixed.issues.filter((issue) => issue.kind === "tiny-words")).toEqual([]);
+  });
+
+  it("4. a picture that prints blurry, and never a soft print without a word", () => {
+    const images = [{ layerId: "p1", widthPx: 400, heightPx: 400 }];
+    const { input, issues } = check([picture()], { images });
+    const found = issues.find((issue) => issue.kind === "blurry");
+    expect(found).toMatchObject({ level: "fail", fix: { label: "Shrink to 2.7 inches wide" } });
+    expect(found?.say).toMatch(/64 dots an inch; the printer wants 150/);
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "blurry")).toEqual([]);
+    // Anything under 150 at its size warns, however close.
+    const close = check([picture()], { images: [{ layerId: "p1", widthPx: 920, heightPx: 920 }] });
+    expect(close.issues.find((issue) => issue.kind === "blurry")?.level).toBe("warn");
+    const sharp = check([picture()], { images: [{ layerId: "p1", widthPx: 940, heightPx: 940 }] });
+    expect(sharp.issues.find((issue) => issue.kind === "blurry")).toBeUndefined();
+  });
+
+  it("5. art over the hoodie's pocket seam", () => {
+    const hoodie: PrintArea = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
+    const images = [{ layerId: "p1", widthPx: 2000, heightPx: 2000 }];
+    const { input, issues } = check([picture({ y: 0.72, scale: 1 })], { area: hoodie, shape: "hoodie", images });
+    const found = issues.find((issue) => issue.kind === "seam");
+    expect(found).toMatchObject({ title: "Art runs over a seam", fix: { label: "Move it above the pocket" } });
+    expect(found?.say).toMatch(/crosses the pocket seam/);
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues).toEqual([]);
+  });
+});
+
+describe("the design check's fixes never half-apply or pass what it didn't check", () => {
+  it("offers no two-line break on a spot already at the layer limit", () => {
+    const long = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2 });
+    const others = Array.from({ length: 7 }, (_, index) =>
+      words({ id: `w${index + 2}`, text: "X", y: 0.1 + index * 0.1, scale: 0.6 }),
+    );
+    const { input, issues } = check([long, ...others]);
+    const found = issues.find((issue) => issue.kind === "tiny-words" && issue.layer === "w1");
+    expect(found?.fix?.label).toBe("Unsqueeze it");
+    const fixed = afterFix(input, found!);
+    expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "THEY SAID I WOULD NEVER MAKE IT OUT" });
+  });
+
+  it("keeps two lines a full line apart when the words sit at the bottom edge", () => {
+    const low = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, y: 0.95 });
+    const { input, issues } = check([low]);
+    const found = issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.fix?.label).toBe("Break it onto two lines");
+    const fixed = afterFix(input, found!);
+    const [a, b] = fixed.layers.map((layer) => layer.y);
+    const lineIn = textFit(fixed.layers[0] as Extract<DesignLayer, { type: "text" }>, TEE).heightIn;
+    expect(Math.abs(b! - a!) * TEE.heightIn).toBeGreaterThanOrEqual(lineIn * 1.2);
+    expect(fixed.issues).toEqual([]);
+  });
+
+  it("offers no two-line break on turned words, where the lines would land on each other", () => {
+    const turned = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 90 });
+    const found = check([turned]).issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.fix?.label).not.toBe("Break it onto two lines");
+    const upsideDown = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 178 });
+    expect(check([upsideDown]).issues.find((issue) => issue.kind === "tiny-words")?.fix?.label).toBe("Break it onto two lines");
+  });
+
+  it("pulls squeezed, turned words fully inside a narrow sleeve", () => {
+    const sleeve: PrintArea = { placement: "sleeve_right", widthIn: 3.5, heightIn: 12, dpi: 150 };
+    const wide = words({ text: "NO DAYS OFF", scale: 3, rotation: 30, x: 0.5, y: 0.5 });
+    const { input, issues } = check([wide], { area: sleeve });
+    const found = issues.find((issue) => issue.kind === "clip");
+    expect(found?.fix?.label).toBe("Pull it inside");
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "clip")).toEqual([]);
+  });
+
+  it("never calls a picture clean before its size is known", () => {
+    const { issues } = check([picture()]);
+    expect(issues.find((issue) => issue.kind === "blurry")).toMatchObject({ level: "warn", title: "Sharpness not checked" });
+    expect(issuesVerdict(issues)).not.toBe("pass");
+  });
+});
+
+describe("the design check stays quiet when nothing is wrong", () => {
+  it("passes a clean centred line", () => {
+    const { issues } = check([words()]);
+    expect(issues).toEqual([]);
+    expect(issuesVerdict(issues)).toBe("pass");
+    expect(verdictLine("pass", 0)).toMatch(/Clean/);
+  });
+
+  it("says there is nothing to print on an empty piece", () => {
+    const { issues } = check([]);
+    expect(issues).toMatchObject([{ kind: "empty", level: "fail" }]);
+  });
+
+  it("finds no seam in a tee front, and the pocket only on a tall hoodie front", () => {
+    expect(areaSeams({ shape: "tee", placement: "front", printArea: TEE })).toEqual([]);
+    expect(areaSeams({ shape: "hoodie", placement: "front", printArea: { widthIn: 12, heightIn: 12 } })).toEqual([]);
+    const pocket = areaSeams({ shape: "hoodie", placement: "front", printArea: TEE });
+    expect(pocket.length).toBeGreaterThan(0);
+    for (const seam of pocket) for (const [, y] of seam.points) expect(y).toBeCloseTo(0.83, 1);
+    // A cap is stitched across its front seam on purpose.
+    expect(areaSeams({ shape: "hat", placement: "front" })).toEqual([]);
+  });
+
+  it("checks every printed spot and names the spot", () => {
+    const back: PrintArea = { placement: "back", widthIn: 12, heightIn: 16, dpi: 150 };
+    const issues = designIssues({
+      spots: [spot([words()]), { ...spot([words({ id: "w2", color: "#111111" })], back), title: "Back" }],
+      garmentHex: BLACK,
+      images: [],
+      shape: "tee",
+    });
+    expect(issues.map((issue) => `${issue.kind}:${issue.spot}`)).toEqual(["contrast:back"]);
+  });
+
+  it("raises no failure on any of the shop's own house looks", () => {
+    let serial = 0;
+    for (const blank of HOUSE_BLANKS) {
+      const piece: IdeaPiece = {
+        id: blank.id,
+        name: blank.name,
+        group: "tees",
+        shape: blank.shape,
+        house: true,
+        colors: blank.colors.map((color) => ({ name: color.name, hex: color.hex })),
+        spots: blank.placements.map((item) => ({
+          placement: item.placement,
+          title: item.title,
+          extraCents: 0,
+          widthIn: item.widthIn,
+          heightIn: item.heightIn,
+        })),
+      };
+      for (const seed of [0, 1, 2]) {
+        for (const card of houseIdeas([piece], seed === 1 ? "NO SLEEP" : "", seed)) {
+          const ops: ChatOp[] = landingOps({ kind: "idea", card });
+          const stamps: Record<string, string> = {};
+          for (const need of stampsNeeded(ops)) stamps[stampKey(need.stamp, need.color)] = "data:image/png;base64,AAAA";
+          const { canvas } = applyOps({ placement: card.placement, spots: {}, selected: "" }, ops, {
+            placements: blank.placements.map((item) => item.placement),
+            stamps,
+            newId: (kind) => `${kind}-${(serial += 1)}`,
+          });
+          const spots = Object.entries(canvas.spots)
+            .filter(([, layers]) => layers.length > 0)
+            .map(([placement, layers]) => {
+              const where = blank.placements.find((item) => item.placement === placement)!;
+              const area = { placement, widthIn: where.widthIn, heightIn: where.heightIn, dpi: 150 };
+              return { ...spot(layers, area, blank.shape), title: where.title };
+            });
+          const issues = designIssues({ spots, garmentHex: card.color.hex, images: [], shape: blank.shape });
+          // Words on the house looks always read; stamps are measured in the studio, not here.
+          expect(issues.filter((issue) => issue.level === "fail" || issue.kind === "tiny-words")).toEqual([]);
+        }
+      }
+    }
+  });
+});
