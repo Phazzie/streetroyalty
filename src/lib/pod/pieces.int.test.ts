@@ -23,7 +23,15 @@ describe("a synced piece in sandbox", () => {
     expect(product).toMatchObject({ id: "71", name: "Softstyle Tee", construction: "placement" });
     expect(product.placements.map((spot) => spot.placement)).toEqual(["front"]);
     expect(product.variants).toEqual([
-      expect.objectContaining({ id: "4011", size: "M", color: "Black", wholesaleCents: 1395, retailCents: 3100 }),
+      expect.objectContaining({
+        id: "4011",
+        size: "M",
+        sizeCode: "m",
+        color: "Black",
+        colorCode: "black",
+        wholesaleCents: 1395,
+        retailCents: 3100,
+      }),
     ]);
     expect(product.variants[0]?.printAreas).toEqual([{ placement: "front", widthIn: 12, heightIn: 16, dpi: 150 }]);
   });

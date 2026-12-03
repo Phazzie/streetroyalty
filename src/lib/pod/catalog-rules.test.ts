@@ -28,6 +28,9 @@ describe("which group a Printful product belongs to", () => {
     ["", "Unisex Windbreaker Jacket", "jackets"],
     ["", "Distressed Dad Hat", "hats"],
     ["", "Women's Crop Top", "tees"],
+    ["T-SHIRT", "Unisex Staple T-Shirt | Bella + Canvas 3001", "tees"],
+    ["HOODIE", "Unisex Sponge Fleece Hoodie | Bella+Canvas 3719", "hoodies"],
+    ["", "Large Canvas Tote", "bags"],
   ])("%s %s is %s", (type, name, group) => {
     expect(groupFor(type, name)).toBe(group);
   });
@@ -38,6 +41,7 @@ describe("which group a Printful product belongs to", () => {
     expect(groupFor("", "Sweatshirt Blanket")).toBeNull();
     expect(groupFor("", "Pet Hoodie")).toBeNull();
     expect(groupFor("", "Ankle Socks")).toBeNull();
+    expect(groupFor("CANVAS", "Canvas (in)")).toBeNull();
     // An all-over hoodie is clothing; it is left out later, for how it is printed.
     expect(groupFor("", "All-Over Print Hoodie")).toBe("hoodies");
   });

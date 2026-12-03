@@ -5,6 +5,7 @@
  */
 import { AOP_DPI } from "./aop-printful.ts";
 import type { CatalogPiece } from "./catalog-rules.ts";
+import { sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import type { CatalogProduct, CatalogVariant } from "./types.ts";
 
@@ -14,6 +15,11 @@ export type PiecesSource = {
   productForVariant(variantId: string): Promise<string | null>;
 };
 
+/** A stable id for a colour, so size pickers and the cart can tell colours apart. */
+export function colorCodeFor(color: string): string {
+  return color.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color";
+}
+
 export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVariant[] {
   const { summary } = piece;
   return piece.variants.map((variant) => ({
@@ -21,7 +27,9 @@ export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVaria
     productId: summary.id,
     name: `${summary.name} / ${variant.color} / ${variant.size}`,
     size: variant.size,
+    sizeCode: sizeCode(variant.size),
     color: variant.color,
+    colorCode: colorCodeFor(variant.color),
     colorHex: variant.hex,
     wholesaleCents: variant.cents,
     retailCents: applyMarkup(variant.cents, markup),
@@ -51,7 +59,7 @@ export function pieceProduct(piece: CatalogPiece, markup: number): CatalogProduc
         ? { extraRetailCents: applyMarkup(spot.extraCents, markup), extraWholesaleCents: spot.extraCents }
         : {}),
     })),
-    colors: summary.colors,
+    colors: summary.colors.map((color) => ({ ...color, code: colorCodeFor(color.name) })),
     sizes: summary.sizes,
     variants: pieceVariants(piece, markup),
     construction: "placement",

@@ -86,7 +86,20 @@ export function createCatalogReader(options: {
       return { items: items(json), total: Number.isFinite(total) ? total : 0 };
     },
     async prices(productId) {
-      return (await get(`/v2/catalog-products/${encodeURIComponent(productId)}/prices?currency=USD`)).data ?? null;
+      // Prices come in pages of variants: keep reading and merge them, or later colours and sizes go missing.
+      const path = `/v2/catalog-products/${encodeURIComponent(productId)}/prices?currency=USD`;
+      const first = await get(`${path}&limit=100&offset=0`);
+      const data = first.data as { variants?: unknown[] } | null | undefined;
+      if (!data || typeof data !== "object") return null;
+      const variants = Array.isArray(data.variants) ? [...data.variants] : [];
+      const total = Number((first.paging as { total?: unknown } | undefined)?.total);
+      for (let offset = 100; Number.isFinite(total) && offset < Math.min(total, 2000); offset += 100) {
+        const page = (await get(`${path}&limit=100&offset=${offset}`)).data as { variants?: unknown[] } | undefined;
+        const more = Array.isArray(page?.variants) ? page.variants : [];
+        variants.push(...more);
+        if (more.length === 0) break;
+      }
+      return { ...data, variants };
     },
     async variants(productId) {
       const all: unknown[] = [];

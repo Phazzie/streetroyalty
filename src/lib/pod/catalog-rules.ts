@@ -58,11 +58,12 @@ const GROUP_WORDS: readonly [PieceGroup, RegExp][] = [
 
 /** Things that share a word with clothing ("sweatshirt blanket", "hoodie pillow") but are not worn. */
 const NOT_WORN =
-  /\b(blankets?|pillows?|mugs?|posters?|canvas|stickers?|cases?|towels?|tumblers?|bottles?|ornaments?|puzzles?|mouse ?pads?|desk mats?|flags?|rugs?|tapestr(y|ies)|aprons?|socks|shoes|sneakers|flip[- ]?flops|slides|masks?|bandanas?|pet|dog|cat|journals?|notebooks?|candles?|magnets?|coasters?|framed|prints?)\b/;
+  /\b(blankets?|pillows?|mugs?|posters?|canvas(?! (tote|bag|backpack))|stickers?|cases?|towels?|tumblers?|bottles?|ornaments?|puzzles?|mouse ?pads?|desk mats?|flags?|rugs?|tapestr(y|ies)|aprons?|socks|shoes|sneakers|flip[- ]?flops|slides|masks?|bandanas?|pet|dog|cat|journals?|notebooks?|candles?|magnets?|coasters?|framed|prints?)\b/;
 
 /** The group a product belongs to, or null when it is not clothing or a bag. */
 export function groupFor(type: string, name: string): PieceGroup | null {
-  const words = ` ${type} ${name} `.toLowerCase().replaceAll("_", " ");
+  // "Bella + Canvas" is a clothing brand, not wall art.
+  const words = ` ${type} ${name} `.toLowerCase().replaceAll("_", " ").replace(/bella\s*\+?\s*canvas/g, "bella");
   if (NOT_WORN.test(words) && !/\ball[- ]over print\b/.test(words)) return null;
   return GROUP_WORDS.find(([, pattern]) => pattern.test(words))?.[0] ?? null;
 }

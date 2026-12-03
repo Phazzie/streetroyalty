@@ -171,6 +171,31 @@ describe("keeping runs safe", () => {
   });
 });
 
+describe("reading prices", () => {
+  it("reads every page of variant prices, so later colours keep their price", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get(`${API}/71/prices`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
+        seen.push(String(offset));
+        const ids = Array.from({ length: offset === 0 ? 100 : 20 }, (_, index) => offset + index + 1);
+        return HttpResponse.json({
+          data: {
+            currency: "USD",
+            product: { id: 71, placements: [] },
+            variants: ids.map((id) => ({ id, techniques: [{ technique_key: "dtg", price: "10.00" }] })),
+          },
+          paging: { total: 120, offset, limit: 100 },
+        });
+      }),
+    );
+    const prices = (await reader().prices("71")) as { variants: unknown[]; currency: string };
+    expect(seen).toEqual(["0", "100"]);
+    expect(prices.variants).toHaveLength(120);
+    expect(prices.currency).toBe("USD");
+  });
+});
+
 describe("GET /api/cron/catalog", () => {
   type Handler = (ctx: { request: Request; params: Record<string, string> }) => Promise<Response>;
   async function call(authorization?: string): Promise<Response> {
