@@ -1,0 +1,199 @@
+@import "@fontsource/big-shoulders-display/latin-900";
+@import "@fontsource/big-shoulders-display/latin-600";
+@import "@fontsource/instrument-serif/latin-400-italic";
+
+/* Chey Society: black, red and bone. Scoped so the rest of the shop keeps its own look. */
+.chey {
+  --chey-night: #0a0a0b;
+  --chey-asphalt: #141416;
+  --chey-line: #2a2a2e;
+  --chey-red: #e0182d;
+  --chey-brick: #7a0a14;
+  --chey-bone: #f2ece4;
+  --chey-steel: #9a9aa1;
+  --color-accent: var(--chey-red);
+  --color-accent-fg: var(--chey-bone);
+  background: var(--chey-night);
+  color: var(--chey-bone);
+}
+
+.chey-shout {
+  font-family: "Big Shoulders Display", "Archivo Black", sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 0.8;
+  letter-spacing: 0.005em;
+}
+
+.chey-hush {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  color: var(--chey-red);
+}
+
+.chey-kicker {
+  font-family: "Big Shoulders Display", "Archivo Black", sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  color: var(--chey-steel);
+}
+
+.chey-btn {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 1.6rem;
+  background: var(--chey-red);
+  color: var(--chey-bone);
+  font-family: "Big Shoulders Display", "Archivo Black", sans-serif;
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+.chey-btn:hover {
+  background: var(--chey-brick);
+}
+.chey-btn:active {
+  transform: translateY(1px);
+}
+.chey-btn-ghost {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--chey-bone);
+}
+.chey-btn-ghost:hover {
+  background: var(--chey-bone);
+  color: var(--chey-night);
+}
+
+/* The photo: pushed toward black and red, with the red light breathing on its edge. */
+.chey-photo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.chey-photo img {
+  filter: grayscale(0.55) contrast(1.12) brightness(0.82);
+}
+.chey-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 55%, var(--chey-night) 100%),
+    radial-gradient(120% 80% at 100% 30%, color-mix(in srgb, var(--chey-red) 45%, transparent), transparent 60%);
+  mix-blend-mode: normal;
+  animation: chey-breathe 6s ease-in-out infinite;
+}
+@keyframes chey-breathe {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* The eye blinks now and then. */
+.chey-lid {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chey-blink 7s infinite;
+}
+@keyframes chey-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+/* Skyline windows switch on one by one, and a few keep flickering. */
+.chey-window {
+  opacity: 0;
+  animation: chey-on 900ms ease-out forwards;
+}
+.chey-window.flicker {
+  animation:
+    chey-on 900ms ease-out forwards,
+    chey-flicker 5s steps(1) infinite 2s;
+}
+@keyframes chey-on {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes chey-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  41% {
+    opacity: 0.15;
+  }
+  43% {
+    opacity: 1;
+  }
+  71% {
+    opacity: 0.3;
+  }
+}
+
+.chey-rise {
+  opacity: 0;
+  transform: translateY(18px);
+  animation: chey-rise 800ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes chey-rise {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chey-marquee {
+  animation: chey-marquee 26s linear infinite;
+}
+@keyframes chey-marquee {
+  to {
+    transform: translateX(-33.333%);
+  }
+}
+
+.chey-card img {
+  transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.chey-card:hover img {
+  transform: scale(1.04);
+}
+
+.chey-strip {
+  scrollbar-width: thin;
+  scrollbar-color: var(--chey-red) transparent;
+  scroll-snap-type: x mandatory;
+}
+.chey-strip > * {
+  scroll-snap-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chey-lid,
+  .chey-photo::after,
+  .chey-window,
+  .chey-window.flicker,
+  .chey-rise,
+  .chey-marquee {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -25,7 +25,7 @@ describe("where the money goes", () => {
       "Making it $21.82, The card fee $1.69, What is left $24.49",
     );
     expect(screen.getByText(/Maker payouts are not switched on yet/)).toBeTruthy();
-    expect(screen.getByText(/goes to Street Royalty/)).toBeTruthy();
+    expect(screen.getByText(/goes to Chey Society/)).toBeTruthy();
     expect(screen.getByText(/The blank hoodie and the print/)).toBeTruthy();
     // The "Do the math" page is gone, so nothing links to it.
     expect(screen.queryByRole("link")).toBeNull();

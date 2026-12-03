@@ -155,7 +155,7 @@ export async function drawStoryCard(
   context.fillStyle = CREAM;
   context.textBaseline = "alphabetic";
   context.font = `italic 900 96px ${DISPLAY}`;
-  context.fillText("STREET ROYALTY", 212, 168);
+  context.fillText("CHEY SOCIETY", 212, 168);
   context.font = `26px ${LABEL}`;
   context.fillStyle = MUTED;
   context.textAlign = "right";

@@ -24,10 +24,10 @@ try {
     ]);
     if (fontsReady.some((faces) => faces.length === 0)) throw new Error("Studio fonts did not load.");
     const { renderPrintFile } = await import("/src/components/studio/print-file.ts");
-    const { LAUNCH_PIECES, launchLayers, printName } = await import("/src/lib/label/launch.ts");
+    const { ALL_LAUNCH_PIECES, launchLayers, printName } = await import("/src/lib/label/launch.ts");
     const { houseBlank, houseAreas } = await import("/src/lib/pod/house-blanks.ts");
     const result = [];
-    for (const piece of LAUNCH_PIECES) {
+    for (const piece of ALL_LAUNCH_PIECES) {
       const blank = houseBlank(piece.blank);
       if (!blank) throw new Error(`No blank ${piece.blank}`);
       for (const spot of piece.spots) {

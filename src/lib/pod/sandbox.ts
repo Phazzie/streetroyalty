@@ -123,7 +123,7 @@ function aopBlanks(): Blank[] {
       description: `${facts.material.line} Matched to Printful ${facts.catalogProductId}, ${facts.name}. Panel colors are the print, not a dyed blank. Printful's template pixel sizes are not confirmed yet.`,
       technique: "sublimation",
       techniqueTitle: "Sublimation",
-      brand: "Street Royalty",
+      brand: "Chey Society",
       placements: [{ placement: "front", title: "Chest logo", extraCents: 0 }],
       areas: CHEST,
       colors: [{ code: "printed", name: "Printed", hex: "#c4a6e0" }],

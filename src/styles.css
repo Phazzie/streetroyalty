@@ -1,35 +1,40 @@
 @import "tailwindcss";
+@import "@fontsource/big-shoulders-display/latin-900";
+@import "@fontsource/big-shoulders-display/latin-700";
+@import "@fontsource/big-shoulders-display/latin-600";
+@import "@fontsource/instrument-serif/latin-400-italic";
 /* Keep the vendored skill files out of the class scan. */
 @source not "../.claude";
 
 @theme {
-  --color-bg: #0b0614;
-  --color-cream: #161022;
-  --color-ink: #f6f1ff;
-  --color-fg: #f6f1ff;
-  --color-lilac: #7c5cff;
-  --color-mint: #12343a;
-  --color-pipe: #ff2d95;
-  --color-pink: #ff2d95;
-  --color-lime: #d6ff3c;
-  --color-blue: #3d7eff;
-  --color-orange: #ff6a00;
-  --color-violet: #c084fc;
-  --color-cyan: #3df0ff;
+  --color-bg: #0a0a0b;
+  --color-cream: #141416;
+  --color-ink: #f2ece4;
+  --color-fg: #f2ece4;
+  --color-lilac: #e0182d;
+  --color-mint: #1c1c20;
+  --color-pipe: #e0182d;
+  --color-pink: #e0182d;
+  --color-lime: #e0182d;
+  --color-blue: #9a9aa1;
+  --color-orange: #ff4a3d;
+  --color-violet: #b3263a;
+  --color-cyan: #f2ece4;
   --color-amber: #ffb020;
-  --color-surface: #20182c;
-  --color-muted: #d5cbe8;
-  --color-subtle: #b7a8d4;
-  --color-line: #3a2d52;
-  --color-accent: #d6ff3c;
-  --color-accent-fg: #14081c;
-  --color-night: #0b0614;
-  --color-paper: #f5ebdd;
-  --color-lilac-soft: #b9a3ee;
-  --color-mint-soft: #a5dccb;
-  --font-display: "Archivo Black", "Arial Black", sans-serif;
+  --color-surface: #1a1a1d;
+  --color-muted: #d9d3cb;
+  --color-subtle: #a19c95;
+  --color-line: #2a2a2e;
+  --color-accent: #e0182d;
+  --color-accent-fg: #f2ece4;
+  --color-night: #0a0a0b;
+  --color-paper: #f2ece4;
+  --color-lilac-soft: #e88a94;
+  --color-mint-soft: #c9c3ba;
+  --font-display: "Big Shoulders Display", "Archivo Black", sans-serif;
   --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
-  --font-cond: "Archivo", "Arial Narrow", "Archivo Black", sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-cond: "Big Shoulders Display", "Arial Narrow", sans-serif;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --radius-sm: 0.35rem;
   --radius-md: 0.55rem;
@@ -91,12 +96,10 @@
   /* Condensed italic headline. One voice for every section title on the site pages. */
   .display {
     font-family: var(--font-cond);
-    font-stretch: 62%;
     font-weight: 900;
-    font-style: italic;
     text-transform: uppercase;
-    letter-spacing: -0.012em;
-    line-height: 0.88;
+    letter-spacing: 0.005em;
+    line-height: 0.84;
     text-wrap: balance;
   }
 
@@ -109,28 +112,28 @@
 
   /* Cream paper band. Swaps the surface tokens so the same components read on light. */
   .paper {
-    --color-bg: #f5ebdd;
-    --color-fg: #17101f;
-    --color-ink: #17101f;
-    --color-surface: #fffaf2;
-    --color-cream: #ecdfcd;
-    --color-muted: #4a4058;
-    --color-subtle: #675c76;
-    --color-line: #d8c8b1;
+    --color-bg: #f2ece4;
+    --color-fg: #0a0a0b;
+    --color-ink: #0a0a0b;
+    --color-surface: #fbf8f3;
+    --color-cream: #e6dfd4;
+    --color-muted: #3d3a37;
+    --color-subtle: #5f5b56;
+    --color-line: #d6cfc4;
     background-color: var(--color-bg);
     color: var(--color-fg);
   }
 
   /* Night band, for nesting a dark block inside a paper page. */
   .night {
-    --color-bg: #0b0614;
-    --color-fg: #f6f1ff;
-    --color-ink: #f6f1ff;
-    --color-surface: #20182c;
-    --color-cream: #161022;
-    --color-muted: #d5cbe8;
-    --color-subtle: #b7a8d4;
-    --color-line: #3a2d52;
+    --color-bg: #0a0a0b;
+    --color-fg: #f2ece4;
+    --color-ink: #f2ece4;
+    --color-surface: #1a1a1d;
+    --color-cream: #141416;
+    --color-muted: #d9d3cb;
+    --color-subtle: #a19c95;
+    --color-line: #2a2a2e;
     background-color: var(--color-bg);
     color: var(--color-fg);
   }

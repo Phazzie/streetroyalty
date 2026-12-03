@@ -58,7 +58,7 @@ export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFac
             <Stitching color="#ff2d95" />
             <span className="srt-hole" aria-hidden="true" />
             <CrownMark className="srt-crown" />
-            <p className="srt-label">Street Royalty</p>
+            <p className="srt-label">Chey Society</p>
             <p
               className="srt-title display"
               style={{ fontSize: `calc(${titleSize(facts.title)} * var(--in))` }}

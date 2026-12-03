@@ -60,7 +60,7 @@ export function MoneySplit({
         />
       </div>
       <p className="mt-3 text-sm text-muted">
-        Maker payouts are not switched on yet, so today what is left goes to Street Royalty.
+        Maker payouts are not switched on yet, so today what is left goes to Chey Society.
       </p>
       <details className="mt-2 text-sm">
         <summary className="flex min-h-11 items-center font-display text-xs tracking-wider uppercase underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-fg">
