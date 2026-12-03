@@ -24,7 +24,43 @@ type Deck = { mode: "ideas"; words: string; seed: number } | { mode: "logo"; src
  * The last deck, so "Other looks" from the studio comes back to the same cards instead of
  * asking again. Kept for this visit only.
  */
-let lastDeck: { deck: Deck; cards: DeckCard[]; note: string; lock: string } | null = null;
+type DeckMemo = { deck: Deck; cards: DeckCard[]; note: string; lock: string };
+let lastDeck: DeckMemo | null = null;
+const DECK_KEY = "studio:last-deck";
+
+/** Kept in the tab too, so the deck survives the full reload of signing in. A logo is stored once. */
+function keepDeck(memo: DeckMemo | null) {
+  lastDeck = memo;
+  try {
+    if (!memo) window.sessionStorage.removeItem(DECK_KEY);
+    else
+      window.sessionStorage.setItem(
+        DECK_KEY,
+        JSON.stringify({
+          ...memo,
+          cards: memo.cards.map((card) => (card.kind === "logo" ? { ...card, src: "" } : card)),
+        }),
+      );
+  } catch {
+    // Too big or blocked: the deck is still kept for this page.
+  }
+}
+
+function keptDeck(): DeckMemo | null {
+  try {
+    const raw = window.sessionStorage.getItem(DECK_KEY);
+    if (!raw) return null;
+    const memo = JSON.parse(raw) as DeckMemo;
+    if (!memo?.deck || !Array.isArray(memo.cards)) return null;
+    const src = memo.deck.mode === "logo" ? memo.deck.src : "";
+    return {
+      ...memo,
+      cards: memo.cards.map((card) => (card.kind === "logo" ? { ...card, src } : card)),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /** The most looks "Show me more" asks for before it says that's plenty. */
 const MAX_SEED = 20;
@@ -89,6 +125,19 @@ export function StartScreen({
       .catch(() => [] as IdeaPiece[]);
     pieces.current = load;
     setCanTalk(speechListener() !== null);
+    // Back from a full page load (signing in): the deck kept in the tab. Read after the
+    // first paint, so it matches the server's.
+    if (!lastDeck) {
+      const kept = keptDeck();
+      if (kept) {
+        lastDeck = kept;
+        setLock(kept.lock);
+        setDeck(kept.deck);
+        setCards(kept.cards);
+        setNote(kept.note);
+        if (kept.deck.mode === "ideas") setWords(kept.deck.words);
+      }
+    }
     return () => listener.current?.stop();
   }, []);
 
@@ -199,7 +248,7 @@ export function StartScreen({
   }
 
   function use(item: DeckCard) {
-    if (deck) lastDeck = { deck, cards, note, lock };
+    if (deck) keepDeck({ deck, cards, note, lock });
     onPick(
       item.kind === "logo"
         ? { kind: "logo", card: item.card, src: item.src }
@@ -224,7 +273,7 @@ export function StartScreen({
           type="button"
           onClick={() => {
             ask.current += 1;
-            lastDeck = null;
+            keepDeck(null);
             setDeck(null);
             setCards([]);
             setLoading(false);

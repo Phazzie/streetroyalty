@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PieceShelf } from "@/lib/pod/piece-cards";
@@ -87,6 +87,7 @@ function renderStart() {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   mocks.session = { user: null, isPending: false };
   mocks.allPieces.mockResolvedValue({ shelves: SHELVES, count: 2 });
   mocks.ideaCards.mockReset();
@@ -199,6 +200,30 @@ describe("the start screen", () => {
     });
     // Red ink stands out most on white.
     expect(start.card.color.name).toBe("White");
+  });
+
+  it("brings the deck back after a full page load, such as signing in", async () => {
+    const { onPick } = renderStart();
+    fireEvent.click(screen.getByRole("button", { name: /Surprise me/ }));
+    const titles = (await screen.findAllByRole("heading", { level: 3 })).map(
+      (node) => node.textContent,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Use this look" })[0]!);
+    expect(onPick).toHaveBeenCalled();
+    // What the tab kept. This page's own memory is then wiped, as a reload would.
+    const kept = window.sessionStorage.getItem("studio:last-deck");
+    expect(kept).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Start over/ }));
+    window.sessionStorage.setItem("studio:last-deck", kept!);
+    cleanup();
+    // A fresh page: no memory but the tab's.
+    vi.resetModules();
+    const fresh = await import("./start-screen.tsx");
+    render(<fresh.StartScreen onPick={() => undefined} onSkip={() => undefined} />);
+    await screen.findByRole("heading", { name: "Looks to start from" });
+    expect(
+      (await screen.findAllByRole("heading", { level: 3 })).map((node) => node.textContent),
+    ).toEqual(titles);
   });
 
   it("turns away a file that isn't a picture", async () => {

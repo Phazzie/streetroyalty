@@ -78,7 +78,7 @@ function StudioPage() {
         designId={design ?? ""}
         pieceId={piece ?? ""}
         start={landing}
-        onBack={() => window.history.back()}
+        onBack={() => void navigate({ search: {} })}
       />
     </StudioShell>
   );
