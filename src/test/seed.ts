@@ -55,3 +55,40 @@ export async function seedCart(userId: string, quantity = 1) {
     await addToCart(userId, design.id, TEE.variantId);
   return design;
 }
+
+/**
+ * A Printful piece the catalog sync found printable, as if the daily run had read it.
+ * Defaults to the one tee the fake Printful serves (product 71, variant 4011).
+ */
+export async function seedCatalogPiece(
+  productId = "71",
+  variant: { id: string; size: string; color: string; hex: string; cents: number } = {
+    id: "4011",
+    size: "M",
+    color: "Black",
+    hex: "#141414",
+    cents: 1395,
+  },
+) {
+  const sql = await getSql();
+  const summary = {
+    id: productId,
+    name: "Softstyle Tee",
+    type: "T-Shirt",
+    group: "tees",
+    description: "",
+    colors: [{ name: variant.color, hex: variant.hex }],
+    sizes: [variant.size],
+    spots: [{ placement: "front", title: "Front", extraCents: 0 }],
+    fromCents: variant.cents,
+  };
+  const detail = {
+    summary,
+    variants: [{ ...variant, areas: [{ placement: "front", widthIn: 12, heightIn: 16 }] }],
+  };
+  await sql`
+    insert into pod_catalog (product_id, name, type, piece_group, printable, reason, summary_json, detail_json, listed_at, detailed_at)
+    values (${productId}, ${summary.name}, ${summary.type}, 'tees', true, '', ${JSON.stringify(summary)}, ${JSON.stringify(detail)}, now(), now())
+    on conflict (product_id) do update set detail_json = excluded.detail_json, printable = true
+  `;
+}

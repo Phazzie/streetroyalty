@@ -1,3 +1,4 @@
+import { luminance } from "../color.ts";
 import { describe, expect, it } from "vitest";
 import type { DesignLayer } from "../pod/types.ts";
 import {
@@ -239,7 +240,7 @@ describe("asking for an idea with no AI", () => {
       colors: [],
     };
     const answer = localAnswer("give me an idea", start);
-    expect(answer?.reply).toMatch(/^Try this/);
+    expect(answer?.reply).toMatch(/^For your Heavyweight Tee: /);
     const stamps: Record<string, string> = {};
     for (const need of stampsNeeded(answer!.ops)) stamps[stampKey(need.stamp, need.color)] = "data:image/png;base64,AAAA";
     const out = applyOps(start.canvas, answer!.ops, options({ stamps }));
@@ -248,4 +249,34 @@ describe("asking for an idea with no AI", () => {
     expect(out.canvas.spots.front!.some((layer) => layer.id === "a")).toBe(false);
     expect(parseLayers(out.canvas.spots.front)).toEqual(out.canvas.spots.front);
   });
+
+  it("names the piece and inks every idea to read on the garment colour", () => {
+    for (const [name, hex] of [
+      ["White", "#ffffff"],
+      ["Black", "#0c0c0c"],
+      ["Red", "#d0021b"],
+      ["Athletic Heather", "#c9c9c9"],
+    ] as const) {
+      for (let count = 0; count < 3; count += 1) {
+        const layers = Array.from({ length: count }, (_, index) => text(`l${index}`));
+        const answer = localAnswer("give me an idea", {
+          canvas: canvas({ front: layers }),
+          blank: { id: "71", name: "Softstyle Tee", type: "T-Shirt" },
+          blanks: [],
+          colors: [],
+          color: { name, hex },
+        });
+        expect(answer?.reply.startsWith(`For your ${name} Softstyle Tee: `)).toBe(true);
+        for (const op of answer!.ops) {
+          if (op.op !== "add_text" && op.op !== "add_stamp") continue;
+          expect(contrastRatio(op.color!, hex), `${op.op} ${op.color} on ${name}`).toBeGreaterThanOrEqual(2.5);
+        }
+      }
+    }
+  });
 });
+
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}

@@ -8,6 +8,7 @@ import type { DesignLayer } from "../pod/types.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { findColors } from "../say/colors.ts";
 import { clampFx } from "../text/layout.ts";
+import { luminance } from "../color.ts";
 import { FONTS, FONT_NAMES } from "./fonts.ts";
 import { MAX_LAYERS } from "./validate.ts";
 
@@ -636,6 +637,8 @@ export type LocalDesign = {
   blank: { id: string; name: string; type: string };
   blanks: { id: string; name: string; type: string }[];
   colors: readonly { name: string; hex: string }[];
+  /** The garment colour on screen. Ideas pick ink that reads on it. */
+  color?: { name: string; hex: string };
 };
 
 /**
@@ -648,7 +651,12 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
   if (/\b(idea|ideas|inspire|inspiration|stuck|surprise me)\b/.test(text)) {
     const count = Object.values(design.canvas.spots).reduce((sum, list) => sum + list.length, 0);
     const pick = HOUSE_IDEAS[count % HOUSE_IDEAS.length]!;
-    return { reply: pick.reply, ops: [{ op: "clear", spot: design.canvas.placement }, ...pick.ops(design.canvas.placement)] };
+    const garment = design.color?.hex ?? "#0c0c0c";
+    const piece = [design.color?.name, design.blank.name].filter(Boolean).join(" ");
+    return {
+      reply: `For your ${piece}: ${pick.reply}`,
+      ops: [{ op: "clear", spot: design.canvas.placement }, ...pick.ops(design.canvas.placement, inksFor(garment))],
+    };
   }
   const ops: ChatOp[] = [];
   const said: string[] = [];
@@ -765,24 +773,39 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
   return { reply: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`, ops };
 }
 
-/** Ideas the studio can offer with no model behind it. Each one is a whole front. */
-const HOUSE_IDEAS: { reply: string; ops: (spot: string) => ChatOp[] }[] = [
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Ink for an idea: a main colour that reads on the garment, and a pop colour that does too. */
+export function inksFor(garmentHex: string): { main: string; pop: string; edge: string } {
+  const light = luminance(garmentHex) > 0.6;
+  const main = light ? "#141018" : "#ffffff";
+  const pops = light ? ["#e11d2e", "#7c3aed", "#ff2d95", "#3d7eff"] : ["#d6ff3c", "#e11d2e", "#ff2d95", "#3df0ff"];
+  const pop = pops.find((hex) => contrast(hex, garmentHex) >= 2.5) ?? main;
+  const edge = pops.find((hex) => hex !== pop && contrast(hex, garmentHex) >= 2) ?? main;
+  return { main, pop, edge };
+}
+
+/** Ideas the studio can offer with no model behind it. Each one is a whole front, inked to read on the garment. */
+const HOUSE_IDEAS: { reply: string; ops: (spot: string, ink: ReturnType<typeof inksFor>) => ChatOp[] }[] = [
   {
-    reply: "Try this: NO DAYS OFF arched in Old English over a red star. Change the words to yours and it's a crest.",
-    ops: (spot) => [
-      { op: "add_text", spot, text: "NO DAYS OFF", font: "UnifrakturCook", color: "#ffffff", y: 0.3, scale: 1.1, arc: -40 },
-      { op: "add_stamp", spot, stamp: "chicago-star", color: "#e11d2e", y: 0.58, scale: 0.4 },
+    reply: "NO DAYS OFF arched in Old English over a star. Change the words to yours and it's a crest.",
+    ops: (spot, ink) => [
+      { op: "add_text", spot, text: "NO DAYS OFF", font: "UnifrakturCook", color: ink.main, y: 0.3, scale: 1.1, arc: -40 },
+      { op: "add_stamp", spot, stamp: "chicago-star", color: ink.pop, y: 0.58, scale: 0.4 },
     ],
   },
   {
-    reply: "Try this: one tall word in Anton with a pink sticker outline, tilted like a sign. Put your own word in.",
-    ops: (spot) => [{ op: "add_text", spot, text: "UNBOTHERED", font: "Anton", color: "#d6ff3c", y: 0.4, scale: 1.6, rotation: -8, stroke: "#ff2d95" }],
+    reply: "one tall word in Anton with a sticker outline, tilted like a sign. Put your own word in.",
+    ops: (spot, ink) => [{ op: "add_text", spot, text: "UNBOTHERED", font: "Anton", color: ink.pop, y: 0.4, scale: 1.6, rotation: -8, stroke: ink.edge }],
   },
   {
-    reply: "Try this: a city skyline across the chest with spaced-out words under it, like a tour shirt.",
-    ops: (spot) => [
-      { op: "add_stamp", spot, stamp: "chicago-skyline", color: "#ffffff", y: 0.34, scale: 1.7 },
-      { op: "add_text", spot, text: "WORLD TOUR", font: "Bebas Neue", color: "#ffffff", y: 0.56, scale: 0.8, tracking: 0.4 },
+    reply: "a city skyline across the chest with spaced-out words under it, like a tour shirt.",
+    ops: (spot, ink) => [
+      { op: "add_stamp", spot, stamp: "chicago-skyline", color: ink.main, y: 0.34, scale: 1.7 },
+      { op: "add_text", spot, text: "WORLD TOUR", font: "Bebas Neue", color: ink.main, y: 0.56, scale: 0.8, tracking: 0.4 },
     ],
   },
 ];

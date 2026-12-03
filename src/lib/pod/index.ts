@@ -1,3 +1,4 @@
+import type { PiecesSource } from "./catalog-product.ts";
 import { createPrintfulProvider } from "./printful.ts";
 import { createSandboxProvider, sharedSandboxOrders } from "./sandbox.ts";
 import type { PaymentsMode, PodMode, PodProvider } from "./types.ts";
@@ -84,14 +85,27 @@ export function readStripeSecret(mode: PaymentsMode, env: StudioEnv = process.en
   return key;
 }
 
+/** The synced Printful catalog, loaded only when a provider asks for a piece beyond the house blanks. */
+const syncedPieces: PiecesSource = {
+  async piece(productId) {
+    const { catalogPiece } = await import("./catalog.server.ts");
+    return catalogPiece(productId);
+  },
+  async productForVariant(variantId) {
+    const { pieceForVariant } = await import("./catalog.server.ts");
+    return pieceForVariant(variantId);
+  },
+};
+
 export function getPodProvider(env: StudioEnv = process.env): PodProvider {
   const mode = readPodMode(env);
   const markup = readMarkup(env);
-  if (mode === "sandbox") return createSandboxProvider(sharedSandboxOrders(), markup);
+  if (mode === "sandbox") return createSandboxProvider(sharedSandboxOrders(), markup, syncedPieces);
   const live = assertLivePodEnv(env);
   return createPrintfulProvider({
     apiKey: live.apiKey,
     storeId: live.storeId,
     markup,
+    pieces: syncedPieces,
   });
 }

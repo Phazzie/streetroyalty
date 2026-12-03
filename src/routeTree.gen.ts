@@ -25,6 +25,7 @@ import { Route as MathRouteImport } from './routes/math'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as PatternsRouteImport } from './routes/patterns'
+import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RackRouteImport } from './routes/rack'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -40,6 +41,7 @@ import { Route as RackIndexRouteImport } from './routes/rack.index'
 import { Route as RackSlugRouteImport } from './routes/rack.$slug'
 import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
@@ -125,6 +127,11 @@ const PatternsRoute = PatternsRouteImport.update({
   path: '/patterns',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PiecesRoute = PiecesRouteImport.update({
+  id: '/pieces',
+  path: '/pieces',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -200,6 +207,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronCatalogRoute = ApiCronCatalogRouteImport.update({
+  id: '/api/cron/catalog',
+  path: '/api/cron/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev/seed',
   path: '/api/dev/seed',
@@ -238,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
@@ -253,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/tag/$slug': typeof TagSlugRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -275,6 +289,7 @@ export interface FileRoutesByTo {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
   '/returns': typeof ReturnsRoute
@@ -289,6 +304,7 @@ export interface FileRoutesByTo {
   '/tag/$slug': typeof TagSlugRoute
   '/rack': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -312,6 +328,7 @@ export interface FileRoutesById {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
@@ -327,6 +344,7 @@ export interface FileRoutesById {
   '/tag/$slug': typeof TagSlugRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -351,6 +369,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/rack'
     | '/reports'
@@ -366,6 +385,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack/'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -388,6 +408,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/reports'
     | '/returns'
@@ -402,6 +423,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -424,6 +446,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/rack'
     | '/reports'
@@ -439,6 +462,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack/'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -462,6 +486,7 @@ export interface RootRouteChildren {
   MeRoute: typeof MeRoute
   OrdersRoute: typeof OrdersRoute
   PatternsRoute: typeof PatternsRoute
+  PiecesRoute: typeof PiecesRoute
   PrivacyRoute: typeof PrivacyRoute
   RackRoute: typeof RackRouteWithChildren
   ReportsRoute: typeof ReportsRoute
@@ -474,6 +499,7 @@ export interface RootRouteChildren {
   MHandleRoute: typeof MHandleRoute
   TagSlugRoute: typeof TagSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
@@ -594,6 +620,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PatternsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pieces': {
+      id: '/pieces'
+      path: '/pieces'
+      fullPath: '/pieces'
+      preLoaderRoute: typeof PiecesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -699,6 +732,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/catalog': {
+      id: '/api/cron/catalog'
+      path: '/api/cron/catalog'
+      fullPath: '/api/cron/catalog'
+      preLoaderRoute: typeof ApiCronCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/dev/seed': {
       id: '/api/dev/seed'
       path: '/api/dev/seed'
@@ -771,6 +811,7 @@ const rootRouteChildren: RootRouteChildren = {
   MeRoute: MeRoute,
   OrdersRoute: OrdersRoute,
   PatternsRoute: PatternsRoute,
+  PiecesRoute: PiecesRoute,
   PrivacyRoute: PrivacyRoute,
   RackRoute: RackRouteWithChildren,
   ReportsRoute: ReportsRoute,
@@ -783,6 +824,7 @@ const rootRouteChildren: RootRouteChildren = {
   MHandleRoute: MHandleRoute,
   TagSlugRoute: TagSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,

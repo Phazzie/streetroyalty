@@ -17,6 +17,7 @@ const OPEN: Record<string, string> = {
   listOAuthProviders: "login page asks which sign-in buttons this host may show; no user data",
   listCatalog: "public catalog",
   getCatalogProduct: "public catalog",
+  allPieces: "the All pieces screen: every printable piece and its price, the same for everyone",
   makeMockup: "anyone can preview a mockup; it reads the user only if there is one",
   shopList: "the public rack",
   shopPiece: "a public rack page",

@@ -9,6 +9,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 const NAV = [
   { to: "/rack", label: "The Rack" },
   { to: "/studio", label: "Studio" },
+  { to: "/pieces", label: "All pieces" },
 ] as const;
 
 /** Smaller doors, shown under the big ones in the phone menu. */

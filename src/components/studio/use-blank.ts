@@ -20,10 +20,13 @@ import type { DesignState } from "@/components/studio/use-design";
  */
 export function useBlank({
   designId,
+  pieceId = "",
   design,
   onNote,
 }: {
   designId: string;
+  /** A piece picked on the All pieces screen. A fresh design starts on it. */
+  pieceId?: string;
   design: DesignState;
   onNote: (text: string) => void;
 }) {
@@ -46,18 +49,43 @@ export function useBlank({
     [setPlacement],
   );
 
-  // The catalog's first blank is where a fresh piece starts. Kept in a ref so a new
-  // note handler never reloads the catalog.
+  // A fresh piece starts on the piece picked on the All pieces screen, else on the
+  // catalog's first blank. Kept in a ref so a new note handler never reloads the catalog.
   const note = useRef(onNote);
   note.current = onNote;
   useEffect(() => {
     void listCatalog({ data: { offset: 0, limit: 24 } })
-      .then((page) => {
+      .then(async (page) => {
         setCatalog(page.products);
-        if (!designId && page.products[0]) void chooseProduct(page.products[0].id);
+        if (designId) return;
+        const first = page.products[0]?.id;
+        if (pieceId) {
+          try {
+            await chooseProduct(pieceId);
+            return;
+          } catch (error) {
+            note.current(`That piece can't be opened right now (${studioErrorText(error)}). Here's a house piece instead.`);
+          }
+        }
+        if (first) await chooseProduct(first);
       })
       .catch((error) => note.current(studioErrorText(error)));
-  }, [chooseProduct, designId]);
+  }, [chooseProduct, designId, pieceId]);
+
+  // The picker always offers the piece on screen, even one from beyond the house shelf.
+  const offered = useMemo<CatalogCard[]>(() => {
+    if (!product || catalog.some((item) => item.id === product.id)) return catalog;
+    return [
+      {
+        id: product.id,
+        name: product.name,
+        type: product.type,
+        ...(product.imageUrl ? { imageUrl: product.imageUrl } : {}),
+        ...(product.construction ? { construction: product.construction } : {}),
+      },
+      ...catalog,
+    ];
+  }, [catalog, product]);
 
   const variant = product?.variants.find((item) => item.id === variantId) ?? null;
   const colors = colorSwatches(product);
@@ -113,7 +141,7 @@ export function useBlank({
   }, [productId, aopTemplateId, setLayers]);
 
   return {
-    catalog,
+    catalog: offered,
     product,
     chooseProduct,
     variantId,

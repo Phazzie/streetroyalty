@@ -1,4 +1,11 @@
 {
   "installCommand": "npm install --include=dev --no-audit --no-fund",
-  "buildCommand": "npm run ci"
+  "buildCommand": "npm run ci",
+  "schedules": {
+    "catalog-sync": {
+      "schedule": "0 9 * * *",
+      "path": "/api/cron/catalog",
+      "requestMethod": "GET"
+    }
+  }
 }
