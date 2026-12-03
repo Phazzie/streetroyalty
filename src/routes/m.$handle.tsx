@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShopWindow, ShutWindow } from "@/components/makers/shop-window";
 import { FollowButton } from "@/components/rack/follow-button";
@@ -7,10 +7,12 @@ import { RackCard } from "@/components/rack/rack-card";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { makerPage } from "@/lib/social/api";
+import { isPlainLook, lookVars } from "@/lib/stores/look";
 
 export const Route = createFileRoute("/m/$handle")({ component: MakerPage });
 
 type Shop = Awaited<ReturnType<typeof makerPage>>;
+type Piece = Shop["pieces"][number];
 
 function MakerPage() {
   const { handle } = Route.useParams();
@@ -41,6 +43,38 @@ function MakerPage() {
     };
   }, [handle, viewerId, isPending]);
 
+  const dressed = shop ? !isPlainLook(shop.look) : false;
+  const leadIds = shop?.look.lead ?? [];
+  const lead = leadIds.flatMap((id) => shop?.pieces.find((piece) => piece.id === id) ?? []);
+  const rest = (shop?.pieces ?? []).filter((piece) => !leadIds.includes(piece.id));
+
+  const card = (piece: Piece) => (
+    <RackCard
+      key={piece.id}
+      piece={piece}
+      showMaker={false}
+      onCrown={(next) =>
+        setShop((current) => {
+          if (!current) return current;
+          const before = current.pieces.find((item) => item.id === piece.id);
+          const shift = before ? next.crowns - before.crowns : 0;
+          return {
+            ...current,
+            maker: {
+              ...current.maker,
+              crowns: Math.max(0, current.maker.crowns + shift),
+            },
+            pieces: current.pieces.map((item) =>
+              item.id === piece.id
+                ? { ...item, crowns: next.crowns, crownedByMe: next.crowned }
+                : item,
+            ),
+          };
+        })
+      }
+    />
+  );
+
   return (
     <StudioShell current="/rack">
       {error ? <Note>{error}</Note> : null}
@@ -52,10 +86,14 @@ function MakerPage() {
         </ShutWindow>
       ) : null}
       {shop ? (
-        <>
+        <div
+          className={dressed ? "store-page" : undefined}
+          style={dressed ? (lookVars(shop.look) as CSSProperties) : undefined}
+        >
           <ShopWindow
             maker={shop.maker}
             pieces={shop.pieces}
+            look={shop.look}
             action={
               <FollowButton
                 handle={shop.maker.handle}
@@ -81,9 +119,24 @@ function MakerPage() {
               />
             }
           />
+          {shop.maker.isMe ? (
+            <p className="mt-4 flex flex-wrap gap-2">
+              <Link to="/store" className="chip chip-on inline-flex min-h-11 items-center">
+                Style your store
+              </Link>
+            </p>
+          ) : null}
+          {lead.length > 0 ? (
+            <section className="mt-8" aria-labelledby="maker-lead">
+              <h2 id="maker-lead" className="mb-3 font-display text-xl leading-none uppercase">
+                In the window
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{lead.map(card)}</div>
+            </section>
+          ) : null}
           <section className="mt-8" aria-labelledby="maker-rack">
             <h2 id="maker-rack" className="mb-3 font-display text-xl leading-none uppercase">
-              On the rack
+              {lead.length > 0 ? "Everything else" : "On the rack"}
             </h2>
             {shop.pieces.length === 0 ? (
               <div className="empty-state">
@@ -100,33 +153,11 @@ function MakerPage() {
                   </p>
                 ) : null}
               </div>
+            ) : rest.length === 0 ? (
+              <p className="text-muted">Everything is in the window.</p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {shop.pieces.map((piece) => (
-                  <RackCard
-                    key={piece.id}
-                    piece={piece}
-                    showMaker={false}
-                    onCrown={(next) =>
-                      setShop((current) => {
-                        if (!current) return current;
-                        const before = current.pieces.find((item) => item.id === piece.id);
-                        const shift = before ? next.crowns - before.crowns : 0;
-                        return {
-                          maker: {
-                            ...current.maker,
-                            crowns: Math.max(0, current.maker.crowns + shift),
-                          },
-                          pieces: current.pieces.map((item) =>
-                            item.id === piece.id
-                              ? { ...item, crowns: next.crowns, crownedByMe: next.crowned }
-                              : item,
-                          ),
-                        };
-                      })
-                    }
-                  />
-                ))}
+                {rest.map(card)}
               </div>
             )}
           </section>
@@ -135,7 +166,7 @@ function MakerPage() {
               <ReportLink kind="maker" handle={shop.maker.handle} />
             </div>
           )}
-        </>
+        </div>
       ) : null}
     </StudioShell>
   );

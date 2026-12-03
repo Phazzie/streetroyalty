@@ -17,7 +17,8 @@ import {
 import { canBuyDesign, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import type { CartLine } from "./models.ts";
-import { designSpots, fileUrl, spotExtraCents, sumCents, type DesignRow } from "./shared.server.ts";
+import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
+import { pricePiece } from "../stores/price.server.ts";
 
 export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick another one from All pieces.";
 
@@ -41,7 +42,8 @@ function variantOnPrinter(printer: string, variantId: string): string {
   return printfulVariantFor(variantId) ?? variantId;
 }
 
-function findVariant(product: CatalogProduct, printer: string, variantId: string | null | undefined) {
+/** The product's size for a saved size id, mapped from a sandbox id when the printer is live. */
+export function findVariant(product: CatalogProduct, printer: string, variantId: string | null | undefined) {
   if (!variantId) return undefined;
   const wanted = variantOnPrinter(printer, variantId);
   return product.variants.find((item) => item.id === wanted);
@@ -193,12 +195,8 @@ export async function listCart(userId: string): Promise<CartLine[]> {
         products.set(catalogId, product);
       }
       const variant = findVariant(product, printerNow(), row.cart_variant_id);
-      if (variant?.retailCents != null) {
-        const extra = isAopProduct(rowTemplate(row))
-          ? 0
-          : spotExtraCents(product, designSpots(row).map((spot) => spot.placement));
-        prices.set(row.cart_id, variant.retailCents + extra);
-      }
+      const price = variant ? pricePiece(row, product, variant) : null;
+      if (price) prices.set(row.cart_id, price.unitCents);
     } catch {
       /* Catalog lookups can fail in the cart view. Checkout prices the order again. */
     }
@@ -264,17 +262,18 @@ export async function priceCart(userId: string) {
               variant.printAreas.find((item) => item.placement === spot.placement) ?? undefined,
           }))
         : undefined;
-    const extraCents = spotExtraCents(
-      product,
-      spots.map((spot) => spot.placement),
-    );
+    // The designer's price, every printed spot, and never below the floor.
+    const price = pricePiece(row, product, variant);
+    if (!price) throw new Error(`${row.title} is not available in that size.`);
     lines.push({
       designId: row.id,
       title: row.title,
       variantId: variant.id,
       variantLabel: colorway ? `${variant.name} · ${colorway.name}` : variant.name,
       quantity: Number(row.quantity),
-      unitCents: variant.retailCents + extraCents,
+      unitCents: price.unitCents,
+      makingCents: price.makingCents,
+      makerId: row.user_id,
       files,
       placement: row.placement,
       technique: garment ? AOP_TECHNIQUE : row.technique,

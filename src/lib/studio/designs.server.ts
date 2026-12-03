@@ -38,6 +38,14 @@ import {
 } from "./shared.server.ts";
 import type { DesignSpot } from "./models.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
+import { pricePiece } from "../stores/price.server.ts";
+import { readStoreSettings } from "../stores/settings.ts";
+import {
+  assertMayOpenStore,
+  ensureStore,
+  storeIdFor,
+  storeKindFor,
+} from "../stores/stores.server.ts";
 
 function printerNow(): PrinterId {
   return activePrinter(readPodMode(process.env));
@@ -238,10 +246,31 @@ export async function saveDesign(
           ...extraSpots,
         ])
       : null;
-  // Printful charges for each extra spot it prints. The price carries it.
+  // Printful charges for each extra spot it prints. The price carries it, and so does the
+  // designer's own price change, which a save keeps.
+  const priced = pricePiece(
+    {
+      ...(existing ?? ({} as DesignRow)),
+      product_id: templateId,
+      template_id: templateId,
+      placement: placement.placement,
+      technique: placement.technique,
+      layers_json: JSON.stringify(layers),
+      spots_json:
+        extraSpots.length > 0
+          ? JSON.stringify([{ placement: placement.placement, layers }, ...extraSpots])
+          : null,
+      print_file_id: printFileId,
+      price_delta_cents: existing?.price_delta_cents ?? 0,
+    },
+    product,
+    variant,
+  );
   const retailCents =
+    priced?.unitCents ??
     variant.retailCents +
-    spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+      spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+  const storeId = storeIdFor(userId);
   const keptBecauseAop =
     isAopProduct(templateId) ||
     (existing != null && isAopProduct(existing.template_id ?? existing.product_id));
@@ -281,6 +310,7 @@ export async function saveDesign(
         retail_cents = ${retailCents},
         blurb = ${blurb},
         tags_json = ${tagsJson},
+        store_id = ${storeId},
         updated_at = now()
       where id = ${existing.id} and user_id = ${userId}
     `;
@@ -295,13 +325,13 @@ export async function saveDesign(
       provider_catalog_id, provider_variant_id, product_name, product_type,
       variant_id, variant_label, color_name, color_hex, size_label, placement, technique,
       layers_json, spots_json, garment_json, print_file_id, mockup_url, retail_cents, currency,
-      blurb, tags_json
+      blurb, tags_json, store_id
     ) values (
       ${id}, ${userId}, ${input.collectionId || null}, ${title}, ${slug}, 'draft', ${templateId}, ${templateId}, ${printer},
       ${catalogId}, ${variant.id}, ${product.name}, ${product.type},
       ${variant.id}, ${variant.name}, ${variant.color}, ${variant.colorHex}, ${variant.size}, ${placement.placement}, ${placement.technique},
       ${layersJson}, ${spotsJson}, ${garmentJson}, ${printFileId}, ${mockup}, ${retailCents}, 'USD',
-      ${blurb}, ${tagsJson}
+      ${blurb}, ${tagsJson}, ${storeId}
     )
   `;
   const saved = await ownedDesign(sql, userId, id);
@@ -380,6 +410,9 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   `;
   if (held[0])
     throw new Error("The shop took this piece off the rack after a report. Ask the shop.");
+  // Publishing opens the maker's store the first time, if the shop lets new stores open.
+  await assertMayOpenStore(userId);
+  const store = await ensureStore(userId);
   const config = readStudioConfig();
   const templateId = row.template_id ?? row.product_id;
   const printer = printerNow();
@@ -416,7 +449,7 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   }
   await sql`
     update designs
-    set status = 'published', provider_product_id = ${providerProductId}, updated_at = now()
+    set status = 'published', provider_product_id = ${providerProductId}, store_id = ${store.id}, updated_at = now()
     where id = ${row.id} and user_id = ${userId}
   `;
   const saved = await ownedDesign(sql, userId, row.id);
@@ -449,11 +482,9 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     }
   }
   const chosen = product?.variants.find((variant) => variant.id === row.variant_id);
-  // A piece printed on more than one spot costs what the cart will charge for it.
-  const extra =
-    product && !isAopProduct(templateId)
-      ? spotExtraCents(product, designSpots(row).map((spot) => spot.placement))
-      : 0;
+  // Each size costs what the cart will charge for it: every printed spot, and the designer's price.
+  const priceOf = (variant: CatalogProduct["variants"][number]) =>
+    product ? pricePiece(row, product, variant) : null;
   const sizes = (product?.variants ?? [])
     .filter((variant) => {
       if (variant.retailCents == null) return false;
@@ -462,16 +493,21 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
       if (chosen?.colorCode && variant.colorCode) return variant.colorCode === chosen.colorCode;
       return variant.id === row.variant_id;
     })
-    .map((variant) => ({
-      variantId: variant.id,
-      label: variant.size,
-      retailCents: variant.retailCents == null ? Number(row.retail_cents) : variant.retailCents + extra,
-    }));
+    .map((variant) => {
+      const price = priceOf(variant);
+      return {
+        variantId: variant.id,
+        label: variant.size,
+        retailCents: price?.unitCents ?? Number(row.retail_cents),
+        makingCents: price?.makingCents ?? null,
+      };
+    });
   if (chosen?.inStock !== false && !sizes.some((size) => size.variantId === row.variant_id)) {
     sizes.push({
       variantId: row.variant_id,
       label: row.size_label,
       retailCents: Number(row.retail_cents),
+      makingCents: null,
     });
   }
   const garment = parseStoredGarment(row.garment_json);
@@ -483,6 +519,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     sizes,
     colorways,
     activeColorwayId,
+    store: { kind: storeKindFor(row.user_id), houseBps: readStoreSettings().houseBps },
     materialNote: product?.materialNote ?? (materialLine(templateId) || null),
     construction: product?.construction ?? (isAopProduct(templateId) ? "aop" : "placement"),
   };

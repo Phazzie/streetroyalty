@@ -30,6 +30,7 @@ import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import { claimCheckout, releaseCheckout, waitForReplay } from "./checkout-claim.ts";
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
+import { recordSaleSplits } from "../stores/stores.server.ts";
 
 export async function startCheckout(
   userId: string,
@@ -147,6 +148,21 @@ export async function startCheckout(
         ${idempotencyKey}
       )
     `;
+    // Who gets what from each line, written once with the order. No money moves from here.
+    await recordSaleSplits(
+      sql,
+      orderId,
+      lines.map((line) => ({
+        designId: line.designId,
+        variantId: line.variantId,
+        colorwayId: line.colorwayId ?? null,
+        quantity: line.quantity,
+        unitCents: line.unitCents,
+        makingCents: line.makingCents,
+        makerId: line.makerId,
+      })),
+      rate.rateCents,
+    );
     if (config.paymentsMode === "sandbox") {
       return { mode: "sandbox" as const, orderId, totalCents };
     }
