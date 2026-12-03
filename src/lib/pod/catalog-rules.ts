@@ -345,9 +345,21 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
 
 /** A summary with Printful's prices on it: spot surcharges, spot titles and the starting price. */
 export function pricedSummary(summary: CatalogSummary, prices: CatalogPrices, variants: readonly CatalogPieceVariant[]): CatalogSummary {
+  const charged = (placement: string) => {
+    const extra = prices.spots.get(placement);
+    return extra != null && extra > 0 ? extra : 0;
+  };
+  // Printful's variant price already pays for one print, but it lists a price for every
+  // spot, that one included. When no spot comes back free, the front is the one the
+  // variant price covers, so a front-only piece is never charged for its print twice.
+  const included = summary.spots.some((spot) => charged(spot.placement) === 0)
+    ? null
+    : (summary.spots.find((spot) => spot.placement === "front") ??
+        summary.spots.find((spot) => spot.placement === "front_large") ??
+        summary.spots[0])?.placement;
   const spots = summary.spots.map((spot) => {
-    const extra = prices.spots.get(spot.placement);
-    return { ...spot, ...(extra != null && extra > 0 ? { extraCents: extra } : {}) };
+    const extra = spot.placement === included ? 0 : charged(spot.placement);
+    return { ...spot, ...(extra > 0 ? { extraCents: extra } : {}) };
   });
   const cents = variants.map((variant) => variant.cents);
   // Colours and sizes as Printful actually sells them, in its order.

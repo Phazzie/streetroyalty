@@ -118,6 +118,16 @@ describe("reading Printful's catalog", () => {
     expect(report).toMatchObject({ shown: 0, leftOut: 1 });
     expect((await catalogStatus()).leftOut[0]?.reason).toBe(REASONS.noVariants);
   });
+
+  it("reads a piece again once Printful prices it, without waiting a week", async () => {
+    printfulHas([catalogProduct(71)]);
+    server.use(http.get(`${API}/71/prices`, () => HttpResponse.json({ data: { currency: "USD", product: { placements: [] }, variants: [] } })));
+    await syncCatalog({ reader: reader(), now: new Date("2026-12-01T06:00:00Z") });
+    expect(await listPieces()).toEqual([]);
+    printfulHas([catalogProduct(71)]);
+    const report = await syncCatalog({ reader: reader(), now: new Date("2026-12-02T06:00:00Z") });
+    expect(report).toMatchObject({ detailed: 1, shown: 1 });
+  });
 });
 
 describe("keeping runs safe", () => {

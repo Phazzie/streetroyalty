@@ -144,6 +144,20 @@ describe("prices and variants", () => {
     expect(retailFromCents({}, 2.2)).toBeNull();
   });
 
+  it("counts the front as the print the variant price pays for when every spot has a price", () => {
+    const every = { ...prices, spots: new Map([["front", 595], ["back", 595], ["sleeve_left", 249]]) };
+    expect(pricedSummary(summary, every, variants).spots).toEqual([
+      { placement: "front", title: "Front" },
+      { placement: "back", title: "Back", extraCents: 595 },
+      { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
+    ]);
+    const noFront = { ...summary, spots: summary.spots.filter((spot) => spot.placement !== "front") };
+    expect(pricedSummary(noFront, every, variants).spots).toEqual([
+      { placement: "back", title: "Back" },
+      { placement: "sleeve_left", title: "Left sleeve", extraCents: 249 },
+    ]);
+  });
+
   it("reads nothing from a shape it doesn't know", () => {
     expect(readPrices(null).variants.size).toBe(0);
     expect(readVariants({ nope: true }, prices, summary.spots)).toEqual([]);

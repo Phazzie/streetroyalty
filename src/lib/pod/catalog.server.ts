@@ -268,8 +268,8 @@ export async function syncCatalog(options: {
     const stale = new Date(now.getTime() - DETAIL_EVERY);
     const due = await sql<Pick<Row, "product_id" | "summary_json">>`
       select product_id, summary_json from pod_catalog
-      where printable and (detailed_at is null or detailed_at < ${stale})
-      order by detailed_at nulls first, product_id
+      where printable and (detail_json is null or detailed_at is null or detailed_at < ${stale})
+      order by (detail_json is not null), detailed_at nulls first, product_id
       limit ${options.detailBudget ?? 150}
     `;
     for (const row of due) {
