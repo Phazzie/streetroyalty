@@ -1,10 +1,24 @@
 import type { DesignLayer } from "@/lib/pod/types";
+import type { GarmentDesign } from "@/lib/studio/garments";
 
-/** The part of a design that undo and redo bring back: the spot on screen and the art on every spot. */
+/** The blank a design sits on, as the designer picked it: the piece, its colour and size, and an all-over piece's panels. */
+export type BlankPick = {
+  productId: string;
+  variantId: string;
+  garment: GarmentDesign | null;
+};
+
+export const NO_PICK: BlankPick = { productId: "", variantId: "", garment: null };
+
+/**
+ * The part of a design that undo and redo bring back: the spot on screen, the art on
+ * every spot, and the blank under it (piece, colour, size, panels).
+ */
 export type Snapshot = {
   placement: string;
   layers: DesignLayer[];
   spotLayers: Record<string, DesignLayer[]>;
+  pick?: BlankPick;
 };
 
 /**

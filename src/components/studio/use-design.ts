@@ -4,14 +4,17 @@ import {
   canRedo,
   canUndo,
   createHistory,
+  NO_PICK,
   observeDesign,
   settleHistory,
   SETTLE_MS,
   stepBack,
   stepForward,
+  type BlankPick,
   type Snapshot,
 } from "@/lib/studio/history";
 import { patchLayers } from "@/lib/studio/layer-edits";
+import { MAX_LAYERS } from "@/lib/studio/validate";
 
 /** What a fresh piece opens with. */
 export const STARTER_LAYER: DesignLayer = {
@@ -38,6 +41,9 @@ export function useDesign() {
   // piece prints every spot that has art.
   const [spotLayers, setSpotLayers] = useState<Record<string, DesignLayer[]>>({});
   const [selected, setSelected] = useState("tagline");
+  // The blank under the design. Held here, with the art, so undo brings back a piece,
+  // colour or size change in the same steps as the art.
+  const [pick, setPick] = useState<BlankPick>(NO_PICK);
   // The untouched picture behind each image layer, so a print effect can always start over.
   const originals = useRef(new Map<string, string>());
 
@@ -76,17 +82,18 @@ export function useDesign() {
   }, []);
 
   useEffect(() => {
-    const seen = observeDesign(history.current, { placement, layers, spotLayers });
+    const seen = observeDesign(history.current, { placement, layers, spotLayers, pick });
     if (seen.opened) setHistoryTick((tick) => tick + 1);
     if (!seen.wait) return;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(settle, SETTLE_MS);
-  }, [layers, placement, settle, spotLayers]);
+  }, [layers, pick, placement, settle, spotLayers]);
 
   function restore(target: Snapshot) {
     setPlacement(target.placement);
     setLayers(target.layers);
     setSpotLayers(target.spotLayers);
+    if (target.pick) setPick(target.pick);
     if (!target.layers.some((layer) => layer.id === selected)) setSelected("");
     setHistoryTick((tick) => tick + 1);
   }
@@ -123,6 +130,30 @@ export function useDesign() {
     setPlacement(next);
   }
 
+  // The design as it stands right now, for results that arrive after an await.
+  const live = useRef({ placement, layers, spotLayers });
+  live.current = { placement, layers, spotLayers };
+
+  /**
+   * Adds a layer to a spot, on screen or put away under another spot. For results that
+   * arrive late: art lands on the spot it was asked for, even if the designer moved on.
+   * Says where it went, or "full" when that spot already holds the most layers.
+   */
+  function addLayer(layer: DesignLayer, spot: string = live.current.placement): "here" | "away" | "full" {
+    const now = live.current;
+    if (spot === now.placement) {
+      if (now.layers.length >= MAX_LAYERS) return "full";
+      setLayers((current) => (current.length >= MAX_LAYERS ? current : [...current, layer]));
+      return "here";
+    }
+    if ((now.spotLayers[spot]?.length ?? 0) >= MAX_LAYERS) return "full";
+    setSpotLayers((current) => {
+      const list = current[spot] ?? [];
+      return list.length >= MAX_LAYERS ? current : { ...current, [spot]: [...list, layer] };
+    });
+    return "away";
+  }
+
   /**
    * Changes a layer wherever it is, on screen or under another spot. For results that
    * arrive late, after the designer may have moved to another spot.
@@ -146,12 +177,15 @@ export function useDesign() {
     setSpotLayers,
     selected,
     setSelected,
+    pick,
+    setPick,
     active,
     originals,
     bases,
     baseFor,
     setBase,
     patchAnywhere,
+    addLayer,
     switchSpot,
     undo,
     redo,

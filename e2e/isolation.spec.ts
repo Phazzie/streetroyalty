@@ -21,6 +21,10 @@ test("one account cannot see or reach another account's design, cart or order", 
   await page.getByRole("button", { name: "Shipping rates" }).click();
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
+  // What Ada's bag adds up to now. Bo's shopping must not change it.
+  await page.goto("/cart");
+  const adaTotal = (await page.getByText(/\$[\d,.]+ before shipping/).first().textContent())?.trim() ?? "";
+  expect(adaTotal).toMatch(/before shipping/);
 
   // Bo signs up in a separate browser with no shared cookies.
   const context = await browser.newContext();
@@ -48,7 +52,7 @@ test("one account cannot see or reach another account's design, cart or order", 
   await expect(bo.getByRole("heading", { name: "Cart" })).toBeVisible();
   await expect(bo.getByRole("main").getByText(title)).toBeVisible();
   await page.goto("/cart");
-  await expect(page.getByText(/\$30\.69 before shipping/)).toBeVisible();
+  await expect(page.getByText(adaTotal, { exact: true }).first()).toBeVisible();
 
   await context.close();
 });

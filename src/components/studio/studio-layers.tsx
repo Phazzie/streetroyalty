@@ -18,7 +18,7 @@ import { studioErrorText } from "@/lib/studio/notes";
  */
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
   const { design, blank, status, check, actions, keep } = studio;
-  const { layers, selected, setSelected, active, baseFor, setBase, patchAnywhere, arm } = design;
+  const { layers, selected, setSelected, active, baseFor, setBase, patchAnywhere, arm, placement } = design;
   const { area, aop, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
@@ -233,7 +233,12 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
       <details className="mt-4 border-t-2 border-line pt-3">
         <summary className="cursor-pointer font-display text-xs tracking-wide uppercase">Make art with AI</summary>
         <div className="mt-3">
-          <ArtMaker full={atLayerLimit} onArt={addArt} onNote={setNote} />
+          <ArtMaker
+            full={atLayerLimit}
+            spot={{ placement, title: placementTitle }}
+            onArt={addArt}
+            onNote={setNote}
+          />
         </div>
       </details>
     </Panel>

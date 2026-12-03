@@ -12,6 +12,7 @@ import { studioErrorText } from "@/lib/studio/notes";
 export function BlanksPanel({ studio }: { studio: Studio }) {
   const { catalog, product, chooseProduct } = studio.blank;
   const { setNote } = studio.status;
+  const { arm } = studio.design;
   return (
     <Panel title="Blanks">
       <div className="flex w-full min-w-0 gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
@@ -20,7 +21,10 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
             key={item.id}
             type="button"
             aria-pressed={product?.id === item.id}
-            onClick={() => void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)))}
+            onClick={() => {
+              arm();
+              void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)));
+            }}
             className={`studio-card flex w-32 shrink-0 flex-col border-2 p-1.5 text-left lg:w-full lg:flex-row lg:items-center lg:gap-2 ${product?.id === item.id ? "border-accent" : "border-line"}`}
           >
             {item.imageUrl ? (
@@ -46,7 +50,7 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
 
 /** The piece's name, spots, colour, size and price. */
 export function PiecePanel({ studio }: { studio: Studio }) {
-  const { placement, setPlacement } = studio.design;
+  const { placement, setPlacement, arm } = studio.design;
   const { product, variant, variantId, setVariantId, colors, sizes, aop } = studio.blank;
   const { title, setTitle } = studio.keep;
   const { spots, spotExtra, spotWholesale } = studio;
@@ -91,6 +95,7 @@ export function PiecePanel({ studio }: { studio: Studio }) {
             onClick={() => {
               const match =
                 product?.variants.find((entry) => entry.color === item.color && entry.size === variant?.size) ?? item;
+              arm();
               setVariantId(match.id);
             }}
             className={`size-11 border-2 ${variant?.color === item.color ? "border-accent ring-2 ring-accent/50" : "border-ink"}`}
@@ -105,7 +110,10 @@ export function PiecePanel({ studio }: { studio: Studio }) {
             key={item.id}
             type="button"
             aria-pressed={item.id === variantId}
-            onClick={() => setVariantId(item.id)}
+            onClick={() => {
+              arm();
+              setVariantId(item.id);
+            }}
             className={`chip ${item.id === variantId ? "chip-on" : ""}`}
           >
             {item.size}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { CatalogProduct, PrintArea } from "@/lib/pod/types";
 import { getCatalogProduct, listCatalog } from "@/lib/studio/api";
 import {
@@ -30,23 +30,41 @@ export function useBlank({
   design: DesignState;
   onNote: (text: string) => void;
 }) {
-  const { placement, setPlacement, layers, setLayers } = design;
+  const { placement, setPlacement, layers, setLayers, pick, setPick } = design;
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
+  // The full detail of the picked blank. The pick itself lives with the design, so undo
+  // can bring it back; this follows it.
   const [product, setProduct] = useState<CatalogProduct | null>(null);
-  const [variantId, setVariantId] = useState("");
-  const [garment, setGarment] = useState<GarmentDesign | null>(null);
+  const details = useRef(new Map<string, CatalogProduct>());
+  const { variantId, garment } = pick;
+
+  const loadDetail = useCallback(async (productId: string): Promise<CatalogProduct> => {
+    const known = details.current.get(productId);
+    if (known) return known;
+    const detail = await getCatalogProduct({ data: { productId } });
+    details.current.set(productId, detail);
+    return detail;
+  }, []);
+
+  const setVariantId = useCallback((id: string) => setPick((now) => ({ ...now, variantId: id })), [setPick]);
+
+  const setGarment = useCallback(
+    (next: SetStateAction<GarmentDesign | null>) =>
+      setPick((now) => ({ ...now, garment: typeof next === "function" ? next(now.garment) : next })),
+    [setPick],
+  );
 
   /** Puts the piece on another blank. Resolves with the blank's full detail. */
   const chooseProduct = useCallback(
     async (productId: string, nextVariant?: string): Promise<CatalogProduct> => {
-      const detail = await getCatalogProduct({ data: { productId } });
+      const detail = await loadDetail(productId);
       setProduct(detail);
       const variant = detail.variants.find((item) => item.id === nextVariant) ?? detail.variants[0];
-      setVariantId(variant?.id ?? "");
+      setPick((now) => ({ ...now, productId: detail.id, variantId: variant?.id ?? "" }));
       setPlacement((current) => keepPlacement(detail, current));
       return detail;
     },
-    [setPlacement],
+    [loadDetail, setPick, setPlacement],
   );
 
   // A fresh piece starts on the piece picked on the All pieces screen, else on the
@@ -71,6 +89,20 @@ export function useBlank({
       })
       .catch((error) => note.current(studioErrorText(error)));
   }, [chooseProduct, designId, pieceId]);
+
+  // Undo or redo can put the design back on another blank: fetch that blank's detail to match.
+  useEffect(() => {
+    if (!pick.productId || pick.productId === product?.id) return;
+    let live = true;
+    void loadDetail(pick.productId)
+      .then((detail) => {
+        if (live) setProduct(detail);
+      })
+      .catch((error) => note.current(studioErrorText(error)));
+    return () => {
+      live = false;
+    };
+  }, [loadDetail, pick.productId, product?.id]);
 
   // The picker always offers the piece on screen, even one from beyond the house shelf.
   const offered = useMemo<CatalogCard[]>(() => {

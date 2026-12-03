@@ -74,7 +74,10 @@ export function StagePanel({ studio }: { studio: Studio }) {
             <AopStage
               garment={garment}
               label={layers.find((layer) => layer.type === "text")?.text}
-              onChange={setGarment}
+              onChange={(next) => {
+                arm();
+                setGarment(next);
+              }}
             />
           ) : (
             <>

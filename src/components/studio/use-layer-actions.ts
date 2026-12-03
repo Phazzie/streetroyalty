@@ -58,20 +58,19 @@ export function useLayerActions({
     }, 30);
   }
 
-  /** Puts a picture on the spot. `original` is the untouched picture a print effect starts over from. */
-  function addArt(src: string, original: string) {
-    if (layers.length >= MAX_LAYERS) {
-      onNote("Eight layers is the limit.");
-      return;
-    }
+  /**
+   * Puts a picture on a spot: the one on screen, or `spot` when the art was asked for
+   * there. `original` is the untouched picture a print effect starts over from. Says
+   * where it landed, or "full" when that spot already holds eight layers.
+   */
+  function addArt(src: string, original: string, spot?: string): "here" | "away" | "full" {
     arm();
     const id = newId("img");
+    const landed = design.addLayer(newImageLayer(id, src), spot);
+    if (landed === "full") return landed;
     originals.current.set(id, original);
-    setLayers((current) => {
-      if (current.length >= MAX_LAYERS) return current;
-      return [...current, newImageLayer(id, src)];
-    });
-    setSelected(id);
+    if (landed === "here") setSelected(id);
+    return landed;
   }
 
   async function onUpload(file: File | undefined) {
@@ -91,8 +90,7 @@ export function useLayerActions({
       // Kept as large as the upload limit allows, so it prints sharp at a bigger size.
       const keepsAlpha = /^image\/(png|webp|gif)$/.test(file.type);
       const src = keepsAlpha ? fitPng(await loadPixels(raw, 2400)) : await compressDataUrl(raw, 2400, 0.9);
-      addArt(src, src);
-      onNote("");
+      onNote(addArt(src, src) === "full" ? "Eight layers is the limit." : "");
     } catch (error) {
       onNote(studioErrorText(error));
     }
