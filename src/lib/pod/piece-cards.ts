@@ -17,7 +17,8 @@ export type PieceCard = {
   group: PieceGroup;
   /** The drawn garment to show when there is no photo. */
   shape: string;
-  spots: { placement: string; title: string; extraCents: number }[];
+  /** Each print spot. House pieces also know the spot's print area, in inches. */
+  spots: { placement: string; title: string; extraCents: number; widthIn?: number; heightIn?: number }[];
   colors: { name: string; hex: string }[];
   sizes: string;
   /** Retail price of the cheapest variant with a front print. */
@@ -45,6 +46,8 @@ export function houseCard(blank: HouseBlank, markup: number): PieceCard {
       placement: spot.placement,
       title: spot.title,
       extraCents: spot.extraCents > 0 ? applyMarkup(spot.extraCents, markup) : 0,
+      widthIn: spot.widthIn,
+      heightIn: spot.heightIn,
     })),
     colors: blank.colors.map((color) => ({ name: color.name, hex: color.hex })),
     sizes: sizeRange(blank.sizes),

@@ -105,7 +105,7 @@ export async function signUp(
 
 /** Build and publish one tee in the studio. Publishing lands on the rack, where the piece is now for sale. */
 export async function publishTee(page: Page, title: string): Promise<void> {
-  await page.goto("/studio");
+  await page.goto("/studio?open=editor");
   await interactive(page, "#piece-title");
   await expectSandbox(page);
   // The garment size picker (the layer inspector has its own "Size" slider too).
