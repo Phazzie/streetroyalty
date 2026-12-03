@@ -96,6 +96,24 @@ describe("the label's launch pieces", () => {
     expect(rows[0]?.count).toBe(ALL_LAUNCH_PIECES.length);
   });
 
+  it("stocks nothing under a handle someone else already holds", async () => {
+    const sql = await getSql();
+    await sql`insert into "user" ("id", "name", "email", "emailVerified") values ('squatter', 'Squatter', 'sq@example.com', true)`;
+    await sql`insert into profiles (user_id, handle, display_name, bio) values ('squatter', ${CHEY_MAKER.handle}, 'Not her', '')`;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await stockLabel([CHEY_PIECES[1]!, LAUNCH_PIECES[1]!]);
+    expect(result).toEqual({ made: [LAUNCH_PIECES[1]!.key], failed: [CHEY_PIECES[1]!.key] });
+    expect(await sql`select id from designs where user_id = 'squatter'`).toEqual([]);
+  });
+
+  it("frees a claim left behind by a server that stopped mid-piece", async () => {
+    const sql = await getSql();
+    await sql`insert into label_stock (piece_key, created_at) values (${CHEY_PIECES[1]!.key}, now() - interval '11 minutes')`;
+    await sql`insert into label_stock (piece_key) values (${CHEY_PIECES[2]!.key})`;
+    const result = await stockLabel([CHEY_PIECES[1]!, CHEY_PIECES[2]!]);
+    expect(result.made).toEqual([CHEY_PIECES[1]!.key]);
+  });
+
   it("prints Chey Society's mark as a picture layer", () => {
     const [front] = CHEY_PIECES[0]!.spots;
     const [mark] = launchLayers(front!);

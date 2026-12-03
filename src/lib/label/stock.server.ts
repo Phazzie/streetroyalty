@@ -58,6 +58,9 @@ async function ensureMaker(key: MakerKey) {
     values (${maker.id}, ${maker.handle}, ${maker.name}, ${maker.bio})
     on conflict do nothing
   `;
+  // The handle has to be the label's own. If someone else holds it, stock nothing under it.
+  const owner = await sql<{ user_id: string }>`select user_id from profiles where handle = ${maker.handle}`;
+  if (owner[0]?.user_id !== maker.id) throw new Error(`The handle ${maker.handle} belongs to someone else.`);
 }
 
 /** Makes and publishes one launch piece, through the same save and publish a maker uses. */
@@ -129,14 +132,31 @@ export async function stockLabel(
   pieces: readonly LaunchPiece[] = ALL_LAUNCH_PIECES,
 ): Promise<{ made: string[]; failed: string[] }> {
   const sql = await getSql();
+  // A claim with no design after 10 minutes is from a server that stopped mid-piece. Free it.
+  await sql`
+    delete from label_stock
+    where design_id is null and created_at < now() - interval '10 minutes'
+  `;
   const done = await sql<{ piece_key: string }>`select piece_key from label_stock`;
   const have = new Set(done.map((row) => row.piece_key));
   const todo = pieces.filter((piece) => !have.has(piece.key));
   const made: string[] = [];
   const failed: string[] = [];
   if (todo.length === 0) return { made, failed };
-  for (const key of new Set(todo.map((piece) => piece.maker ?? "label"))) await ensureMaker(key);
+  const blocked = new Set<MakerKey>();
+  for (const key of new Set(todo.map((piece) => piece.maker ?? "label"))) {
+    try {
+      await ensureMaker(key);
+    } catch (error) {
+      blocked.add(key);
+      console.warn(`[label] ${key} shop not stocked:`, error);
+    }
+  }
   for (const piece of todo) {
+    if (blocked.has(piece.maker ?? "label")) {
+      failed.push(piece.key);
+      continue;
+    }
     const claimed = await sql<{ piece_key: string }>`
       insert into label_stock (piece_key) values (${piece.key})
       on conflict do nothing
