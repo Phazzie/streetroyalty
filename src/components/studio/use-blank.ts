@@ -137,13 +137,17 @@ export function useBlank({
 
   /* ------------------------------------------------- all-over ink swap */
 
-  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink comes back.
-  // Null while the piece is on any other blank.
-  const inkSwap = useRef<InkSwap | null>(null);
+  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink
+  // comes back. It lives in the pick, so undo and redo bring it back with the layers it
+  // describes: following a blank through history then finds nothing left to swap.
+  const setInkSwap = useCallback(
+    (inkSwap: InkSwap | null) => setPick((now) => (now.inkSwap === inkSwap ? now : { ...now, inkSwap })),
+    [setPick],
+  );
   // A saved piece opens on its own blank in the ink it was saved in.
   const opening = useRef(Boolean(designId));
-  const latest = useRef({ layers, garment });
-  latest.current = { layers, garment };
+  const latest = useRef({ layers, garment, inkSwap: pick.inkSwap });
+  latest.current = { layers, garment, inkSwap: pick.inkSwap };
   const productId = product?.id;
   const aopTemplateId = product?.aopTemplateId;
 
@@ -152,9 +156,9 @@ export function useBlank({
     const opened = opening.current;
     opening.current = false;
     if (!aopTemplateId) {
-      const swap = inkSwap.current;
-      inkSwap.current = null;
+      const swap = latest.current.inkSwap;
       if (!swap) return;
+      setInkSwap(null);
       const back = restoreInk(latest.current.layers, swap);
       if (back.restored > 0) {
         setLayers(back.layers);
@@ -166,19 +170,19 @@ export function useBlank({
     const next = current?.templateId === aopTemplateId ? current : defaultGarment(aopTemplateId);
     setGarment((now) => (now?.templateId === aopTemplateId ? now : next));
     // Already on an all-over blank: the swap, if any, was made and told when the piece arrived.
-    if (inkSwap.current) return;
+    if (latest.current.inkSwap) return;
     if (opened) {
-      inkSwap.current = {};
+      setInkSwap({});
       return;
     }
     const moved = swapForAllOver(latest.current.layers, garmentInk(next));
-    inkSwap.current = moved.swap;
+    setInkSwap(moved.swap);
     const count = Object.keys(moved.swap).length;
     if (count > 0) {
       setLayers(moved.layers);
       note.current(swapNote(count));
     }
-  }, [productId, aopTemplateId, setLayers]);
+  }, [productId, aopTemplateId, setGarment, setInkSwap, setLayers]);
 
   return {
     catalog: offered,

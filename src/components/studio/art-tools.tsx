@@ -39,7 +39,7 @@ export function ArtMaker({
   full: boolean;
   /** The spot on screen when the art is asked for. The art lands there, even if the designer moves on while it draws. */
   spot: { placement: string; title: string };
-  onArt: (src: string, original: string, spot: string) => "here" | "away" | "full";
+  onArt: (src: string, original: string, spot: string) => "here" | "away" | "moved" | "full";
   onNote: (text: string) => void;
 }) {
   const [idea, setIdea] = useState("");
@@ -71,7 +71,9 @@ export function ArtMaker({
             ? "Art is on the piece with the white cut away. Pick an ink below to make it one colour."
             : landed === "away"
               ? `Your art is on the ${askedOn.title.toLowerCase()}, where you asked for it. Switch back to see it.`
-              : `The ${askedOn.title.toLowerCase()} already has eight layers, so the art had nowhere to go. Drop one and make it again.`,
+              : landed === "moved"
+                ? `This piece has no ${askedOn.title.toLowerCase()}, so your art went on the spot you're on.`
+                : `The ${askedOn.title.toLowerCase()} already has eight layers, so the art had nowhere to go. Drop one and make it again.`,
         );
       } catch (reason: unknown) {
         if (ai.refused(reason)) {

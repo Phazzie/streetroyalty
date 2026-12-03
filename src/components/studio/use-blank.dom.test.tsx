@@ -59,12 +59,25 @@ vi.mock("@/lib/studio/api", () => api);
 
 const { useDesign } = await import("./use-design");
 const { useBlank } = await import("./use-blank");
+const { useLayerActions } = await import("./use-layer-actions");
+
+const AREA = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
 
 function useBlankStudio() {
   const design = useDesign();
   const blankState = useBlank({ designId: "", design, onNote: () => undefined });
-  return { design, blank: blankState };
+  const actions = useLayerActions({
+    design,
+    area: AREA,
+    factsFor: () => undefined,
+    onNote: () => undefined,
+    hasSpot: (spot) => blankState.product?.placements.some((item) => item.placement === spot) ?? false,
+  });
+  return { design, blank: blankState, actions };
 }
+
+const starterInk = (layers: { id: string; type: string; color?: string }[]) =>
+  layers.find((layer) => layer.id === "tagline")?.color?.toLowerCase();
 
 async function settle() {
   await act(async () => {
@@ -151,6 +164,50 @@ describe("undo and the blank", () => {
     expect(result.current.design.canRedo).toBe(true);
     act(() => result.current.design.redo());
     await waitFor(() => expect(result.current.blank.product?.id).toBe("hoodie"));
+  });
+
+  it("brings the designer's lime back after an all-over switch was undone and redone", async () => {
+    const { result } = renderHook(useBlankStudio);
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
+    expect(starterInk(result.current.design.layers)).toBe("#d6ff3c");
+    act(() => result.current.design.arm());
+    await act(async () => {
+      await result.current.blank.chooseProduct("aop");
+    });
+    await settle();
+    // Lime does not read on the all-over body, so the studio swapped it.
+    expect(starterInk(result.current.design.layers)).not.toBe("#d6ff3c");
+
+    act(() => result.current.design.undo());
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
+    expect(starterInk(result.current.design.layers)).toBe("#d6ff3c");
+    act(() => result.current.design.redo());
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("aop"));
+    expect(starterInk(result.current.design.layers)).not.toBe("#d6ff3c");
+    await settle();
+
+    await act(async () => {
+      await result.current.blank.chooseProduct("hoodie");
+    });
+    await waitFor(() => expect(starterInk(result.current.design.layers)).toBe("#d6ff3c"));
+  });
+
+  it("puts art on the spot on screen when the new blank has no spot it was asked for", async () => {
+    const { result } = renderHook(useBlankStudio);
+    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
+    act(() => result.current.design.switchSpot("back"));
+    // Art was asked for on the tee's back; the designer moved to the hoodie, which has no back.
+    await act(async () => {
+      await result.current.blank.chooseProduct("hoodie");
+    });
+    expect(result.current.design.placement).toBe("front");
+    let landed = "";
+    act(() => {
+      landed = result.current.actions.addArt("data:art", "data:art", "back");
+    });
+    expect(landed).toBe("moved");
+    expect(result.current.design.layers.at(-1)).toMatchObject({ type: "image", src: "data:art" });
+    expect(result.current.design.active?.type).toBe("image");
   });
 
   it("puts a late picture on the spot it was asked for, not the one on screen", async () => {

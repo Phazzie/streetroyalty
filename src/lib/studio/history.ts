@@ -1,14 +1,20 @@
 import type { DesignLayer } from "@/lib/pod/types";
 import type { GarmentDesign } from "@/lib/studio/garments";
+import type { InkSwap } from "@/lib/studio/ink";
 
-/** The blank a design sits on, as the designer picked it: the piece, its colour and size, and an all-over piece's panels. */
+/**
+ * The blank a design sits on, as the designer picked it: the piece, its colour and size,
+ * an all-over piece's panels, and the lime ink the studio swapped to read on an all-over
+ * body (null on any other blank), so undo and redo keep the maker's own ink recoverable.
+ */
 export type BlankPick = {
   productId: string;
   variantId: string;
   garment: GarmentDesign | null;
+  inkSwap: InkSwap | null;
 };
 
-export const NO_PICK: BlankPick = { productId: "", variantId: "", garment: null };
+export const NO_PICK: BlankPick = { productId: "", variantId: "", garment: null, inkSwap: null };
 
 /**
  * The part of a design that undo and redo bring back: the spot on screen, the art on

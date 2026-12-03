@@ -53,7 +53,7 @@ const FRONT = { placement: "front", title: "Front" };
 
 function renderMaker(
   onNote: (text: string) => void = () => undefined,
-  onArt: (src: string, original: string, spot: string) => "here" | "away" | "full" = () => "here",
+  onArt: (src: string, original: string, spot: string) => "here" | "away" | "moved" | "full" = () => "here",
 ) {
   return render(<ArtMaker full={false} spot={FRONT} onArt={onArt} onNote={onNote} />);
 }
