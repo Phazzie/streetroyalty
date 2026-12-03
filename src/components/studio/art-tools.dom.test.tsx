@@ -49,8 +49,13 @@ vi.mock("@tanstack/react-router", () => ({
 
 const { ArtMaker } = await import("./art-tools.tsx");
 
-function renderMaker(onNote: (text: string) => void = () => undefined) {
-  return render(<ArtMaker full={false} onArt={() => undefined} onNote={onNote} />);
+const FRONT = { placement: "front", title: "Front" };
+
+function renderMaker(
+  onNote: (text: string) => void = () => undefined,
+  onArt: (src: string, original: string, spot: string) => "here" | "away" | "moved" | "full" = () => "here",
+) {
+  return render(<ArtMaker full={false} spot={FRONT} onArt={onArt} onNote={onNote} />);
 }
 
 function submitIdea() {
@@ -104,5 +109,25 @@ describe("make art while signed out", () => {
     await waitFor(() => expect(notes.join(" ")).toMatch(/Sign in to draw/));
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login");
     expect(notes.join(" ")).not.toMatch(/Unauthorized/);
+  });
+});
+
+describe("art that arrives after the designer moved to another spot", () => {
+  it("lands on the spot it was asked for, and says where", async () => {
+    mocks.session = { user: { id: "ada" }, isPending: false };
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.generateArt.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const notes: string[] = [];
+    const onArt = vi.fn((_src: string, _original: string, _spot: string) => "away" as const);
+    const view = renderMaker((text) => notes.push(text), onArt);
+    submitIdea();
+    // The designer moves to the back while the art draws.
+    view.rerender(
+      <ArtMaker full={false} spot={{ placement: "back", title: "Back" }} onArt={onArt} onNote={(text) => notes.push(text)} />,
+    );
+    finish({ ok: true, image: "data:image/png;base64,AAAA" });
+    await waitFor(() => expect(onArt).toHaveBeenCalled());
+    expect(onArt.mock.calls[0]?.[2]).toBe("front");
+    await waitFor(() => expect(notes.at(-1)).toMatch(/on the front, where you asked for it/));
   });
 });
