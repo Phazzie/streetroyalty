@@ -102,7 +102,8 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   latest.current = { key, listing: listingNow };
 
   async function run() {
-    if (busy.current || !product || spots.every((spot) => spot.layers.length === 0)) return;
+    // An all-over piece's panels aren't in the picture Claude would see, so it isn't offered there yet.
+    if (busy.current || !product || aop || spots.every((spot) => spot.layers.length === 0)) return;
     busy.current = true;
     setLooking(true);
     setNote("");
@@ -160,7 +161,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   /** How the piece stands with Claude's finds counted too, so "Clean" never sits above one of them. */
   const level = issuesVerdict(issues);
 
-  return { issues, level, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
+  return { issues, level, offered: !aop, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
 }
 
 export type LookOverState = ReturnType<typeof useLookOver>;
