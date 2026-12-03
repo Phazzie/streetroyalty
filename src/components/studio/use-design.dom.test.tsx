@@ -78,7 +78,7 @@ describe("a design held without a screen", () => {
 
     // A clean-up: its picture is the new start.
     act(() => {
-      result.current.design.bases.current.set("data:clean", "data:clean");
+      result.current.design.setBase(id, "data:clean", "data:clean");
       result.current.design.patchAnywhere(id, { src: "data:clean" });
     });
     act(() => vi.advanceTimersByTime(SETTLE_MS + 10));
@@ -89,6 +89,23 @@ describe("a design held without a screen", () => {
     expect(base()).toBe("data:upload");
     act(() => result.current.design.redo());
     expect(base()).toBe("data:clean");
+  });
+
+  it("keeps two layers' starting pictures apart when they show the same picture", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.actions.addArt("data:a", "data:a"));
+    const first = result.current.design.active?.id ?? "";
+    act(() => result.current.actions.addArt("data:b", "data:b"));
+    const second = result.current.design.active?.id ?? "";
+    act(() => {
+      result.current.design.setBase(first, "data:ink", "data:a");
+      result.current.design.setBase(second, "data:ink", "data:b");
+    });
+    expect(result.current.design.baseFor({ id: first, src: "data:ink" })).toBe("data:a");
+    expect(result.current.design.baseFor({ id: second, src: "data:ink" })).toBe("data:b");
+    act(() => result.current.actions.duplicate(first));
+    const copy = result.current.design.active?.id ?? "";
+    expect(result.current.design.baseFor({ id: copy, src: "data:ink" })).toBe("data:a");
   });
 
   it("copies, restacks, lines up and drops the picked layer", () => {

@@ -18,7 +18,7 @@ import { studioErrorText } from "@/lib/studio/notes";
  */
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
   const { design, blank, status, check, actions, keep } = studio;
-  const { layers, selected, setSelected, active, bases, baseFor, patchAnywhere, arm } = design;
+  const { layers, selected, setSelected, active, baseFor, setBase, patchAnywhere, arm } = design;
   const { area, aop, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
@@ -203,7 +203,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       // The cleaned picture is where print effects start from now. It can
                       // land after the designer moved to another spot, so it is put on the
                       // layer wherever it is.
-                      bases.current.set(src, src);
+                      setBase(active.id, src, src);
                       patchAnywhere(active.id, { src });
                     }}
                     onRestore={(src) => {
@@ -216,7 +216,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                     key={`${active.id}-${baseFor(active).length}`}
                     original={baseFor(active)}
                     onResult={(src) => {
-                      bases.current.set(src, baseFor(active));
+                      setBase(active.id, src, baseFor(active));
                       patchLayer(active.id, { src });
                     }}
                     onNote={setNote}

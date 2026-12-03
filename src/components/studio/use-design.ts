@@ -41,13 +41,20 @@ export function useDesign() {
   // The untouched picture behind each image layer, so a print effect can always start over.
   const originals = useRef(new Map<string, string>());
 
-  // Where a print effect starts over from, by the picture a layer shows rather than by
-  // layer, so undo and redo bring back the right starting point along with the picture.
-  const bases = useRef(new Map<string, string>());
+  // Where a print effect starts over from, per layer and by the picture the layer shows,
+  // so undo and redo bring back the right starting point along with the picture.
+  const bases = useRef(new Map<string, Map<string, string>>());
 
   /** The picture a print effect on this layer starts from. */
   const baseFor = (layer: { id: string; src: string }) =>
-    bases.current.get(layer.src) ?? originals.current.get(layer.id) ?? layer.src;
+    bases.current.get(layer.id)?.get(layer.src) ?? originals.current.get(layer.id) ?? layer.src;
+
+  /** Notes that while `layer` shows `src`, print effects start from `base`. */
+  const setBase = (id: string, src: string, base: string) => {
+    const known = bases.current.get(id) ?? new Map<string, string>();
+    known.set(src, base);
+    bases.current.set(id, known);
+  };
 
   useEffect(() => {
     for (const layer of layers) {
@@ -143,6 +150,7 @@ export function useDesign() {
     originals,
     bases,
     baseFor,
+    setBase,
     patchAnywhere,
     switchSpot,
     undo,
