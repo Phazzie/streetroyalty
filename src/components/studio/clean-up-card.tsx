@@ -19,6 +19,7 @@ const STEP_WORDS: Record<CleanStep, string> = {
 
 const PATH_TAG: Record<CleanPath, string> = {
   flat: "Flat logo",
+  drawing: "Drawing",
   photo: "Photo",
   keep: "Already clean",
 };

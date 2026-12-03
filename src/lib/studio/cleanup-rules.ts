@@ -8,12 +8,21 @@ import type { Pixels } from "../gfx/effects.ts";
 
 /**
  * - flat: a logo or lettering with few colours and hard edges. Cut the backdrop, then
- *   trace it into a vector, which prints sharp at any size.
+ *   trace it into a vector, which prints sharp at any size. A small one is enlarged
+ *   first, because the cut and the trace refuse pictures under 256 pixels a side.
+ * - drawing: ink on paper, photographed. The paper is lifted off in the browser, free
+ *   (the paid cut keeps the whole sheet as the subject), then the ink is traced.
  * - photo: a photo, painting or anything with soft shading. Sharpen and enlarge it, and
  *   cut the backdrop only if it is a plain one.
  * - keep: already a big picture with a see-through backdrop. Nothing to do.
  */
-export type CleanPath = "flat" | "photo" | "keep";
+export type CleanPath = "flat" | "drawing" | "photo" | "keep";
+
+/** Recraft's cut and trace refuse a picture shorter than this on either side. */
+export const MIN_STEP_SIDE = 256;
+
+/** A part of the picture to keep, as shares of its width and height: left, top, right, bottom. */
+export type CropBox = [number, number, number, number];
 
 /** One paid Recraft step. */
 export type CleanStep = "removeBackground" | "vectorize" | "crispUpscale";
@@ -28,6 +37,12 @@ export type PictureFacts = {
   plainEdge: number;
   /** Colours that each cover a real share of the picture, after rounding similar ones together. */
   colors: number;
+  /**
+   * How much the picture looks like a photographed sheet of paper, 0 to 1: a light, grey
+   * or cream backdrop over most of it whose brightness drifts, as a camera sees paper.
+   * A flat digital white box scores 0.
+   */
+  paper: number;
 };
 
 export type CleanPlan = {
@@ -40,6 +55,8 @@ export type CleanPlan = {
   famous: string;
   /** Who chose the path. */
   by: "claude" | "rules";
+  /** The part to keep, when the picture has more around the art (a phone's status bar, a caption). */
+  crop?: CropBox | null;
 };
 
 /** Recraft's list prices, in millionths of a dollar (Dec 2026). */
@@ -104,7 +121,52 @@ export function readFacts(pixels: Pixels, size?: { width: number; height: number
     clearEdge: border ? clear / border : 0,
     plainEdge: border ? plain / border : 0,
     colors,
+    paper: paperScore(pixels),
   };
+}
+
+/**
+ * Splits the picture into a grid and takes the bright end of each cell as its backdrop.
+ * Paper is light and nearly grey, covers most cells, and drifts in brightness the way a
+ * lit sheet does. A digital white box doesn't drift, so it scores 0.
+ */
+function paperScore({ data, width, height }: Pixels): number {
+  const grid = 8;
+  const lights: number[] = [];
+  let papery = 0;
+  for (let gy = 0; gy < grid; gy += 1) {
+    for (let gx = 0; gx < grid; gx += 1) {
+      const x0 = Math.floor((gx * width) / grid);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * width) / grid));
+      const y0 = Math.floor((gy * height) / grid);
+      const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * height) / grid));
+      const lums: number[] = [];
+      let sat = 0;
+      for (let y = y0; y < y1; y += 2) {
+        for (let x = x0; x < x1; x += 2) {
+          const at = (y * width + x) * 4;
+          if (data[at + 3] < 128) continue;
+          const r = data[at];
+          const g = data[at + 1];
+          const b = data[at + 2];
+          lums.push(0.299 * r + 0.587 * g + 0.114 * b);
+          sat += Math.max(r, g, b) - Math.min(r, g, b);
+        }
+      }
+      if (lums.length === 0) continue;
+      lums.sort((a, b) => a - b);
+      const light = lums[Math.floor(lums.length * 0.8)];
+      if (light >= 150 && sat / lums.length <= 45) {
+        papery += 1;
+        lights.push(light);
+      }
+    }
+  }
+  const share = papery / (grid * grid);
+  if (lights.length < 2) return 0;
+  const mean = lights.reduce((sum, value) => sum + value, 0) / lights.length;
+  const spread = Math.sqrt(lights.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lights.length);
+  return spread >= 2.5 ? share : 0;
 }
 
 function cornerAverage({ data, width, height }: Pixels): [number, number, number] {
@@ -136,6 +198,7 @@ export function cleanFacts(input: unknown): PictureFacts | null {
     clearEdge: clamp01(Number(raw.clearEdge)),
     plainEdge: clamp01(Number(raw.plainEdge)),
     colors: Math.max(0, Math.min(64, Math.floor(Number(raw.colors) || 0))),
+    paper: clamp01(Number(raw.paper ?? 0)),
   };
 }
 
@@ -147,6 +210,15 @@ export function rulesPlan(facts: PictureFacts): CleanPlan {
   const flat = facts.colors <= 10;
   if (seeThrough && longSide(facts) >= SHARP_LONG_SIDE) {
     return { path: "keep", cut: false, say: "This one is already big and cut out, so it prints as it is.", famous: "", by: "rules" };
+  }
+  if (!seeThrough && facts.paper >= 0.6 && facts.colors <= 12) {
+    return {
+      path: "drawing",
+      cut: true,
+      say: "A drawing on paper. I'll lift the paper away and trace the ink into clean lines.",
+      famous: "",
+      by: "rules",
+    };
   }
   if (flat) {
     return {
@@ -185,7 +257,7 @@ export function parsePlan(raw: string, facts: PictureFacts): CleanPlan | null {
     return null;
   }
   const path = parsed.path;
-  if (path !== "flat" && path !== "photo" && path !== "keep") return null;
+  if (path !== "flat" && path !== "drawing" && path !== "photo" && path !== "keep") return null;
   const say = String(parsed.say ?? "")
     .replace(/\s+/g, " ")
     .trim()
@@ -201,25 +273,70 @@ export function parsePlan(raw: string, facts: PictureFacts): CleanPlan | null {
   }
   return {
     path,
-    cut: path === "keep" || seeThrough ? false : parsed.cut === true,
+    cut: path === "drawing" ? true : path === "keep" || seeThrough ? false : parsed.cut === true,
     say: say || rulesPlan(facts).say,
     famous: /^(none|no|n\/a|null)$/i.test(famous) ? "" : famous,
     by: "claude",
+    crop: path === "keep" ? null : readCrop(parsed.crop),
   };
+}
+
+/**
+ * A crop Claude asked for, as shares of the picture. Refused unless it is a real box that
+ * keeps at least a tenth of each side and actually trims something.
+ */
+export function readCrop(raw: unknown): CropBox | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null;
+  const box = raw.map(Number);
+  if (!box.every((value) => Number.isFinite(value))) return null;
+  const [left, top, right, bottom] = box.map((value) => Math.min(1, Math.max(0, value)));
+  if (right - left < 0.1 || bottom - top < 0.1) return null;
+  if (left < 0.01 && top < 0.01 && right > 0.99 && bottom > 0.99) return null;
+  return [left, top, right, bottom].map((value) => Math.round(value * 1000) / 1000) as CropBox;
+}
+
+/** Largest long side sent for steps that don't enlarge. */
+const SEND_LONG = 2048;
+/** Most pixels sent to be enlarged: four times wider and taller, about 6 million come back. */
+const ENLARGE_AREA = 375_000;
+/** Longest side sent to be enlarged: it comes back at 4,096. */
+const ENLARGE_LONG = 1024;
+
+type Size = Pick<PictureFacts, "width" | "height">;
+
+/** The size a picture is sent at for these steps, never bigger than it is. */
+export function sendSize(steps: readonly CleanStep[], size: Size): Size {
+  const long = Math.max(size.width, size.height);
+  const scale = steps.includes("crispUpscale")
+    ? Math.min(1, ENLARGE_LONG / long, Math.sqrt(ENLARGE_AREA / (size.width * size.height)))
+    : Math.min(1, SEND_LONG / long);
+  return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+}
+
+/** How big, on its long side, to send a picture for these steps. */
+export function sendEdge(steps: readonly CleanStep[], size: Size): number {
+  const sent = sendSize(steps, size);
+  return Math.max(sent.width, sent.height);
 }
 
 /**
  * The paid steps a plan takes, in order. A photo is enlarged before its backdrop is cut,
  * because enlarging fills see-through parts with white; a logo loses its backdrop before
- * it is traced, or the trace keeps the backdrop as a shape. A photo already big enough
- * to print sharp is not enlarged.
+ * it is traced, or the trace keeps the backdrop as a shape. A logo too small for the cut
+ * and the trace is enlarged first. A photo already big enough to print sharp is not
+ * enlarged. A drawing is lifted off its paper in the browser, so it is only traced.
  */
 export function planSteps(
   plan: Pick<CleanPlan, "path" | "cut">,
-  facts?: Pick<PictureFacts, "width" | "height"> & Partial<Pick<PictureFacts, "clearEdge">>,
+  facts?: Size & Partial<Pick<PictureFacts, "clearEdge">>,
 ): CleanStep[] {
   if (plan.path === "keep") return [];
-  if (plan.path === "flat") return plan.cut ? ["removeBackground", "vectorize"] : ["vectorize"];
+  if (plan.path === "drawing") return ["vectorize"];
+  if (plan.path === "flat") {
+    const sent = facts ? sendSize(["vectorize"], facts) : null;
+    if (sent && Math.min(sent.width, sent.height) < MIN_STEP_SIDE) return ["crispUpscale", "removeBackground", "vectorize"];
+    return plan.cut ? ["removeBackground", "vectorize"] : ["vectorize"];
+  }
   const big = facts ? Math.max(facts.width, facts.height) >= SHARP_LONG_SIDE : false;
   if (big) return plan.cut ? ["removeBackground"] : [];
   // Enlarging fills see-through parts with white, so a picture already cut out is cut again after.
@@ -229,6 +346,7 @@ export function planSteps(
 
 /** The step lists a client may ask for. Anything else is refused. */
 export const ALLOWED_STEPS: readonly (readonly CleanStep[])[] = [
+  ["crispUpscale", "removeBackground", "vectorize"],
   ["removeBackground", "vectorize"],
   ["vectorize"],
   ["crispUpscale", "removeBackground"],
@@ -240,15 +358,6 @@ export function cleanSteps(input: unknown): CleanStep[] | null {
   if (!Array.isArray(input)) return null;
   const match = ALLOWED_STEPS.find((steps) => steps.length === input.length && steps.every((step, index) => step === input[index]));
   return match ? [...match] : null;
-}
-
-/**
- * How big, on its long side, to send a picture for these steps. Enlarging makes it four
- * times bigger, so a picture going to be enlarged is sent small enough that the result
- * still fits in one answer: 720 becomes 2,880 pixels, a 12-inch front at 240 an inch.
- */
-export function sendEdge(steps: readonly CleanStep[]): number {
-  return steps.includes("crispUpscale") ? 720 : 2048;
 }
 
 /** What a plan costs at list price, in millionths of a dollar. */
@@ -267,19 +376,22 @@ export function costLabel(microUsd: number): string {
 export const LOOK_SYSTEM = `You look at a picture a non-designer uploaded to put on a printed T-shirt, and choose how to clean it up for print.
 
 Paths:
-- "flat": a logo, lettering, icon or simple drawing with few flat colours and hard edges (including a phone photo of a simple drawing on paper, or a screenshot of words). It gets its backdrop cut and is traced into a vector.
+- "flat": a digital logo, lettering or icon with few flat colours and hard edges (including a screenshot of a logo). It gets its backdrop cut and is traced into a vector.
+- "drawing": dark ink, pen, marker or pencil on a sheet of paper, photographed or scanned. The paper is lifted away and the ink is traced.
 - "photo": a photograph, painting, gradient-heavy or detailed art. It gets sharpened and enlarged.
 - "keep": already a large, clean picture with a see-through backdrop. Nothing is done.
 
-"cut" is true when the subject sits on a backdrop that should not print (white box, paper, a wall, a plain or busy scene behind a single subject). It is false for a full scene meant to print as a rectangle.
+"cut" is true when the subject sits on a backdrop that should not print (white box, a wall, a plain or busy scene behind a single subject). It is false for a full scene meant to print as a rectangle.
+
+"crop" is the box around the art to keep, as [left, top, right, bottom] shares of the width and height from 0 to 1, when the picture has things around the art that should not print: a phone's status bar, buttons, captions, likes, a table edge, other objects. Use null when the whole picture is the art.
 
 "famous" is the name of a well-known brand, team or character mark you can see in the picture, or "" if none.
 
 "say" is one friendly sentence, under 25 words, telling the designer what you see and what will happen. Plain words, no jargon like vector or DPI.
 
-Answer with only this JSON: {"path":"flat|photo|keep","cut":true|false,"famous":"","say":""}`;
+Answer with only this JSON: {"path":"flat|drawing|photo|keep","cut":true|false,"crop":null,"famous":"","say":""}`;
 
 /** The message that goes with the picture. */
 export function lookPrompt(facts: PictureFacts): string {
-  return `Measured: ${facts.width} x ${facts.height} pixels, ${Math.round(facts.clearEdge * 100)}% of the border see-through, ${Math.round(facts.plainEdge * 100)}% of the border one plain colour, about ${facts.colors} main colours.`;
+  return `Measured: ${facts.width} x ${facts.height} pixels, ${Math.round(facts.clearEdge * 100)}% of the border see-through, ${Math.round(facts.plainEdge * 100)}% of the border one plain colour, about ${facts.colors} main colours, looks ${Math.round(facts.paper * 100)}% like paper.`;
 }

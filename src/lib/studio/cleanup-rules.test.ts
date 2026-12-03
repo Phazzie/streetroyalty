@@ -11,6 +11,7 @@ import {
   readFacts,
   rulesPlan,
   sendEdge,
+  sendSize,
   type PictureFacts,
 } from "./cleanup-rules.ts";
 
@@ -29,6 +30,7 @@ const facts = (over: Partial<PictureFacts> = {}): PictureFacts => ({
   clearEdge: 0,
   plainEdge: 1,
   colors: 3,
+  paper: 0,
   ...over,
 });
 
@@ -41,7 +43,20 @@ describe("measuring a picture", () => {
       clearEdge: 0,
       plainEdge: 1,
       colors: 2,
+      paper: 0,
     });
+  });
+
+  it("sees a photographed sheet of paper, but not a flat white box", () => {
+    // Cream paper lit from one side, with a dark pen line across the middle.
+    const sheet = picture(160, 120, (x, y) => {
+      if (y > 58 && y < 62 && x > 20 && x < 140) return [30, 30, 40, 255];
+      const light = 225 - Math.round(x / 8);
+      return [light, light - 4, light - 14, 255];
+    });
+    expect(readFacts(sheet).paper).toBeGreaterThan(0.9);
+    const box = picture(160, 120, (x, y) => (y > 58 && y < 62 ? [30, 30, 40, 255] : [255, 255, 255, 255]));
+    expect(readFacts(box).paper).toBe(0);
   });
 
   it("sees a cut-out picture's clear border", () => {
@@ -60,12 +75,13 @@ describe("measuring a picture", () => {
   });
 
   it("keeps facts from the browser in range and refuses nonsense", () => {
-    expect(cleanFacts({ width: "900", height: 600.7, clearEdge: 4, plainEdge: -1, colors: 900 })).toEqual({
+    expect(cleanFacts({ width: "900", height: 600.7, clearEdge: 4, plainEdge: -1, colors: 900, paper: 3 })).toEqual({
       width: 900,
       height: 600,
       clearEdge: 1,
       plainEdge: 0,
       colors: 64,
+      paper: 1,
     });
     expect(cleanFacts({ width: 0, height: 10 })).toBeNull();
     expect(cleanFacts({ width: 50_000, height: 10 })).toBeNull();
@@ -85,6 +101,12 @@ describe("choosing a path without Claude", () => {
     expect(rulesPlan(facts({ colors: 30, plainEdge: 0.95 }))).toMatchObject({ path: "photo", cut: true });
   });
 
+  it("lifts a drawing off its paper instead of cutting the paper", () => {
+    expect(rulesPlan(facts({ paper: 0.8, plainEdge: 0.4, colors: 5 }))).toMatchObject({ path: "drawing", cut: true });
+    // A busy photo on a light wall is still a photo.
+    expect(rulesPlan(facts({ paper: 0.8, colors: 30 })).path).toBe("photo");
+  });
+
   it("leaves a big cut-out picture alone", () => {
     expect(rulesPlan(facts({ width: 2400, height: 3000, clearEdge: 0.97, colors: 30 }))).toMatchObject({ path: "keep", cut: false });
   });
@@ -93,7 +115,7 @@ describe("choosing a path without Claude", () => {
 describe("reading Claude's choice", () => {
   it("takes a clean answer, even wrapped in words", () => {
     const plan = parsePlan('Sure: {"path":"photo","cut":true,"famous":"","say":"A dog on a sofa. I will cut the sofa away."}', facts({ colors: 30 }));
-    expect(plan).toEqual({ path: "photo", cut: true, famous: "", say: "A dog on a sofa. I will cut the sofa away.", by: "claude" });
+    expect(plan).toEqual({ path: "photo", cut: true, famous: "", say: "A dog on a sofa. I will cut the sofa away.", by: "claude", crop: null });
   });
 
   it("passes on a famous mark and drops a 'none'", () => {
@@ -114,6 +136,15 @@ describe("reading Claude's choice", () => {
     });
   });
 
+  it("takes Claude's crop around the art, and ignores one that trims nothing or keeps a sliver", () => {
+    const plan = parsePlan('{"path":"flat","cut":true,"crop":[0.1,0.08,0.9,0.7],"say":"A logo in a screenshot."}', facts());
+    expect(plan?.crop).toEqual([0.1, 0.08, 0.9, 0.7]);
+    expect(parsePlan('{"path":"flat","cut":true,"crop":[0,0,1,1],"say":"x"}', facts())?.crop).toBeNull();
+    expect(parsePlan('{"path":"flat","cut":true,"crop":[0.5,0,0.55,1],"say":"x"}', facts())?.crop).toBeNull();
+    expect(parsePlan('{"path":"flat","cut":true,"crop":"top half","say":"x"}', facts())?.crop).toBeNull();
+    expect(parsePlan('{"path":"drawing","cut":false,"say":"Pen on paper."}', facts())).toMatchObject({ path: "drawing", cut: true });
+  });
+
   it("fills in what Claude left out, and ignores what it can't read", () => {
     expect(parsePlan('{"path":"flat","cut":"yes"}', facts())).toMatchObject({ cut: false, say: rulesPlan(facts()).say });
     expect(parsePlan('{"path":"glow"}', facts())).toBeNull();
@@ -125,6 +156,11 @@ describe("reading Claude's choice", () => {
 describe("steps and cost", () => {
   it("lists each path's paid steps in order", () => {
     expect(planSteps({ path: "flat", cut: true })).toEqual(["removeBackground", "vectorize"]);
+    // The cut and the trace refuse under 256 pixels a side, so a small logo is enlarged first.
+    expect(planSteps({ path: "flat", cut: true }, { width: 180, height: 180 })).toEqual(["crispUpscale", "removeBackground", "vectorize"]);
+    expect(planSteps({ path: "flat", cut: false }, { width: 600, height: 200 })).toEqual(["crispUpscale", "removeBackground", "vectorize"]);
+    expect(planSteps({ path: "flat", cut: true }, { width: 800, height: 400 })).toEqual(["removeBackground", "vectorize"]);
+    expect(planSteps({ path: "drawing", cut: true }, { width: 2016, height: 1512 })).toEqual(["vectorize"]);
     expect(planSteps({ path: "flat", cut: false })).toEqual(["vectorize"]);
     expect(planSteps({ path: "photo", cut: true })).toEqual(["crispUpscale", "removeBackground"]);
     expect(planSteps({ path: "photo", cut: false })).toEqual(["crispUpscale"]);
@@ -139,15 +175,20 @@ describe("steps and cost", () => {
 
   it("takes only step lists a plan can make", () => {
     expect(cleanSteps(["crispUpscale", "removeBackground"])).toEqual(["crispUpscale", "removeBackground"]);
+    expect(cleanSteps(["crispUpscale", "removeBackground", "vectorize"])).toHaveLength(3);
     expect(cleanSteps(["removeBackground", "crispUpscale"])).toBeNull();
     expect(cleanSteps(["vectorize", "vectorize"])).toBeNull();
     expect(cleanSteps([])).toBeNull();
     expect(cleanSteps("vectorize")).toBeNull();
   });
 
-  it("sends a picture that will be enlarged small enough for the answer to fit", () => {
-    expect(sendEdge(["crispUpscale"])).toBe(720);
-    expect(sendEdge(["removeBackground", "vectorize"])).toBe(2048);
+  it("sends a picture to be enlarged by its area, so a tall photo still comes back wide enough", () => {
+    // 9:16 portrait: sent 459 x 816, back at 1,836 x 3,264, which is 153 an inch across 12 inches.
+    expect(sendSize(["crispUpscale"], { width: 941, height: 1672 })).toEqual({ width: 459, height: 816 });
+    expect(sendSize(["crispUpscale"], { width: 180, height: 180 })).toEqual({ width: 180, height: 180 });
+    expect(sendEdge(["crispUpscale"], { width: 4000, height: 400 })).toBe(1024);
+    expect(sendEdge(["removeBackground", "vectorize"], { width: 3000, height: 2000 })).toBe(2048);
+    expect(sendEdge(["vectorize"], { width: 900, height: 600 })).toBe(900);
   });
 
   it("prices them at Recraft's list price and says it in cents", () => {
@@ -159,7 +200,7 @@ describe("steps and cost", () => {
 
   it("tells Claude what was measured", () => {
     expect(lookPrompt(facts({ clearEdge: 0.5 }))).toBe(
-      "Measured: 800 x 800 pixels, 50% of the border see-through, 100% of the border one plain colour, about 3 main colours.",
+      "Measured: 800 x 800 pixels, 50% of the border see-through, 100% of the border one plain colour, about 3 main colours, looks 0% like paper.",
     );
   });
 });

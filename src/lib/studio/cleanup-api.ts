@@ -28,3 +28,12 @@ export const cleanUpArt = createServerFn({ method: "POST" })
     const { cleanUpPicture } = await import("./cleanup.server.ts");
     return cleanUpPicture(context.userId, data);
   });
+
+/** One part of a cleaned-up picture too big to come back in one answer. */
+export const cleanUpArtPart = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id?: unknown; index?: unknown } | undefined) => ({ id: input?.id, index: input?.index }))
+  .handler(async ({ data, context }) => {
+    const { cleanUpPart } = await import("./cleanup.server.ts");
+    return cleanUpPart(context.userId, data);
+  });

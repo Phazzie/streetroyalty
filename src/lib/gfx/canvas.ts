@@ -49,6 +49,16 @@ export async function drawAt(src: string, longEdge: number): Promise<Pixels> {
   return { data: frame.data, width: canvas.width, height: canvas.height };
 }
 
+/** The pixels redrawn `scale` times their size, smoothly. */
+export function scalePixels(pixels: Pixels, scale: number): Pixels {
+  const source = draw(pixels);
+  const { canvas, ctx } = surface(pixels.width * scale, pixels.height * scale);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: frame.data, width: canvas.width, height: canvas.height };
+}
+
 /** The picture's own size in pixels. */
 export async function naturalSize(src: string): Promise<{ width: number; height: number }> {
   const image = await loadImage(src);

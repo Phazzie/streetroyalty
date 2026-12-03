@@ -1,6 +1,7 @@
 import { reserveSpend, settleSpend } from "../ai/budget.server.ts";
 import { askClaude, type ClaudeImage } from "../ai/claude.server.ts";
 import { count } from "../ai/guard.server.ts";
+import { getSql } from "../db.ts";
 import { createRecraftClient, RecraftRefusal, recraftKey, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
 import {
   cleanFacts,
@@ -29,8 +30,12 @@ export const RECRAFT_PROVIDER = "recraft";
 const MAX_PICTURE_BYTES = 3_000_000;
 /** Largest preview Claude is shown, decoded. */
 const MAX_PREVIEW_BYTES = 400_000;
-/** Largest cleaned picture sent back, so the answer fits in one response. */
-const MAX_RESULT_BYTES = 3_200_000;
+/** Largest cleaned picture taken from the picture service. */
+const MAX_RESULT_BYTES = 12_000_000;
+/** Largest cleaned picture sent back in the same answer; a bigger one is fetched in parts. */
+const MAX_INLINE_BYTES = 2_900_000;
+/** Characters of base64 in one part: about 2.25 MB of picture, well under Vercel's 4.5 MB. */
+export const PART_CHARS = 3_000_000;
 
 /** Looks and clean-ups per designer and for the whole site, per day. */
 export const LOOK_CAP = { visitor: 30, global: 600 };
@@ -60,7 +65,9 @@ export type CleanResult =
       /** What the steps cost at list price, in millionths of a dollar. */
       microUsd: number;
       /** The cleaned picture as a data URL: SVG for a traced logo, otherwise PNG, JPEG or WebP. */
-      image: string;
+      image: string | null;
+      /** When the picture is too big for one answer: where to fetch it, part by part. */
+      parts: { id: string; count: number; mime: string } | null;
     }
   | Refusal;
 
@@ -151,12 +158,42 @@ export async function cleanUpPicture(
     if (current.bytes.length > MAX_RESULT_BYTES) {
       return { ok: false, kind: "failed", message: "The cleaned-up picture came back too big. Try a smaller one." };
     }
-    console.info("recraft", { steps, cents: spent / 10_000 });
-    return { ok: true, steps, microUsd: spent, image: toDataUrl(current) };
+    console.info("recraft", { steps, cents: spent / 10_000, bytes: current.bytes.length });
+    if (current.bytes.length <= MAX_INLINE_BYTES) return { ok: true, steps, microUsd: spent, image: toDataUrl(current), parts: null };
+    return { ok: true, steps, microUsd: spent, image: null, parts: await holdResult(userId, current) };
   } catch (error) {
     console.error("recraft", error);
     return { ok: false, kind: "failed", message: error instanceof Error ? error.message : "That picture could not be cleaned up." };
   } finally {
     await settleSpend(RECRAFT_PROVIDER, hold, spent, now);
   }
+}
+
+/** Keeps a big result for the studio to fetch in parts, and sweeps old ones. */
+async function holdResult(userId: string, picture: Picture): Promise<{ id: string; count: number; mime: string }> {
+  const data = Buffer.from(picture.bytes).toString("base64");
+  const id = crypto.randomUUID();
+  const sql = await getSql();
+  await sql`delete from clean_results where created_at < now() - interval '1 hour'`;
+  await sql`insert into clean_results (id, user_id, mime, data) values (${id}, ${userId}, ${picture.mime}, ${data})`;
+  return { id, count: Math.ceil(data.length / PART_CHARS), mime: picture.mime };
+}
+
+/**
+ * One part of a held result, as base64. Only the designer it was made for can read it,
+ * and it is deleted once the last part has gone.
+ */
+export async function cleanUpPart(userId: string, input: { id?: unknown; index?: unknown }): Promise<{ data: string }> {
+  const id = typeof input.id === "string" && /^[0-9a-f-]{36}$/.test(input.id) ? input.id : null;
+  const index = Number(input.index);
+  if (!id || !Number.isInteger(index) || index < 0) throw new Error("That part of the picture isn't one the studio asked for.");
+  const sql = await getSql();
+  const rows = await sql<{ part: string; size: number }>`
+    select substr(data, ${index * PART_CHARS + 1}, ${PART_CHARS}) as part, length(data) as size
+    from clean_results where id = ${id} and user_id = ${userId}
+  `;
+  const row = rows[0];
+  if (!row || !row.part) throw new Error("That cleaned-up picture has gone. Clean it up again.");
+  if ((index + 1) * PART_CHARS >= Number(row.size)) await sql`delete from clean_results where id = ${id}`;
+  return { data: row.part };
 }

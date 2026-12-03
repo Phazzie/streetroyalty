@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { spentToday } from "../ai/budget.server.ts";
 import { RecraftRefusal, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
-import { cleanUpPicture, lookAtPicture, pictureDailyCapMicroUsd, RECRAFT_PROVIDER } from "./cleanup.server.ts";
+import { cleanUpPart, cleanUpPicture, lookAtPicture, pictureDailyCapMicroUsd, RECRAFT_PROVIDER } from "./cleanup.server.ts";
 import type { CleanStep } from "./cleanup-rules.ts";
 import { truncateAll } from "../../test/db.ts";
 import { claudeMessage } from "../../test/fixtures/anthropic.ts";
@@ -55,7 +55,7 @@ describe("Claude's look", () => {
     const look = await lookAtPicture("ada", { preview: LOGO, facts: FACTS });
     expect(look).toEqual({
       ok: true,
-      plan: { path: "flat", cut: true, famous: "", say: "A red crown in a white box. I'll cut the box and trace it.", by: "claude" },
+      plan: { path: "flat", cut: true, famous: "", say: "A red crown in a white box. I'll cut the box and trace it.", by: "claude", crop: null },
       steps: ["removeBackground", "vectorize"],
     });
     const [call] = seenTo("api.anthropic.com");
@@ -108,7 +108,7 @@ describe("the paid steps", () => {
       { step: "vectorize", mime: "image/webp" },
     ]);
     expect(result).toMatchObject({ ok: true, steps: ["removeBackground", "vectorize"], microUsd: 20_000 });
-    expect(result.ok && result.image.startsWith("data:image/svg+xml;base64,")).toBe(true);
+    expect(result.ok && result.image?.startsWith("data:image/svg+xml;base64,")).toBe(true);
     // The meter shows what it really cost: two cents.
     expect(await spentToday(RECRAFT_PROVIDER)).toBe(20_000);
   });
@@ -154,16 +154,38 @@ describe("the paid steps", () => {
     expect(ran).toEqual([]);
   });
 
-  it("won't send back a picture too big for one answer", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const big = new Uint8Array(3_300_000);
+  it("hands back a picture too big for one answer in parts, only to its designer, then forgets it", async () => {
+    // Recraft's enlarged photos come back as WebP of about 4.5 MB.
+    const big = new Uint8Array(4_460_000);
     big.set(WEBP);
+    for (let at = WEBP.length; at < big.length; at += 1) big[at] = at % 251;
     const client: RecraftClient = { run: async () => ({ bytes: big, mime: "image/webp" }) };
+    const result = await cleanUpPicture("ada", { image: LOGO, steps: ["crispUpscale"] }, { recraft: client });
+    if (!result.ok || !result.parts) throw new Error("expected parts");
+    expect(result.image).toBeNull();
+    expect(result.parts).toMatchObject({ count: 2, mime: "image/webp" });
+    const { id } = result.parts;
+
+    await expect(cleanUpPart("bo", { id, index: 0 })).rejects.toThrow(/gone/);
+    const first = await cleanUpPart("ada", { id, index: 0 });
+    const second = await cleanUpPart("ada", { id, index: 1 });
+    expect(first.data.length).toBe(3_000_000);
+    expect(Buffer.from(first.data + second.data, "base64").equals(Buffer.from(big))).toBe(true);
+    // The last part deletes it.
+    await expect(cleanUpPart("ada", { id, index: 0 })).rejects.toThrow(/gone/);
+    await expect(cleanUpPart("ada", { id: "../etc", index: 0 })).rejects.toThrow(/asked for/);
+    expect(await spentToday(RECRAFT_PROVIDER)).toBe(4_000);
+  });
+
+  it("won't take a picture bigger than the studio can use", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const huge = new Uint8Array(12_100_000);
+    huge.set(WEBP);
+    const client: RecraftClient = { run: async () => ({ bytes: huge, mime: "image/webp" }) };
     expect(await cleanUpPicture("ada", { image: LOGO, steps: ["crispUpscale"] }, { recraft: client })).toMatchObject({
       ok: false,
       kind: "failed",
     });
-    expect(await spentToday(RECRAFT_PROVIDER)).toBe(4_000);
   });
 
   it("stops at the day's allowance", async () => {

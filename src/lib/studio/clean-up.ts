@@ -1,14 +1,16 @@
-import { drawAt, fitPng, loadPixels, naturalSize } from "@/lib/gfx/canvas";
+import { drawAt, fitPng, loadPixels, naturalSize, scalePixels } from "@/lib/gfx/canvas";
 import type { Pixels } from "@/lib/gfx/effects";
+import { cropPixels, inkShare, liftInk } from "@/lib/gfx/ink";
 import { compressDataUrl } from "@/lib/images";
-import { cleanUpArt, lookAtArt } from "./cleanup-api.ts";
-import { readFacts, sendEdge, type CleanPlan, type CleanStep } from "./cleanup-rules.ts";
+import { cleanUpArt, cleanUpArtPart, lookAtArt } from "./cleanup-api.ts";
+import { MIN_STEP_SIDE, planSteps, readFacts, sendSize, type CleanPlan, type CleanStep } from "./cleanup-rules.ts";
 
 /**
  * The studio's side of "Clean it up". Measures the picture and shows Claude a small
- * preview; then sends the picture, sized for the steps Claude chose, and turns what comes
- * back into a layer the studio can print. A traced logo is drawn big and sharp; a photo
- * keeps as many pixels as the layer limit allows. Client only.
+ * preview; crops it if Claude asked; lifts a drawing off its paper here, for free; then
+ * sends the picture, sized for the paid steps, and turns what comes back into a layer the
+ * studio can print. A traced logo is drawn big and sharp; a photo keeps as many pixels as
+ * the layer limit allows. Client only.
  */
 
 type Refused = { ok: false; kind: "unavailable" | "limit" | "budget" | "failed"; message: string };
@@ -28,15 +30,43 @@ function hasClear(pixels: Pixels): boolean {
   return false;
 }
 
+const DRAWING_FAILED: Refused = {
+  ok: false,
+  kind: "failed",
+  message: "I couldn't find the drawing on that paper. Try a photo with darker lines, closer up.",
+};
+
 /**
- * The picture at the size the steps want. A logo goes as PNG, so the trace sees hard
- * edges; a photo with no see-through parts goes as JPEG.
+ * The picture as it will be sent. A logo or a drawing goes as PNG, so the trace sees hard
+ * edges; a photo with no see-through parts goes as JPEG. A drawing is lifted off its paper
+ * here, and anything the trace would refuse for being too small is enlarged first.
  */
-async function sized(original: string, steps: readonly CleanStep[], alpha: boolean): Promise<string> {
-  const edge = sendEdge(steps);
-  const logo = steps.includes("vectorize");
-  if (!logo && !alpha) return compressDataUrl(original, edge, 0.92);
-  return fitPng(await loadPixels(original, edge), SEND_CHARS);
+async function prepare(source: string, plan: CleanPlan, steps: readonly CleanStep[]): Promise<string | Refused> {
+  const size = await naturalSize(source);
+  const sent = sendSize(steps, size);
+  const edge = Math.max(sent.width, sent.height);
+  let pixels = await loadPixels(source, edge);
+  if (plan.path === "drawing") {
+    pixels = liftInk(pixels);
+    if (inkShare(pixels) < 0.002) return DRAWING_FAILED;
+  }
+  const traced = steps.includes("vectorize") && !steps.includes("crispUpscale");
+  const short = Math.min(pixels.width, pixels.height);
+  if (traced && short < MIN_STEP_SIDE) pixels = scalePixels(pixels, MIN_STEP_SIDE / short);
+  if (!steps.includes("vectorize") && !hasClear(pixels)) return compressDataUrl(source, edge, 0.92);
+  return fitPng(pixels, SEND_CHARS);
+}
+
+/** The cleaned picture as a data URL, fetched in parts when it was too big for one answer. */
+async function collect(done: { image: string | null; parts: { id: string; count: number; mime: string } | null }): Promise<string> {
+  if (done.image) return done.image;
+  if (!done.parts) throw new Error("The picture service sent nothing back.");
+  const pieces: string[] = [];
+  for (let index = 0; index < done.parts.count; index += 1) {
+    const part = await cleanUpArtPart({ data: { id: done.parts.id, index } });
+    pieces.push(part.data);
+  }
+  return `data:${done.parts.mime};base64,${pieces.join("")}`;
 }
 
 /** Turns the service's answer into a layer source the studio can save and print. */
@@ -56,17 +86,28 @@ export async function cleanUpLayer(original: string, onStep?: (words: string) =>
   const size = await naturalSize(original);
   const small = await loadPixels(original, 600);
   const facts = readFacts(small, size);
-  const alpha = hasClear(small);
   const look = await lookAtArt({ data: { preview: fitPng(await loadPixels(original, 512), 380_000), facts } });
   if (!look.ok) return look;
   if (look.steps.length === 0) {
     return { ok: true, src: original, plan: look.plan, steps: [], microUsd: 0, ...size };
   }
-  onStep?.(look.plan.path === "flat" ? "Tracing clean lines" : "Sharpening it");
-  const image = await sized(original, look.steps, alpha);
-  const done = await cleanUpArt({ data: { image, steps: look.steps } });
+
+  // Claude asked to keep only part of it: the steps follow the cropped size.
+  let source = original;
+  let steps = look.steps;
+  if (look.plan.crop) {
+    onStep?.("Trimming the edges");
+    const cropped = cropPixels(await loadPixels(original, 4096), look.plan.crop);
+    source = fitPng(cropped, SEND_CHARS);
+    steps = planSteps(look.plan, { width: cropped.width, height: cropped.height, clearEdge: facts.clearEdge });
+  }
+
+  onStep?.(look.plan.path === "drawing" ? "Lifting it off the paper" : look.plan.path === "photo" ? "Sharpening it" : "Tracing clean lines");
+  const image = await prepare(source, look.plan, steps);
+  if (typeof image !== "string") return image;
+  const done = await cleanUpArt({ data: { image, steps } });
   if (!done.ok) return done;
   onStep?.("Putting it on the piece");
-  const layer = await toLayer(done.image);
+  const layer = await toLayer(await collect(done));
   return { ok: true, plan: look.plan, steps: done.steps, microUsd: done.microUsd, ...layer };
 }
