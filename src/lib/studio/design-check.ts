@@ -151,6 +151,29 @@ function splitWords(text: string): [string, string] | null {
   return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
 }
 
+/**
+ * Where two lines go: each at the size that fits without squeezing (never bigger than
+ * it was), a line and a quarter apart, moved together so both stay inside the area.
+ * Null when the pair can't fit.
+ */
+function splitPlan(
+  layer: Extract<DesignLayer, { type: "text" }>,
+  halves: [string, string],
+  area: PrintArea,
+): { scale: number; y1: number; y2: number } | null {
+  let scale = layer.scale;
+  for (const half of halves) scale = Math.min(scale, layer.scale * textFit({ ...layer, text: half }, area).squeeze);
+  scale = Math.max(0.15, round(scale));
+  const lineIn = Math.max(...halves.map((half) => textFit({ ...layer, text: half, scale }, area).heightIn));
+  const tall = Math.max(0.01, area.heightIn);
+  const step = (lineIn * 1.25) / tall;
+  // From the pair's middle to the far edge of either line's ink, plus a little room.
+  const reach = step / 2 + lineIn / 2 / tall + CLEAR;
+  if (reach * 2 > 1) return null;
+  const middle = clamp(layer.y, reach, 1 - reach);
+  return { scale, y1: round(middle - step / 2), y2: round(middle + step / 2) };
+}
+
 function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | null {
   if (layer.type !== "text") return null;
   const { area } = spot;
@@ -172,16 +195,10 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   // The second line is a new layer, so it needs room under the layer limit.
   // A turned line would need its second line moved across the turn, so turned words get the plain fixes.
   const upright = Math.abs(((((layer.rotation ?? 0) % 180) + 270) % 180) - 90) <= 10;
-  if (halves && upright && spot.layers.length < MAX_LAYERS && (thin || fit.widthIn >= area.widthIn * 0.85)) {
+  const split = halves && upright && spot.layers.length < MAX_LAYERS ? splitPlan(layer, halves, area) : null;
+  if (halves && split && (thin || fit.widthIn >= area.widthIn * 0.85)) {
     const [first, second] = halves;
-    // Each line at the size that fits without squeezing, never bigger than it was.
-    let scale = layer.scale;
-    for (const half of halves) scale = Math.min(scale, layer.scale * textFit({ ...layer, text: half }, area).squeeze);
-    scale = Math.max(0.15, round(scale));
-    const lineIn = Math.max(...halves.map((half) => textFit({ ...layer, text: half, scale }, area).heightIn));
-    const step = (lineIn * 1.25) / Math.max(0.01, area.heightIn);
-    const y1 = round(clamp(layer.y - step / 2, 0.05, 0.95));
-    const y2 = round(clamp(layer.y + step / 2, 0.05, 0.95));
+    const { scale, y1, y2 } = split;
     const { id: _id, type: _type, text: _text, x, rotation, ...look } = layer;
     return {
       ...base,

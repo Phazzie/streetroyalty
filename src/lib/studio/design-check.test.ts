@@ -166,6 +166,18 @@ describe("the design check's fixes never half-apply or pass what it didn't check
     expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "THEY SAID I WOULD NEVER MAKE IT OUT" });
   });
 
+  it("keeps two lines a full line apart when the words sit at the bottom edge", () => {
+    const low = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, y: 0.95 });
+    const { input, issues } = check([low]);
+    const found = issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.fix?.label).toBe("Break it onto two lines");
+    const fixed = afterFix(input, found!);
+    const [a, b] = fixed.layers.map((layer) => layer.y);
+    const lineIn = textFit(fixed.layers[0] as Extract<DesignLayer, { type: "text" }>, TEE).heightIn;
+    expect(Math.abs(b! - a!) * TEE.heightIn).toBeGreaterThanOrEqual(lineIn * 1.2);
+    expect(fixed.issues).toEqual([]);
+  });
+
   it("offers no two-line break on turned words, where the lines would land on each other", () => {
     const turned = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 90 });
     const found = check([turned]).issues.find((issue) => issue.kind === "tiny-words");
