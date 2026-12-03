@@ -50,6 +50,11 @@ describe("which group a Printful product belongs to", () => {
     expect(shapeForGroup("hoodies")).toBe("hoodie");
     expect(shapeForGroup("bottoms")).toBe("jogger");
     expect(shapeForGroup("tanks")).toBe("tee");
+    expect(shapeForGroup("long-sleeves")).toBe("longsleeve");
+    expect(shapeForGroup("sweatshirts")).toBe("crew");
+    expect(shapeForGroup("jackets")).toBe("trackjacket");
+    expect(shapeForGroup("bags")).toBe("tote");
+    expect(shapeForGroup("hats")).toBe("hat");
   });
 });
 
