@@ -79,6 +79,7 @@ test("app migrations are applied from the top-level directory and the auth sourc
     { name: "0022_pod_catalog.sql", path: "0022_pod_catalog.sql" },
     { name: "0023_clean_results.sql", path: "0023_clean_results.sql" },
     { name: "0024_listing.sql", path: "0024_listing.sql" },
+    { name: "0025_stores.sql", path: "0025_stores.sql" },
   ]);
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });

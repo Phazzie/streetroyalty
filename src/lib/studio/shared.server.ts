@@ -41,6 +41,8 @@ export type DesignRow = {
   set_id?: string | null;
   blurb?: string | null;
   tags_json?: string | null;
+  store_id?: string | null;
+  price_delta_cents?: number | null;
   updated_at: string;
 };
 
@@ -125,6 +127,18 @@ export function spotExtraCents(
   return [...new Set(placements)].reduce(
     (sum, key) =>
       sum + (product.placements.find((item) => item.placement === key)?.extraRetailCents ?? 0),
+    0,
+  );
+}
+
+/** What the printer charges for the spots, in cents. A spot with no charge adds nothing. */
+export function spotExtraWholesaleCents(
+  product: Pick<CatalogProduct, "placements">,
+  placements: readonly string[],
+): number {
+  return [...new Set(placements)].reduce(
+    (sum, key) =>
+      sum + (product.placements.find((item) => item.placement === key)?.extraWholesaleCents ?? 0),
     0,
   );
 }

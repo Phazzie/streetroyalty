@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { floorCents, keepFor, makingCentsOf, splitOrder, unitCents } from "./pricing.ts";
+
+const OPEN = { houseBps: 0, minKeepCents: 0 };
+
+describe("the price floor", () => {
+  it("is the lowest whole-dollar price that does not lose money", () => {
+    // Making 1560. At $17: 1700 - 1560 - (49 + 30) = 61 kept. At $16: 1600 - 1560 - 76 < 0.
+    expect(floorCents(1560, OPEN)).toBe(1700);
+    expect(keepFor(1700, 1560, OPEN)).toBeGreaterThanOrEqual(0);
+    expect(keepFor(1600, 1560, OPEN)).toBeLessThan(0);
+  });
+
+  it("rises with the site's cut and the minimum a designer must keep", () => {
+    const withCut = floorCents(1560, { houseBps: 2000, minKeepCents: 0 });
+    const withKeep = floorCents(1560, { houseBps: 0, minKeepCents: 500 });
+    expect(withCut).toBeGreaterThan(1700);
+    expect(withKeep).toBeGreaterThan(1700);
+    expect(keepFor(withKeep, 1560, { houseBps: 0, minKeepCents: 500 })).toBeGreaterThanOrEqual(500);
+    expect(withCut % 100).toBe(0);
+  });
+});
+
+describe("the price a buyer pays", () => {
+  it("is the site price when the designer changed nothing", () => {
+    expect(unitCents({ siteCents: 3500, makingCents: 1560, deltaCents: 0, rules: OPEN })).toBe(
+      3500,
+    );
+  });
+
+  it("adds the designer's change, so bigger sizes keep their printer surcharge", () => {
+    expect(unitCents({ siteCents: 3500, makingCents: 1560, deltaCents: 1000, rules: OPEN })).toBe(
+      4500,
+    );
+    expect(unitCents({ siteCents: 3900, makingCents: 1760, deltaCents: 1000, rules: OPEN })).toBe(
+      4900,
+    );
+  });
+
+  it("never drops below the floor, even if the printer raised its price later", () => {
+    expect(unitCents({ siteCents: 3500, makingCents: 1560, deltaCents: -3000, rules: OPEN })).toBe(
+      1700,
+    );
+  });
+});
+
+describe("the making cost", () => {
+  it("is the printer's price plus each extra spot", () => {
+    expect(
+      makingCentsOf({ wholesaleCents: 1560, extraWholesaleCents: 595, siteCents: 0, markup: 2.2 }),
+    ).toBe(2155);
+  });
+
+  it("falls back to the markup estimate when the printer has no price", () => {
+    expect(
+      makingCentsOf({ wholesaleCents: null, extraWholesaleCents: 0, siteCents: 3300, markup: 2.2 }),
+    ).toBe(1500);
+  });
+});
+
+describe("splitting an order", () => {
+  it("adds up, line by line, to what the buyer paid for the pieces", () => {
+    const lines = splitOrder(
+      [
+        { key: "a", quantity: 2, unitCents: 4500, makingCents: 1560 },
+        { key: "b", quantity: 1, unitCents: 3333, makingCents: 1400 },
+      ],
+      1000,
+    );
+    for (const line of lines) {
+      expect(line.makingCents + line.cardFeeCents + line.houseCents + line.makerCents).toBe(
+        line.grossCents,
+      );
+    }
+    // The fixed 30 cents is charged once per order, shared across the lines.
+    const fees = lines.reduce((sum, line) => sum + line.cardFeeCents, 0);
+    expect(fees).toBe(Math.round(9000 * 0.029) + Math.round(3333 * 0.029) + 30);
+    expect(lines[0]).toMatchObject({ grossCents: 9000, makingCents: 3120, houseCents: 900 });
+  });
+
+  it("gives a zero-cut house nothing and the designer the rest", () => {
+    const [line] = splitOrder([{ key: "a", quantity: 1, unitCents: 3500, makingCents: 1560 }], 0);
+    expect(line).toMatchObject({
+      houseCents: 0,
+      cardFeeCents: 102 + 30,
+      makerCents: 3500 - 1560 - 132,
+    });
+  });
+
+  it("charges nothing on an empty order", () => {
+    expect(
+      splitOrder([{ key: "a", quantity: 0, unitCents: 3500, makingCents: 1560 }], 0)[0],
+    ).toMatchObject({
+      grossCents: 0,
+      cardFeeCents: 0,
+      makerCents: 0,
+    });
+  });
+});

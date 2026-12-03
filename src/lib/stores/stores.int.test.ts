@@ -1,0 +1,189 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSql } from "../db.ts";
+import { LABEL_MAKER } from "../label/launch.ts";
+import { addToCart, listCart, priceCart } from "../studio/cart.server.ts";
+import { getShopDesign } from "../studio/designs.server.ts";
+import { completeSandboxPayment, startCheckout } from "../studio/orders.server.ts";
+import { truncateAll } from "../../test/db.ts";
+import { RECIPIENT, TEE, seedDesign, seedUser } from "../../test/seed.ts";
+import { earningsFor, ensureStore, setPiecePrice, storeIdFor } from "./stores.server.ts";
+
+const TEE_PRICE = 3500; // the site price: wholesale 1560 at the 2.2 markup, rounded up
+const TEE_MAKING = 1560;
+const STANDARD = { recipient: RECIPIENT, shippingMethod: "STANDARD" };
+
+async function splits(orderId: string) {
+  const sql = await getSql();
+  return sql<
+    Record<string, unknown>
+  >`select * from sale_splits where order_id = ${orderId} order by line_key`;
+}
+
+beforeEach(async () => {
+  await truncateAll();
+  await seedUser("ada");
+  await seedUser("bo");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("a designer's store", () => {
+  it("opens the first time they publish, and the piece belongs to it", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const sql = await getSql();
+    const [store] = await sql<{ id: string; kind: string; owner_id: string }>`select * from stores`;
+    expect(store).toMatchObject({ id: storeIdFor("ada"), owner_id: "ada", kind: "designer" });
+    const [row] = await sql<{
+      store_id: string;
+    }>`select store_id from designs where id = ${piece.id}`;
+    expect(row?.store_id).toBe(storeIdFor("ada"));
+  });
+
+  it("is made once, even when asked for twice at the same time", async () => {
+    await Promise.all([ensureStore("ada"), ensureStore("ada"), ensureStore("ada")]);
+    const sql = await getSql();
+    const rows = await sql<{ n: number }>`select count(*) as n from stores`;
+    expect(rows[0]?.n).toBe(1);
+  });
+
+  it("brings pieces made before stores into the owner's store", async () => {
+    const piece = await seedDesign("ada");
+    const sql = await getSql();
+    await sql`update designs set store_id = null where id = ${piece.id}`;
+    await ensureStore("ada");
+    const [row] = await sql<{
+      store_id: string | null;
+    }>`select store_id from designs where id = ${piece.id}`;
+    expect(row?.store_id).toBe(storeIdFor("ada"));
+  });
+
+  it("is a house store for the label's own shop", async () => {
+    await seedUser(LABEL_MAKER.id);
+    expect((await ensureStore(LABEL_MAKER.id)).kind).toBe("house");
+  });
+
+  it("stays closed to new designers when the shop is invite-only", async () => {
+    vi.stubEnv("STORE_SIGNUP", "admins");
+    vi.stubEnv("STUDIO_ADMIN_EMAILS", "bo@example.com");
+    await expect(seedDesign("ada", { published: true })).rejects.toThrow(/invite-only/);
+    await expect(seedDesign("bo", { published: true })).resolves.toMatchObject({
+      status: "published",
+    });
+  });
+});
+
+describe("the designer's own price", () => {
+  it("is refused below the floor, so a piece never sells at a loss", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await expect(setPiecePrice("ada", piece.id, 1200)).rejects.toThrow(
+      /lowest price for this piece is \$17/,
+    );
+  });
+
+  it("can only be set by the piece's owner", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await expect(setPiecePrice("bo", piece.id, 5000)).rejects.toThrow(/not in your store/);
+  });
+
+  it("is what the bag, the piece page and checkout charge, and bigger sizes keep their surcharge", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const before = await getShopDesign(piece.slug);
+    const sitePriceL =
+      before.sizes.find((size) => size.variantId === TEE.otherSize)?.retailCents ?? 0;
+
+    const set = await setPiecePrice("ada", piece.id, 4800);
+    expect(set).toMatchObject({ unitCents: 4800, siteCents: TEE_PRICE, makingCents: TEE_MAKING });
+
+    const after = await getShopDesign(piece.slug);
+    expect(after.retailCents).toBe(4800);
+    expect(after.sizes.find((size) => size.variantId === TEE.variantId)).toMatchObject({
+      retailCents: 4800,
+      makingCents: TEE_MAKING,
+    });
+    expect(after.sizes.find((size) => size.variantId === TEE.otherSize)?.retailCents).toBe(
+      sitePriceL + 1300,
+    );
+
+    await addToCart("bo", piece.id, TEE.variantId);
+    expect((await listCart("bo"))[0]?.unitCents).toBe(4800);
+    const { lines } = await priceCart("bo");
+    expect(lines[0]).toMatchObject({ unitCents: 4800, makingCents: TEE_MAKING, makerId: "ada" });
+  });
+
+  it("survives the designer saving the piece again", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await setPiecePrice("ada", piece.id, 4200);
+    const { saveDesign } = await import("../studio/designs.server.ts");
+    const saved = await saveDesign("ada", {
+      id: piece.id,
+      title: "Crown Tee Again",
+      productId: TEE.productId,
+      variantId: TEE.variantId,
+      placement: "front",
+      layers: piece.layers,
+    });
+    expect(saved.retailCents).toBe(4200);
+  });
+});
+
+describe("the split of a sale", () => {
+  it("is written per line when checkout starts, and only counts as owed once paid", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await setPiecePrice("ada", piece.id, 4500);
+    await addToCart("bo", piece.id, TEE.variantId);
+    await addToCart("bo", piece.id, TEE.variantId);
+
+    const started = await startCheckout("bo", STANDARD);
+    const [line] = await splits(started.orderId);
+    const gross = 4500 * 2;
+    const fee = Math.round(gross * 0.029) + 30;
+    expect(line).toMatchObject({
+      design_id: piece.id,
+      store_id: storeIdFor("ada"),
+      store_kind: "designer",
+      maker_id: "ada",
+      quantity: 2,
+      unit_cents: 4500,
+      gross_cents: gross,
+      making_cents: TEE_MAKING * 2,
+      card_fee_cents: fee,
+      house_bps: 0,
+      house_cents: 0,
+      maker_cents: gross - TEE_MAKING * 2 - fee,
+    });
+
+    expect(await earningsFor("ada")).toMatchObject({
+      owedCents: 0,
+      piecesSold: 0,
+      waitingCents: gross - TEE_MAKING * 2 - fee,
+    });
+    await completeSandboxPayment("bo", started.orderId);
+    expect(await earningsFor("ada")).toMatchObject({
+      owedCents: gross - TEE_MAKING * 2 - fee,
+      piecesSold: 2,
+      waitingCents: 0,
+      payouts: "record",
+    });
+    expect(await earningsFor("bo")).toMatchObject({ owedCents: 0, piecesSold: 0 });
+  });
+
+  it("takes the site's cut when one is set", async () => {
+    vi.stubEnv("STORE_HOUSE_CUT_PERCENT", "10");
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const [line] = await splits(started.orderId);
+    expect(line).toMatchObject({ house_bps: 1000, house_cents: 350 });
+  });
+
+  it("does not count canceled orders", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'canceled' where id = ${started.orderId}`;
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: 0, waitingCents: 0 });
+  });
+});
