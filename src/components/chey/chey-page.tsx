@@ -95,6 +95,9 @@ function Hero() {
               className="h-full w-full object-cover object-top"
               fetchPriority="high"
             />
+            <span className="chey-kicker absolute top-3 right-3 z-10 bg-[var(--chey-night)]/70 px-2 py-1 text-[0.65rem] text-[var(--chey-bone)]">
+              AI image
+            </span>
           </div>
           <CheyMark className="absolute -bottom-10 -left-4 w-36 drop-shadow-[0_10px_30px_rgba(0,0,0,0.9)] sm:w-48 md:-left-16" />
         </div>
@@ -195,15 +198,16 @@ function Looks() {
           The <span className="chey-hush">looks</span>
         </h2>
         <p className="max-w-sm text-[var(--chey-steel)]">
-          How she wears it. Her pieces are up top.
+          How she wears it. These shots are AI generated; her pieces are up top.
         </p>
       </div>
       <div className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">
         {LOOKS.map((look, index) => (
           <figure key={look.src} className="chey-photo w-[72vw] max-w-[22rem] shrink-0 sm:w-[18rem]">
             <img src={look.src} alt={look.alt} className="aspect-[2/3] w-full object-cover" loading="lazy" />
-            <figcaption className="chey-kicker absolute bottom-3 left-3 z-10 text-xs text-[var(--chey-bone)]">
-              Look {String(index + 1).padStart(2, "0")}
+            <figcaption className="chey-kicker absolute inset-x-3 bottom-3 z-10 flex justify-between text-xs text-[var(--chey-bone)]">
+              <span>Look {String(index + 1).padStart(2, "0")}</span>
+              <span className="text-[var(--chey-steel)]">AI image</span>
             </figcaption>
           </figure>
         ))}
