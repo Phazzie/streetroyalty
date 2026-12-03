@@ -195,6 +195,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                 <div className="flex flex-col gap-3">
                   <CleanUpCard
                     key={`clean-${active.id}`}
+                    layerId={active.id}
                     src={active.src}
                     original={baseFor(active)}
                     ai={ai}

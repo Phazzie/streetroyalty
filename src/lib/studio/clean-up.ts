@@ -125,7 +125,9 @@ export async function cleanUpLayer(original: string, onStep?: (words: string) =>
     steps = planSteps(look.plan, { width: cropped.width, height: cropped.height, clearEdge: facts.clearEdge });
   }
   if (steps.length === 0) {
-    return { ok: true, src: source, plan: look.plan, steps: [], microUsd: 0, ...(await naturalSize(source)) };
+    // A crop alone still goes on the layer, so it is fitted to the layer size limit too.
+    const layer = source === original ? { src: original, ...size } : await toLayer(source);
+    return { ok: true, plan: look.plan, steps: [], microUsd: 0, ...layer };
   }
 
   onStep?.(look.plan.path === "drawing" ? "Lifting it off the paper" : look.plan.path === "photo" ? "Sharpening it" : "Tracing clean lines");

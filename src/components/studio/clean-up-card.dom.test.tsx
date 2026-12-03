@@ -18,8 +18,12 @@ const { CleanUpCard } = await import("./clean-up-card.tsx");
 const ai = (over: Partial<ReturnType<typeof useAiPrompt>> = {}) =>
   ({ blocked: false, signedOut: false, showSignIn: false, refused: () => false, ...over }) as ReturnType<typeof useAiPrompt>;
 
+let renders = 0;
+
 function renderCard(over: Partial<Parameters<typeof CleanUpCard>[0]> = {}) {
+  renders += 1;
   const props = {
+    layerId: `layer-${renders}`,
     src: "data:image/png;base64,SHOWN",
     original: "data:image/png;base64,ORIG",
     ai: ai(),
@@ -28,8 +32,8 @@ function renderCard(over: Partial<Parameters<typeof CleanUpCard>[0]> = {}) {
     onNote: vi.fn(),
     ...over,
   };
-  render(<CleanUpCard {...props} />);
-  return props;
+  const view = render(<CleanUpCard {...props} />);
+  return Object.assign(props, { unmount: view.unmount });
 }
 
 describe("CleanUpCard", () => {
@@ -108,6 +112,33 @@ describe("CleanUpCard", () => {
     expect(props.onClean).toHaveBeenCalledWith("data:image/png;base64,CROPPED");
     fireEvent.click(screen.getByRole("button", { name: "Undo clean-up" }));
     expect(props.onRestore).toHaveBeenCalledWith("data:image/png;base64,SHOWN");
+  });
+
+  it("waits for a clean-up still running when its layer is picked again, instead of paying twice", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.cleanUpLayer.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const first = renderCard({ layerId: "layer-again" });
+    fireEvent.click(screen.getByRole("button", { name: "Clean it up" }));
+    await waitFor(() => expect(mocks.cleanUpLayer).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    renderCard({ layerId: "layer-again" });
+    const button = screen.getByRole("button", { name: /Still working on it/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(mocks.cleanUpLayer).toHaveBeenCalledTimes(1);
+
+    finish({
+      ok: true,
+      src: "data:image/png;base64,CLEAN",
+      plan: { path: "flat", cut: true, say: "A flat logo.", famous: "", by: "claude" },
+      steps: ["removeBackground", "vectorize"],
+      microUsd: 20_000,
+      width: 3000,
+      height: 3000,
+    });
+    expect(await screen.findByRole("button", { name: "Undo clean-up" })).toBeTruthy();
+    expect(first.onClean).toHaveBeenCalledTimes(1);
   });
 
   it("passes on a refusal as a note", async () => {

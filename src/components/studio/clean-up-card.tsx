@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { copy } from "@/lib/copy";
@@ -6,7 +6,6 @@ import { naturalSize } from "@/lib/gfx/canvas";
 import { cleanUpLayer } from "@/lib/studio/clean-up";
 import { costLabel, type CleanPath, type CleanStep } from "@/lib/studio/cleanup-rules";
 import { studioErrorText } from "@/lib/studio/notes";
-import { createSingleFlight } from "@/lib/ui/single-flight";
 
 /** Pixels an inch the printer wants for a sharp print. */
 const PRINT_DPI = 150;
@@ -41,11 +40,19 @@ type Done = {
 const inches = (px: number) => Math.round((px / PRINT_DPI) * 10) / 10;
 
 /**
+ * Clean-ups still running, by layer. The card is remade whenever another layer is picked,
+ * so this outlives it: coming back to a layer shows the run already under way instead of
+ * offering to pay for a second one.
+ */
+const running = new Map<string, Promise<Done | null>>();
+
+/**
  * One button that makes an uploaded logo or photo print-ready. Claude looks first and
  * says what it sees; the paid steps follow. Shows before and after, what was done, what
  * it cost and how wide it now prints sharp, with a way back.
  */
 export function CleanUpCard({
+  layerId,
   src,
   original,
   ai,
@@ -53,6 +60,7 @@ export function CleanUpCard({
   onRestore,
   onNote,
 }: {
+  layerId: string;
   src: string;
   original: string;
   ai: ReturnType<typeof useAiPrompt>;
@@ -60,44 +68,65 @@ export function CleanUpCard({
   onRestore: (src: string) => void;
   onNote: (text: string) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [working, setWorking] = useState("Looking at it");
+  const [busy, setBusy] = useState(() => running.has(layerId));
+  const [working, setWorking] = useState(() => (running.has(layerId) ? "Still working on it" : "Looking at it"));
   const [done, setDone] = useState<Done | null>(null);
-  const flight = useRef(createSingleFlight());
+
+  // Picked again while its clean-up runs: wait for that one rather than start another.
+  useEffect(() => {
+    const pending = running.get(layerId);
+    if (!pending) return;
+    let live = true;
+    void pending.then((result) => {
+      if (!live) return;
+      setDone(result);
+      setBusy(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [layerId]);
+
+  async function clean(): Promise<Done | null> {
+    try {
+      const before = await naturalSize(original);
+      const result = await cleanUpLayer(original, setWorking);
+      if (!result.ok) {
+        onNote(result.message);
+        return null;
+      }
+      // A crop with nothing paid after it still changes the picture.
+      const changed = result.src !== original;
+      if (changed) onClean(result.src);
+      return {
+        before: src,
+        after: result.src,
+        say: result.plan.say,
+        famous: result.plan.famous,
+        path: result.plan.path,
+        steps: result.steps,
+        changed,
+        microUsd: result.microUsd,
+        inchesBefore: inches(Math.max(before.width, before.height)),
+        inchesAfter: inches(Math.max(result.width, result.height)),
+      };
+    } catch (reason: unknown) {
+      if (ai.refused(reason)) onNote(copy.signInToDraw);
+      else onNote(studioErrorText(reason));
+      return null;
+    }
+  }
 
   function run() {
-    if (ai.blocked) return;
-    void flight.current(async () => {
-      setBusy(true);
-      setWorking("Looking at it");
-      onNote("");
-      try {
-        const before = await naturalSize(original);
-        const result = await cleanUpLayer(original, setWorking);
-        if (!result.ok) {
-          onNote(result.message);
-          return;
-        }
-        // A crop with nothing paid after it still changes the picture.
-        if (result.src !== original) onClean(result.src);
-        setDone({
-          before: src,
-          after: result.src,
-          say: result.plan.say,
-          famous: result.plan.famous,
-          path: result.plan.path,
-          steps: result.steps,
-          changed: result.src !== original,
-          microUsd: result.microUsd,
-          inchesBefore: inches(Math.max(before.width, before.height)),
-          inchesAfter: inches(Math.max(result.width, result.height)),
-        });
-      } catch (reason: unknown) {
-        if (ai.refused(reason)) onNote(copy.signInToDraw);
-        else onNote(studioErrorText(reason));
-      } finally {
-        setBusy(false);
-      }
+    if (ai.blocked || running.has(layerId)) return;
+    setBusy(true);
+    setWorking("Looking at it");
+    onNote("");
+    const pending = clean().finally(() => running.delete(layerId));
+    running.set(layerId, pending);
+    void pending.then((result) => {
+      setDone(result);
+      setBusy(false);
     });
   }
 
