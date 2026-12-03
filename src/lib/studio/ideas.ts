@@ -9,9 +9,10 @@
 import type { PieceCard } from "../pod/piece-cards.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { luminance } from "../color.ts";
+import { contrastRatio } from "../contrast.ts";
 import { FONTS } from "./fonts.ts";
 import { inksFor, matchGarmentColor, parseOp, STAMPS, type ChatOp } from "./chat.ts";
-import { textFit } from "./preflight.ts";
+import { FAIL_CONTRAST, WARN_CONTRAST, textFit } from "./preflight.ts";
 
 export type IdeaPiece = Pick<
   PieceCard,
@@ -104,11 +105,6 @@ export function promptPieces(pieces: readonly IdeaPiece[], pieceId = ""): IdeaPi
   return [...house, ...spread].slice(0, PROMPT_PIECES);
 }
 
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 /* ------------------------------------------------------------ the prompt */
 
 export function ideaSystemPrompt(): string {
@@ -159,7 +155,8 @@ export function ideaPrompt(pieces: readonly IdeaPiece[], words: string, seed = 0
 function readable(op: ChatOp, garment: string): ChatOp {
   if (op.op !== "add_text" && op.op !== "add_stamp") return op;
   const ink = inksFor(garment);
-  const color = op.color && contrast(op.color, garment) >= 2 ? op.color : ink.main;
+  const least = op.op === "add_text" ? WARN_CONTRAST : FAIL_CONTRAST;
+  const color = op.color && contrastRatio(op.color, garment) >= least ? op.color : ink.main;
   return { ...op, color };
 }
 
@@ -546,7 +543,7 @@ export function logoCards(
     /^#[0-9a-f]{6}$/i.test(ink),
   );
   const colours = list.length > 0 ? list : ["#111111"];
-  const worst = (hex: string) => Math.min(...colours.map((ink) => contrast(ink, hex)));
+  const worst = (hex: string) => Math.min(...colours.map((ink) => contrastRatio(ink, hex)));
   return shelf.slice(0, MAX_CARDS).map((piece) => {
     const ranked = [...piece.colors].sort((a, b) => worst(b.hex) - worst(a.hex));
     const light = [...piece.colors].sort((a, b) => luminance(b.hex) - luminance(a.hex))[0]!;

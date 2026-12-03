@@ -2,7 +2,6 @@ import { getSql } from "../db.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
-import { printfulVariantFor } from "../pod/house-blanks.ts";
 import {
   AOP_ORDER_CLOSED,
   AOP_TECHNIQUE,
@@ -17,10 +16,15 @@ import {
 import { canBuyDesign, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import type { CartLine } from "./models.ts";
+import { findVariant } from "./garment-bridge.ts";
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { pricePiece } from "../stores/price.server.ts";
 
 export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick another one from All pieces.";
+
+function printerNow() {
+  return activePrinter(readPodMode(process.env));
+}
 
 /**
  * Refuses a piece the printer cannot make yet. A known all-over id stays closed
@@ -28,27 +32,6 @@ export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick 
  * sandbox placement blank, or a Printful product the catalog sync found
  * printable. A bare catalog number is not enough.
  */
-function printerNow() {
-  return activePrinter(readPodMode(process.env));
-}
-
-/**
- * The variant to look up on this printer. A regular piece made while the shop
- * ran in sandbox keeps its sandbox variant id; live, it maps to the same colour
- * and size of the real Printful product.
- */
-function variantOnPrinter(printer: string, variantId: string): string {
-  if (printer !== "printful") return variantId;
-  return printfulVariantFor(variantId) ?? variantId;
-}
-
-/** The product's size for a saved size id, mapped from a sandbox id when the printer is live. */
-export function findVariant(product: CatalogProduct, printer: string, variantId: string | null | undefined) {
-  if (!variantId) return undefined;
-  const wanted = variantOnPrinter(printer, variantId);
-  return product.variants.find((item) => item.id === wanted);
-}
-
 async function assertOrderable(productId: string): Promise<void> {
   const printer = printerNow();
   const templateId = resolveTemplateId(productId) ?? productId;

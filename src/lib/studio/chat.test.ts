@@ -1,4 +1,5 @@
-import { luminance } from "../color.ts";
+import { contrastRatio } from "../contrast.ts";
+import { HOUSE_BLANKS } from "../pod/house-blanks.ts";
 import { describe, expect, it } from "vitest";
 import type { DesignLayer } from "../pod/types.ts";
 import {
@@ -19,6 +20,7 @@ import {
   type ChatOp,
   type LocalDesign,
 } from "./chat.ts";
+import { WARN_CONTRAST } from "./preflight.ts";
 import { parseLayers } from "./validate.ts";
 
 const text = (id: string, extra: Partial<Extract<DesignLayer, { type: "text" }>> = {}): DesignLayer => ({
@@ -286,9 +288,19 @@ describe("the main ink of an idea", () => {
     expect(inksFor("#1f3a93").main).toBe("#ffffff");
     expect(contrastRatio(inksFor("#9b969c").main, "#9b969c")).toBeGreaterThan(5);
   });
+
+  it("reads on every house garment colour, by the design check's own measure", () => {
+    // Pepper and Military Green used to get black words at 2.3 to 1, which the check
+    // flagged as disappearing; its fix button then picked the same black.
+    expect(inksFor("#514f4c").main).toBe("#ffffff");
+    expect(inksFor("#5c4f32").main).toBe("#ffffff");
+    for (const blank of HOUSE_BLANKS) {
+      for (const color of blank.colors) {
+        const ink = inksFor(color.hex);
+        expect(contrastRatio(ink.main, color.hex), `${blank.id} ${color.name} main`).toBeGreaterThanOrEqual(WARN_CONTRAST);
+        expect(contrastRatio(ink.pop, color.hex), `${blank.id} ${color.name} pop`).toBeGreaterThanOrEqual(WARN_CONTRAST);
+      }
+    }
+  });
 });
 
-function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
