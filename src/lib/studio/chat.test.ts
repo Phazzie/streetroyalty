@@ -5,6 +5,7 @@ import {
   applyOps,
   cheyDemo,
   cleanContext,
+  inksFor,
   localAnswer,
   matchFont,
   matchGarmentColor,
@@ -256,6 +257,7 @@ describe("asking for an idea with no AI", () => {
       ["Black", "#0c0c0c"],
       ["Red", "#d0021b"],
       ["Athletic Heather", "#c9c9c9"],
+      ["Sport Grey", "#9b969c"],
     ] as const) {
       for (let count = 0; count < 3; count += 1) {
         const layers = Array.from({ length: count }, (_, index) => text(`l${index}`));
@@ -273,6 +275,16 @@ describe("asking for an idea with no AI", () => {
         }
       }
     }
+  });
+});
+
+describe("the main ink of an idea", () => {
+  it("is whichever of black and white stands out more, so mid greys get black", () => {
+    expect(inksFor("#9b969c").main).toBe("#141018");
+    expect(inksFor("#ffffff").main).toBe("#141018");
+    expect(inksFor("#0c0c0c").main).toBe("#ffffff");
+    expect(inksFor("#1f3a93").main).toBe("#ffffff");
+    expect(contrastRatio(inksFor("#9b969c").main, "#9b969c")).toBeGreaterThan(5);
   });
 });
 

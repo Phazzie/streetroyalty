@@ -13,6 +13,8 @@ export type CatalogReader = {
   prices(productId: string): Promise<unknown>;
   /** Every page of `GET /v2/catalog-products/{id}/catalog-variants`. */
   variants(productId: string): Promise<unknown[]>;
+  /** Every page of `GET /v2/catalog-products/{id}/availability`, for the US. */
+  availability(productId: string): Promise<unknown[]>;
 };
 
 export class CatalogReadError extends Error {
@@ -32,6 +34,8 @@ export function createCatalogReader(options: {
   pauseMs?: number;
   /** Longest wait a 429 may ask for before the run gives up, in ms. */
   maxWaitMs?: number;
+  /** When the run must be done, in epoch ms. A 429 asking to wait past it gives up instead. */
+  deadline?: number;
 }): CatalogReader {
   const baseUrl = (options.baseUrl ?? "https://api.printful.com").replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -56,7 +60,8 @@ export function createCatalogReader(options: {
       if (response.status === 429) {
         const seconds = Number(response.headers.get("retry-after"));
         const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 10_000;
-        if (wait > maxWaitMs) break;
+        const left = (options.deadline ?? Number.POSITIVE_INFINITY) - Date.now() - 2_000;
+        if (wait > maxWaitMs || wait > left) break;
         await sleep(wait);
         continue;
       }
@@ -77,6 +82,18 @@ export function createCatalogReader(options: {
   }
 
   const items = (json: Record<string, unknown>): unknown[] => (Array.isArray(json.data) ? json.data : []);
+
+  async function everyPage(path: string): Promise<unknown[]> {
+    const all: unknown[] = [];
+    for (let offset = 0; offset < 2000; offset += 100) {
+      const json = await get(`${path}limit=100&offset=${offset}`);
+      const page = items(json);
+      all.push(...page);
+      const total = Number((json.paging as { total?: unknown } | undefined)?.total);
+      if (page.length < 100 || (Number.isFinite(total) && all.length >= total)) break;
+    }
+    return all;
+  }
 
   return {
     async listPage(offset, limit) {
@@ -101,16 +118,12 @@ export function createCatalogReader(options: {
       }
       return { ...data, variants };
     },
-    async variants(productId) {
-      const all: unknown[] = [];
-      for (let offset = 0; offset < 2000; offset += 100) {
-        const json = await get(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?limit=100&offset=${offset}`);
-        const page = items(json);
-        all.push(...page);
-        const total = Number((json.paging as { total?: unknown } | undefined)?.total);
-        if (page.length < 100 || (Number.isFinite(total) && all.length >= total)) break;
-      }
-      return all;
+    variants(productId) {
+      return everyPage(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?`);
+    },
+    availability(productId) {
+      // With no region named, Printful answers for the USA, where the shop sells.
+      return everyPage(`/v2/catalog-products/${encodeURIComponent(productId)}/availability?`);
     },
   };
 }

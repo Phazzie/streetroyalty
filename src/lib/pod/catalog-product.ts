@@ -36,6 +36,7 @@ export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVaria
     currency: "USD",
     printAreas: variant.areas.map((area) => ({ ...area, dpi: AOP_DPI })),
     ...(variant.imageUrl ? { imageUrl: variant.imageUrl } : {}),
+    // The sync keeps only variants Printful has in stock for the USA.
     inStock: true,
   }));
 }

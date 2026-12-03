@@ -780,7 +780,9 @@ function contrast(a: string, b: string): number {
 
 /** Ink for an idea: a main colour that reads on the garment, and a pop colour that does too. */
 export function inksFor(garmentHex: string): { main: string; pop: string; edge: string } {
-  const light = luminance(garmentHex) > 0.6;
+  // Whichever of near-black and white stands out more from the garment: a mid grey
+  // such as Sport Grey reads far better in black, though it is not "light".
+  const light = contrast("#141018", garmentHex) >= contrast("#ffffff", garmentHex);
   const main = light ? "#141018" : "#ffffff";
   const pops = light ? ["#e11d2e", "#7c3aed", "#ff2d95", "#3d7eff"] : ["#d6ff3c", "#e11d2e", "#ff2d95", "#3df0ff"];
   const pop = pops.find((hex) => contrast(hex, garmentHex) >= 2.5) ?? main;

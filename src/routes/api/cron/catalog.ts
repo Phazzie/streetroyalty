@@ -15,7 +15,8 @@ export const Route = createFileRoute("/api/cron/catalog")({
         }
         const { catalogReaderFromEnv, syncCatalog } = await import("@/lib/pod/catalog.server");
         // Vercel gives a function 300 seconds; stop reading details well before that.
-        const report = await syncCatalog({ reader: catalogReaderFromEnv(), deadline: Date.now() + 230_000 });
+        const deadline = Date.now() + 230_000;
+        const report = await syncCatalog({ reader: catalogReaderFromEnv(process.env, deadline), deadline });
         return Response.json(report, { status: report.error ? 502 : 200 });
       },
     },

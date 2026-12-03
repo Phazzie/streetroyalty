@@ -39,5 +39,6 @@ export const refreshCatalog = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await requireAdmin(context.userId);
     const { catalogReaderFromEnv, syncCatalog } = await import("../pod/catalog.server.ts");
-    return syncCatalog({ reader: catalogReaderFromEnv(), force: true, deadline: Date.now() + 230_000 });
+    const deadline = Date.now() + 230_000;
+    return syncCatalog({ reader: catalogReaderFromEnv(process.env, deadline), force: true, deadline });
   });

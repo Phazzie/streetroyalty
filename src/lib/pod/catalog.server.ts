@@ -3,6 +3,7 @@ import { createCatalogReader, CatalogReadError, type CatalogReader } from "./cat
 import {
   classifyProduct,
   pricedSummary,
+  readAvailability,
   readPrices,
   readVariants,
   REASONS,
@@ -28,10 +29,17 @@ export type SyncReport = {
   detailed: number;
   shown: number;
   leftOut: number;
+  /** Products whose details failed to read this run; they are tried again later. */
+  failed?: number;
   error?: string;
 };
 
 const DAY = 24 * 60 * 60 * 1000;
+/**
+ * Bumped whenever the rules for reading a piece's details change, so every piece is read
+ * again on the next runs instead of waiting a week. 2: stock and print-size checks.
+ */
+const DETAIL_VERSION = 2;
 const LIST_EVERY = 20 * 60 * 60 * 1000;
 const DETAIL_EVERY = 7 * DAY;
 const MIN_GAP = 30 * 60 * 1000;
@@ -60,9 +68,12 @@ function parse<T>(raw: string | null): T | null {
 }
 
 /** A reader with the shop's Printful key, or null when the key is missing. */
-export function catalogReaderFromEnv(env: Record<string, string | undefined> = process.env): CatalogReader | null {
+export function catalogReaderFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  deadline?: number,
+): CatalogReader | null {
   const apiKey = env.PRINTFUL_API_KEY?.trim();
-  return apiKey ? createCatalogReader({ apiKey }) : null;
+  return apiKey ? createCatalogReader({ apiKey, deadline }) : null;
 }
 
 /* ------------------------------------------------------------- reading */
@@ -199,16 +210,26 @@ async function readList(reader: CatalogReader, now: Date, report: SyncReport): P
 async function readDetail(reader: CatalogReader, productId: string, base: CatalogSummary, now: Date): Promise<void> {
   const sql = await getSql();
   const prices = readPrices(await reader.prices(productId));
-  const variants = readVariants(await reader.variants(productId), prices, base.spots);
+  const listed = readVariants(await reader.variants(productId), prices, base.spots);
+  const inStock = listed.length > 0 ? readAvailability(await reader.availability(productId)) : new Set<string>();
+  const variants = listed.filter((variant) => inStock.has(variant.id));
   if (variants.length === 0) {
+    const reason = listed.length === 0 ? REASONS.noVariants : REASONS.soldOut;
     await sql`
-      update pod_catalog set printable = false, reason = ${REASONS.noVariants}, detail_json = null, detailed_at = ${now}
+      update pod_catalog set printable = false, reason = ${reason}, detail_json = null, detailed_at = ${now}
       where product_id = ${productId}
     `;
     return;
   }
   const summary = pricedSummary(base, prices, variants);
-  const detail: CatalogPiece = { summary, variants };
+  if (summary.spots.length === 0) {
+    await sql`
+      update pod_catalog set printable = false, reason = ${REASONS.noSpots}, detail_json = null, detailed_at = ${now}
+      where product_id = ${productId}
+    `;
+    return;
+  }
+  const detail: CatalogPiece & { v: number } = { summary, variants, v: DETAIL_VERSION };
   await sql`
     update pod_catalog set detail_json = ${JSON.stringify(detail)}, detailed_at = ${now}
     where product_id = ${productId}
@@ -268,7 +289,10 @@ export async function syncCatalog(options: {
     const stale = new Date(now.getTime() - DETAIL_EVERY);
     const due = await sql<Pick<Row, "product_id" | "summary_json">>`
       select product_id, summary_json from pod_catalog
-      where printable and (detail_json is null or detailed_at is null or detailed_at < ${stale})
+      where printable and (
+        detail_json is null or detailed_at is null or detailed_at < ${stale}
+        or (detail_json::jsonb ->> 'v') is distinct from ${String(DETAIL_VERSION)}
+      )
       order by (detail_json is not null), detailed_at nulls first, product_id
       limit ${options.detailBudget ?? 150}
     `;
@@ -284,7 +308,13 @@ export async function syncCatalog(options: {
           await sql`update pod_catalog set printable = false, reason = ${REASONS.gone}, detail_json = null where product_id = ${row.product_id}`;
           continue;
         }
-        throw error;
+        // A bad key or Printful asking to slow down affects every product, so the run stops.
+        if (error instanceof CatalogReadError && (error.status === 401 || error.status === 403 || error.status === 429)) throw error;
+        // Anything else is this product's trouble: note it, send it to the back of the
+        // queue and carry on, so one broken product never blocks the rest.
+        report.failed = (report.failed ?? 0) + 1;
+        console.error("catalog detail", row.product_id, error);
+        await sql`update pod_catalog set detailed_at = ${now} where product_id = ${row.product_id}`;
       }
     }
   } catch (error) {
