@@ -1,0 +1,72 @@
+/**
+ * What a Claude call costs, and how much the shop lets Claude spend in a day. Pure, so
+ * the money rules can be tested without a key, a database or a request.
+ */
+
+/** The model every text and thinking job uses. */
+export const CLAUDE_MODEL = "claude-opus-5-5";
+
+/**
+ * Claude Opus 5.5 list prices in US dollars per million tokens (Anthropic, Nov 2026).
+ * A five-minute cache write costs 1.25 times the input price. Thinking is billed as output.
+ */
+export const CLAUDE_PRICES = {
+  input: 4,
+  cacheWrite: 5,
+  cacheRead: 0.2,
+  output: 20,
+} as const;
+
+export type TokenUsage = {
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+};
+
+const count = (value: number | null | undefined) => (Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value ?? 0) : 0);
+
+/** The cost of one call in millionths of a dollar, rounded up so the meter never reads low. */
+export function costMicroUsd(usage: TokenUsage | null | undefined): number {
+  if (!usage) return 0;
+  // Dollars per million tokens is the same number as millionths of a dollar per token.
+  const micro =
+    count(usage.input_tokens) * CLAUDE_PRICES.input +
+    count(usage.cache_creation_input_tokens) * CLAUDE_PRICES.cacheWrite +
+    count(usage.cache_read_input_tokens) * CLAUDE_PRICES.cacheRead +
+    count(usage.output_tokens) * CLAUDE_PRICES.output;
+  return Math.ceil(micro);
+}
+
+/**
+ * The most a call could cost, held from the day's budget before it starts. Input is
+ * guessed high at one token per three characters and priced as a cache write, the
+ * dearest input rate; output is the full max_tokens allowance.
+ */
+export function maxCostMicroUsd(inputChars: number, maxTokens: number): number {
+  const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
+  return Math.ceil(inputTokens * CLAUDE_PRICES.cacheWrite + Math.max(0, maxTokens) * CLAUDE_PRICES.output);
+}
+
+/** Default monthly Claude budget: the $200 of credits, less $10 of headroom. */
+export const DEFAULT_MONTHLY_USD = 190;
+
+/**
+ * Today's ceiling in millionths of a dollar: a thirtieth of the monthly budget.
+ * AI_CLAUDE_MONTHLY_USD sets the budget; 0 turns Claude off. Anything unreadable
+ * falls back to the default rather than to no limit.
+ */
+export function dailyCapMicroUsd(env: Record<string, string | undefined>): number {
+  const raw = env.AI_CLAUDE_MONTHLY_USD?.trim();
+  let monthly = DEFAULT_MONTHLY_USD;
+  if (raw) {
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0) monthly = Math.min(10_000, value);
+  }
+  return Math.floor((monthly / 30) * 1_000_000);
+}
+
+/** Cents, for logs and the proof pack. */
+export function microToCents(micro: number): number {
+  return Math.round(micro / 100) / 100;
+}

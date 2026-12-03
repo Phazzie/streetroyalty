@@ -162,7 +162,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       void suggestLines({ data: { seed: `${keep.title} ${active.text}` } })
                         .then((result) => {
                           setLines(result.lines);
-                          setNote(result.source === "grok" ? "Lines from the crown." : "Lines from the house, no key needed.");
+                          setNote(result.source === "ai" ? "Lines from the crown." : "Lines from the house, no key needed.");
                         })
                         .catch((error) => {
                           if (ai.refused(error)) setNote(copy.signInToDraw);
