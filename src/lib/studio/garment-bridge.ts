@@ -16,7 +16,8 @@ import {
   variantsForTemplate,
   type PrinterId,
 } from "../pod/garment-map.ts";
-import type { PodMode } from "../pod/types.ts";
+import { printfulVariantFor } from "../pod/house-blanks.ts";
+import type { CatalogProduct, PodMode } from "../pod/types.ts";
 
 export type { PrinterId };
 export { productForTemplate, templateForProduct, variantsForTemplate, aopFieldsFor };
@@ -27,6 +28,21 @@ export { productForTemplate, templateForProduct, variantsForTemplate, aopFieldsF
  */
 export function activePrinter(mode: PodMode): PrinterId {
   return mode === "live" ? "printful" : "sandbox";
+}
+
+/**
+ * The product's size for a saved size id. A piece made while the shop ran in sandbox
+ * keeps its sandbox size id (`tee-heavy-black-m`); live, it maps to the same colour and
+ * size of the real Printful product. Every lookup of a saved size goes through here.
+ */
+export function findVariant(
+  product: CatalogProduct,
+  printer: PrinterId | string,
+  variantId: string | null | undefined,
+) {
+  if (!variantId) return undefined;
+  const wanted = printer === "printful" ? (printfulVariantFor(variantId) ?? variantId) : variantId;
+  return product.variants.find((item) => item.id === wanted);
 }
 
 export function canonicalTemplateId(id: string): string | null {

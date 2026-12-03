@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { floorCents, keepFor, makingCentsOf, splitOrder, unitCents } from "./pricing.ts";
+import { floorCents, keepFor, makingCentsOf, pieceSplit, splitOrder, unitCents } from "./pricing.ts";
 
 const OPEN = { houseBps: 0, minKeepCents: 0 };
 
@@ -131,5 +131,22 @@ describe("splitting an order", () => {
       cardFeeCents: 0,
       makerCents: 0,
     });
+  });
+});
+
+describe("the piece page's split", () => {
+  it("is the recorded split before shipping, and shipping only adds its card fee", () => {
+    // A $35 tee that costs $15.60 to make, with a 10% site cut.
+    const page = pieceSplit(3500, 1560, 1000);
+    expect(page).toMatchObject({ cardFeeCents: 132, houseCents: 350, makerCents: 1458 });
+    const [noShipping] = splitOrder([{ key: "piece", quantity: 1, unitCents: 3500, makingCents: 1560 }], 1000);
+    expect(page).toEqual(noShipping);
+    // $4.75 shipping: the card fee on it (13 cents after rounding) is the only difference.
+    const [recorded] = splitOrder(
+      [{ key: "piece", quantity: 1, unitCents: 3500, makingCents: 1560 }],
+      1000,
+      475,
+    );
+    expect(page.makerCents - recorded!.makerCents).toBe(13);
   });
 });

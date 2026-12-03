@@ -192,6 +192,14 @@ describe("garment identity across printers", () => {
     const product = await loadProduct("tee-heavy");
     expect(product.id).toBe("tee-heavy");
     expect(product.variants.map((variant) => variant.id)).toEqual(["15115", "15116"]);
+    // The piece page offers every size Printful makes in that colour, at the bag's price,
+    // and starts on the size it was made in.
+    const shop = await getShopDesign(saved.slug);
+    expect(shop.sizes.map((size) => [size.variantId, size.retailCents])).toEqual([
+      ["15115", 3500],
+      ["15116", 3500],
+    ]);
+    expect(shop.variantId).toBe("15115");
 
     const sql = await getSql();
     await sql`

@@ -8,8 +8,9 @@ import type { DesignLayer } from "../pod/types.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { findColors } from "../say/colors.ts";
 import { clampFx } from "../text/layout.ts";
-import { luminance } from "../color.ts";
+import { contrastRatio } from "../contrast.ts";
 import { FONTS, FONT_NAMES } from "./fonts.ts";
+import { FAIL_CONTRAST, WARN_CONTRAST } from "./preflight.ts";
 import { MAX_LAYERS } from "./validate.ts";
 
 /* ---------------------------------------------------------------- stamps */
@@ -773,20 +774,17 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
   return { reply: `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`, ops };
 }
 
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 /** Ink for an idea: a main colour that reads on the garment, and a pop colour that does too. */
 export function inksFor(garmentHex: string): { main: string; pop: string; edge: string } {
   // Whichever of near-black and white stands out more from the garment: a mid grey
   // such as Sport Grey reads far better in black, though it is not "light".
-  const light = contrast("#141018", garmentHex) >= contrast("#ffffff", garmentHex);
+  // Measured with the same contrast the design check uses, so an idea never starts out
+  // with words the check then flags as disappearing.
+  const light = contrastRatio("#141018", garmentHex) >= contrastRatio("#ffffff", garmentHex);
   const main = light ? "#141018" : "#ffffff";
   const pops = light ? ["#e11d2e", "#7c3aed", "#ff2d95", "#3d7eff"] : ["#d6ff3c", "#e11d2e", "#ff2d95", "#3df0ff"];
-  const pop = pops.find((hex) => contrast(hex, garmentHex) >= 2.5) ?? main;
-  const edge = pops.find((hex) => hex !== pop && contrast(hex, garmentHex) >= 2) ?? main;
+  const pop = pops.find((hex) => contrastRatio(hex, garmentHex) >= WARN_CONTRAST) ?? main;
+  const edge = pops.find((hex) => hex !== pop && contrastRatio(hex, garmentHex) >= FAIL_CONTRAST) ?? main;
   return { main, pop, edge };
 }
 

@@ -151,3 +151,13 @@ export function splitOrder(
     };
   });
 }
+
+/**
+ * One piece on its own, before shipping: the split the piece page shows. The same rules as
+ * splitOrder, so the page and the recorded sale can't drift apart. At checkout the card fee
+ * on shipping is shared out too (see splitOrder), which takes a few cents more.
+ */
+export function pieceSplit(priceCents: number, makingCents: number, houseBps: number): LineSplit {
+  const [line] = splitOrder([{ key: "piece", quantity: 1, unitCents: priceCents, makingCents }], houseBps);
+  return line!;
+}

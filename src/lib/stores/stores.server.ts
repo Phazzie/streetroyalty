@@ -4,7 +4,7 @@ import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { formatMoney } from "../pod/money.ts";
 import { isStudioAdmin } from "../studio/admin.ts";
 import { activePrinter, catalogLookupId } from "../studio/garments.ts";
-import { findVariant } from "../studio/cart.server.ts";
+import { findVariant } from "../studio/garment-bridge.ts";
 import { ownedDesign, type DesignRow } from "../studio/shared.server.ts";
 import { pricePiece, type PiecePrice } from "./price.server.ts";
 import { splitOrder } from "./pricing.ts";

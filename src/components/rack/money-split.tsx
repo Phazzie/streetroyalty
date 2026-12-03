@@ -1,14 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { SeamBar } from "@/components/made/seam-bar";
-import {
-  bpsToPercent,
-  CARD_FEE_BPS,
-  CARD_FEE_FIXED_CENTS,
-  cardFee,
-  shareOf,
-  splitRetail,
-} from "@/lib/made/math";
+import { bpsToPercent, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS, splitRetail } from "@/lib/made/math";
 import { formatMoney } from "@/lib/pod/money";
+import { pieceSplit } from "@/lib/stores/pricing";
 import { getStudioConfig } from "@/lib/studio/api";
 
 type Config = { markup: number; currency: string };
@@ -56,13 +50,12 @@ export function MoneySplit({
   const estimate = splitRetail(retailCents, config.markup);
   const exact = makingCents != null && makingCents > 0;
   const making = exact ? Math.min(retailCents, makingCents) : estimate.makingCents;
-  const fee = Math.min(
-    retailCents - making,
-    cardFee(retailCents, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS),
-  );
   const designer = storeKind === "designer";
-  const house = designer ? Math.min(retailCents - making - fee, shareOf(retailCents, houseBps)) : 0;
-  const left = retailCents - making - fee - house;
+  // The same split a sale records (lib/stores/pricing.ts), for one piece before shipping.
+  const line = pieceSplit(retailCents, making, designer ? houseBps : 0);
+  const fee = line.cardFeeCents;
+  const house = Math.max(0, line.houseCents);
+  const left = line.makerCents;
   const split = { retailCents, makingCents: making, cardFeeCents: fee, leftCents: left };
   const leftLabel = designer ? "The designer" : "The label";
   const garment = productType.trim() ? productType.trim().toLowerCase() : "garment";
@@ -135,7 +128,8 @@ export function MoneySplit({
             </dt>
             <dd>
               The price of {formatMoney(split.retailCents, config.currency)} minus the parts above.
-              Shipping is added at checkout and is not in this bar.
+              Shipping is added at checkout and is not in this bar. The card fee on shipping
+              comes out of this share too, usually a few cents.
             </dd>
           </div>
         </dl>

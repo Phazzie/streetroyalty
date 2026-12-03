@@ -26,6 +26,7 @@ import {
   type GarmentDesign,
   type PrinterId,
 } from "./garments.ts";
+import { findVariant } from "./garment-bridge.ts";
 import {
   designSpots,
   fileUrl,
@@ -481,7 +482,10 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
       product = null;
     }
   }
-  const chosen = product?.variants.find((variant) => variant.id === row.variant_id);
+  // A piece made while the shop ran in sandbox keeps its sandbox size id; live, it maps
+  // to the same colour and size of the real Printful product, as the bag and checkout do.
+  const chosen = product ? findVariant(product, printerNow(), row.variant_id) : undefined;
+  const madeIn = chosen?.id ?? row.variant_id;
   // Each size costs what the cart will charge for it: every printed spot, and the designer's price.
   const priceOf = (variant: CatalogProduct["variants"][number]) =>
     product ? pricePiece(row, product, variant) : null;
@@ -491,7 +495,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
       // Printful can't make it right now, so it isn't offered. The cart refuses it too.
       if (!variant.inStock) return false;
       if (chosen?.colorCode && variant.colorCode) return variant.colorCode === chosen.colorCode;
-      return variant.id === row.variant_id;
+      return variant.id === madeIn;
     })
     .map((variant) => {
       const price = priceOf(variant);
@@ -502,7 +506,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
         makingCents: price?.makingCents ?? null,
       };
     });
-  if (chosen?.inStock !== false && !sizes.some((size) => size.variantId === row.variant_id)) {
+  if (chosen?.inStock !== false && !sizes.some((size) => size.variantId === madeIn)) {
     sizes.push({
       variantId: row.variant_id,
       label: row.size_label,
@@ -515,6 +519,8 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
   const activeColorwayId = garment?.activeColorwayId ?? null;
   return {
     ...summary(row),
+    // The size it was made in, as this printer names it, so the page starts on it.
+    variantId: madeIn,
     placements: designSpots(row).map((spot) => spot.placement),
     sizes,
     colorways,

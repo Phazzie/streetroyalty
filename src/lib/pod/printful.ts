@@ -1,5 +1,5 @@
 import { AOP_DPI, aopOnSale, PRINTFUL_AOP } from "./aop-printful.ts";
-import { pieceProduct, type PiecesSource } from "./catalog-product.ts";
+import { colorCodeFor, pieceProduct, type PiecesSource } from "./catalog-product.ts";
 import { HOUSE_BLANKS, houseBlankByPrintfulId, houseVariantIds } from "./house-blanks.ts";
 import { aopFieldsFor, isPrintfulPlacementProduct } from "./garment-map.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
@@ -151,12 +151,16 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       return spec;
     }).filter((area): area is PrintArea => area !== null);
     const wholesale = priceCents;
+    const color = text(raw.color, "Default");
     return {
       id: text(raw.id),
       productId,
       name: text(raw.name, "Variant"),
       size: text(raw.size, "One size"),
-      color: text(raw.color, "Default"),
+      color,
+      // The same colour key the sandbox and synced pieces carry, so size pickers and the
+      // bag can tell colours apart on every printer.
+      colorCode: colorCodeFor(color),
       colorHex: text(raw.color_code, "#111111"),
       wholesaleCents: wholesale,
       retailCents: wholesale == null ? null : applyMarkup(wholesale, markup),
