@@ -37,6 +37,7 @@ import {
   type DesignRow,
 } from "./shared.server.ts";
 import type { DesignSpot } from "./models.ts";
+import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 
 function printerNow(): PrinterId {
   return activePrinter(readPodMode(process.env));
@@ -125,6 +126,9 @@ type SaveInput = {
    * than one picture.
    */
   spots?: unknown;
+  /** The listing's description and tags. Left out, a saved piece keeps the ones it had. */
+  blurb?: unknown;
+  tags?: unknown;
 };
 
 /** Stores one print file for a spot and returns its id. */
@@ -219,6 +223,14 @@ export async function saveDesign(
     }
   }
   const layersJson = JSON.stringify(layers);
+  const blurb =
+    input.blurb === undefined
+      ? (existing?.blurb ?? "")
+      : String(input.blurb ?? "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, DESCRIPTION_MAX);
+  const tagsJson = input.tags === undefined ? (existing?.tags_json ?? "[]") : JSON.stringify(cleanTags(input.tags));
   const spotsJson =
     extraSpots.length > 0
       ? JSON.stringify([
@@ -267,6 +279,8 @@ export async function saveDesign(
         print_file_id = ${printFileId},
         mockup_url = ${mockup},
         retail_cents = ${retailCents},
+        blurb = ${blurb},
+        tags_json = ${tagsJson},
         updated_at = now()
       where id = ${existing.id} and user_id = ${userId}
     `;
@@ -280,12 +294,14 @@ export async function saveDesign(
       id, user_id, collection_id, title, slug, status, product_id, template_id, provider,
       provider_catalog_id, provider_variant_id, product_name, product_type,
       variant_id, variant_label, color_name, color_hex, size_label, placement, technique,
-      layers_json, spots_json, garment_json, print_file_id, mockup_url, retail_cents, currency
+      layers_json, spots_json, garment_json, print_file_id, mockup_url, retail_cents, currency,
+      blurb, tags_json
     ) values (
       ${id}, ${userId}, ${input.collectionId || null}, ${title}, ${slug}, 'draft', ${templateId}, ${templateId}, ${printer},
       ${catalogId}, ${variant.id}, ${product.name}, ${product.type},
       ${variant.id}, ${variant.name}, ${variant.color}, ${variant.colorHex}, ${variant.size}, ${placement.placement}, ${placement.technique},
-      ${layersJson}, ${spotsJson}, ${garmentJson}, ${printFileId}, ${mockup}, ${retailCents}, 'USD'
+      ${layersJson}, ${spotsJson}, ${garmentJson}, ${printFileId}, ${mockup}, ${retailCents}, 'USD',
+      ${blurb}, ${tagsJson}
     )
   `;
   const saved = await ownedDesign(sql, userId, id);

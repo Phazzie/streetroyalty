@@ -88,6 +88,7 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "root_id: text",
   ],
   "designs": [
+    "blurb: text",
     "collection_id: text",
     "color_hex: text",
     "color_name: text",
@@ -112,6 +113,7 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "slug: text",
     "spots_json: text",
     "status: text",
+    "tags_json: text",
     "technique: text",
     "template_id: text",
     "title: text",

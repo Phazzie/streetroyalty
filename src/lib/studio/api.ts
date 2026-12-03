@@ -80,6 +80,8 @@ export const savePiece = createServerFn({ method: "POST" })
       mockupUrl: data.mockupUrl ? String(data.mockupUrl) : null,
       garment: data.garment,
       spots: data.spots,
+      blurb: data.blurb,
+      tags: data.tags,
     });
   });
 

@@ -67,7 +67,7 @@ function RackPage() {
       rack,
       active,
       (piece) =>
-        `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle}`,
+        `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle} ${piece.tags.join(" ")}`,
     );
   }, [pieces, query, terms]);
 

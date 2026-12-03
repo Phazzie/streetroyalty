@@ -11,6 +11,7 @@ import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { luminance } from "../color.ts";
 import { FONTS } from "./fonts.ts";
 import { inksFor, matchGarmentColor, parseOp, STAMPS, type ChatOp } from "./chat.ts";
+import { textFit } from "./preflight.ts";
 
 export type IdeaPiece = Pick<
   PieceCard,
@@ -428,6 +429,34 @@ function saturation(hex: string): number {
   return max === 0 ? 0 : (max - Math.min(r, g, b)) / max;
 }
 
+/**
+ * A house look's words sized for the spot: on a narrow spot, such as a jogger leg, a
+ * line set for a chest would be squeezed thin, so it comes down to a size that fits.
+ */
+function fitToSpot(op: ChatOp, spot: string, area: SpotArea | undefined): ChatOp {
+  if (op.op !== "add_text" || !area) return op;
+  const scale = op.scale ?? 1;
+  const fit = textFit(
+    {
+      id: "fit",
+      type: "text",
+      text: op.text,
+      font: op.font ?? "Anton",
+      color: op.color ?? "#ffffff",
+      x: 0.5,
+      y: op.y ?? 0.5,
+      scale,
+      rotation: 0,
+      ...(op.arc ? { arc: op.arc } : {}),
+      ...(op.tracking ? { tracking: op.tracking } : {}),
+      ...(op.outline ? { outline: op.outline } : {}),
+    },
+    { placement: spot, widthIn: area.widthIn, heightIn: area.heightIn, dpi: 150 },
+  );
+  const fits = 0.85;
+  return fit.squeeze >= fits ? op : { ...op, scale: Math.max(0.15, Math.round(scale * (fit.squeeze / fits) * 100) / 100) };
+}
+
 /** Pieces for free cards: the picked one, else house pieces first and then any others. */
 function housePieces(pieces: readonly IdeaPiece[], pieceId: string): IdeaPiece[] {
   const usable = designable(pieces);
@@ -459,6 +488,7 @@ export function houseIdeas(
     const piece = shelf[turn % shelf.length]!;
     const color = pickColor(piece, Math.floor(turn / shelf.length) + index);
     const spot = piece.spots[0]!.placement;
+    const { area } = spotArea(piece, spot);
     const words = own || look.words;
     // With a picture to draw, the words move down to make room for it.
     const ops = look
@@ -468,7 +498,8 @@ export function houseIdeas(
           ? { ...op, y: Math.min(0.85, (op.y ?? 0.4) + 0.35), scale: (op.scale ?? 1) * 0.7 }
           : op,
       )
-      .filter((op) => !(picture && op.op === "add_stamp"));
+      .filter((op) => !(picture && op.op === "add_stamp"))
+      .map((op) => fitToSpot(op, spot, area));
     cards.push({
       id: `house-${turn}-${piece.id}`,
       title: clip(look.title(words), 40),
@@ -476,7 +507,7 @@ export function houseIdeas(
       piece: { id: piece.id, name: piece.name, shape: piece.shape },
       color,
       placement: spot,
-      ...spotArea(piece, spot),
+      ...(area ? { area } : {}),
       ops,
       art: picture
         ? { op: "make_art", spot, idea: picture, style: "ink", y: 0.36, scale: 1.1 }

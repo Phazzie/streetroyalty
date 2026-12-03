@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Studio } from "@/components/studio/use-studio";
+import { issuesVerdict, type DesignIssue } from "@/lib/studio/design-check";
 import {
   houseIdeas,
   landingOps,
@@ -51,17 +52,44 @@ const tee: IdeaPiece = {
   spots: [{ placement: "front", title: "Front", extraCents: 0 }],
 };
 
+const OFF_CENTRE: DesignIssue = {
+  id: "off-centre:front",
+  kind: "off-centre",
+  level: "warn",
+  spot: "front",
+  title: "Not centred",
+  say: "The design sits 2 inches left of centre, so it will look crooked when it's worn.",
+  fix: { label: "Centre it", ops: [{ op: "edit", layer: "t1", x: 0.5 }] },
+  by: "rules",
+};
+
 /** Just the parts of the studio the landing touches. */
-function fakeStudio(ready: boolean) {
+function fakeStudio(ready: boolean, issues: DesignIssue[] = []) {
   const studio = {
     chat: {
       ready,
-      applyDesignOps: vi.fn(async () => ({ changed: 1, skipped: [] })),
+      applyDesignOps: vi.fn(async () => ({ changed: 1, skipped: [] as string[] })),
       drawArt: vi.fn(async () => null as string | null),
     },
     actions: { addArt: vi.fn() },
-    keep: { title: "Night shift tee", setTitle: vi.fn(), onPublish: vi.fn(async () => undefined) },
-    status: { busy: false, note: "" },
+    keep: {
+      title: "Night shift tee",
+      setTitle: vi.fn(),
+      onPublish: vi.fn(async () => undefined),
+      blurb: "",
+      setBlurb: vi.fn(),
+      tags: [] as string[],
+      setTags: vi.fn(),
+      plainListing: { name: "Night shift tee", description: "Plain words.", tags: ["tee"] },
+    },
+    status: { busy: false, note: "", setNote: vi.fn() },
+    check: {
+      verdict: issuesVerdict(issues),
+      printOverride: false,
+      setPrintOverride: vi.fn(),
+      spotsChecked: [{ placement: "front", title: "Front", layers: [{ id: "t1" }] }],
+    },
+    lookOver: { issues, verdict: "", looked: false, looking: false, note: "", run: vi.fn(async () => undefined) },
   };
   return studio as typeof studio & Studio;
 }
@@ -170,6 +198,39 @@ describe("the bar above a landed look", () => {
       kind: "idea",
       card: { id: card!.id },
     });
-    expect(screen.queryByRole("button", { name: /Publish it|Draw the picture/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Publish it|Draw the picture|look it over/ })).toBeNull();
+  });
+  it("lists what will print badly, and one tap puts the fix on as one undo step", async () => {
+    const [card] = houseIdeas([tee], "NO SLEEP");
+    const studio = fakeStudio(true, [OFF_CENTRE]);
+    render(<LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
+    expect(screen.getByText("One thing to look at before it goes up.")).toBeTruthy();
+    expect(screen.getByText(/2 inches left of centre/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Centre it →" })));
+    expect(studio.chat.applyDesignOps).toHaveBeenCalledTimes(1);
+    expect(studio.chat.applyDesignOps).toHaveBeenCalledWith(OFF_CENTRE.fix!.ops);
+    expect(studio.status.setNote).toHaveBeenCalledWith("Centre it: done. Undo puts it back.");
+  });
+
+  it("lets a failed check be published over right here, without the full studio", () => {
+    const [card] = houseIdeas([tee], "NO SLEEP");
+    const fail: DesignIssue = { ...OFF_CENTRE, id: "contrast:front:t1", kind: "contrast", level: "fail", title: "Words disappear" };
+    const studio = fakeStudio(true, [fail]);
+    render(<LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Publish anyway/ }));
+    expect(studio.check.setPrintOverride).toHaveBeenCalledWith(true);
+  });
+
+  it("has Claude look it over for a signed-in designer, and keeps the listing a tap away", () => {
+    const [card] = houseIdeas([tee], "NO SLEEP");
+    const studio = fakeStudio(true);
+    render(<LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
+    expect(screen.getByText("Clean. It prints the way it looks.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Look it over · 1 AI ask/ }));
+    expect(studio.lookOver.run).toHaveBeenCalled();
+    expect(screen.getByText(/draft ready/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Mine." } });
+    expect(studio.keep.setBlurb).toHaveBeenCalledWith("Mine.");
+    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).placeholder).toBe("Plain words.");
   });
 });

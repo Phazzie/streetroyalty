@@ -1,4 +1,5 @@
-import { PreflightPanel } from "@/components/studio/preflight-panel";
+import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
+import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
         Name
       </label>
       <Input id="piece-title" value={title} onChange={(event) => setTitle(event.target.value)} />
+      <div className="mt-3">
+        <ListingFields studio={studio} />
+      </div>
       {aop ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {product?.placements.map((item) => (
@@ -123,20 +127,22 @@ export function PiecePanel({ studio }: { studio: Studio }) {
   );
 }
 
-/** Whether the piece prints well, and the say-so to publish anyway. */
+/** What will print badly, each with its fix, Claude's look, and the say-so to publish anyway. */
 export function PrintCheckPanel({ studio }: { studio: Studio }) {
-  const { checks, verdict, printOverride, setPrintOverride } = studio.check;
+  const { verdict } = studio.check;
+  const { issues } = studio.lookOver;
   const { product, aop } = studio.blank;
+  const closed = aop && product && !canOrderProduct(product.id);
   return (
     <Panel title="Print check">
-      <PreflightPanel
-        checks={checks}
-        verdict={verdict}
-        override={printOverride}
-        onOverride={setPrintOverride}
-        notPrintingYet={aop && product && !canOrderProduct(product.id) ? AOP_ORDER_CLOSED : undefined}
-        scope={aop ? "These checks cover your logo layers. The panels print from the print sheets." : undefined}
-      />
+      <p className="mb-2 text-sm text-muted">
+        {closed
+          ? `These checks cover the chest logo only. ${AOP_ORDER_CLOSED}`
+          : `${aop ? "These checks cover your logo layers. The panels print from the print sheets. " : ""}${verdictLine(verdict, issues.length)}`}
+      </p>
+      <IssueList issues={issues} studio={studio} />
+      <PublishAnyway studio={studio} />
+      <LookOverButton studio={studio} className="mt-3" />
     </Panel>
   );
 }
