@@ -42,6 +42,9 @@ function MePage() {
       <h1 className="mt-3 font-display text-4xl leading-none">Your name on the rack</h1>
       {user ? (
         <nav aria-label="Your account" className="mt-4 flex flex-wrap items-center gap-2">
+          <Link to="/store" className="chip chip-on inline-flex min-h-11 items-center">
+            Your store
+          </Link>
           <Link to="/gallery" className="chip inline-flex min-h-11 items-center">
             Saved pieces
           </Link>
