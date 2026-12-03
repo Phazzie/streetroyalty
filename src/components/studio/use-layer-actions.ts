@@ -102,7 +102,11 @@ export function useLayerActions({
     const layer = layers.find((item) => item.id === id);
     if (!layer || layers.length >= MAX_LAYERS) return;
     const copyId = newId(layer.type === "text" ? "text" : "img");
-    if (layer.type === "image") originals.current.set(copyId, originals.current.get(id) ?? layer.src);
+    if (layer.type === "image") {
+      originals.current.set(copyId, originals.current.get(id) ?? layer.src);
+      const known = design.bases.current.get(id);
+      if (known) design.bases.current.set(copyId, new Map(known));
+    }
     const twin = twinOf(layer, copyId);
     setLayers((current) => insertAfter(current, id, twin));
     setSelected(copyId);

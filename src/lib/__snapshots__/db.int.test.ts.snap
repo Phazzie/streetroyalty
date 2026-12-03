@@ -63,6 +63,13 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "order_id: text",
     "user_id: text",
   ],
+  "clean_results": [
+    "created_at: timestamp with time zone",
+    "data: text",
+    "id: text",
+    "mime: text",
+    "user_id: text",
+  ],
   "collections": [
     "created_at: timestamp with time zone",
     "id: text",

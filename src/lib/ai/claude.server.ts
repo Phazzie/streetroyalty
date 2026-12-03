@@ -42,16 +42,46 @@ function client(apiKey: string): Anthropic {
 
 export type ClaudeMessage = { role: "user" | "assistant"; content: string };
 
+/** A picture Claude looks at, as base64 without the data: prefix. */
+export type ClaudeImage = { mediaType: "image/png" | "image/jpeg" | "image/webp"; data: string };
+
 export type ClaudeAsk = {
   /** The standing instructions. Kept identical between calls so they are cached. */
   system: string;
   messages: ClaudeMessage[];
+  /** Pictures shown with the last message. Keep them under 1000 pixels a side; each costs about 1,600 tokens. */
+  images?: ClaudeImage[];
   /** Room for thinking and the answer together. */
   maxTokens?: number;
   effort?: "low" | "medium" | "high";
 };
 
 export type ClaudeAnswer = { text: string; microUsd: number };
+
+/**
+ * What a picture is held at, in the characters the hold counts in (three per token).
+ * Claude bills a picture by its pixels, at most about 1,600 tokens once it is under
+ * 1,568 pixels a side, so 2,000 tokens is a safe ceiling.
+ */
+const IMAGE_CHARS = 2000 * 3;
+
+function withImages(messages: ClaudeMessage[], images: ClaudeImage[]): Anthropic.MessageParam[] {
+  if (images.length === 0) return messages;
+  return messages.map((message, index) =>
+    index === messages.length - 1
+      ? {
+          role: message.role,
+          content: [
+            ...images.map((image) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: image.mediaType, data: image.data },
+            })),
+            { type: "text" as const, text: message.content },
+          ],
+        }
+      : message,
+  );
+}
 
 /** One call to Claude. Null when there is no key, the day's budget is spent, or the call fails. */
 export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
@@ -60,7 +90,11 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const messages = ask.messages.filter((message) => message.content.trim());
   if (messages.length === 0 || messages.at(-1)?.role !== "user") return null;
   const maxTokens = ask.maxTokens ?? 4000;
-  const inputChars = ask.system.length + messages.reduce((sum, message) => sum + message.content.length, 0);
+  const images = (ask.images ?? []).slice(0, 4);
+  const inputChars =
+    ask.system.length +
+    messages.reduce((sum, message) => sum + message.content.length, 0) +
+    images.length * IMAGE_CHARS;
   const hold = maxCostMicroUsd(inputChars, maxTokens);
   // One clock for the hold and its settlement, so a call that spans midnight settles the day it was held on.
   const now = new Date();
@@ -73,7 +107,7 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       model: CLAUDE_MODEL,
       max_tokens: maxTokens,
       system: [{ type: "text", text: ask.system, cache_control: { type: "ephemeral" } }],
-      messages,
+      messages: withImages(messages, images),
       output_config: { effort: ask.effort ?? "low" },
     });
     const microUsd = costMicroUsd(response.usage);

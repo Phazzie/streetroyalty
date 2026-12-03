@@ -511,3 +511,60 @@ input[type="range"] {
     width: 100%;
   }
 }
+
+/* Clean it up: a checkerboard so see-through parts read as see-through, a scanning sweep while it works, and a reveal. */
+.clean-checker {
+  background-color: #f4f1ea;
+  background-image:
+    linear-gradient(45deg, #ddd6ca 25%, transparent 25%),
+    linear-gradient(-45deg, #ddd6ca 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ddd6ca 75%),
+    linear-gradient(-45deg, transparent 75%, #ddd6ca 75%);
+  background-size: 14px 14px;
+  background-position:
+    0 0,
+    0 7px,
+    7px -7px,
+    -7px 0;
+}
+
+.clean-sweep {
+  background: repeating-linear-gradient(
+    115deg,
+    transparent 0 14px,
+    color-mix(in srgb, var(--color-accent-fg) 16%, transparent) 14px 22px
+  );
+  background-size: 200% 100%;
+  animation: clean-sweep 900ms linear infinite;
+}
+
+@keyframes clean-sweep {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -52px 0;
+  }
+}
+
+.clean-reveal {
+  animation: clean-reveal 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes clean-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+    filter: blur(6px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clean-sweep,
+  .clean-reveal {
+    animation: none;
+  }
+}

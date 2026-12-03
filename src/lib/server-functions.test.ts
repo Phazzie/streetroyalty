@@ -87,8 +87,10 @@ describe("server functions", () => {
     expect(Object.keys(OPEN).filter((name) => !names.has(name))).toEqual([]);
   });
 
-  it("refuses a signed-out caller on every route that spends on xAI", () => {
+  it("refuses a signed-out caller on every route that spends on xAI, Claude or Recraft", () => {
     const paid = [
+      "cleanUpArt",
+      "lookAtArt",
       "generateArt",
       "generateLook",
       "suggestLines",
