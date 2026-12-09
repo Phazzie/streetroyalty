@@ -96,7 +96,8 @@ The build writes Vercel's output format, so a Vercel project linked to this repo
 
    - Printful: `POST https://your-domain/api/webhooks/printful`  
      Events: `order_created`, `order_updated`, `order_failed`, `order_canceled`, `order_put_hold`, `shipment_sent`, `shipment_delivered`, `shipment_canceled`, `mockup_task_finished`.  
-     Put the hex secret in `PRINTFUL_WEBHOOK_SECRET`.
+     **Connect webhooks** keeps Printful's new key in the database, so nothing needs copying. If you register by hand, put the hex secret in `PRINTFUL_WEBHOOK_SECRET`.  
+     After rolling back to a version older than the saved key, press **Connect webhooks** again: older versions only read `PRINTFUL_WEBHOOK_SECRET`.
    - Stripe: `POST https://your-domain/api/webhooks/stripe`  
      Event: `checkout.session.completed` (and `checkout.session.async_payment_succeeded` if you use delayed methods).  
      Put the signing secret in `STRIPE_WEBHOOK_SECRET`.

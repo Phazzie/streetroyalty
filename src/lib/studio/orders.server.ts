@@ -1,5 +1,5 @@
 import { sendOrderMail, sendShopAlert } from "../email/order-mail.server.ts";
-import { getSql, type Sql } from "../db.ts";
+import { dbSource, getSql, type Sql } from "../db.ts";
 import {
   CLAIMABLE,
   CLAIM_HOLD_MS,
@@ -500,17 +500,35 @@ export async function connectWebhooks(userId: string) {
   const config = readStudioConfig();
   const url = `${origin()}/api/webhooks/printful`;
   if (config.podMode === "sandbox") {
-    return { url, mode: "sandbox" as const, events: [] as string[], saved: false };
+    return { url, mode: "sandbox" as const, events: [] as string[], saved: false, lasting: false };
   }
+  // Reach the database before asking Printful for a new key, so a database that is down
+  // fails here, while Printful still holds the key the site already knows.
+  const sql = await getSql();
   const registration = await getPodProvider().registerWebhooks(url);
+  // When Printful answered: two presses that overlap keep the key from the later answer.
+  const answeredAt = new Date().toISOString();
   // Kept by the site itself, so nobody copies it into Vercel, and never sent to the browser.
   const secret = registration.secretHex?.trim();
-  if (secret) {
-    const sql = await getSql();
-    await sql`
-      insert into app_secrets (name, value) values (${PRINTFUL_WEBHOOK_SECRET_ROW}, ${secret})
-      on conflict (name) do update set value = excluded.value, updated_at = now()
-    `;
+  if (!secret) {
+    // Printful moved to a new key without saying what it is, so the saved one is stale.
+    // Drop it, so PRINTFUL_WEBHOOK_SECRET in Vercel (or nothing) decides instead.
+    await sql`delete from app_secrets where name = ${PRINTFUL_WEBHOOK_SECRET_ROW}`;
+    return { url, mode: "live" as const, events: registration.events, saved: false, lasting: false };
   }
-  return { url, mode: "live" as const, events: registration.events, saved: Boolean(secret) };
+  try {
+    await sql`
+      insert into app_secrets (name, value, updated_at)
+      values (${PRINTFUL_WEBHOOK_SECRET_ROW}, ${secret}, ${answeredAt}::timestamptz)
+      on conflict (name) do update set value = excluded.value, updated_at = excluded.updated_at
+      where app_secrets.updated_at < excluded.updated_at
+    `;
+  } catch (error) {
+    console.error("[printful] could not save the webhook key", error);
+    throw new Error(
+      "Printful gave a new signing key but the site could not save it. Press Connect webhooks again.",
+    );
+  }
+  // Without DATABASE_URL the key lives in memory and is gone when the site restarts.
+  return { url, mode: "live" as const, events: registration.events, saved: true, lasting: dbSource === "neon" };
 }

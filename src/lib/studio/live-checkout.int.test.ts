@@ -340,6 +340,8 @@ describe("going live with a design", () => {
       url: "https://streetroyalty.com/api/webhooks/printful",
       events: expect.any(Array),
       saved: true,
+      // Tests run without DATABASE_URL, so the key would not outlive a restart.
+      lasting: false,
     });
     // The signing key stays on the server.
     expect(JSON.stringify(connected)).not.toContain("abcdef0123456789");
@@ -363,6 +365,44 @@ describe("going live with a design", () => {
     // Registering again gives Printful a new key, so the saved one wins over an older one in Vercel.
     process.env.PRINTFUL_WEBHOOK_SECRET = "older-key-from-vercel";
     expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(200);
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "older-key-from-vercel"))).status).toBe(401);
+  });
+
+  it("forgets a saved key when Printful moves to a new one without sending it", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    process.env.PRINTFUL_WEBHOOK_SECRET = "key-from-vercel";
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+
+    server.use(http.post("https://api.printful.com/v2/webhooks", () => HttpResponse.json({ data: {} })));
+    expect(await connectWebhooks("ada")).toMatchObject({ mode: "live", saved: false });
+    expect(await printfulWebhookSecret()).toBe("key-from-vercel");
+  });
+
+  it("keeps the key from the later answer when two presses overlap", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    const sql = await getSql();
+    // A press that Printful answered after this one has already saved its key.
+    await sql`insert into app_secrets (name, value, updated_at) values ('printful_webhook', 'later-key', now() + interval '1 minute')`;
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("later-key");
+  });
+
+  it("says to press again when Printful's new key can't be saved", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    const sql = await getSql();
+    await sql`alter table app_secrets rename to app_secrets_away`;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(connectWebhooks("ada")).rejects.toThrow(/Press Connect webhooks again/);
+    } finally {
+      quiet.mockRestore();
+      await sql`alter table app_secrets_away rename to app_secrets`;
+    }
   });
 });
 

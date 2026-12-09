@@ -22,6 +22,7 @@ function OrdersPage() {
   const sessionId = Route.useSearch().session_id ?? "";
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [note, setNote] = useState("");
+  const [linking, setLinking] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
@@ -67,22 +68,27 @@ function OrdersPage() {
             </Link>
             <Button
               variant="ghost"
+              disabled={linking}
               onClick={() => {
+                setLinking(true);
                 void linkWebhooks()
                   .then((result) => {
                     setNote(
                       result.mode === "sandbox"
                         ? `Sandbox mode. When you go live, point Printful at ${result.url}`
-                        : result.saved
-                          ? `Connected. Printful will post to ${result.url}, and the site keeps the key it signs with.`
-                          : `Printful will post to ${result.url}, but it sent no signing key. Press Connect webhooks again.`,
+                        : !result.saved
+                          ? `Printful will post to ${result.url}, but it sent no signing key. Press Connect webhooks again.`
+                          : result.lasting
+                            ? `Connected. Printful will post to ${result.url}, and the site keeps the key it signs with.`
+                            : `Connected, but with no database set the key is forgotten when the site restarts.`,
                     );
                   })
                   .catch((reason: unknown) =>
                     setNote(
                       reason instanceof Error ? reason.message : "Could not register webhooks.",
                     ),
-                  );
+                  )
+                  .finally(() => setLinking(false));
               }}
             >
               Connect webhooks
