@@ -26,3 +26,11 @@ export const clearAiBudget = createServerFn({ method: "POST" })
     const { removeAiBudget } = await import("./budgets.server.ts");
     return removeAiBudget(context.userId, data.email);
   });
+
+export const vouchAiBudget = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { email?: string }) => ({ email: String(input?.email ?? "") }))
+  .handler(async ({ data, context }) => {
+    const { vouchForEmail } = await import("./budgets.server.ts");
+    return vouchForEmail(context.userId, data.email);
+  });

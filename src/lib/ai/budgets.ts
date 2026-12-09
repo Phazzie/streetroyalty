@@ -12,6 +12,11 @@ export type AiBudgetRow = {
   allowedUsd: number;
   /** Null when today's spend can't be read. */
   spentTodayUsd: number | null;
+  /**
+   * account: no account uses this email yet. unproven: one does, but its email isn't proven,
+   * so the budget doesn't count for it yet. proven: the budget counts.
+   */
+  account: "none" | "unproven" | "proven";
 };
 
 export type AiBudgetBoard = {

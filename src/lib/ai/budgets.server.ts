@@ -42,6 +42,15 @@ async function assertRunsShop(userId: string): Promise<void> {
 
 const toUsd = (micro: number) => Math.round(micro / 10_000) / 100;
 
+async function accountState(email: string): Promise<AiBudgetRow["account"]> {
+  const sql = await getSql();
+  const rows = await sql<{ verified: boolean | null }>`
+    select "emailVerified" as verified from "user" where lower(email) = ${email}
+  `;
+  if (rows.length === 0) return "none";
+  return rows.some((row) => row.verified === true) ? "proven" : "unproven";
+}
+
 /** What a person with this email has spent on Claude today, across their proven accounts. */
 async function spentByEmail(email: string, now: Date): Promise<number | null> {
   const sql = await getSql();
@@ -83,6 +92,7 @@ export async function listAiBudgets(userId: string, now = new Date()): Promise<A
       source: named.source,
       allowedUsd: toUsd(personCapForEmail(email, env, saved)),
       spentTodayUsd: spent == null ? null : toUsd(spent),
+      account: await accountState(email),
     });
   }
   return {
@@ -114,5 +124,23 @@ export async function removeAiBudget(userId: string, email: string): Promise<AiB
   await assertRunsShop(userId);
   const sql = await getSql();
   await sql`delete from ai_budgets where email = ${budgetEmail(email)}`;
+  return listAiBudgets(userId);
+}
+
+/**
+ * A shop admin vouches that the account using this email really is that person, which
+ * proves the email the way a confirmation email would. For someone who signed up with a
+ * password before the site could send mail. Only an account that already exists is touched.
+ */
+export async function vouchForEmail(userId: string, email: string): Promise<AiBudgetBoard> {
+  await assertRunsShop(userId);
+  const address = budgetEmail(email);
+  const sql = await getSql();
+  const rows = await sql<{ id: string }>`
+    update "user" set "emailVerified" = true, "updatedAt" = now()
+    where lower(email) = ${address} and "emailVerified" is not true
+    returning id
+  `;
+  console.info("ai budget vouched", { accounts: rows.length });
   return listAiBudgets(userId);
 }

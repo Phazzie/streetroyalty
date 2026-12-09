@@ -2,7 +2,8 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askClaude } from "./claude.server.ts";
 import { AI_BUDGETS_ONLY } from "./budgets.ts";
-import { listAiBudgets, removeAiBudget, saveAiBudget } from "./budgets.server.ts";
+import { listAiBudgets, removeAiBudget, saveAiBudget, vouchForEmail } from "./budgets.server.ts";
+import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { claudeMessage } from "../../test/fixtures/anthropic.ts";
 import { server } from "../../test/msw/server.ts";
@@ -57,9 +58,9 @@ describe("the AI budgets page", () => {
     expect(board.siteDailyUsd).toBe(1);
     expect(board.usualUsd).toBe(0.1);
     expect(board.people).toEqual([
-      { email: "ana@example.com", dailyUsd: 0.5, source: "page", allowedUsd: 0.5, spentTodayUsd: 0.01 },
-      { email: "bo@example.com", dailyUsd: 2, source: "setting", allowedUsd: 1, spentTodayUsd: 0 },
-      { email: "cy@example.com", dailyUsd: 4, source: "list", allowedUsd: 1, spentTodayUsd: 0 },
+      { email: "ana@example.com", dailyUsd: 0.5, source: "page", allowedUsd: 0.5, spentTodayUsd: 0.01, account: "proven" },
+      { email: "bo@example.com", dailyUsd: 2, source: "setting", allowedUsd: 1, spentTodayUsd: 0, account: "none" },
+      { email: "cy@example.com", dailyUsd: 4, source: "list", allowedUsd: 1, spentTodayUsd: 0, account: "none" },
     ]);
   });
 
@@ -77,5 +78,20 @@ describe("the AI budgets page", () => {
     await expect(saveAiBudget("owner", "ana@example.com", -1)).rejects.toThrow(/between/);
     await expect(saveAiBudget("owner", "ana@example.com", Number.NaN)).rejects.toThrow(/between/);
     expect((await listAiBudgets("owner")).people.filter((row) => row.source === "page")).toEqual([]);
+  });
+
+  it("lets an admin vouch for a password account, so its budget counts", async () => {
+    const sql = await getSql();
+    await sql`insert into "user" ("id", "name", "email", "emailVerified") values ('chey', 'chey', 'chey@example.com', false)`;
+    await saveAiBudget("owner", "chey@example.com", 0.2);
+    expect((await listAiBudgets("owner")).people.find((row) => row.email === "chey@example.com")?.account).toBe("unproven");
+    // Unproven, so only the usual share.
+    expect(await callsUntilRefused("chey")).toBe(13);
+
+    await expect(vouchForEmail("ana", "chey@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
+    const board = await vouchForEmail("owner", "CHEY@example.com");
+    expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
+    // The rest of her $0.20: 25 calls in all.
+    expect(await callsUntilRefused("chey")).toBe(12);
   });
 });

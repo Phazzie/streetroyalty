@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { aiBudgets, clearAiBudget, setAiBudget } from "@/lib/ai/budgets-api";
+import { aiBudgets, clearAiBudget, setAiBudget, vouchAiBudget } from "@/lib/ai/budgets-api";
 import { AI_BUDGETS_ONLY, type AiBudgetBoard, type AiBudgetRow } from "@/lib/ai/budgets";
 
 type Phase =
@@ -83,6 +83,20 @@ export function AiBudgetsBoard() {
     }
   }
 
+  async function vouch(row: AiBudgetRow) {
+    setBusy(true);
+    setSaid("");
+    try {
+      const board = await vouchAiBudget({ data: { email: row.email } });
+      setPhase({ name: "open", board });
+      setSaid(`${row.email} is marked as theirs. Their budget counts from their next request.`);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (phase.name === "loading") return <p className="text-muted">Loading…</p>;
   if (phase.name === "closed") return <p className="empty-state">{AI_BUDGETS_ONLY}</p>;
   if (phase.name === "error") return <p className="empty-state">{phase.message}</p>;
@@ -150,12 +164,28 @@ export function AiBudgetsBoard() {
                   {row.allowedUsd < row.dailyUsd ? ` (held to ${dollars(row.allowedUsd)} by the site's daily budget)` : ""}
                   {row.spentTodayUsd != null ? ` · used ${dollars(row.spentTodayUsd)} today` : ""}
                 </p>
+                {row.account === "none" ? (
+                  <p className="text-sm text-muted">No account uses this email yet.</p>
+                ) : null}
+                {row.account === "unproven" ? (
+                  <p className="text-sm">
+                    Not counting yet: this account signed up with a password and its email isn't proven. If you know
+                    the account is really theirs, mark it.
+                  </p>
+                ) : null}
               </div>
-              {row.source === "page" ? (
-                <Button variant="ghost" disabled={busy} onClick={() => void remove(row)}>
-                  Remove
-                </Button>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {row.account === "unproven" ? (
+                  <Button variant="ghost" disabled={busy} onClick={() => void vouch(row)}>
+                    It's really theirs
+                  </Button>
+                ) : null}
+                {row.source === "page" ? (
+                  <Button variant="ghost" disabled={busy} onClick={() => void remove(row)}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
