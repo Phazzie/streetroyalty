@@ -11,6 +11,7 @@ import {
   processPrintfulWebhook,
   processStripeWebhook,
   purchasedLineKeys,
+  recordPaidTax,
   settleCardPayment,
   statusesThatCanBecome,
   type FulfillmentOrder,
@@ -401,6 +402,7 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
     id: string;
   }>`select id from orders where id = ${session.orderId} and user_id = ${userId}`;
   if (!rows[0]) throw new Error("Order not found.");
+  await recordPaidTax(dbStore(sql), session.orderId, session);
   const result = await settleCardPayment(dbStore(sql), getPodProvider(), {
     orderId: session.orderId,
     paid: session.paid,

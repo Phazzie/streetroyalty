@@ -480,7 +480,23 @@ describe("sales tax with Stripe Tax", () => {
     await receiveStripeWebhook(paid.raw, paid.signature);
 
     expect(printful.confirms).toEqual([]);
-    expect(await order(orderId)).toMatchObject({ status: "needs_review", tax_cents: 0 });
+    // Held for a refund, and the refund note shows the tax that was really taken.
+    expect(await order(orderId)).toMatchObject({ status: "needs_review", tax_cents: TAX });
+  });
+
+  it("keeps the tax on an order that was canceled before the buyer paid", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'canceled' where id = ${orderId}`;
+    const paid = stripeEvent({ id: "evt_late", orderId, amountCents: TOTAL + TAX, taxCents: TAX });
+
+    await receiveStripeWebhook(paid.raw, paid.signature);
+
+    expect(printful.confirms).toEqual([]);
+    expect(await order(orderId)).toMatchObject({ status: "needs_review", tax_cents: TAX });
   });
 
   it("charges no tax until Stripe Tax is set up, and asks Stripe once for a while", async () => {

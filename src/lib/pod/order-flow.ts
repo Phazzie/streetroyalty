@@ -238,8 +238,6 @@ export async function fulfillPaidOrder(
     // order is still unprinted, so the caller has to be able to come back.
     return { ok: false, reason: IN_PROGRESS };
   }
-  // Before the confirm, so the "order placed" email already shows the tax.
-  if (input.taxCents) await store.recordTax(input.orderId, input.taxCents);
   try {
     await provider.confirmOrder(providerOrderId);
   } catch (error) {
@@ -267,6 +265,21 @@ const HOLD_REASONS: Record<string, string> = {
  * and the order cannot print, it holds the order for a human instead of leaving
  * a charge with nothing on record.
  */
+/**
+ * Keeps the sales tax Stripe took on the order. Done as soon as a paid payment
+ * is seen, before printing or holding, so the "order placed" email, the buyer's
+ * orders page and a refund alert all show what was really charged, held or not.
+ */
+export async function recordPaidTax(
+  store: OrderStore,
+  orderId: string,
+  payment: { paid: boolean; taxCents?: number },
+): Promise<void> {
+  const tax = payment.taxCents;
+  if (!payment.paid || tax == null || !Number.isInteger(tax) || tax <= 0) return;
+  await store.recordTax(orderId, tax);
+}
+
 export async function settleCardPayment(
   store: OrderStore,
   provider: PodProvider,
@@ -405,6 +418,7 @@ export async function processStripeWebhook(args: {
     await args.store.recordEvent(event.id, "stripe", event.type);
     return { status: 200, body: { ignored: true } };
   }
+  await recordPaidTax(args.store, event.orderId, event);
   // A test-mode event must never confirm a real print order, and a real payment must
   // never land in a practice shop. Events that say which they are get checked.
   // Real Stripe events always say which mode they came from. Live takes only live events,
