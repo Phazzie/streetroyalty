@@ -38,6 +38,7 @@ import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
+import { emailAndPasswordOptions, emailVerificationOptions } from "./account-mail.server";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { pgliteDialect } from "./pglite-dialect";
@@ -262,9 +263,12 @@ export const auth = betterAuth({
         ...GROK_PROVIDERS.map((p) => p.providerId),
         GATE_PROVIDER_ID,
       ],
-      // X's synthetic email is never "verified", so don't gate linking on the
-      // local user's email-verified state.
-      requireLocalEmailVerified: false,
+      // Only attach a Google/X sign-in to an existing account whose email is confirmed.
+      // Otherwise anyone could sign up with a password under someone else's email, wait for
+      // the real owner to "Continue with Google", and share their account (and its admin
+      // rights). Logging in again with the same provider is not linking, so X's synthetic,
+      // never-verified emails still sign in as before.
+      requireLocalEmailVerified: true,
     },
   },
 
@@ -272,10 +276,16 @@ export const auth = betterAuth({
   // (incl. the client's `/get-session`) skip the DB — this shrinks the "loading"
   // window and reduces auth flicker. See the `auth` skill for the full
   // flicker-prevention guidance (gate on `isPending`; SSR the session).
-  session: { cookieCache: { enabled: true, maxAge: 300 } },
+  // One minute, not five: a cached copy outlives a revoked session (a password reset signs
+  // every other device out) for at most this long.
+  session: { cookieCache: { enabled: true, maxAge: 60 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  // Confirmation and reset switch on with mail (see account-mail.server.ts).
+  ...(emailAndPasswordEnabled ? { emailAndPassword: emailAndPasswordOptions() } : {}),
+  ...(emailAndPasswordEnabled && emailVerificationOptions()
+    ? { emailVerification: emailVerificationOptions() }
+    : {}),
 
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
