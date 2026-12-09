@@ -2,21 +2,17 @@ import { getSql } from "../db.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
-import {
-  AOP_ORDER_CLOSED,
-  AOP_TECHNIQUE,
-  activePrinter,
-  canOrderProduct,
-  catalogIdFor,
-  catalogLookupId,
-  isAopProduct,
-  parseStoredGarment,
-  resolveTemplateId,
-} from "./garments.ts";
 import { canBuyDesign, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import type { CartLine } from "./models.ts";
-import { findVariant } from "./garment-bridge.ts";
+import {
+  activePrinter,
+  catalogIdFor,
+  catalogLookupId,
+  findVariant,
+  isPlacementBound,
+  resolveTemplateId,
+} from "./garment-bridge.ts";
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { pricePiece } from "../stores/price.server.ts";
 
@@ -27,20 +23,14 @@ function printerNow() {
 }
 
 /**
- * Refuses a piece the printer cannot make yet. A known all-over id stays closed
- * until its panel files exist. Anything else is ordered only when it is a
- * sandbox placement blank, or a Printful product the catalog sync found
+ * Refuses a piece the printer cannot make. A piece is ordered only when it is a
+ * house blank bound to the printer, or a Printful product the catalog sync found
  * printable. A bare catalog number is not enough.
  */
 async function assertOrderable(productId: string): Promise<void> {
-  const printer = printerNow();
-  const templateId = resolveTemplateId(productId) ?? productId;
-  if (isAopProduct(templateId) || isAopProduct(productId)) {
-    if (!canOrderProduct(templateId, printer)) throw new Error(AOP_ORDER_CLOSED);
-    return;
-  }
-  if (resolveTemplateId(productId)) {
-    if (!canOrderProduct(templateId, printer)) {
+  const templateId = resolveTemplateId(productId);
+  if (templateId) {
+    if (!isPlacementBound(printerNow(), templateId)) {
       throw new Error("This blank is not bound to the printer yet.");
     }
     return;
@@ -51,17 +41,10 @@ async function assertOrderable(productId: string): Promise<void> {
   if (!(await catalogPiece(productId))) throw new Error(PIECE_NOT_PRINTABLE);
   const product = await getPodProvider().getProduct(productId);
   const techniques = product.techniques.map((item) => item.key);
-  if (product.construction === "aop" || !isPrintfulPlacementProduct(productId, techniques)) {
-    throw new Error(AOP_ORDER_CLOSED);
-  }
+  if (!isPrintfulPlacementProduct(productId, techniques)) throw new Error(PIECE_NOT_PRINTABLE);
 }
 
-export async function addToCart(
-  userId: string,
-  designId: string,
-  variantId: string,
-  colorwayId = "",
-): Promise<void> {
+export async function addToCart(userId: string, designId: string, variantId: string): Promise<void> {
   const sql = await getSql();
   const rows = await sql<DesignRow>`select * from designs where id = ${designId}`;
   const design = rows[0];
@@ -83,11 +66,6 @@ export async function addToCart(
     throw new Error("Pick a size in this color.");
   }
   if (!variant.inStock) throw new Error("That size is out of stock right now. Pick another.");
-  const colorway = colorwayId
-    ? parseStoredGarment(design.garment_json)?.colorways.find((item) => item.id === colorwayId)
-    : undefined;
-  if (colorwayId && !colorway) throw new Error("That colorway is not on this piece.");
-  const label = colorway ? `${variant.name} · ${colorway.name}` : variant.name;
   const id = crypto.randomUUID();
   await sql`
     insert into cart_items (
@@ -95,7 +73,7 @@ export async function addToCart(
       template_id, provider, provider_catalog_id, provider_variant_id
     )
     values (
-      ${id}, ${userId}, ${design.id}, ${variant.id}, ${label}, 1, ${colorwayId},
+      ${id}, ${userId}, ${design.id}, ${variant.id}, ${variant.name}, 1, '',
       ${templateId}, ${printer}, ${catalogId}, ${variant.id}
     )
     on conflict (user_id, design_id, variant_id, colorway_id)
@@ -132,14 +110,13 @@ type CartJoin = DesignRow & {
   cart_id: string;
   cart_variant_id: string;
   cart_variant_label: string;
-  cart_colorway_id: string;
   quantity: number;
 };
 
 async function readCartRows(userId: string): Promise<CartJoin[]> {
   const sql = await getSql();
   return sql<CartJoin>`
-    select d.*, c.id as cart_id, c.variant_id as cart_variant_id, c.variant_label as cart_variant_label, c.colorway_id as cart_colorway_id, c.quantity
+    select d.*, c.id as cart_id, c.variant_id as cart_variant_id, c.variant_label as cart_variant_label, c.quantity
     from cart_items c
     join designs d on d.id = c.design_id
     where c.user_id = ${userId}
@@ -149,8 +126,7 @@ async function readCartRows(userId: string): Promise<CartJoin[]> {
 
 /**
  * The cart on its way to the printer, for pricing, shipping quotes and
- * checkout. A line the printer cannot make yet, such as an all-over piece
- * added before ordering closed, stops it here. The cart view reads
+ * checkout. A line the printer cannot make stops it here. The cart view reads
  * `readCartRows` so that line can still be seen and removed.
  */
 function rowTemplate(row: { template_id?: string | null; product_id: string }): string {
@@ -220,20 +196,8 @@ export async function priceCart(userId: string) {
     if (!variant.inStock) throw new Error(`${row.title} is out of stock in that size.`);
     const area =
       variant.printAreas.find((item) => item.placement === row.placement) ?? variant.printAreas[0];
-    const colorway = row.cart_colorway_id
-      ? parseStoredGarment(row.garment_json)?.colorways.find(
-          (item) => item.id === row.cart_colorway_id,
-        )
-      : undefined;
-    // The maker dropped or renamed the colorway after it went in the bag. Stop here, the
-    // way a size that is gone does, rather than charge for a colorway the order will not name.
-    if (row.cart_colorway_id && !colorway)
-      throw new Error(`${row.title} no longer comes in that colorway. Remove it and pick again.`);
-    const garment = isAopProduct(templateId) ? parseStoredGarment(row.garment_json) : null;
-    if (isAopProduct(templateId) && !garment)
-      throw new Error(`${row.title} lost its panels. Open it in the studio and save it again.`);
-    // A regular piece prints every spot that has art, each from its own file.
-    const spots = garment ? [] : designSpots(row);
+    // A piece prints every spot that has art, each from its own file.
+    const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
       throw new Error(`${row.title} is missing a print file. Open it in the studio and save it again.`);
     const files =
@@ -251,23 +215,18 @@ export async function priceCart(userId: string) {
     lines.push({
       designId: row.id,
       title: row.title,
+      productType: product.type,
       variantId: variant.id,
-      variantLabel: colorway ? `${variant.name} · ${colorway.name}` : variant.name,
+      variantLabel: variant.name,
       quantity: Number(row.quantity),
       unitCents: price.unitCents,
       makingCents: price.makingCents,
       makerId: row.user_id,
       files,
       placement: row.placement,
-      technique: garment ? AOP_TECHNIQUE : row.technique,
+      technique: row.technique,
       fileUrl: fileUrl(row.print_file_id),
       printArea: area,
-      // An all-over line prints every placement. Checkout turns this into one file per placement.
-      aop: garment
-        ? { garment, colorwayId: colorway?.id ?? null, logoFileId: row.print_file_id }
-        : undefined,
-      colorwayId: colorway?.id,
-      colorwayName: colorway?.name,
       templateId,
       provider: printer,
       providerCatalogId: catalogId,

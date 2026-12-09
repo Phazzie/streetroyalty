@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setAopOnSaleForTests } from "../pod/aop-printful.ts";
+import { beforeEach, describe, expect, it } from "vitest";
 import { getSql } from "../db.ts";
 import { addToCart, listCart } from "./cart.server.ts";
-import { getDesign, getShopDesign, publishDesign, saveDesign } from "./designs.server.ts";
+import { getShopDesign, publishDesign, saveDesign } from "./designs.server.ts";
 import { loadProduct } from "./shared.server.ts";
-import { defaultGarment } from "./garments.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { seedUser } from "../../test/seed.ts";
@@ -20,43 +18,6 @@ beforeEach(async () => {
 });
 
 describe("garment identity across printers", () => {
-  // Off sale since 2026-11-26. Kept tested for orders paid before that.
-  beforeEach(() => setAopOnSaleForTests(true));
-  afterEach(() => setAopOnSaleForTests(false));
-
-  it("still loads a sandbox piece after the shop flips to live", async () => {
-    const saved = await saveDesign("ada", {
-      title: "Lilac hoodie",
-      productId: "aop-hoodie",
-      variantId: "aop-hoodie-printed-m",
-      placement: "front",
-      layers: LAYERS,
-      printFile: pngDataUrl(600, 450),
-      mockupUrl: "data:image/svg+xml;utf8,%3Csvg%2F%3E",
-      garment: defaultGarment("aop-hoodie"),
-    });
-    await publishDesign("ada", saved.id);
-    expect(saved.templateId).toBe("aop-hoodie");
-    expect(saved.provider).toBe("sandbox");
-
-    process.env.POD_MODE = "live";
-    process.env.PRINTFUL_API_KEY = "pf_test_key";
-    process.env.PRINTFUL_STORE_ID = "1";
-    process.env.APP_PUBLIC_URL = "https://streetroyalty.example";
-
-    const loaded = await getDesign("ada", saved.id);
-    expect(loaded.templateId).toBe("aop-hoodie");
-    expect(loaded.garment?.templateId).toBe("aop-hoodie");
-    expect(loaded.productId).toBe("aop-hoodie");
-    const shop = await getShopDesign(saved.slug);
-    expect(shop.templateId).toBe("aop-hoodie");
-    expect(shop.sizes.map((size) => size.variantId)).toContain("aop-hoodie-printed-m");
-    // A sandbox size is not a Printful variant, so the live shop will not bag it.
-    await expect(addToCart("ada", saved.id, "aop-hoodie-printed-m")).rejects.toThrow();
-    expect((await getShopDesign(saved.slug)).id).toBe(saved.id);
-    expect((await getDesign("ada", saved.id)).garment?.panels.length).toBeGreaterThan(0);
-  });
-
   it("finds the cart and the shop sizes after a color label changes", async () => {
     const saved = await saveDesign("ada", {
       title: "Ink tee",
@@ -85,44 +46,6 @@ describe("garment identity across printers", () => {
     const cart = await listCart("bo");
     expect(cart.map((line) => line.variantId)).toEqual(["tee-heavy-black-l"]);
     expect(cart[0]?.unitCents).toBeGreaterThan(0);
-  });
-
-  it("keeps garment panels when an older writer clears them on a catalog id", async () => {
-    const garment = defaultGarment("aop-hoodie");
-    const sql = await getSql();
-    await sql`
-      insert into designs (
-        id, user_id, title, slug, status, product_id, product_name, product_type,
-        variant_id, variant_label, color_name, color_hex, size_label, placement, technique,
-        layers_json, garment_json, retail_cents, currency
-      ) values (
-        'old-388', 'ada', 'Old hoodie', 'old-388', 'draft', '388',
-        'Hoodie', 'Hoodie', '9001', 'M', 'Printed', '#c4a6e0', 'M', 'front', 'sublimation',
-        ${JSON.stringify(LAYERS)}, ${JSON.stringify(garment)}, 4075, 'USD'
-      )
-    `;
-    const before = await sql<{ template_id: string; garment_json: string }>`
-      select template_id, garment_json from designs where id = 'old-388'
-    `;
-    expect(before[0]?.template_id).toBe("aop-hoodie");
-    expect(before[0]?.garment_json).toContain("aop-hoodie");
-    await sql`
-      update designs
-      set garment_json = null, product_id = '388'
-      where id = 'old-388'
-    `;
-    const after = await sql<{
-      template_id: string;
-      garment_json: string | null;
-      product_id: string;
-    }>`
-      select template_id, garment_json, product_id from designs where id = 'old-388'
-    `;
-    expect(after[0]?.product_id).toBe("388");
-    expect(after[0]?.template_id).toBe("aop-hoodie");
-    expect(after[0]?.garment_json).toContain("aop-hoodie");
-    const loaded = await getDesign("ada", "old-388");
-    expect(loaded.garment?.templateId).toBe("aop-hoodie");
   });
 
   it("orders a piece made in sandbox as the same real Printful piece once the shop is live", async () => {

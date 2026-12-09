@@ -3,8 +3,7 @@ import { HOUSE_MAKER_IDS } from "../label/launch.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { formatMoney } from "../pod/money.ts";
 import { runsShop } from "../studio/admin.server.ts";
-import { activePrinter, catalogLookupId } from "../studio/garments.ts";
-import { findVariant } from "../studio/garment-bridge.ts";
+import { activePrinter, catalogLookupId, findVariant } from "../studio/garment-bridge.ts";
 import { ownedDesign, type DesignRow } from "../studio/shared.server.ts";
 import { pricePiece, type PiecePrice } from "./price.server.ts";
 import { splitOrder } from "./pricing.ts";
@@ -75,15 +74,14 @@ export async function assertMayOpenStore(ownerId: string): Promise<void> {
 export type SaleLine = {
   designId: string;
   variantId: string;
-  colorwayId?: string | null;
   quantity: number;
   unitCents: number;
   makingCents: number;
   makerId: string;
 };
 
-export function saleLineKey(line: Pick<SaleLine, "designId" | "variantId" | "colorwayId">): string {
-  return `${line.designId}:${line.variantId}${line.colorwayId ? `:${line.colorwayId}` : ""}`;
+export function saleLineKey(line: Pick<SaleLine, "designId" | "variantId">): string {
+  return `${line.designId}:${line.variantId}`;
 }
 
 /**

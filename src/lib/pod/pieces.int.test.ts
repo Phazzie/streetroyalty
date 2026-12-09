@@ -20,7 +20,7 @@ describe("a synced piece in sandbox", () => {
   it("opens with its real Printful variants, spots and surcharges", async () => {
     await seedCatalogPiece("71");
     const product = await getPodProvider().getProduct("71");
-    expect(product).toMatchObject({ id: "71", name: "Softstyle Tee", construction: "placement" });
+    expect(product).toMatchObject({ id: "71", name: "Softstyle Tee" });
     expect(product.placements.map((spot) => spot.placement)).toEqual(["front"]);
     expect(product.variants).toEqual([
       expect.objectContaining({
