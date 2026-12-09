@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 
 /** Every page a visitor can land on, and the heading that proves it rendered. */
 const ROUTES: [path: string, heading: string][] = [
-  ["/", "Crown never"],
+  ["/", "Chey"],
   ["/studio", "Start with what"],
   ["/rack", "The rack"],
   ["/gallery", "Your rack"],

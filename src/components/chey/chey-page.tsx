@@ -201,7 +201,7 @@ export function CheyLooks() {
           How she wears it. These shots are AI generated; her pieces are up top.
         </p>
       </div>
-      <div className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">
+      <div tabIndex={0} role="region" aria-label="The looks, scroll sideways" className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">
         {LOOKS.map((look, index) => (
           <figure key={look.src} className="chey-photo w-[72vw] max-w-[22rem] shrink-0 sm:w-[18rem]">
             <img src={look.src} alt={look.alt} className="aspect-[2/3] w-full object-cover" loading="lazy" />

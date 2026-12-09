@@ -13,7 +13,7 @@
   --color-fg: #f2ece4;
   --color-lilac: #e0182d;
   --color-mint: #1c1c20;
-  --color-pipe: #e0182d;
+  --color-pipe: #d01229;
   --color-pink: #e0182d;
   --color-lime: #e0182d;
   --color-blue: #9a9aa1;
@@ -25,7 +25,7 @@
   --color-muted: #d9d3cb;
   --color-subtle: #a19c95;
   --color-line: #2a2a2e;
-  --color-accent: #e0182d;
+  --color-accent: #d01229;
   --color-accent-fg: #f2ece4;
   --color-night: #0a0a0b;
   --color-paper: #f2ece4;
@@ -323,7 +323,7 @@
   align-items: center;
   border: 2px solid var(--color-ink);
   background: var(--color-pipe);
-  color: #14081c;
+  color: #f2ece4;
   font-family: var(--font-display);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
@@ -592,4 +592,17 @@ input[type="range"] {
   .check-item {
     animation: none;
   }
+}
+
+/* Red as small text. The fill red (accent) is dark enough for bone text on it, which makes
+   it too dark to read as small text on black, so text uses a brighter red on dark grounds
+   and a deeper one on paper. Both pass WCAG AA. Unlayered so it wins over the utility. */
+.text-accent {
+  color: var(--accent-text, #ff3b4f);
+}
+.paper {
+  --accent-text: #c40f27;
+}
+.night {
+  --accent-text: #ff3b4f;
 }

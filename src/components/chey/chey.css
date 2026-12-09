@@ -11,7 +11,7 @@
   --chey-brick: #7a0a14;
   --chey-bone: #f2ece4;
   --chey-steel: #9a9aa1;
-  --color-accent: var(--chey-red);
+  --color-accent: #d01229;
   --color-accent-fg: var(--chey-bone);
   background: var(--chey-night);
   color: var(--chey-bone);
