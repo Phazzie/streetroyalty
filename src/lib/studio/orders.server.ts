@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { sendOrderMail, sendShopAlert } from "../email/order-mail.server.ts";
 import { dbSource, getSql, type Sql } from "../db.ts";
 import {
@@ -464,6 +465,8 @@ export async function receiveStripeWebhook(
 
 /** The app_secrets row that holds the key Printful signs its webhooks with. */
 const PRINTFUL_WEBHOOK_SECRET_ROW = "printful_webhook";
+/** Held while a Connect webhooks press runs, so presses never overlap. */
+const PRINTFUL_CONNECTING_ROW = "printful_webhook_connecting";
 
 /**
  * The key Printful signs its webhooks with. The one saved when an admin last pressed
@@ -505,30 +508,48 @@ export async function connectWebhooks(userId: string) {
   // Reach the database before asking Printful for a new key, so a database that is down
   // fails here, while Printful still holds the key the site already knows.
   const sql = await getSql();
-  const registration = await getPodProvider().registerWebhooks(url);
-  // When Printful answered: two presses that overlap keep the key from the later answer.
-  const answeredAt = new Date().toISOString();
-  // Kept by the site itself, so nobody copies it into Vercel, and never sent to the browser.
-  const secret = registration.secretHex?.trim();
-  if (!secret) {
-    // Printful moved to a new key without saying what it is, so the saved one is stale.
-    // Drop it, so PRINTFUL_WEBHOOK_SECRET in Vercel (or nothing) decides instead.
-    await sql`delete from app_secrets where name = ${PRINTFUL_WEBHOOK_SECRET_ROW}`;
-    return { url, mode: "live" as const, events: registration.events, saved: false, lasting: false };
+  // One press at a time across every server: Printful's active key is the one from the
+  // last registration it handled, so two overlapping presses could save the wrong one.
+  const lease = randomUUID();
+  const held = await sql<{ value: string }>`
+    insert into app_secrets (name, value) values (${PRINTFUL_CONNECTING_ROW}, ${lease})
+    on conflict (name) do update set value = excluded.value, updated_at = now()
+    where app_secrets.updated_at < now() - interval '2 minutes'
+    returning value
+  `;
+  if (held[0]?.value !== lease) {
+    throw new Error("Connect webhooks is already running. Try again in a minute.");
   }
+  let secret: string | undefined;
+  let events: string[];
   try {
-    await sql`
-      insert into app_secrets (name, value, updated_at)
-      values (${PRINTFUL_WEBHOOK_SECRET_ROW}, ${secret}, ${answeredAt}::timestamptz)
-      on conflict (name) do update set value = excluded.value, updated_at = excluded.updated_at
-      where app_secrets.updated_at < excluded.updated_at
-    `;
-  } catch (error) {
-    console.error("[printful] could not save the webhook key", error);
-    throw new Error(
-      "Printful gave a new signing key but the site could not save it. Press Connect webhooks again.",
+    const registration = await getPodProvider().registerWebhooks(url);
+    events = registration.events;
+    // Kept by the site itself, so nobody copies it into Vercel, and never sent to the browser.
+    secret = registration.secretHex?.trim() || undefined;
+    if (!secret) {
+      // Printful moved to a new key without saying what it is, so the saved one is stale.
+      // Drop it, so PRINTFUL_WEBHOOK_SECRET in Vercel (or nothing) decides instead.
+      await sql`delete from app_secrets where name = ${PRINTFUL_WEBHOOK_SECRET_ROW}`;
+    } else {
+      try {
+        await sql`
+          insert into app_secrets (name, value) values (${PRINTFUL_WEBHOOK_SECRET_ROW}, ${secret})
+          on conflict (name) do update set value = excluded.value, updated_at = now()
+        `;
+      } catch (error) {
+        console.error("[printful] could not save the webhook key", error);
+        throw new Error(
+          "Printful gave a new signing key but the site could not save it. Press Connect webhooks again.",
+        );
+      }
+    }
+  } finally {
+    await sql`delete from app_secrets where name = ${PRINTFUL_CONNECTING_ROW} and value = ${lease}`.catch(
+      (error: unknown) => console.error("[printful] could not release the connect lease", error),
     );
   }
+  if (!secret) return { url, mode: "live" as const, events, saved: false, lasting: false };
   // Without DATABASE_URL the key lives in memory and is gone when the site restarts.
-  return { url, mode: "live" as const, events: registration.events, saved: true, lasting: dbSource === "neon" };
+  return { url, mode: "live" as const, events, saved: true, lasting: dbSource === "neon" };
 }

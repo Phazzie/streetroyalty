@@ -381,27 +381,40 @@ describe("going live with a design", () => {
     expect(await printfulWebhookSecret()).toBe("key-from-vercel");
   });
 
-  it("keeps the key from the later answer when two presses overlap", async () => {
+  it("lets one Connect webhooks press run at a time", async () => {
     await seedUser("ada", "ada@example.com");
     process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
     const sql = await getSql();
-    // A press that Printful answered after this one has already saved its key.
-    await sql`insert into app_secrets (name, value, updated_at) values ('printful_webhook', 'later-key', now() + interval '1 minute')`;
+    // Another press, on any server, is still running.
+    await sql`insert into app_secrets (name, value) values ('printful_webhook_connecting', 'other-press')`;
+    await expect(connectWebhooks("ada")).rejects.toThrow(/already running/);
+    expect(printful.webhooks).toEqual([]);
+
+    // A press that died without letting go stops blocking after two minutes.
+    await sql`update app_secrets set updated_at = now() - interval '3 minutes' where name = 'printful_webhook_connecting'`;
     await connectWebhooks("ada");
-    expect(await printfulWebhookSecret()).toBe("later-key");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    // And it lets go when it is done.
+    expect((await sql`select 1 from app_secrets where name = 'printful_webhook_connecting'`).length).toBe(0);
   });
 
   it("says to press again when Printful's new key can't be saved", async () => {
     await seedUser("ada", "ada@example.com");
     process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
     const sql = await getSql();
-    await sql`alter table app_secrets rename to app_secrets_away`;
+    await sql.query(`create function refuse_key() returns trigger language plpgsql as $$
+      begin if new.name = 'printful_webhook' then raise exception 'disk full'; end if; return new; end $$`);
+    await sql.query(`create trigger refuse_key before insert or update on app_secrets
+      for each row execute function refuse_key()`);
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       await expect(connectWebhooks("ada")).rejects.toThrow(/Press Connect webhooks again/);
+      // The press let go, so pressing again is not blocked.
+      expect((await sql`select 1 from app_secrets where name = 'printful_webhook_connecting'`).length).toBe(0);
     } finally {
       quiet.mockRestore();
-      await sql`alter table app_secrets_away rename to app_secrets`;
+      await sql.query("drop trigger refuse_key on app_secrets");
+      await sql.query("drop function refuse_key()");
     }
   });
 });
