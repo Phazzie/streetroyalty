@@ -11,6 +11,7 @@ import {
   processPrintfulWebhook,
   processStripeWebhook,
   purchasedLineKeys,
+  recordPaidTax,
   settleCardPayment,
   statusesThatCanBecome,
   type FulfillmentOrder,
@@ -20,7 +21,13 @@ import {
 import { getPodProvider, readStripeSecret } from "../pod/index.ts";
 import type { Recipient } from "../pod/types.ts";
 import { PodError } from "../pod/types.ts";
-import { createCheckoutSession, retrieveCheckoutSession } from "../payments/stripe.ts";
+import {
+  TAX_CODES,
+  createCheckoutSession,
+  retrieveCheckoutSession,
+  stripeTaxActive,
+  taxCodeFor,
+} from "../payments/stripe.ts";
 import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
 import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
@@ -30,6 +37,31 @@ import { claimCheckout, releaseCheckout, waitForReplay } from "./checkout-claim.
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
 import { recordSaleSplits } from "../stores/stores.server.ts";
+
+const TAX_CHECK_MS = 5 * 60 * 1000;
+type TaxCheck = { key: string; at: number; active: boolean };
+const TAX_CACHE = "__srStripeTax";
+
+/**
+ * Whether checkout adds sales tax. It turns on by itself once Stripe Tax is
+ * set up in the Stripe dashboard. STRIPE_TAX=off keeps it off whatever Stripe says.
+ * If Stripe cannot be asked, the sale goes ahead without tax rather than not at all.
+ */
+export async function collectsTax(secretKey: string): Promise<boolean> {
+  if (process.env.STRIPE_TAX?.trim().toLowerCase() === "off") return false;
+  const globals = globalThis as Record<string, unknown>;
+  const key = secretKey.slice(-8);
+  const cached = globals[TAX_CACHE] as TaxCheck | undefined;
+  if (cached && cached.key === key && Date.now() - cached.at < TAX_CHECK_MS) return cached.active;
+  try {
+    const active = await stripeTaxActive({ secretKey });
+    globals[TAX_CACHE] = { key, at: Date.now(), active } satisfies TaxCheck;
+    return active;
+  } catch (error) {
+    console.error("stripe tax check failed", error instanceof Error ? error.message : error);
+    return false;
+  }
+}
 
 export async function startCheckout(
   userId: string,
@@ -150,6 +182,7 @@ export async function startCheckout(
     }
     const secret = readStripeSecret(config.paymentsMode);
     const base = origin();
+    const taxed = await collectsTax(secret);
     const session = await createCheckoutSession(
       {
         orderId,
@@ -159,12 +192,30 @@ export async function startCheckout(
             name: line.title,
             quantity: line.quantity,
             unitAmountCents: line.unitCents,
+            taxCode: taxCodeFor(line.productType),
           })),
-          { name: rate.name, quantity: 1, unitAmountCents: rate.rateCents },
+          {
+            name: rate.name,
+            quantity: 1,
+            unitAmountCents: rate.rateCents,
+            taxCode: TAX_CODES.shipping,
+          },
         ],
         successUrl: `${base}/orders?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${base}/checkout?canceled=1`,
         customerEmail: recipient.email,
+        taxShipTo: taxed
+          ? {
+              name: recipient.name,
+              line1: recipient.address1,
+              line2: recipient.address2,
+              city: recipient.city,
+              state: recipient.stateCode,
+              postalCode: recipient.zip,
+              country: recipient.countryCode,
+              phone: recipient.phone,
+            }
+          : undefined,
       },
       { secretKey: secret },
     );
@@ -249,6 +300,11 @@ export function dbStore(sql: Sql): OrderStore {
         where id = ${id} and status not in ('submitted', 'shipped', 'delivered')
       `;
       await sendShopAlert(sql, id);
+    },
+    async recordTax(id, taxCents) {
+      // Leaves updated_at alone: it times the print claim, and a retry writing the tax
+      // must not make a dead claim look fresh.
+      await sql`update orders set tax_cents = ${taxCents} where id = ${id}`;
     },
     async markNeedsReview(id, reason) {
       await sql`
@@ -348,10 +404,12 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
     id: string;
   }>`select id from orders where id = ${session.orderId} and user_id = ${userId}`;
   if (!rows[0]) throw new Error("Order not found.");
+  await recordPaidTax(dbStore(sql), session.orderId, session);
   const result = await settleCardPayment(dbStore(sql), getPodProvider(), {
     orderId: session.orderId,
     paid: session.paid,
     amountCents: session.amountCents,
+    taxCents: session.taxCents,
     podMode: config.podMode,
     paymentsMode: config.paymentsMode,
   });
@@ -362,7 +420,7 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
 export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const sql = await getSql();
   const rows = await sql<Record<string, unknown>>`
-    select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, shipping_method,
+    select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, tax_cents, shipping_method,
       provider_order_id, provider_status, tracking_number, tracking_url, sandbox,
       created_at::text as created_at, items_json
     from orders where user_id = ${userId} order by created_at desc limit 40
@@ -374,6 +432,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     currency: String(row.currency),
     subtotalCents: Number(row.subtotal_cents),
     shippingCents: Number(row.shipping_cents),
+    taxCents: Number(row.tax_cents ?? 0),
     totalCents: Number(row.total_cents),
     shippingMethod: String(row.shipping_method),
     providerOrderId: row.provider_order_id ? String(row.provider_order_id) : null,

@@ -8,6 +8,7 @@ import {
   assertLivePaymentHasPrinter,
   canTransition,
   decidePaymentFulfillment,
+  recordPaidTax,
   fulfillPaidOrder,
   processPrintfulWebhook,
   processStripeWebhook,
@@ -38,6 +39,28 @@ describe("payment fulfillment", () => {
       ).ok,
       false,
     );
+  });
+
+  it("takes sales tax off what was paid before matching it to the order", () => {
+    const pay = (amountCents: number, taxCents?: number) =>
+      decidePaymentFulfillment(awaiting, { paid: true, amountCents, taxCents });
+    assert.deepEqual(pay(4320, 320), { ok: true, action: "confirmed" });
+    assert.deepEqual(pay(4320), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(4321, 320), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(3900, -100), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(4000.5, 0.5), { ok: false, reason: "amount_mismatch" });
+  });
+
+  it("keeps the tax of a paid payment only, and only a whole positive amount", async () => {
+    const store = memoryStore([awaiting]);
+    await recordPaidTax(store, "ord-1", { paid: false, taxCents: 300 });
+    await recordPaidTax(store, "ord-1", { paid: true });
+    await recordPaidTax(store, "ord-1", { paid: true, taxCents: 0 });
+    await recordPaidTax(store, "ord-1", { paid: true, taxCents: 2.5 });
+    assert.equal(store.taxes.size, 0);
+    await recordPaidTax(store, "ord-1", { paid: true, taxCents: 300 });
+    await recordPaidTax(store, "nope", { paid: true, taxCents: 300 });
+    assert.deepEqual([...store.taxes], [["ord-1", 300]]);
   });
 
   it("ignores a second confirmation", () => {

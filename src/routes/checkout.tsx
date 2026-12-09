@@ -98,7 +98,9 @@ function CheckoutPage() {
       {rates.length > 0 ? (
         <fieldset className="mt-6 border-2 border-ink p-4">
           <legend className="px-2 font-display uppercase">Ship it</legend>
-          <p className="mb-3 text-sm text-muted">Pieces {formatMoney(subtotal)}</p>
+          <p className="mb-3 text-sm text-muted">
+            Pieces {formatMoney(subtotal)}. Sales tax, where it applies, is added on the payment page.
+          </p>
           <div className="flex flex-col gap-2">
             {rates.map((rate) => (
               <label key={rate.id} className="flex min-h-11 items-center gap-3 border-2 border-line px-3 py-2">
