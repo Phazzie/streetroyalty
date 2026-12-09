@@ -31,10 +31,16 @@ export function claudeReady(): boolean {
   return Boolean(key());
 }
 
-let cached: { key: string; client: Anthropic } | null = null;
+let cached: { key: string; workspace: string | undefined; client: Anthropic } | null = null;
+
+/** Set only for a key that isn't tied to one Anthropic workspace; Anthropic then asks which to bill. */
+function workspace(): string | undefined {
+  const value = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
+  return value ? value : undefined;
+}
 
 function client(apiKey: string): Anthropic {
-  if (cached?.key === apiKey) return cached.client;
+  if (cached?.key === apiKey && cached.workspace === workspace()) return cached.client;
   // The address and key are set here on purpose, so a stray ANTHROPIC_BASE_URL or
   // auth token in the environment can never redirect the shop's calls or its bill.
   const made = new Anthropic({
@@ -44,8 +50,9 @@ function client(apiKey: string): Anthropic {
     // No automatic retries: a retried timeout could be billed twice under one hold. Grok is the retry.
     maxRetries: 0,
     timeout: 45_000,
+    defaultHeaders: workspace() ? { "anthropic-workspace-id": workspace() } : undefined,
   });
-  cached = { key: apiKey, client: made };
+  cached = { key: apiKey, workspace: workspace(), client: made };
   return made;
 }
 
@@ -150,5 +157,31 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
     return null;
   } finally {
     await settleSpend(CLAUDE_PROVIDER, hold, charge, now, who);
+  }
+}
+
+export type ClaudeKeyCheck =
+  | { claude: "missing" }
+  | { claude: "ok" }
+  | { claude: "rejected"; status: number; reason: string }
+  | { claude: "unreachable" };
+
+/**
+ * Whether Anthropic accepts the key, by listing one model: a free call that spends no
+ * tokens. The reason is Anthropic's own error message, which never contains the key.
+ */
+export async function checkClaudeKey(): Promise<ClaudeKeyCheck> {
+  const apiKey = key();
+  if (!apiKey) return { claude: "missing" };
+  try {
+    await client(apiKey).models.list({ limit: 1 }, { timeout: 10_000 });
+    return { claude: "ok" };
+  } catch (error) {
+    if (error instanceof Anthropic.APIError && typeof error.status === "number") {
+      const body = error.error as { error?: { message?: unknown } } | undefined;
+      const message = typeof body?.error?.message === "string" ? body.error.message : error.message;
+      return { claude: "rejected", status: error.status, reason: message.slice(0, 300) };
+    }
+    return { claude: "unreachable" };
   }
 }

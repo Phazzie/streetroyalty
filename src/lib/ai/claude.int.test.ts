@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText, textReady, thinkChat, turnTaking } from "./brain.server.ts";
 import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
-import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
+import { askClaude, CLAUDE_PROVIDER, checkClaudeKey } from "./claude.server.ts";
 import { dailyCapMicroUsd } from "./claude-cost.ts";
 import { admit, providerReady } from "./guard.server.ts";
 import { truncateAll } from "../../test/db.ts";
@@ -233,5 +233,44 @@ describe("the gate with only a Claude key", () => {
     expect(await admit("text")).toBe("ok");
     expect(await admit("image")).toBe("unavailable");
     expect(await admit("video")).toBe("unavailable");
+  });
+});
+
+describe("checking the key", () => {
+  const MODELS_URL = "https://api.anthropic.com/v1/models";
+
+  it("says the key works when Anthropic lists a model, and spends nothing", async () => {
+    server.use(http.get(MODELS_URL, () => HttpResponse.json({ data: [{ id: "claude-opus-5-5", type: "model" }], has_more: false })));
+    expect(await checkClaudeKey()).toEqual({ claude: "ok" });
+    expect(seenTo("api.anthropic.com").map((call) => call.method)).toEqual(["GET"]);
+    expect(await meterRows()).toEqual([]);
+  });
+
+  it("passes on Anthropic's reason when the key is refused", async () => {
+    const message = "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header.";
+    server.use(
+      http.get(MODELS_URL, () =>
+        HttpResponse.json({ type: "error", error: { type: "invalid_request_error", message } }, { status: 400 }),
+      ),
+    );
+    expect(await checkClaudeKey()).toEqual({ claude: "rejected", status: 400, reason: message });
+  });
+
+  it("says the key is missing without calling anyone", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    expect(await checkClaudeKey()).toEqual({ claude: "missing" });
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+
+  it("tells a network failure apart from a refusal", async () => {
+    server.use(http.get(MODELS_URL, () => HttpResponse.error()));
+    expect(await checkClaudeKey()).toEqual({ claude: "unreachable" });
+  });
+
+  it("names the workspace when the key needs one", async () => {
+    process.env.ANTHROPIC_WORKSPACE_ID = "wrkspc_test";
+    server.use(http.get(MODELS_URL, () => HttpResponse.json({ data: [], has_more: false })));
+    expect(await checkClaudeKey()).toEqual({ claude: "ok" });
+    expect(seenTo("api.anthropic.com").at(-1)?.headers.get("anthropic-workspace-id")).toBe("wrkspc_test");
   });
 });
