@@ -3,11 +3,14 @@ import { expect, test } from "@playwright/test";
 
 /**
  * The endpoints outside services call, over real HTTP against the built app.
- * The secrets are the ones playwright.config.ts gives the preview server, so
- * these only run there and not against a deployment.
+ * The turn-aways run anywhere, the live site included, and change nothing. The two
+ * that sign a request correctly need the secrets playwright.config.ts gives the
+ * preview server, so they only run there and not against a deployment.
  */
 
-test.skip(Boolean(process.env.E2E_BASE_URL), "needs the preview server's test secrets");
+function needsTestSecrets(): void {
+  test.skip(Boolean(process.env.E2E_BASE_URL), "needs the preview server's test secrets");
+}
 
 const STRIPE_SECRET = "whsec_e2e";
 const PRINTFUL_SECRET = "printful-e2e";
@@ -53,6 +56,7 @@ test.describe("POST /api/webhooks/stripe", () => {
   test("accepts a correctly signed event, and reports an unknown order without printing anything", async ({
     request,
   }) => {
+    needsTestSecrets();
     const headers = {
       "stripe-signature": stripeSignature(body),
       "content-type": "application/json",
@@ -74,10 +78,14 @@ test.describe("POST /api/webhooks/printful", () => {
   });
 
   test("turns away an unsigned notice", async ({ request }) => {
-    expect((await request.post("/api/webhooks/printful", { data: body })).status()).toBe(401);
+    const status = (await request.post("/api/webhooks/printful", { data: body })).status();
+    // 401 once PRINTFUL_WEBHOOK_SECRET is set. Without it the shop refuses every notice
+    // with 503, which the live site does until Printful is switched on for real.
+    expect(process.env.E2E_BASE_URL ? [401, 503] : [401]).toContain(status);
   });
 
   test("accepts a signed notice about an order it does not know", async ({ request }) => {
+    needsTestSecrets();
     const response = await request.post("/api/webhooks/printful", {
       data: body,
       headers: {

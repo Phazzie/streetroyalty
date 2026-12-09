@@ -38,7 +38,8 @@ jobs:
     # At job level, after the filter: a skipped status run must not cancel a real check.
     concurrency:
       group: live-site-check
-      cancel-in-progress: true
+      # Queue, never cancel: every deploy gets a finished result.
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

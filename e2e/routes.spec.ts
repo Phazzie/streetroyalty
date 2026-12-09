@@ -62,6 +62,9 @@ for (const [path, heading] of ROUTES) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(path);
       await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+      // Pages such as the rack fill in after they load. Scan what a visitor ends up
+      // seeing, not the empty frame before the data lands.
+      await page.waitForLoadState("networkidle");
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         // The "Created with Grok" pill is injected by the platform, not this app.
