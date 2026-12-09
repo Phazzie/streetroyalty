@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { mailConfig, sendEmail } from "./send.server.ts";
+import nodemailer from "nodemailer";
+import { mailConfig, sendEmail, smtpOptions, type MailTransport } from "./send.server.ts";
 
 const EMAIL = { to: "a@example.com", subject: "Hi", text: "Hi", html: "<p>Hi</p>" };
 const ENV = { RESEND_API_KEY: "re_test", EMAIL_FROM: "Street Royalty <orders@example.com>" };
@@ -38,5 +39,73 @@ describe("sendEmail", () => {
       throw new Error("offline");
     });
     expect(await sendEmail(EMAIL, { env: ENV, fetchImpl: offline })).toEqual({ sent: false, reason: "offline" });
+  });
+});
+
+describe("sending through a mail server (Google Workspace and the like)", () => {
+  const SMTP = {
+    EMAIL_FROM: "Chey Society <hello@example.com>",
+    SMTP_HOST: "smtp.gmail.com",
+    SMTP_USER: "hello@example.com",
+    SMTP_PASS: "abcd efgh ijkl mnop",
+  };
+
+  it("uses the mail server when SMTP_HOST is set, even with a Resend key, and drops the spaces Google shows", () => {
+    expect(mailConfig({ ...SMTP, RESEND_API_KEY: "re_test" })).toEqual({
+      via: "smtp",
+      from: SMTP.EMAIL_FROM,
+      host: "smtp.gmail.com",
+      port: 465,
+      user: "hello@example.com",
+      pass: "abcdefghijklmnop",
+    });
+  });
+
+  it("sends nothing while a part is missing", () => {
+    expect(mailConfig({ ...SMTP, SMTP_PASS: "" })).toBeNull();
+    expect(mailConfig({ ...SMTP, SMTP_USER: " " })).toBeNull();
+    expect(mailConfig({ ...SMTP, EMAIL_FROM: "" })).toBeNull();
+    expect(mailConfig({ ...SMTP, SMTP_PORT: "nope" })).toBeNull();
+  });
+
+  it("speaks TLS from the start on 465 and insists on upgrading on 587", () => {
+    const on465 = mailConfig(SMTP);
+    const on587 = mailConfig({ ...SMTP, SMTP_PORT: "587" });
+    if (on465?.via !== "smtp" || on587?.via !== "smtp") throw new Error("expected smtp");
+    expect(smtpOptions(on465)).toMatchObject({ host: "smtp.gmail.com", port: 465, secure: true, requireTLS: false });
+    expect(smtpOptions(on587)).toMatchObject({ port: 587, secure: false, requireTLS: true });
+  });
+
+  it("hands the whole message to the server, with the reply-to address", async () => {
+    // nodemailer's own stream transport builds the real message without a network.
+    const built: string[] = [];
+    const transport = (): MailTransport => {
+      const stream = nodemailer.createTransport({ streamTransport: true, buffer: true });
+      return {
+        async sendMail(message) {
+          const info = await stream.sendMail(message);
+          built.push(String(info.message));
+          return { messageId: info.messageId };
+        },
+      };
+    };
+    const result = await sendEmail({ ...EMAIL, replyTo: "help@example.com" }, { env: SMTP, transport });
+    expect(result).toMatchObject({ sent: true });
+    expect(built[0]).toMatch(/^From: Chey Society <hello@example.com>/m);
+    expect(built[0]).toMatch(/^To: a@example.com/m);
+    expect(built[0]).toMatch(/^Reply-To: help@example.com/m);
+    expect(built[0]).toMatch(/^Subject: Hi/m);
+  });
+
+  it("reports a server that turns the login away instead of throwing", async () => {
+    const transport = (): MailTransport => ({
+      async sendMail() {
+        throw new Error("Invalid login: 535-5.7.8 Username and Password not accepted");
+      },
+    });
+    expect(await sendEmail(EMAIL, { env: SMTP, transport })).toEqual({
+      sent: false,
+      reason: "Invalid login: 535-5.7.8 Username and Password not accepted",
+    });
   });
 });
