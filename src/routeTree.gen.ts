@@ -29,6 +29,7 @@ import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RackRouteImport } from './routes/rack'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReturnsRouteImport } from './routes/returns'
 import { Route as SayRouteImport } from './routes/say'
 import { Route as ShippingRouteImport } from './routes/shipping'
@@ -148,6 +149,11 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReturnsRoute = ReturnsRouteImport.update({
   id: '/returns',
   path: '/returns',
@@ -260,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
@@ -299,6 +306,7 @@ export interface FileRoutesByTo {
   '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
@@ -340,6 +348,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
@@ -382,6 +391,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/rack'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
@@ -421,6 +431,7 @@ export interface FileRouteTypes {
     | '/pieces'
     | '/privacy'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
@@ -461,6 +472,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/rack'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
@@ -502,6 +514,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   RackRoute: typeof RackRouteWithChildren
   ReportsRoute: typeof ReportsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ReturnsRoute: typeof ReturnsRoute
   SayRoute: typeof SayRoute
   ShippingRoute: typeof ShippingRoute
@@ -659,6 +672,13 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/returns': {
@@ -835,6 +855,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   RackRoute: RackRouteWithChildren,
   ReportsRoute: ReportsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ReturnsRoute: ReturnsRoute,
   SayRoute: SayRoute,
   ShippingRoute: ShippingRoute,
