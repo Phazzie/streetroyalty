@@ -44,8 +44,14 @@ where user_id in (select id from "user" where lower(email) like 'wc-%@example.co
 delete from collections
 where user_id in (select id from "user" where lower(email) like 'wc-%@example.com');
 
+-- Artwork a kept live order still points at stays, so Printful can still fetch it.
 delete from print_files
-where user_id in (select id from "user" where lower(email) like 'wc-%@example.com');
+where user_id in (select id from "user" where lower(email) like 'wc-%@example.com')
+  and not exists (
+    select 1 from orders
+    where not orders.sandbox
+      and strpos(orders.items_json, print_files.id) > 0
+  );
 
 delete from garment_sets
 where user_id in (select id from "user" where lower(email) like 'wc-%@example.com');

@@ -88,4 +88,25 @@ describe("deleting the Dec 4 test data", () => {
     const left = await sql<{ id: string }>`select id from orders`;
     expect(left.map((row) => row.id)).toEqual(["o-live"]);
   });
+
+  it("keeps a test account's artwork while a live order still points at it", async () => {
+    await seedUser("wc", "wc-maker@example.com");
+    await seedUser("buyer", "buyer@example.com");
+    const sql = await getSql();
+    for (const id of ["pf-live", "pf-sandbox", "pf-unused"]) {
+      await sql`insert into print_files (id, user_id, mime, data_base64) values (${id}, 'wc', 'image/png', 'AA==')`;
+    }
+    for (const [id, sandbox, file] of [
+      ["o-live", false, "pf-live"],
+      ["o-sandbox", true, "pf-sandbox"],
+    ] as const) {
+      const items = JSON.stringify([{ files: [{ url: `https://streetroyalty.com/api/print-files/${file}?sig=x` }] }]);
+      await sql`insert into orders (id, user_id, status, subtotal_cents, shipping_cents, total_cents, shipping_method,
+          recipient_json, items_json, provider, sandbox)
+        values (${id}, 'buyer', 'paid', 100, 0, 100, 'STANDARD', '{}', ${items}, 'printful', ${sandbox})`;
+    }
+    await runMigration();
+    const left = await sql<{ id: string }>`select id from print_files order by id`;
+    expect(left.map((row) => row.id)).toEqual(["pf-live"]);
+  });
 });
