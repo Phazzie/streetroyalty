@@ -76,6 +76,8 @@ export interface OrderStore {
   markFulfillmentFailed(id: string, reason: string): Promise<void>;
   /** The captured amount does not match the order. Do not print. A human refunds in Stripe. */
   markNeedsReview(id: string, reason: string): Promise<void>;
+  /** The sales tax Stripe collected on top of the order total. */
+  recordTax(id: string, taxCents: number): Promise<void>;
   /** A status the order cannot legally move to is dropped. Tracking and printer status are kept either way. */
   applyProviderUpdate(
     id: string,
@@ -158,11 +160,14 @@ export function purchasedLineKeys(items: unknown): { designId: string; variantId
 
 export function decidePaymentFulfillment(
   order: FulfillmentOrder | null,
-  payment: { paid: boolean; amountCents?: number },
+  payment: { paid: boolean; amountCents?: number; taxCents?: number },
 ): FulfillmentResult {
   if (!order) return { ok: false, reason: "not_found" };
   if (!payment.paid) return { ok: false, reason: "unpaid" };
-  if (payment.amountCents != null && payment.amountCents !== order.totalCents) {
+  // Sales tax rides on top of the order total, so the order is what was paid less the tax.
+  const tax = payment.taxCents ?? 0;
+  if (!Number.isInteger(tax) || tax < 0) return { ok: false, reason: "amount_mismatch" };
+  if (payment.amountCents != null && payment.amountCents - tax !== order.totalCents) {
     return { ok: false, reason: "amount_mismatch" };
   }
   if (order.status === "canceled") return { ok: false, reason: "canceled" };
@@ -211,6 +216,7 @@ export async function fulfillPaidOrder(
     orderId: string;
     paid: boolean;
     amountCents?: number;
+    taxCents?: number;
     podMode: "live" | "sandbox";
     paymentsMode: PaymentsMode;
   },
@@ -219,6 +225,7 @@ export async function fulfillPaidOrder(
   const decision = decidePaymentFulfillment(order, {
     paid: input.paid,
     amountCents: input.amountCents,
+    taxCents: input.taxCents,
   });
   if (!decision.ok || decision.action === "ignored") return decision;
   assertLivePaymentHasPrinter(input.podMode, input.paymentsMode);
@@ -231,6 +238,8 @@ export async function fulfillPaidOrder(
     // order is still unprinted, so the caller has to be able to come back.
     return { ok: false, reason: IN_PROGRESS };
   }
+  // Before the confirm, so the "order placed" email already shows the tax.
+  if (input.taxCents) await store.recordTax(input.orderId, input.taxCents);
   try {
     await provider.confirmOrder(providerOrderId);
   } catch (error) {
@@ -442,6 +451,7 @@ export async function processStripeWebhook(args: {
       orderId: event.orderId,
       paid: event.paid,
       amountCents: event.amountCents,
+      taxCents: event.taxCents,
       podMode: args.podMode,
       paymentsMode: args.paymentsMode,
     });

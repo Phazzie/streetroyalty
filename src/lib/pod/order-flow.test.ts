@@ -40,6 +40,16 @@ describe("payment fulfillment", () => {
     );
   });
 
+  it("takes sales tax off what was paid before matching it to the order", () => {
+    const pay = (amountCents: number, taxCents?: number) =>
+      decidePaymentFulfillment(awaiting, { paid: true, amountCents, taxCents });
+    assert.deepEqual(pay(4320, 320), { ok: true, action: "confirmed" });
+    assert.deepEqual(pay(4320), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(4321, 320), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(3900, -100), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(pay(4000.5, 0.5), { ok: false, reason: "amount_mismatch" });
+  });
+
   it("ignores a second confirmation", () => {
     const decision = decidePaymentFulfillment(
       { ...awaiting, status: "submitted", paymentStatus: "paid" },

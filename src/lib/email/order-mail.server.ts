@@ -73,13 +73,13 @@ export async function sendOrderMail(
             update orders set emailed_placed_at = now()
             where id = ${orderId} and emailed_placed_at is null
               and status in ('submitted', 'shipped', 'delivered')
-            returning id, recipient_json, items_json, total_cents, currency, sandbox, tracking_url, tracking_number
+            returning id, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox, tracking_url, tracking_number
           `
         : await sql<Row>`
             update orders set emailed_shipped_at = now()
             where id = ${orderId} and emailed_shipped_at is null
               and status in ('shipped', 'delivered')
-            returning id, recipient_json, items_json, total_cents, currency, sandbox, tracking_url, tracking_number
+            returning id, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox, tracking_url, tracking_number
           `;
     const row = rows[0];
     if (!row) return { sent: false, reason: "not_due" };
@@ -140,7 +140,7 @@ export async function sendShopAlert(
       update orders set shop_alerted_at = now()
       where id = ${orderId} and shop_alerted_at is null and payment_status = 'paid'
         and status in ('failed', 'needs_review')
-      returning id, status, failure_reason, provider_status, recipient_json, items_json, total_cents, currency, sandbox,
+      returning id, status, failure_reason, provider_status, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
         tracking_url, tracking_number
     `;
     const row = rows[0];
