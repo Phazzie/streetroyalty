@@ -86,6 +86,20 @@ describe("starting checkout", () => {
     expect(sharedSandboxOrders().size).toBe(0);
   });
 
+  it("refuses a piece its maker took down after it was bagged, before any order exists", async () => {
+    await seedUser("maker");
+    await seedUser("ada");
+    const piece = await seedDesign("maker");
+    const sql = await getSql();
+    await sql`update designs set status = 'published' where id = ${piece.id}`;
+    await addToCart("ada", piece.id, TEE.variantId);
+    await sql`update designs set status = 'draft' where id = ${piece.id}`;
+    await expect(startCheckout("ada", STANDARD)).rejects.toThrow(/no longer for sale/);
+    expect(await orderCount()).toBe(0);
+    // The bag still shows it, so it can be taken out.
+    expect((await listCart("ada")).map((line) => line.designId)).toEqual([piece.id]);
+  });
+
   it("refuses an empty cart", async () => {
     await seedUser("ada");
     await expect(startCheckout("ada", STANDARD)).rejects.toThrow(/empty/);

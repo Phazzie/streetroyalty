@@ -135,7 +135,13 @@ function rowTemplate(row: { template_id?: string | null; product_id: string }): 
 
 export async function cartRows(userId: string): Promise<CartJoin[]> {
   const rows = await readCartRows(userId);
-  for (const row of rows) await assertOrderable(rowTemplate(row));
+  for (const row of rows) {
+    // A maker can take a piece down after someone bagged it. The bag still shows it, so it can be removed.
+    if (!canBuyDesign({ ownerId: row.user_id, status: row.status }, userId)) {
+      throw new Error(`"${row.title}" is no longer for sale. Remove it from your bag to check out.`);
+    }
+    await assertOrderable(rowTemplate(row));
+  }
   return rows;
 }
 
