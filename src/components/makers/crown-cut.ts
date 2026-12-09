@@ -4,7 +4,7 @@
  * carry stones, and the colour of the card it is stamped on.
  */
 
-const CARDS = ["#b9a3ee", "#a5dccb", "#f5ebdd", "#ffb020", "#3df0ff", "#ff9a3c", "#c084fc"];
+const CARDS = ["#e0182d", "#f2ece4", "#8d8d94", "#9a9a6a", "#d9c2b0", "#c43a4e", "#f6f1e7"];
 export const CROWN_INK = "#14081c";
 
 function hashOf(text: string): number {

@@ -1,6 +1,5 @@
 import { Eye, Repeat2, ScanLine } from "lucide-react";
 import { plainLink } from "@/lib/qr/handle";
-import { CrownMark } from "./crown-mark";
 import { QrFigure } from "./qr-figure";
 import { titleSize } from "./title-size";
 
@@ -55,9 +54,9 @@ export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFac
       <div className="srt-tag srt-front" data-face="front">
         <div className="srt-face">
           <div className="srt-in">
-            <Stitching color="#ff2d95" />
+            <Stitching color="#e0182d" />
             <span className="srt-hole" aria-hidden="true" />
-            <CrownMark className="srt-crown" />
+            <img src="/chey/chy-eye.svg" alt="" className="srt-crown" />
             <p className="srt-label">Chey Society</p>
             <p
               className="srt-title display"
@@ -157,7 +156,7 @@ const CSS = `
 }
 .srt-front .srt-in {
   color: #f5ebdd;
-  background-color: #0b0614;
+  background-color: #0a0a0b;
   background-image: radial-gradient(rgb(255 255 255 / 11%) 0.7px, transparent 0.8px);
   background-size: calc(0.07 * var(--in)) calc(0.07 * var(--in));
 }
@@ -171,14 +170,14 @@ const CSS = `
   height: calc(0.19 * var(--in));
   margin-left: calc(-0.095 * var(--in));
   border-radius: 50%;
-  background: var(--srt-through, #161022);
-  box-shadow: 0 0 0 calc(0.035 * var(--in)) #ff2d95, 0 0 0 calc(0.05 * var(--in)) #14081c;
+  background: var(--srt-through, #121214);
+  box-shadow: 0 0 0 calc(0.035 * var(--in)) #e0182d, 0 0 0 calc(0.05 * var(--in)) #0a0a0b;
 }
 .srt-crown {
   width: calc(0.74 * var(--in));
   height: auto;
   color: #f5ebdd;
-  filter: drop-shadow(calc(0.03 * var(--in)) calc(0.03 * var(--in)) 0 #ff2d95);
+  filter: none;
 }
 .srt-label {
   font-family: var(--font-display);
@@ -187,7 +186,7 @@ const CSS = `
   text-transform: uppercase;
   line-height: 1.2;
 }
-.srt-front .srt-crown + .srt-label { margin-top: calc(0.1 * var(--in)); color: #b7a8d4; }
+.srt-front .srt-crown + .srt-label { margin-top: calc(0.1 * var(--in)); color: #8d8d94; }
 .srt-title {
   margin-top: auto;
   padding: 0 0.06em;
@@ -201,7 +200,7 @@ const CSS = `
   margin-top: calc(0.14 * var(--in));
   margin-bottom: auto;
 }
-.srt-maker .srt-label { color: #b7a8d4; }
+.srt-maker .srt-label { color: #8d8d94; }
 .srt-handle {
   font-family: var(--font-display);
   font-size: calc(0.17 * var(--in));
@@ -217,7 +216,7 @@ const CSS = `
   width: 100%;
   margin-top: calc(0.1 * var(--in));
   padding-top: calc(0.08 * var(--in));
-  border-top: calc(0.012 * var(--in)) solid #3a2d52;
+  border-top: calc(0.012 * var(--in)) solid #2a2a2e;
   font-family: var(--font-display);
   font-size: calc(0.072 * var(--in));
   line-height: 1.2;
@@ -225,7 +224,7 @@ const CSS = `
   text-transform: uppercase;
   color: #f5ebdd;
 }
-.srt-foot span:last-child { color: #b7a8d4; }
+.srt-foot span:last-child { color: #8d8d94; }
 .srt-swatch {
   display: inline-block;
   width: calc(0.085 * var(--in));
@@ -238,7 +237,7 @@ const CSS = `
   width: calc(1.46 * var(--in));
   border: calc(0.02 * var(--in)) solid #17101f;
   background: #fffaf2;
-  box-shadow: calc(0.04 * var(--in)) calc(0.04 * var(--in)) 0 #ff2d95;
+  box-shadow: calc(0.04 * var(--in)) calc(0.04 * var(--in)) 0 #e0182d;
 }
 .srt-scan {
   margin-top: calc(0.17 * var(--in));
@@ -272,7 +271,7 @@ const CSS = `
   font-size: calc(0.058 * var(--in));
   line-height: 1.2;
   overflow-wrap: anywhere;
-  color: #4a4058;
+  color: #4a4a50;
 }
 
 /* The rail and the string. */
@@ -291,8 +290,8 @@ const CSS = `
   right: -2px;
   height: 10px;
   background: #f5ebdd;
-  border: 2px solid #14081c;
-  box-shadow: 0 4px 0 #ff2d95;
+  border: 2px solid #0a0a0b;
+  box-shadow: 0 4px 0 #e0182d;
   z-index: 2;
 }
 .srt-hang {

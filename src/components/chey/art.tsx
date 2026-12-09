@@ -1,48 +1,10 @@
 /**
- * Chey Society's own drawings: her mark (a red skyline on the horizon over an
- * open eye) and the night skyline the page stands on. Both are drawn here, not
- * traced from a photo or a real building's logo.
+ * Chey Society's own drawings: her eye from the CHY logo (a traced vector with a bone
+ * keyline so the lashes read on black) and the night skyline the page stands on.
  */
 
 export function CheyMark({ className, title = "Chey Society" }: { className?: string; title?: string }) {
-  return (
-    <svg viewBox="0 0 240 160" className={className} role="img" aria-label={title}>
-      <g fill="#e0182d">
-        <rect x="34" y="70" width="16" height="30" />
-        <rect x="52" y="54" width="18" height="46" />
-        <rect x="72" y="62" width="12" height="38" />
-        <rect x="86" y="34" width="22" height="66" />
-        <rect x="91" y="24" width="12" height="12" />
-        <rect x="95" y="8" width="4" height="18" />
-        <rect x="110" y="58" width="14" height="42" />
-        <polygon points="126,100 126,42 138,28 150,42 150,100" />
-        <rect x="137" y="12" width="3" height="18" />
-        <rect x="152" y="50" width="16" height="50" />
-        <rect x="170" y="66" width="14" height="34" />
-        <rect x="186" y="76" width="18" height="24" />
-        <rect x="24" y="100" width="192" height="4" />
-      </g>
-      <g fill="#0a0a0b" opacity="0.85">
-        <rect x="92" y="44" width="3" height="5" />
-        <rect x="99" y="56" width="3" height="5" />
-        <rect x="58" y="66" width="3" height="5" />
-        <rect x="157" y="62" width="3" height="5" />
-        <rect x="134" y="54" width="3" height="5" />
-      </g>
-      <g className="chey-lid">
-        <path
-          d="M40 130 Q120 92 200 130 Q120 168 40 130Z"
-          fill="none"
-          stroke="#f2ece4"
-          strokeWidth="7"
-          strokeLinejoin="round"
-        />
-        <circle cx="120" cy="130" r="17" fill="#e0182d" />
-        <circle cx="120" cy="130" r="7" fill="#0a0a0b" />
-        <circle cx="126" cy="124" r="3" fill="#f2ece4" />
-      </g>
-    </svg>
-  );
+  return <img src="/chey/chy-eye.svg" alt={title} width={492} height={330} className={className} />;
 }
 
 type Tower = { x: number; w: number; h: number; cap?: "spire" | "twin" | "step" | "point" };

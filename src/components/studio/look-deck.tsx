@@ -177,6 +177,6 @@ function shade(hex: string): string {
   const light =
     ((value >> 16) & 255) * 0.3 + ((value >> 8) & 255) * 0.59 + (value & 255) * 0.11 > 150;
   return light
-    ? "radial-gradient(circle at 50% 35%, #3a2d52, #161022 70%)"
-    : "radial-gradient(circle at 50% 30%, #b9a3ee, #7c5cff 45%, #20182c 85%)";
+    ? "radial-gradient(circle at 50% 35%, #3a1219, #120609 70%)"
+    : "radial-gradient(circle at 50% 30%, #c43a4e, #4a0d1a 45%, #140508 85%)";
 }
