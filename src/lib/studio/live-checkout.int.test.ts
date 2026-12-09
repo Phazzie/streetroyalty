@@ -7,6 +7,8 @@ import {
   collectsTax,
   connectWebhooks,
   listOrders,
+  printfulWebhookSecret,
+  receivePrintfulWebhook,
   receiveStripeWebhook,
   startCheckout,
   syncStripeReturn,
@@ -17,6 +19,7 @@ import { seenTo, server } from "../../test/msw/server.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { RECIPIENT, seedCatalogPiece, seedDesign, seedUser } from "../../test/seed.ts";
 import { STRIPE_WEBHOOK_SECRET, stripeEvent } from "../../test/webhooks.ts";
+import { signPrintfulBody } from "../pod/signature.ts";
 
 /**
  * Live mode: a real card and a real factory. Stripe and Printful are stood in
@@ -332,14 +335,87 @@ describe("going live with a design", () => {
     expect(printful.webhooks).toEqual([]);
 
     const connected = await connectWebhooks("ada");
-    expect(connected).toMatchObject({
+    expect(connected).toEqual({
       mode: "live",
       url: "https://streetroyalty.com/api/webhooks/printful",
-      secretHex: "abcdef0123456789",
+      events: expect.any(Array),
+      saved: true,
+      // Tests run without DATABASE_URL, so the key would not outlive a restart.
+      lasting: false,
     });
+    // The signing key stays on the server.
+    expect(JSON.stringify(connected)).not.toContain("abcdef0123456789");
     expect(JSON.stringify(printful.webhooks[0])).toContain(
       '"default_url":"https://streetroyalty.com/api/webhooks/printful"',
     );
+  });
+
+  it("keeps Printful's signing key itself, so its webhooks are accepted with nothing set in Vercel", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    delete process.env.PRINTFUL_WEBHOOK_SECRET;
+    const raw = JSON.stringify({ type: "order_updated", occurred_at: "2026-03-01T12:00:00Z", data: { order: { id: "1", external_id: "none" } } });
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(503);
+
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(200);
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "someone-else"))).status).toBe(401);
+
+    // Registering again gives Printful a new key, so the saved one wins over an older one in Vercel.
+    process.env.PRINTFUL_WEBHOOK_SECRET = "older-key-from-vercel";
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(200);
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "older-key-from-vercel"))).status).toBe(401);
+  });
+
+  it("forgets a saved key when Printful moves to a new one without sending it", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    process.env.PRINTFUL_WEBHOOK_SECRET = "key-from-vercel";
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+
+    server.use(http.post("https://api.printful.com/v2/webhooks", () => HttpResponse.json({ data: {} })));
+    expect(await connectWebhooks("ada")).toMatchObject({ mode: "live", saved: false });
+    expect(await printfulWebhookSecret()).toBe("key-from-vercel");
+  });
+
+  it("lets one Connect webhooks press run at a time", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    const sql = await getSql();
+    // Another press, on any server, is still running.
+    await sql`insert into app_secrets (name, value) values ('printful_webhook_connecting', 'other-press')`;
+    await expect(connectWebhooks("ada")).rejects.toThrow(/already running/);
+    expect(printful.webhooks).toEqual([]);
+
+    // A press that died without letting go stops blocking after two minutes.
+    await sql`update app_secrets set updated_at = now() - interval '3 minutes' where name = 'printful_webhook_connecting'`;
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    // And it lets go when it is done.
+    expect((await sql`select 1 from app_secrets where name = 'printful_webhook_connecting'`).length).toBe(0);
+  });
+
+  it("says to press again when Printful's new key can't be saved", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    const sql = await getSql();
+    await sql.query(`create function refuse_key() returns trigger language plpgsql as $$
+      begin if new.name = 'printful_webhook' then raise exception 'disk full'; end if; return new; end $$`);
+    await sql.query(`create trigger refuse_key before insert or update on app_secrets
+      for each row execute function refuse_key()`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(connectWebhooks("ada")).rejects.toThrow(/Press Connect webhooks again/);
+      // The press let go, so pressing again is not blocked.
+      expect((await sql`select 1 from app_secrets where name = 'printful_webhook_connecting'`).length).toBe(0);
+    } finally {
+      quiet.mockRestore();
+      await sql.query("drop trigger refuse_key on app_secrets");
+      await sql.query("drop function refuse_key()");
+    }
   });
 });
 

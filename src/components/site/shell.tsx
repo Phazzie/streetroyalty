@@ -1,3 +1,4 @@
+import { CheyWordmark } from "@/components/chey/wordmark";
 import { useEffect, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
@@ -14,6 +15,7 @@ const NAV = [
 
 /** Smaller doors, shown under the big ones in the phone menu. */
 const MORE = [
+  { to: "/chey", label: "Chey Society" },
   { to: "/made", label: "How it's made" },
   { to: "/me", label: "Your page" },
 ] as const;
@@ -32,10 +34,9 @@ export function Wordmark({ className }: { className?: string }) {
     <Link
       to="/"
       className={cn("flex items-center gap-2.5 text-fg", className)}
-      aria-label="Street Royalty, home"
+      aria-label="Chey Society, home"
     >
-      <Crown className="h-5 w-auto text-accent" />
-      <span className="display text-2xl leading-none tracking-normal">Street Royalty</span>
+      <CheyWordmark className="text-[1.7rem]" />
     </Link>
   );
 }
@@ -83,8 +84,7 @@ function MobileMenu() {
           <div className="flex items-center justify-between">
             <Dialog.Title asChild>
               <span className="flex items-center gap-2.5">
-                <Crown className="h-5 w-auto text-accent" />
-                <span className="display text-2xl">Street Royalty</span>
+                <CheyWordmark className="text-[1.7rem]" />
               </span>
             </Dialog.Title>
             <Dialog.Description className="sr-only">Site menu</Dialog.Description>
@@ -193,12 +193,13 @@ export function SiteFooter() {
       <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
         <div>
           <Wordmark />
-          <p className="mt-4 max-w-xs text-muted">Crown never came off. Just dressing it.</p>
+          <p className="mt-4 max-w-xs text-muted">Black. Red. Made when you order it.</p>
         </div>
         <FooterColumn
           title="Wear"
           links={[
             { to: "/rack", label: "The rack" },
+            { to: "/chey", label: "Chey Society" },
             { to: "/cart", label: "Cart" },
             { to: "/orders", label: "Orders" },
           ]}
@@ -231,7 +232,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-line">
         <p className="mx-auto w-full max-w-7xl px-4 py-5 text-sm text-subtle sm:px-6">
-          Street Royalty. Previews are generated. Pieces are made to order.
+          Chey Society. Previews are generated. Pieces are made to order.
         </p>
       </div>
     </footer>
@@ -246,6 +247,7 @@ function FooterColumn({
   links: {
     to:
       | "/rack"
+      | "/chey"
       | "/cart"
       | "/orders"
       | "/studio"

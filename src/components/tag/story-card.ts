@@ -16,11 +16,11 @@ export type StoryInput = {
   url: string;
 };
 
-const NIGHT = "#0b0614";
+const NIGHT = "#0a0a0b";
 const CREAM = "#f5ebdd";
 const INK = "#17101f";
-const PINK = "#ff2d95";
-const MUTED = "#d5cbe8";
+const PINK = "#e0182d";
+const MUTED = "#d8d2ca";
 const DISPLAY = '"Archivo", "Arial Narrow", sans-serif';
 const LABEL = '"Archivo Black", "Arial Black", sans-serif';
 const BODY = '"Outfit", "Avenir Next", sans-serif';
@@ -155,7 +155,7 @@ export async function drawStoryCard(
   context.fillStyle = CREAM;
   context.textBaseline = "alphabetic";
   context.font = `italic 900 96px ${DISPLAY}`;
-  context.fillText("STREET ROYALTY", 212, 168);
+  context.fillText("CHEY SOCIETY", 212, 168);
   context.font = `26px ${LABEL}`;
   context.fillStyle = MUTED;
   context.textAlign = "right";
@@ -166,7 +166,7 @@ export async function drawStoryCard(
   const frame = { x: 80, y: 232, width: 920, height: 1000 };
   context.fillStyle = PINK;
   context.fillRect(frame.x + 20, frame.y + 20, frame.width, frame.height);
-  context.fillStyle = "#20182c";
+  context.fillStyle = "#161618";
   context.fillRect(frame.x, frame.y, frame.width, frame.height);
   let drewMockup = false;
   const natural = picture && input.mockupUrl ? trueSize(picture, input.mockupUrl) : null;
@@ -188,7 +188,7 @@ export async function drawStoryCard(
     context.restore();
     drewMockup = true;
   } else {
-    crown(context, frame.x + 210, frame.y + 300, 500, "#3a2d52");
+    crown(context, frame.x + 210, frame.y + 300, 500, "#2a2a2e");
   }
   context.lineWidth = 8;
   context.strokeStyle = CREAM;
@@ -218,7 +218,7 @@ export async function drawStoryCard(
   }
   baseline += 46;
   context.font = `600 30px ${BODY}`;
-  context.fillStyle = "#b7a8d4";
+  context.fillStyle = "#8d8d94";
   context.fillText(input.detail, 80, baseline);
 
   // A strip of tape across the bottom, off the square, with the instructions printed on it.
@@ -227,7 +227,7 @@ export async function drawStoryCard(
   context.rotate(-0.17);
   context.fillStyle = PINK;
   context.fillRect(-900, -52, 1800, 104);
-  context.fillStyle = "#14081c";
+  context.fillStyle = "#0a0a0b";
   context.fillRect(-900, -52, 1800, 6);
   context.fillRect(-900, 46, 1800, 6);
   context.font = `italic 900 68px ${DISPLAY}`;

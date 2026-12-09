@@ -112,6 +112,8 @@ describe("a display name and a bio", () => {
       "admin2",
       "street_royalty",
       "streetroyalty_shop",
+      "cheysociety2",
+      "chey_society_shop",
       "support_9",
       "official1",
     ])
@@ -124,7 +126,9 @@ describe("a display name and a bio", () => {
     for (const name of ["Street Royalty", "STREET  ROYALTY", "street.royalty official", "Admin 2"])
       expect(checkDisplayName(name).ok, name).toBe(false);
     expect(isHouseName("Str\u00e9et Royalty")).toBe(true);
-    for (const name of ["Royal Ada", "Street Sweeper", "Adminah"])
+    for (const name of ["Chey Society", "CHEY  society", "chey.society official"])
+      expect(checkDisplayName(name).ok, name).toBe(false);
+    for (const name of ["Royal Ada", "Street Sweeper", "Adminah", "Chey Smith"])
       expect(checkDisplayName(name).ok, name).toBe(true);
   });
 

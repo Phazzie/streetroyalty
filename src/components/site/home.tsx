@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { Hero } from "@/components/site/hero";
+import { CheyHero, CheyLooks, CheyShop, CheyTape } from "@/components/chey/chey-page";
 import { Reveal } from "@/components/site/reveal";
 import { SiteShell } from "@/components/site/shell";
 import { garmentMockupSvg } from "@/lib/gfx/garments";
@@ -33,18 +33,13 @@ function rackPiece(id: string, colorCode: string, text: string, ink: string) {
 }
 
 /** Two real pieces a person could try on from the rack and then order. */
+const STUDIO_PIECE = rackPiece("tee-heavy", "black", "YOUR ART", "#f2ece4");
+
 const FITTING_PIECES = [
-  rackPiece("hoodie-pullover", "lavender", "DO BETTER", "#17101f"),
-  rackPiece("jogger-court", "black", "SR", "#d6ff3c"),
+  rackPiece("hoodie-pullover", "black", "CHEY", "#e0182d"),
+  rackPiece("jogger-court", "black", "SOCIETY", "#f2ece4"),
 ];
 
-const TAPE = [
-  "Six real blanks",
-  "Art on every spot",
-  "Made to order",
-  "Try it on first",
-  "Design your own piece",
-];
 
 const FITTING_STEPS = [
   {
@@ -129,24 +124,11 @@ function SectionHead({
 export function HomePage() {
   return (
     <SiteShell overlayHeader>
-      <Hero />
-
-      <div
-        className="overflow-hidden border-y-2 border-ink bg-accent py-3 text-accent-fg"
-        aria-hidden="true"
-      >
-        <div className="marquee-track">
-          {[0, 1].map((copy) => (
-            <div key={copy} className="flex shrink-0 items-center">
-              {[...TAPE, ...TAPE].map((word, index) => (
-                <span key={`${copy}-${index}`} className="display flex items-center text-2xl">
-                  <span className="px-6">{word}</span>
-                  <span className="h-2 w-2 rotate-45 bg-accent-fg" />
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
+      <div className="chey">
+        <CheyHero />
+        <CheyTape />
+        <CheyShop />
+        <CheyLooks />
       </div>
 
       <section className="night relative overflow-hidden">
@@ -266,13 +248,13 @@ export function HomePage() {
         <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-center lg:py-28">
           <Reveal>
             <img
-              src="/brand/detail-print.webp"
-              alt="Black t-shirt on a print table with a fresh lime crown on the chest"
-              width={1248}
-              height={832}
+              src={STUDIO_PIECE.src}
+              alt={STUDIO_PIECE.alt}
+              width={600}
+              height={600}
               loading="lazy"
               decoding="async"
-              className="aspect-3/2 w-full object-cover"
+              className="aspect-square w-full max-w-lg border border-line bg-surface object-contain"
             />
           </Reveal>
           <Reveal delay={100}>

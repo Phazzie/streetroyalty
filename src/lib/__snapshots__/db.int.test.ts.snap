@@ -40,6 +40,11 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "day: text",
     "kind: text",
   ],
+  "app_secrets": [
+    "name: text",
+    "updated_at: timestamp with time zone",
+    "value: text",
+  ],
   "battle_votes": [
     "created_at: timestamp with time zone",
     "id: text",

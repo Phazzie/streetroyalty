@@ -11,7 +11,7 @@ export function verifyEmail(input: { name: string; url: string }): Rendered {
   const note = "If you didn't make an account, ignore this. Nothing happens until someone taps it.";
   return {
     subject: "Confirm your email",
-    text: [hello, "", line, "", input.url, "", note, "", "Street Royalty"].join("\n"),
+    text: [hello, "", line, "", input.url, "", note, "", "Chey Society"].join("\n"),
     html: emailPage({
       heading: "Confirm it's you.",
       body: [escapeHtml(hello), escapeHtml(line), escapeHtml(note)],
@@ -28,7 +28,7 @@ export function resetPasswordEmail(input: { name: string; url: string }): Render
   const note = "If that wasn't you, ignore this. Your password stays the same.";
   return {
     subject: "Reset your password",
-    text: [hello, "", line, "", input.url, "", note, "", "Street Royalty"].join("\n"),
+    text: [hello, "", line, "", input.url, "", note, "", "Chey Society"].join("\n"),
     html: emailPage({
       heading: "New password.",
       body: [escapeHtml(hello), escapeHtml(line), escapeHtml(note)],
