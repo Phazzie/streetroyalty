@@ -57,7 +57,8 @@ function readMail(row: Row, needAddress = true): (OrderMail & { to: string }) | 
 
 /**
  * Sends an order's "it's in" or "it shipped" email, once. The order is marked
- * first, in one statement, so two webhooks arriving together send one email.
+ * first, in one statement, so two webhooks arriving together send one email; a send
+ * that fails takes the mark back so a later webhook tries again.
  * Nothing here throws: a missing email never stops an order.
  */
 export async function sendOrderMail(
@@ -89,6 +90,12 @@ export async function sendOrderMail(
     const result = await send({ to: mail.to, ...rendered, replyTo: shopEmail() });
     if (!result.sent && result.reason !== "not_configured") {
       console.warn(`[email] ${kind} email for ${orderId} did not send: ${result.reason}`);
+      // Take the mark back, so the next word from Printful about this order tries again.
+      if (kind === "placed") {
+        await sql`update orders set emailed_placed_at = null where id = ${orderId}`;
+      } else {
+        await sql`update orders set emailed_shipped_at = null where id = ${orderId}`;
+      }
     }
     return result;
   } catch (error) {

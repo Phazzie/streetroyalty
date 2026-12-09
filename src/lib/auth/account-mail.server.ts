@@ -5,7 +5,7 @@ type MailUser = { email: string; name?: string | null };
 
 /**
  * Whether sign-up confirms emails and "Forgot password?" works. Both need mail, so both
- * switch on by themselves once RESEND_API_KEY and EMAIL_FROM are set. EMAIL_VERIFICATION=off
+ * switch on by themselves once mail is set up (EMAIL_FROM with SMTP_HOST or RESEND_API_KEY). EMAIL_VERIFICATION=off
  * keeps them off even then. Read once, when the server starts.
  */
 export function accountMailReady(env: NodeJS.ProcessEnv = process.env): boolean {
