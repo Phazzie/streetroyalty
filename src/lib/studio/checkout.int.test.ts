@@ -10,10 +10,10 @@ import {
   readStudioAccess,
   receivePrintfulWebhook,
   receiveStripeWebhook,
-  retryFulfillment,
   startCheckout,
   syncStripeReturn,
 } from "./orders.server.ts";
+import { retryFulfillment } from "./shop-orders.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 import { RECIPIENT, TEE, seedCart, seedDesign, seedUser } from "../../test/seed.ts";
@@ -226,7 +226,11 @@ describe("a repeated checkout", () => {
     expect(await orderCount()).toBe(1);
     expect(sharedSandboxOrders().size).toBe(1);
     const again = await startCheckout("ada", STANDARD);
-    expect(again).toMatchObject({ mode: "sandbox", orderId: first.orderId, totalCents: first.totalCents });
+    expect(again).toMatchObject({
+      mode: "sandbox",
+      orderId: first.orderId,
+      totalCents: first.totalCents,
+    });
     expect(await orderCount()).toBe(1);
     expect(sharedSandboxOrders().size).toBe(1);
   });
@@ -357,6 +361,12 @@ describe("the webhooks, end to end through the database", () => {
 });
 
 describe("retrying a failed print", () => {
+  // Only the people who run the shop send an order to print again. The buyer is told the shop is on it.
+  beforeEach(async () => {
+    await seedUser("boss", "boss@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "boss@example.com";
+  });
+
   async function failedPaidOrder() {
     await seedCart("ada");
     const { orderId } = await startCheckout("ada", STANDARD);
@@ -367,22 +377,21 @@ describe("retrying a failed print", () => {
 
   it("sends a paid, failed order to print again", async () => {
     const orderId = await failedPaidOrder();
-    expect(await retryFulfillment("ada", orderId)).toEqual({ orderId, status: "submitted" });
+    expect(await retryFulfillment("boss", orderId)).toEqual({ orderId, status: "submitted" });
     expect(await orderRow(orderId)).toMatchObject({ status: "submitted", failure_reason: null });
   });
 
   it("refuses an order that was never paid", async () => {
     await seedCart("ada");
     const { orderId } = await startCheckout("ada", STANDARD);
-    await expect(retryFulfillment("ada", orderId)).rejects.toThrow(/not waiting on a print retry/);
+    await expect(retryFulfillment("boss", orderId)).rejects.toThrow(/not waiting on a print retry/);
     const draft = sharedSandboxOrders().get(String((await orderRow(orderId))?.provider_order_id));
     expect(draft?.confirmed).toBe(false);
   });
 
-  it("refuses someone else's order", async () => {
+  it("refuses the buyer, who does not run the shop", async () => {
     const orderId = await failedPaidOrder();
-    await seedUser("bo");
-    await expect(retryFulfillment("bo", orderId)).rejects.toThrow(/not found/);
+    await expect(retryFulfillment("ada", orderId)).rejects.toThrow(/run the shop/);
     expect((await orderRow(orderId))?.status).toBe("failed");
   });
 });

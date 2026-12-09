@@ -1,0 +1,40 @@
+/** Said to anyone who opens the shop orders board without running the shop. Shared by server and page. */
+export const SHOP_ONLY = "Only the people who run the shop can see this.";
+
+/** What a buyer reads about an order that has hit a problem. The printer's own note stays with the shop. */
+export function buyerOrderNote(status: string): string | null {
+  if (status === "failed") {
+    return "This one hit a snag at the printer. The shop has been told and will sort it out: it either goes to print again or you get your money back. You don't need to do anything.";
+  }
+  if (status === "needs_review") {
+    return "Something didn't add up with the payment, so this one was held and not printed. The shop will refund it.";
+  }
+  return null;
+}
+
+/** The short order number the emails use, so the shop can match an email to a ticket. */
+export function shortOrderId(id: string): string {
+  return id.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+/**
+ * Printful already holds a confirmed order once its status moved past draft. Sending it
+ * again would be refused, so that kind of failure is fixed in Printful, not retried here.
+ */
+export function sentToPrinter(providerStatus: unknown): boolean {
+  const value = String(providerStatus ?? "").toLowerCase();
+  return value !== "" && value !== "draft";
+}
+
+/** A link from Printful or a buyer is only followed when it is plain web. Anything else (javascript:, data:) is shown as text. */
+export function webLink(url: string | null | undefined): string | null {
+  const value = String(url ?? "").trim();
+  return /^https?:\/\/[^\s]+$/i.test(value) ? value : null;
+}
+
+/** A buyer's address is only made a mail link when it is one plain address, so it cannot add recipients. */
+export function mailLink(email: string, subject: string): string | null {
+  const value = email.trim();
+  if (!/^[^\s@?&,;:<>"']+@[^\s@?&,;:<>"']+\.[^\s@?&,;:<>"']+$/.test(value)) return null;
+  return `mailto:${value}?subject=${encodeURIComponent(subject)}`;
+}

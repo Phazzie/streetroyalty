@@ -32,6 +32,7 @@ import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ReturnsRouteImport } from './routes/returns'
 import { Route as SayRouteImport } from './routes/say'
 import { Route as ShippingRouteImport } from './routes/shipping'
+import { Route as ShopOrdersRouteImport } from './routes/shop-orders'
 import { Route as SizesRouteImport } from './routes/sizes'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as StudioRouteImport } from './routes/studio'
@@ -163,6 +164,11 @@ const ShippingRoute = ShippingRouteImport.update({
   path: '/shipping',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopOrdersRoute = ShopOrdersRouteImport.update({
+  id: '/shop-orders',
+  path: '/shop-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SizesRoute = SizesRouteImport.update({
   id: '/sizes',
   path: '/sizes',
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -302,6 +309,7 @@ export interface FileRoutesByTo {
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -343,6 +351,7 @@ export interface FileRoutesById {
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -385,6 +394,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -464,6 +475,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -505,6 +517,7 @@ export interface RootRouteChildren {
   ReturnsRoute: typeof ReturnsRoute
   SayRoute: typeof SayRoute
   ShippingRoute: typeof ShippingRoute
+  ShopOrdersRoute: typeof ShopOrdersRoute
   SizesRoute: typeof SizesRoute
   StoreRoute: typeof StoreRoute
   StudioRoute: typeof StudioRoute
@@ -682,6 +695,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShippingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop-orders': {
+      id: '/shop-orders'
+      path: '/shop-orders'
+      fullPath: '/shop-orders'
+      preLoaderRoute: typeof ShopOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sizes': {
       id: '/sizes'
       path: '/sizes'
@@ -838,6 +858,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReturnsRoute: ReturnsRoute,
   SayRoute: SayRoute,
   ShippingRoute: ShippingRoute,
+  ShopOrdersRoute: ShopOrdersRoute,
   SizesRoute: SizesRoute,
   StoreRoute: StoreRoute,
   StudioRoute: StudioRoute,

@@ -33,8 +33,14 @@ function shortId(id: string): string {
 }
 
 /** Plain, dark, one column. Renders in every mail app, including the ones that strip styles. */
-function page(lines: { heading: string; body: string[]; button?: { label: string; href: string } }) {
-  const body = lines.body.map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5">${line}</p>`).join("");
+function page(lines: {
+  heading: string;
+  body: string[];
+  button?: { label: string; href: string };
+}) {
+  const body = lines.body
+    .map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5">${line}</p>`)
+    .join("");
   const button = lines.button
     ? `<p style="margin:22px 0"><a href="${escape(lines.button.href)}" style="display:inline-block;background:#d6ff3c;color:#14081c;font-weight:700;text-decoration:none;padding:12px 20px;text-transform:uppercase;letter-spacing:.08em;font-size:13px">${escape(lines.button.label)}</a></p>`
     : "";
@@ -72,7 +78,9 @@ export function placedEmail(mail: OrderMail): Rendered {
       ...items,
       `Total: ${total}`,
       "",
-      ordersUrl ? `We'll email again when it ships. Your orders: ${ordersUrl}` : "We'll email again when it ships.",
+      ordersUrl
+        ? `We'll email again when it ships. Your orders: ${ordersUrl}`
+        : "We'll email again when it ships.",
       "",
       "Street Royalty",
     ].join("\n"),
@@ -116,6 +124,58 @@ export function shippedEmail(mail: OrderMail): Rendered {
         ...(number ? [escape(number)] : []),
       ],
       button: track ? { label: "Track it", href: track } : undefined,
+    }),
+  };
+}
+
+/** What the shop needs to hear when a paid order is stuck. */
+export type ShopAlert = OrderMail & {
+  /** "printer": Printful took the order, then reported it failed. It is fixed in Printful, not resent. */
+  status: "failed" | "printer" | "needs_review";
+  reason: string;
+  buyerEmail: string;
+};
+
+/**
+ * Tells the people who run the shop that a paid order did not go to print.
+ * Plain words first, the printer's own note last, so it reads on a phone lock screen.
+ */
+export function shopAlertEmail(alert: ShopAlert): Rendered {
+  const items = itemLines(alert);
+  const total = formatMoney(alert.totalCents, alert.currency);
+  const boardUrl = alert.origin ? `${alert.origin}/shop-orders` : "";
+  const jammed = alert.status !== "needs_review";
+  const what = {
+    failed:
+      "The buyer paid, but the printer did not take the order. Nothing was printed. You can send it to print again from the shop orders page.",
+    printer:
+      "The buyer paid and Printful took the order, then reported it failed. Open it in the Printful dashboard to see why and fix or cancel it there, then mark it handled.",
+    needs_review:
+      "The buyer paid, but the amount did not match the order, so it was held and not printed. Refund it in Stripe, then mark it handled.",
+  }[alert.status];
+  const buyer = [alert.name.trim(), alert.buyerEmail].filter(Boolean).join(", ") || "No name given";
+  const lines = [
+    what,
+    "",
+    `Buyer: ${buyer}`,
+    ...items,
+    `Total: ${total}`,
+    "",
+    `What went wrong: ${alert.reason || "No note."}`,
+  ];
+  return {
+    subject: `${tag(alert)}Order ${shortId(alert.orderId)} ${jammed ? "did not print" : "is on hold"}`,
+    text: [...lines, ...(boardUrl ? ["", `Shop orders: ${boardUrl}`] : [])].join("\n"),
+    html: page({
+      heading: jammed ? "An order did not print." : "An order is on hold.",
+      body: [
+        escape(what),
+        `<strong>Buyer:</strong> ${escape(buyer)}`,
+        items.map(escape).join("<br>"),
+        `<strong>Total: ${escape(total)}</strong>`,
+        `<span style="color:#b7a8d4">What went wrong: ${escape(alert.reason || "No note.")}</span>`,
+      ],
+      button: boardUrl ? { label: "Open shop orders", href: boardUrl } : undefined,
     }),
   };
 }

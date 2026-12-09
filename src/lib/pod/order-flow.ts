@@ -57,6 +57,8 @@ export type ProviderEvent = {
   providerStatus?: string;
   trackingNumber?: string;
   trackingUrl?: string;
+  /** Printful's own words when it fails an order. */
+  failureReason?: string;
 };
 
 export interface OrderStore {
@@ -82,6 +84,8 @@ export interface OrderStore {
       providerStatus?: string;
       trackingNumber?: string;
       trackingUrl?: string;
+      /** Printful's reason, kept as the order's failure note when it moves to failed. */
+      failureReason?: string;
     },
   ): Promise<void>;
   hasEvent(id: string): Promise<boolean>;
@@ -271,7 +275,7 @@ export function parsePrintfulEvent(rawBody: string): ProviderEvent {
   const body = JSON.parse(rawBody) as {
     type?: unknown;
     occurred_at?: unknown;
-    data?: { order?: Record<string, unknown>; shipment?: Record<string, unknown> };
+    data?: { order?: Record<string, unknown>; shipment?: Record<string, unknown>; reason?: unknown };
   };
   const type = String(body.type ?? "unknown");
   const order = body.data?.order ?? {};
@@ -288,6 +292,7 @@ export function parsePrintfulEvent(rawBody: string): ProviderEvent {
     providerStatus: order.status != null ? String(order.status) : undefined,
     trackingNumber: shipment.tracking_number != null ? String(shipment.tracking_number) : undefined,
     trackingUrl: shipment.tracking_url != null ? String(shipment.tracking_url) : undefined,
+    failureReason: typeof body.data?.reason === "string" && body.data.reason.trim() ? body.data.reason.trim() : undefined,
   };
 }
 
@@ -349,6 +354,7 @@ export async function processPrintfulWebhook(args: {
       providerStatus: event.providerStatus ?? event.type,
       trackingNumber: event.trackingNumber,
       trackingUrl: event.trackingUrl,
+      failureReason: event.failureReason,
     });
   } else if (event.providerStatus || event.trackingNumber) {
     await args.store.applyProviderUpdate(order.id, {
