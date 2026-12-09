@@ -11,8 +11,7 @@
  * Only DTG placements are listed. Embroidery, DTF and label placements need a
  * different kind of file from the one the studio exports, so they are left out.
  */
-import { AOP_DPI } from "./aop-printful.ts";
-import type { PrintArea } from "./types.ts";
+import { PRINT_DPI, type PrintArea } from "./types.ts";
 
 export type HouseColor = {
   code: string;
@@ -270,7 +269,7 @@ export function houseAreas(blank: HouseBlank): PrintArea[] {
     placement: item.placement,
     widthIn: item.widthIn,
     heightIn: item.heightIn,
-    dpi: AOP_DPI,
+    dpi: PRINT_DPI,
   }));
 }
 

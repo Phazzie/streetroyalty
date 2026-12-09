@@ -40,7 +40,7 @@ export function useSave({
   goTo: (to: "/rack" | "/cart") => void;
 }) {
   const { placement, layers, setLayers, setSelected, setSpotLayers, setPlacement } = design;
-  const { product, variant, chooseProduct, areaFor, aop, garment, setGarment } = blank;
+  const { product, variant, chooseProduct, areaFor } = blank;
   const { setNote, setBusy, setNeedSignIn, flight, failed } = status;
   const { setMockupUrl, mockupStamp, bestMockup, photosCurrent, photoReady, shootPhotos, drawMockup } = photos;
   const [title, setTitle] = useState("Night shift tee");
@@ -86,7 +86,6 @@ export function useSave({
                 .map((spot) => [spot.placement, spot.layers]),
             ),
           );
-          setGarment(design.garment);
           setPlacement(design.placement);
           setCollectionId(design.collectionId ?? "");
           setMockupUrl("");
@@ -96,7 +95,6 @@ export function useSave({
             variantId: design.variantId,
             placement: design.placement,
             layers: design.layers,
-            garment: design.garment,
           });
           mockupStamp.current = design.mockupUrl ? key : "";
           setMockupUrl(design.mockupUrl ?? "");
@@ -107,7 +105,6 @@ export function useSave({
     chooseProduct,
     designId,
     mockupStamp,
-    setGarment,
     setLayers,
     setMockupUrl,
     setNote,
@@ -142,7 +139,7 @@ export function useSave({
    * request carries more than one picture.
    */
   async function savePayload() {
-    if (aop || spots.length <= 1) {
+    if (spots.length <= 1) {
       const only = spots[0] ?? { placement, layers };
       return {
         placement: only.placement,
@@ -177,7 +174,6 @@ export function useSave({
             variantId: variant.id,
             ...(await savePayload()),
             mockupUrl: bestMockup() || null,
-            garment: aop ? garment : undefined,
             ...listing,
           },
         });
@@ -209,11 +205,10 @@ export function useSave({
           variantId: variant.id,
           placement,
           layers,
-          garment: aop ? garment : null,
         });
         let url = bestMockup();
         if (url && !photosCurrent && mockupStamp.current !== key) url = "";
-        if (!url && photoReady && !aop) {
+        if (!url && photoReady) {
           setNote("Printful is shooting the piece for the rack.");
           url = (await shootPhotos())?.[0]?.url ?? "";
         }
@@ -227,7 +222,6 @@ export function useSave({
             variantId: variant.id,
             ...(await savePayload()),
             mockupUrl: url,
-            garment: aop ? garment : undefined,
             ...listing,
           },
         });
@@ -258,7 +252,6 @@ export function useSave({
               variantId: variant.id,
               ...(await savePayload()),
               mockupUrl: bestMockup() || null,
-              garment: aop ? garment : undefined,
               ...listing,
             },
           });

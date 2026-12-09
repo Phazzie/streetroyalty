@@ -1,17 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createMiddleware } from "@tanstack/react-start";
 import { authMiddleware } from "../auth/middleware.ts";
-
-const optionalUser = createMiddleware({ type: "function" })
-  .client(async ({ next }) => {
-    const { getBearerToken } = await import("../auth/client.ts");
-    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
-  })
-  .server(async ({ next, context }) => {
-    const { getSessionUser } = await import("../auth/verify.server.ts");
-    const user = await getSessionUser(context.bearerToken);
-    return next({ context: { userId: user?.id ?? null } });
-  });
 
 export const getStudioConfig = createServerFn({ method: "GET" }).handler(async () => {
   const { readStudioConfig } = await import("./repo.server.ts");
@@ -39,30 +27,6 @@ export const getCatalogProduct = createServerFn({ method: "GET" })
     return loadProduct(data.productId);
   });
 
-export const makeMockup = createServerFn({ method: "POST" })
-  .middleware([optionalUser])
-  .validator(
-    (input: {
-      productId?: string;
-      variantId?: string;
-      placement?: string;
-      layers?: unknown;
-      printFile?: unknown;
-      garment?: unknown;
-    }) => ({
-      productId: String(input?.productId ?? ""),
-      variantId: String(input?.variantId ?? ""),
-      placement: String(input?.placement ?? "front"),
-      layers: input?.layers,
-      printFile: input?.printFile,
-      garment: input?.garment,
-    }),
-  )
-  .handler(async ({ data, context }) => {
-    const { generateMockup } = await import("./repo.server.ts");
-    return generateMockup({ ...data, userId: context.userId ?? undefined });
-  });
-
 export const savePiece = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: Record<string, unknown>) => input)
@@ -78,7 +42,6 @@ export const savePiece = createServerFn({ method: "POST" })
       layers: data.layers,
       printFile: data.printFile,
       mockupUrl: data.mockupUrl ? String(data.mockupUrl) : null,
-      garment: data.garment,
       spots: data.spots,
       blurb: data.blurb,
       tags: data.tags,
@@ -166,14 +129,13 @@ export const shopPiece = createServerFn({ method: "GET" })
 
 export const cartAdd = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { designId?: string; variantId?: string; colorwayId?: string }) => ({
+  .validator((input: { designId?: string; variantId?: string }) => ({
     designId: String(input?.designId ?? ""),
     variantId: String(input?.variantId ?? ""),
-    colorwayId: String(input?.colorwayId ?? "").slice(0, 40),
   }))
   .handler(async ({ data, context }) => {
     const { addToCart } = await import("./repo.server.ts");
-    await addToCart(context.userId, data.designId, data.variantId, data.colorwayId);
+    await addToCart(context.userId, data.designId, data.variantId);
     return { ok: true };
   });
 

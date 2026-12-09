@@ -1,7 +1,6 @@
 import { getSql } from "../db.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { centsToDecimal } from "../pod/money.ts";
-import { aopOnSale, AOP_ORDER_CLOSED } from "../pod/aop-printful.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import {
   imageDimensions,
@@ -15,18 +14,12 @@ import {
 import type { CollectionRecord, DesignRecord, DesignSummary, ShopPiece } from "./models.ts";
 import {
   activePrinter,
-  canonicalTemplateId,
   catalogIdFor,
   catalogLookupId,
-  isAopProduct,
-  materialLine,
-  parseGarment,
-  parseStoredGarment,
+  findVariant,
   resolveTemplateId,
-  type GarmentDesign,
   type PrinterId,
-} from "./garments.ts";
-import { findVariant } from "./garment-bridge.ts";
+} from "./garment-bridge.ts";
 import {
   designSpots,
   fileUrl,
@@ -61,20 +54,6 @@ export async function openCatalog(productId: string) {
   const provider = getPodProvider();
   const product = await provider.getProduct(catalogId);
   return { provider, printer, templateId: templateId ?? productId, catalogId, product };
-}
-
-/** Parse a maker's garment and check it belongs to this all-over product. */
-function garmentFor(product: CatalogProduct, input: unknown): GarmentDesign {
-  const raw = input && typeof input === "object" ? { ...(input as Record<string, unknown>) } : {};
-  if (typeof raw.templateId === "string") {
-    raw.templateId = canonicalTemplateId(raw.templateId) ?? raw.templateId;
-  }
-  const garment = parseGarment(raw);
-  const expected = product.aopTemplateId ?? canonicalTemplateId(product.id);
-  if (!expected || garment.templateId !== expected) {
-    throw new Error("Those panels belong to a different garment.");
-  }
-  return garment;
 }
 
 export async function listCollections(userId: string): Promise<CollectionRecord[]> {
@@ -128,7 +107,6 @@ type SaveInput = {
   layers: unknown;
   printFile?: unknown;
   mockupUrl?: string | null;
-  garment?: unknown;
   /**
    * The other spots with art, besides `placement`. Each one names a print file
    * already uploaded with `storePrintFile`, so one save never carries more
@@ -200,10 +178,7 @@ export async function saveDesign(
     throw new Error("That size and color is not in the catalog.");
   const placement = product.placements.find((item) => item.placement === input.placement);
   if (!placement) throw new Error("That product does not print there.");
-  // All-over pieces print from their panels. Only a regular piece carries extra spots.
-  const extraSpots = isAopProduct(templateId)
-    ? []
-    : await parseExtraSpots(userId, input.spots, product, placement.placement);
+  const extraSpots = await parseExtraSpots(userId, input.spots, product, placement.placement);
   const sql = await getSql();
   if (input.collectionId) {
     const owned = await sql<{
@@ -272,18 +247,6 @@ export async function saveDesign(
     variant.retailCents +
       spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
   const storeId = storeIdFor(userId);
-  const keptBecauseAop =
-    isAopProduct(templateId) ||
-    (existing != null && isAopProduct(existing.template_id ?? existing.product_id));
-  let garmentJson: string | null = null;
-  if (keptBecauseAop) {
-    garmentJson =
-      input.garment != null && isAopProduct(templateId)
-        ? JSON.stringify(
-            garmentFor({ ...product, id: templateId, aopTemplateId: templateId }, input.garment),
-          )
-        : (existing?.garment_json ?? null);
-  }
   if (existing) {
     await sql`
       update designs set
@@ -305,7 +268,6 @@ export async function saveDesign(
         technique = ${placement.technique},
         layers_json = ${layersJson},
         spots_json = ${spotsJson},
-        garment_json = ${garmentJson},
         print_file_id = ${printFileId},
         mockup_url = ${mockup},
         retail_cents = ${retailCents},
@@ -325,13 +287,13 @@ export async function saveDesign(
       id, user_id, collection_id, title, slug, status, product_id, template_id, provider,
       provider_catalog_id, provider_variant_id, product_name, product_type,
       variant_id, variant_label, color_name, color_hex, size_label, placement, technique,
-      layers_json, spots_json, garment_json, print_file_id, mockup_url, retail_cents, currency,
+      layers_json, spots_json, print_file_id, mockup_url, retail_cents, currency,
       blurb, tags_json, store_id
     ) values (
       ${id}, ${userId}, ${input.collectionId || null}, ${title}, ${slug}, 'draft', ${templateId}, ${templateId}, ${printer},
       ${catalogId}, ${variant.id}, ${product.name}, ${product.type},
       ${variant.id}, ${variant.name}, ${variant.color}, ${variant.colorHex}, ${variant.size}, ${placement.placement}, ${placement.technique},
-      ${layersJson}, ${spotsJson}, ${garmentJson}, ${printFileId}, ${mockup}, ${retailCents}, 'USD',
+      ${layersJson}, ${spotsJson}, ${printFileId}, ${mockup}, ${retailCents}, 'USD',
       ${blurb}, ${tagsJson}, ${storeId}
     )
   `;
@@ -346,16 +308,10 @@ export async function generateMockup(input: {
   placement: string;
   layers: unknown;
   printFile?: unknown;
-  garment?: unknown;
   userId?: string;
 }): Promise<{ mockupUrl: string; status: string }> {
   const layers = parseLayers(input.layers);
   const { provider, product } = await openCatalog(input.productId);
-  // An all-over mockup is drawn from the maker's own panels. Anything else ignores them.
-  const garment =
-    isAopProduct(product.id) && input.garment != null
-      ? garmentFor(product, input.garment)
-      : undefined;
   const variant = product.variants.find((item) => item.id === input.variantId);
   if (!variant) throw new Error("Pick a color and size first.");
   const placement = product.placements.find((item) => item.placement === input.placement);
@@ -389,7 +345,6 @@ export async function generateMockup(input: {
     productType: product.type,
     layers,
     printArea: area,
-    garment,
   });
   if (mockup.status === "failed") throw new Error(mockup.error || "Mockup failed.");
   if (!mockup.mockupUrl) throw new Error("The mockup is still rendering. Try again in a moment.");
@@ -417,13 +372,8 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   const config = readStudioConfig();
   const templateId = row.template_id ?? row.product_id;
   const printer = printerNow();
-  // An all-over piece goes on the rack in either mode but is not synced to a
-  // Printful store product: its orders go straight to the catalog with one
-  // print file per placement, rendered at checkout from the colorway bought.
-  if (isAopProduct(templateId) && !aopOnSale()) throw new Error(AOP_ORDER_CLOSED);
-  const holdPrinter = isAopProduct(templateId);
   let providerProductId = row.provider_product_id ?? null;
-  if (config.podMode === "live" && !holdPrinter) {
+  if (config.podMode === "live") {
     if (resolveTemplateId(templateId) && !catalogIdFor(printer, templateId)) {
       throw new Error("That garment is not bound to this printer yet.");
     }
@@ -514,20 +464,13 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
       makingCents: null,
     });
   }
-  const garment = parseStoredGarment(row.garment_json);
-  const colorways = garment?.colorways ?? [];
-  const activeColorwayId = garment?.activeColorwayId ?? null;
   return {
     ...summary(row),
     // The size it was made in, as this printer names it, so the page starts on it.
     variantId: madeIn,
     placements: designSpots(row).map((spot) => spot.placement),
     sizes,
-    colorways,
-    activeColorwayId,
     store: { kind: storeKindFor(row.user_id), houseBps: readStoreSettings().houseBps },
-    materialNote: product?.materialNote ?? (materialLine(templateId) || null),
-    construction: product?.construction ?? (isAopProduct(templateId) ? "aop" : "placement"),
   };
 }
 

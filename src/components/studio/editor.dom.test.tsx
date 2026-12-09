@@ -1,15 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setAopOnSaleForTests } from "@/lib/pod/aop-printful";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPrintfulProvider } from "@/lib/pod/printful";
 import { createSandboxProvider } from "@/lib/pod/sandbox";
 
-/**
- * The studio against the real sandbox catalog and a mocked Printful catalog.
- * The panel editor attaches only when the product carries a template id from
- * the mapping, which is what live mode was missing.
- */
+/** The studio against the real sandbox catalog and a mocked Printful catalog. */
 const harness = vi.hoisted(() => ({ mode: "sandbox" as "sandbox" | "live" }));
 
 const TRACKSUIT = [
@@ -117,7 +112,6 @@ vi.mock("@/lib/studio/api", () => {
     },
     savePiece: async () => ({ id: "design-1" }),
     publishPiece: async () => ({ id: "design-1" }),
-    makeMockup: async () => ({ mockupUrl: "", status: "completed" }),
     cartAdd: async () => undefined,
     addCollection: async () => ({ id: "c", name: "Capsules", count: 0 }),
     getStudioConfig: async () => ({ podMode: harness.mode, photoMockups: false }),
@@ -129,41 +123,14 @@ vi.mock("@/lib/studio/api", () => {
 
 import { Editor } from "./editor";
 
-async function openHoodie(firstHeading: string) {
-  render(<Editor designId="" />);
-  expect(await screen.findByRole("heading", { name: firstHeading })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /All-Over Hoodie/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /All-Over Joggers/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /All-Over Track Jacket/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /All-Over Hoodie/ }));
-  expect(await screen.findByRole("img", { name: "All-Over Hoodie, front" })).toBeTruthy();
-  const titles = screen.getAllByRole("button").map((button) => button.textContent ?? "");
-  expect(titles).toContain("Hood");
-  // All-over pieces print from real Printful pieces now, so ordering is open.
-  expect(screen.queryByText(/cannot be ordered yet/)).toBeNull();
-  expect(screen.getByText(/These checks cover your logo layers/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "See print sheets" }));
-  expect(await screen.findByRole("img", { name: "Hood print sheet" })).toBeTruthy();
-  expect(screen.queryByText(/Print area/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "See the set" })).toBeNull();
-}
-
-describe("the studio's all-over pieces", () => {
-  // Off sale since 2026-11-26. Kept tested for orders paid before that.
-  beforeEach(() => setAopOnSaleForTests(true));
-  afterEach(() => setAopOnSaleForTests(false));
-
-  beforeEach(() => {
-    harness.mode = "sandbox";
-  });
-
-  it("lists the all-over pieces and attaches the hoodie panel editor in the sandbox", async () => {
-    await openHoodie("Heavyweight Tee");
-  });
-
-  it("lists only the studio's own pieces on live Printful and attaches the panel editor", async () => {
+describe("the studio's pieces", () => {
+  it("lists the house pieces on live Printful and never an all-over piece", async () => {
     harness.mode = "live";
-    await openHoodie("Garment-Dyed Heavyweight T-Shirt");
+    render(<Editor designId="" />);
+    expect(
+      await screen.findByRole("heading", { name: "Garment-Dyed Heavyweight T-Shirt" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("All-Over Hoodie")).toBeNull();
   });
 });
 

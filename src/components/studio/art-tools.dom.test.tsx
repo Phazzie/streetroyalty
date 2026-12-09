@@ -32,8 +32,7 @@ vi.mock("@/lib/gfx/effects", () => ({
   knockout: (pixels: unknown) => pixels,
   oneColor: vi.fn(),
 }));
-vi.mock("@/lib/tryon/flat", () => ({ allOverSheet: vi.fn() }));
-vi.mock("@/lib/tryon/garment", () => ({ allOverWords: vi.fn(), placementWords: vi.fn() }));
+vi.mock("@/lib/tryon/garment", () => ({ placementWords: vi.fn() }));
 vi.mock("@/lib/tryon/reference", () => ({ mockupReference: vi.fn() }));
 vi.mock("@/lib/tryon/faces", () => ({ tryOnFaces: vi.fn() }));
 vi.mock("@/lib/auth/use-current-user", () => ({

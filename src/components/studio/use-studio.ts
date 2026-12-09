@@ -65,8 +65,8 @@ export function useStudio(designId: string, pieceId = "") {
     tab,
     setTab,
     spots,
-    spotExtra: extraSpotCents(blank.product, spots, blank.aop, "extraRetailCents"),
-    spotWholesale: extraSpotCents(blank.product, spots, blank.aop, "extraWholesaleCents"),
+    spotExtra: extraSpotCents(blank.product, spots, "extraRetailCents"),
+    spotWholesale: extraSpotCents(blank.product, spots, "extraWholesaleCents"),
   };
 }
 

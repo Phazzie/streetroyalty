@@ -61,6 +61,7 @@ const CACHES = [
   "__srAiUsage__",
   "__srSandboxOrders",
   "__srSandboxSeq",
+  "__srStripeTax",
 ];
 
 let envBefore: NodeJS.ProcessEnv = {};
@@ -80,6 +81,8 @@ beforeEach(() => {
   // The app refuses to guess. Tests that want live mode set it themselves.
   process.env.POD_MODE = "sandbox";
   process.env.BETTER_AUTH_SECRET = "test-better-auth-secret";
+  // Checkout asks Stripe whether Stripe Tax is on. Tests that cover tax turn this back on.
+  process.env.STRIPE_TAX = "off";
   resetRequest();
   seen.length = 0;
 });

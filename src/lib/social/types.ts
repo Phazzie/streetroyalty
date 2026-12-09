@@ -3,7 +3,7 @@ import type { DesignSummary } from "../studio/models.ts";
 /**
  * Shared shapes for the social layer. Safe to import from client code.
  * This file is the contract between the pieces built in parallel: change it only
- * by adding, and say so in AGENT-TALK.md.
+ * by adding.
  */
 
 /** A maker as shown next to their work. */
