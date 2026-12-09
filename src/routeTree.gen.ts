@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BattlesRouteImport } from './routes/battles'
+import { Route as BudgetsRouteImport } from './routes/budgets'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as CheyRouteImport } from './routes/chey'
@@ -60,6 +61,11 @@ const IndexRoute = IndexRouteImport.update({
 const BattlesRoute = BattlesRouteImport.update({
   id: '/battles',
   path: '/battles',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BudgetsRoute = BudgetsRouteImport.update({
+  id: '/budgets',
+  path: '/budgets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartRoute = CartRouteImport.update({
@@ -266,6 +272,7 @@ const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
   '/chey': typeof CheyRoute
@@ -310,6 +317,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
   '/chey': typeof CheyRoute
@@ -354,6 +362,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
   '/chey': typeof CheyRoute
@@ -400,6 +409,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
     | '/chey'
@@ -444,6 +454,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
     | '/chey'
@@ -487,6 +498,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
     | '/chey'
@@ -532,6 +544,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BattlesRoute: typeof BattlesRoute
+  BudgetsRoute: typeof BudgetsRoute
   CartRoute: typeof CartRoute
   CheckoutRoute: typeof CheckoutRoute
   CheyRoute: typeof CheyRoute
@@ -585,6 +598,13 @@ declare module '@tanstack/react-router' {
       path: '/battles'
       fullPath: '/battles'
       preLoaderRoute: typeof BattlesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/budgets': {
+      id: '/budgets'
+      path: '/budgets'
+      fullPath: '/budgets'
+      preLoaderRoute: typeof BudgetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cart': {
@@ -897,6 +917,7 @@ const RackRouteWithChildren = RackRoute._addFileChildren(RackRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BattlesRoute: BattlesRoute,
+  BudgetsRoute: BudgetsRoute,
   CartRoute: CartRoute,
   CheckoutRoute: CheckoutRoute,
   CheyRoute: CheyRoute,

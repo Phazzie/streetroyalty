@@ -9,6 +9,7 @@ import {
   personCapForEmail,
 } from "./claude-cost.ts";
 import { usageDay } from "./limits.ts";
+import { savedBudgetFor } from "./budgets.server.ts";
 import { accountEmail, meterPerson } from "./person.server.ts";
 
 /**
@@ -118,7 +119,17 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const now = new Date();
   const who = meterPerson(usageDay(now), ask.userId);
   if (!who) return null;
-  const share = { who, capMicro: personCapForEmail(await accountEmail(ask.userId), process.env) };
+  // An account or budget that can't be read stops the call (Grok answers instead) rather
+  // than guessing, because a saved budget can be smaller than the usual share.
+  const budget = await accountEmail(ask.userId)
+    .then(async (email) => ({ email, saved: await savedBudgetFor(email) }))
+    .catch((error: unknown) => {
+      console.error("ai budget read", error);
+      return null;
+    });
+  if (!budget) return null;
+  const { email, saved } = budget;
+  const share = { who, capMicro: personCapForEmail(email, process.env, saved) };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.

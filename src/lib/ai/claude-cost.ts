@@ -85,26 +85,76 @@ export const DEFAULT_BIGGER_SHARE_EMAILS = "chey@cheysociety.com";
 /** Default daily Claude share for the people on the bigger-share list. */
 export const DEFAULT_BIGGER_SHARE_DAILY_USD = 4;
 
+/** Per-person daily budgets: lower-cased email to millionths of a dollar. */
+export type PersonBudgets = ReadonlyMap<string, number>;
+
+/** An email as budgets compare it. */
+export function budgetEmail(email: string | null | undefined): string {
+  return (email ?? "").trim().toLowerCase();
+}
+
 /**
- * One person's Claude ceiling for the day, given their sign-in email. People listed in
- * AI_CLAUDE_BIGGER_SHARE_EMAILS (comma-separated; Cheyenne by default) get
- * AI_CLAUDE_BIGGER_SHARE_DAILY_USD ($4 by default); everyone else gets the usual share.
- * Nobody ever gets more than the site's own daily cap, and a usual share of 0 still turns
- * Claude off for everyone.
+ * AI_CLAUDE_BUDGETS: "email:dollars" pairs separated by commas, semicolons or new lines,
+ * such as "ana@example.com:10, bo@example.com:2.50". A pair that can't be read is skipped,
+ * never treated as no limit.
  */
-export function personCapForEmail(email: string | null | undefined, env: Record<string, string | undefined>): number {
+export function parsePersonBudgets(raw: string | undefined): Map<string, number> {
+  const budgets = new Map<string, number>();
+  for (const pair of (raw ?? "").split(/[,;\n]/)) {
+    const at = pair.lastIndexOf(":");
+    if (at <= 0) continue;
+    const email = budgetEmail(pair.slice(0, at));
+    const usd = Number(pair.slice(at + 1).trim().replace(/^\$/, ""));
+    if (!email.includes("@") || !pair.slice(at + 1).trim() || !Number.isFinite(usd) || usd < 0) continue;
+    budgets.set(email, Math.floor(Math.min(10_000, usd) * 1_000_000));
+  }
+  return budgets;
+}
+
+/**
+ * One person's own daily Claude budget before the site cap, given their sign-in email, and
+ * where it came from. Budgets saved on the AI budgets page come first, then
+ * AI_CLAUDE_BUDGETS, then the older AI_CLAUDE_BIGGER_SHARE_EMAILS list (Cheyenne by
+ * default) at AI_CLAUDE_BIGGER_SHARE_DAILY_USD. Null when the person has none of their own.
+ */
+export function namedBudgetFor(
+  email: string | null | undefined,
+  env: Record<string, string | undefined>,
+  saved: PersonBudgets = new Map(),
+): { micro: number; source: "page" | "setting" | "list" } | null {
+  const address = budgetEmail(email);
+  if (!address) return null;
+  const fromPage = saved.get(address);
+  if (fromPage !== undefined) return { micro: fromPage, source: "page" };
+  const fromSetting = parsePersonBudgets(env.AI_CLAUDE_BUDGETS).get(address);
+  if (fromSetting !== undefined) return { micro: fromSetting, source: "setting" };
   const listed = (env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS)
     .split(",")
-    .map((item) => item.trim().toLowerCase())
+    .map(budgetEmail)
     .filter(Boolean);
-  const address = email?.trim().toLowerCase();
+  if (!listed.includes(address)) return null;
+  return {
+    micro: readDollars(env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD, DEFAULT_BIGGER_SHARE_DAILY_USD),
+    source: "list",
+  };
+}
+
+/**
+ * One person's Claude ceiling for the day, given their sign-in email: their own budget
+ * (see namedBudgetFor) or the usual share. Nobody ever gets more than the site's own daily
+ * cap, and a usual share of 0 still turns Claude off for everyone.
+ */
+export function personCapForEmail(
+  email: string | null | undefined,
+  env: Record<string, string | undefined>,
+  saved?: PersonBudgets,
+): number {
   const usual = personDailyCapMicroUsd(env);
-  // A zero share is the switch that turns Claude off for everyone, the list included.
-  if (usual === 0 || !address || !listed.includes(address)) return usual;
-  return Math.min(
-    dailyCapMicroUsd(env),
-    readDollars(env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD, DEFAULT_BIGGER_SHARE_DAILY_USD),
-  );
+  // A zero share is the switch that turns Claude off for everyone, named budgets included.
+  if (usual === 0) return 0;
+  const named = namedBudgetFor(email, env, saved);
+  if (!named) return usual;
+  return Math.min(dailyCapMicroUsd(env), named.micro);
 }
 
 /** A dollar setting as millionths of a dollar. Blank or unreadable gives the default; at most $10,000. */
