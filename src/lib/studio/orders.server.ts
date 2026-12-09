@@ -302,7 +302,9 @@ export function dbStore(sql: Sql): OrderStore {
       await sendShopAlert(sql, id);
     },
     async recordTax(id, taxCents) {
-      await sql`update orders set tax_cents = ${taxCents}, updated_at = now() where id = ${id}`;
+      // Leaves updated_at alone: it times the print claim, and a retry writing the tax
+      // must not make a dead claim look fresh.
+      await sql`update orders set tax_cents = ${taxCents} where id = ${id}`;
     },
     async markNeedsReview(id, reason) {
       await sql`
