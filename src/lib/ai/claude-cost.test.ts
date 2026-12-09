@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents } from "./claude-cost.ts";
+import { costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents, namedBudgetFor, parsePersonBudgets, personCapForEmail } from "./claude-cost.ts";
 
 describe("what a Claude call costs", () => {
   it("prices each kind of token at its own rate", () => {
@@ -47,5 +47,38 @@ describe("how much Claude may spend in a day", () => {
     expect(maxCostMicroUsd(3000, 4000)).toBe(1000 * 5 + 4000 * 20);
     expect(maxCostMicroUsd(1, 0)).toBe(5);
     expect(maxCostMicroUsd(-10, -10)).toBe(0);
+  });
+});
+
+describe("per-person Claude budgets", () => {
+  it("reads email:dollars pairs and skips anything it can't read", () => {
+    const budgets = parsePersonBudgets(" Ana@Example.com:10, bo@example.com:$2.50;\ncy@example.com:0, bad, nope:5, dee@example.com:lots, eve@example.com: ");
+    expect([...budgets]).toEqual([
+      ["ana@example.com", 10_000_000],
+      ["bo@example.com", 2_500_000],
+      ["cy@example.com", 0],
+    ]);
+    expect(parsePersonBudgets(undefined).size).toBe(0);
+    expect(parsePersonBudgets("big@example.com:99999").get("big@example.com")).toBe(10_000_000_000);
+  });
+
+  it("takes the budgets page first, then the setting, then the older bigger-share list", () => {
+    const env = { AI_CLAUDE_BUDGETS: "ana@example.com:3", AI_CLAUDE_BIGGER_SHARE_EMAILS: "ana@example.com,bo@example.com" };
+    const saved = new Map([["ana@example.com", 5_000_000]]);
+    expect(namedBudgetFor("ANA@example.com", env, saved)).toEqual({ micro: 5_000_000, source: "page" });
+    expect(namedBudgetFor("ana@example.com", env)).toEqual({ micro: 3_000_000, source: "setting" });
+    expect(namedBudgetFor("bo@example.com", env)).toEqual({ micro: 4_000_000, source: "list" });
+    expect(namedBudgetFor("cy@example.com", env)).toBeNull();
+    expect(namedBudgetFor(null, env)).toBeNull();
+  });
+
+  it("never lets a named budget pass the site's daily cap, and a zero usual share still turns everyone off", () => {
+    const env = { AI_CLAUDE_BUDGETS: "ana@example.com:10" };
+    // The default site cap is $190 a month, $6.33 a day.
+    expect(personCapForEmail("ana@example.com", env)).toBe(6_333_333);
+    expect(personCapForEmail("ana@example.com", { ...env, AI_CLAUDE_MONTHLY_USD: "300" })).toBe(10_000_000);
+    expect(personCapForEmail("ana@example.com", { ...env, AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+    // A budget can also be smaller than the usual share.
+    expect(personCapForEmail("ana@example.com", {}, new Map([["ana@example.com", 500_000]]))).toBe(500_000);
   });
 });

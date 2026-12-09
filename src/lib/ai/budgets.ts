@@ -1,0 +1,23 @@
+/** Shared between the AI budgets page and its server code. */
+
+export const AI_BUDGETS_ONLY = "Only the people who run the shop can see AI budgets.";
+
+export type AiBudgetRow = {
+  email: string;
+  /** The person's own daily budget, in dollars. */
+  dailyUsd: number;
+  /** page: saved on the AI budgets page. setting: AI_CLAUDE_BUDGETS. list: the older bigger-share list. */
+  source: "page" | "setting" | "list";
+  /** What they can really spend today, after the site's daily cap. */
+  allowedUsd: number;
+  /** Null when today's spend can't be read. */
+  spentTodayUsd: number | null;
+};
+
+export type AiBudgetBoard = {
+  /** The whole site's Claude budget for a day. */
+  siteDailyUsd: number;
+  /** What everyone without their own budget gets. */
+  usualUsd: number;
+  people: AiBudgetRow[];
+};

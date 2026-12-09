@@ -66,6 +66,9 @@ function OrdersPage() {
             <Link to="/shop-orders" className="chip">
               Shop orders
             </Link>
+            <Link to="/budgets" className="chip">
+              AI budgets
+            </Link>
             <Button
               variant="ghost"
               onClick={() => {
