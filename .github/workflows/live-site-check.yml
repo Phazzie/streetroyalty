@@ -23,10 +23,6 @@ on:
         description: "Site to check"
         default: "https://streetroyalty.vercel.app"
 
-concurrency:
-  group: live-site-check
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -39,6 +35,10 @@ jobs:
         github.event.state == 'success' &&
         contains(github.event.branches.*.name, 'main')
       )
+    # At job level, after the filter: a skipped status run must not cancel a real check.
+    concurrency:
+      group: live-site-check
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
