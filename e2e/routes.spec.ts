@@ -17,6 +17,7 @@ const ROUTES: [path: string, heading: string][] = [
   ["/go-live", "Go live"],
   ["/reports", "The report queue"],
   ["/reset-password", "New password"],
+  ["/shop-orders", "The print rail"],
 ];
 
 /** Pages that were taken down. Old links still land somewhere real. */

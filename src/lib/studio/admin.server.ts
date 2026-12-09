@@ -1,4 +1,5 @@
 import { getSql, type Sql } from "../db.ts";
+import { accountMailReady } from "../auth/account-mail.server.ts";
 import { isStudioAdmin } from "./admin.ts";
 
 /**
@@ -8,6 +9,11 @@ import { isStudioAdmin } from "./admin.ts";
  * A password account nobody confirmed proves nothing: anyone can type the owner's email
  * into the sign-up form. Before mail was on, nothing ever marked a password account
  * confirmed except linking Google or X to it, so the confirmed flag means the same thing.
+ *
+ * Until mail is set up nobody can confirm an email, so the list alone decides, as it always
+ * has. Otherwise a shop owner who signed up with a password would be locked out of their
+ * own shop. Sign-up refuses an email that already has an account, so this only matters for
+ * a listed email nobody has signed up with yet.
  */
 export async function runsShop(userId: string, sql?: Sql): Promise<boolean> {
   const db = sql ?? (await getSql());
@@ -20,5 +26,5 @@ export async function runsShop(userId: string, sql?: Sql): Promise<boolean> {
   const row = rows[0];
   if (!row || !isStudioAdmin(row.email, process.env.STUDIO_ADMIN_EMAILS)) return false;
   const verified = row.verified === true || row.verified === "t" || row.verified === "true";
-  return verified || Number(row.vouched) > 0;
+  return verified || Number(row.vouched) > 0 || !accountMailReady();
 }

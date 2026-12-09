@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { runsShop } from "./admin.server.ts";
@@ -27,7 +27,31 @@ beforeEach(async () => {
   process.env.STUDIO_ADMIN_EMAILS = OWNER;
 });
 
-describe("who runs the shop", () => {
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function mailOn() {
+  vi.stubEnv("RESEND_API_KEY", "re_test");
+  vi.stubEnv("EMAIL_FROM", "Shop <shop@example.com>");
+  vi.stubEnv("EMAIL_VERIFICATION", "");
+}
+
+describe("who runs the shop before mail is set up", () => {
+  it("is whoever signed up with a listed email, as before, since nobody can confirm yet", async () => {
+    await person("owner", { verified: false, providers: ["credential"] });
+    expect(await runsShop("owner")).toBe(true);
+  });
+
+  it("is still never someone whose email is not on the list", async () => {
+    await person("other", { verified: false, providers: ["credential"], email: "else@example.com" });
+    expect(await runsShop("other")).toBe(false);
+  });
+});
+
+describe("who runs the shop once mail is on", () => {
+  beforeEach(mailOn);
+
   it("is not someone who typed the owner's email into the password sign-up and never confirmed it", async () => {
     await person("squatter", { verified: false, providers: ["credential"] });
     expect(await runsShop("squatter")).toBe(false);

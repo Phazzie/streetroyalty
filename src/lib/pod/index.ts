@@ -86,7 +86,7 @@ export function readStripeSecret(mode: PaymentsMode, env: StudioEnv = process.en
 }
 
 /** The synced Printful catalog, loaded only when a provider asks for a piece beyond the house blanks. */
-const syncedPieces: PiecesSource = {
+export const syncedPieces: PiecesSource = {
   async piece(productId) {
     const { catalogPiece } = await import("./catalog.server.ts");
     return catalogPiece(productId);
