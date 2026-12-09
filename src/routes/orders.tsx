@@ -22,7 +22,6 @@ function OrdersPage() {
   const sessionId = Route.useSearch().session_id ?? "";
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [note, setNote] = useState("");
-  const [secret, setSecret] = useState("");
   const [admin, setAdmin] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
@@ -71,11 +70,12 @@ function OrdersPage() {
               onClick={() => {
                 void linkWebhooks()
                   .then((result) => {
-                    setSecret(result.secretHex ?? "");
                     setNote(
                       result.mode === "sandbox"
                         ? `Sandbox mode. When you go live, point Printful at ${result.url}`
-                        : `Printful will post to ${result.url}. Copy the secret into PRINTFUL_WEBHOOK_SECRET.`,
+                        : result.saved
+                          ? `Connected. Printful will post to ${result.url}, and the site keeps the key it signs with.`
+                          : `Printful will post to ${result.url}, but it sent no signing key. Press Connect webhooks again.`,
                     );
                   })
                   .catch((reason: unknown) =>
@@ -99,11 +99,6 @@ function OrdersPage() {
         <div className="mb-4">
           <Note>{note}</Note>
         </div>
-      ) : null}
-      {secret ? (
-        <p className="mb-4 break-all border-2 border-amber bg-surface p-3 text-sm">
-          Webhook secret (store it in PRINTFUL_WEBHOOK_SECRET, then clear this screen): {secret}
-        </p>
       ) : null}
       {orders && orders.length === 0 ? (
         <p className="empty-state">No orders yet. The rack is waiting.</p>

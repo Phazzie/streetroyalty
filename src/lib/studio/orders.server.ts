@@ -421,6 +421,21 @@ export async function receiveStripeWebhook(
   });
 }
 
+/** The app_secrets row that holds the key Printful signs its webhooks with. */
+const PRINTFUL_WEBHOOK_SECRET_ROW = "printful_webhook";
+
+/**
+ * The key Printful signs its webhooks with. The one saved when an admin last pressed
+ * Connect webhooks comes first, because registering again gives Printful a new key and
+ * the old one stops matching. PRINTFUL_WEBHOOK_SECRET in Vercel is used until then.
+ * Empty when there is neither, and the webhook then refuses everything.
+ */
+export async function printfulWebhookSecret(sql?: Sql): Promise<string> {
+  const db = sql ?? (await getSql());
+  const rows = await db<{ value: string }>`select value from app_secrets where name = ${PRINTFUL_WEBHOOK_SECRET_ROW}`;
+  return rows[0]?.value?.trim() || process.env.PRINTFUL_WEBHOOK_SECRET?.trim() || "";
+}
+
 export async function receivePrintfulWebhook(
   rawBody: string,
   signature: string | null,
@@ -429,7 +444,7 @@ export async function receivePrintfulWebhook(
   return processPrintfulWebhook({
     rawBody,
     signature,
-    secret: process.env.PRINTFUL_WEBHOOK_SECRET?.trim() ?? "",
+    secret: await printfulWebhookSecret(sql),
     store: dbStore(sql),
   });
 }
@@ -444,18 +459,17 @@ export async function connectWebhooks(userId: string) {
   const config = readStudioConfig();
   const url = `${origin()}/api/webhooks/printful`;
   if (config.podMode === "sandbox") {
-    return {
-      url,
-      mode: "sandbox" as const,
-      events: [] as string[],
-      secretHex: undefined as string | undefined,
-    };
+    return { url, mode: "sandbox" as const, events: [] as string[], saved: false };
   }
   const registration = await getPodProvider().registerWebhooks(url);
-  return {
-    url,
-    mode: "live" as const,
-    events: registration.events,
-    secretHex: registration.secretHex,
-  };
+  // Kept by the site itself, so nobody copies it into Vercel, and never sent to the browser.
+  const secret = registration.secretHex?.trim();
+  if (secret) {
+    const sql = await getSql();
+    await sql`
+      insert into app_secrets (name, value) values (${PRINTFUL_WEBHOOK_SECRET_ROW}, ${secret})
+      on conflict (name) do update set value = excluded.value, updated_at = now()
+    `;
+  }
+  return { url, mode: "live" as const, events: registration.events, saved: Boolean(secret) };
 }

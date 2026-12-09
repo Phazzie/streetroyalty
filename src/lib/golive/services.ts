@@ -168,7 +168,7 @@ export const SERVICES: ServiceSpec[] = [
       {
         name: "PRINTFUL_WEBHOOK_SECRET",
         need: "needed",
-        what: "Lets Printful tell the site when an order is made and shipped.",
+        what: "Lets Printful tell the site when an order is made and shipped. Press Connect webhooks on Orders and the site saves it for you; there is nothing to type in.",
       },
       {
         name: "PRINTFUL_STORE_ID",
@@ -192,7 +192,7 @@ export const SERVICES: ServiceSpec[] = [
       "Sign in at developers.printful.com, open Tokens and add a new token for that one store. Copy it straight away. Printful shows it once. It goes in PRINTFUL_API_KEY.",
       "Make up a long random string for PRINT_FILE_SIGNING_SECRET.",
       "Set APP_PUBLIC_URL to your site's address.",
-      "Redeploy, then open Orders on this site and press Connect webhooks. Copy the secret it shows into PRINTFUL_WEBHOOK_SECRET and redeploy once more.",
+      "Redeploy, then open Orders on this site and press Connect webhooks. The site keeps Printful's signing key itself, so there is nothing to copy.",
     ],
   },
   {

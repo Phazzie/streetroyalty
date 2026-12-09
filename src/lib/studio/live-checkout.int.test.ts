@@ -5,6 +5,8 @@ import { addToCart, listCart } from "./cart.server.ts";
 import { generateMockup, publishDesign } from "./designs.server.ts";
 import {
   connectWebhooks,
+  printfulWebhookSecret,
+  receivePrintfulWebhook,
   receiveStripeWebhook,
   startCheckout,
   syncStripeReturn,
@@ -15,6 +17,7 @@ import { seenTo, server } from "../../test/msw/server.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { RECIPIENT, seedCatalogPiece, seedDesign, seedUser } from "../../test/seed.ts";
 import { STRIPE_WEBHOOK_SECRET, stripeEvent } from "../../test/webhooks.ts";
+import { signPrintfulBody } from "../pod/signature.ts";
 
 /**
  * Live mode: a real card and a real factory. Stripe and Printful are stood in
@@ -330,14 +333,34 @@ describe("going live with a design", () => {
     expect(printful.webhooks).toEqual([]);
 
     const connected = await connectWebhooks("ada");
-    expect(connected).toMatchObject({
+    expect(connected).toEqual({
       mode: "live",
       url: "https://streetroyalty.com/api/webhooks/printful",
-      secretHex: "abcdef0123456789",
+      events: expect.any(Array),
+      saved: true,
     });
+    // The signing key stays on the server.
+    expect(JSON.stringify(connected)).not.toContain("abcdef0123456789");
     expect(JSON.stringify(printful.webhooks[0])).toContain(
       '"default_url":"https://streetroyalty.com/api/webhooks/printful"',
     );
+  });
+
+  it("keeps Printful's signing key itself, so its webhooks are accepted with nothing set in Vercel", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    delete process.env.PRINTFUL_WEBHOOK_SECRET;
+    const raw = JSON.stringify({ type: "order_updated", occurred_at: "2026-03-01T12:00:00Z", data: { order: { id: "1", external_id: "none" } } });
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(503);
+
+    await connectWebhooks("ada");
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "abcdef0123456789"))).status).toBe(200);
+    expect((await receivePrintfulWebhook(raw, signPrintfulBody(raw, "someone-else"))).status).toBe(401);
+
+    // Registering again gives Printful a new key, so the saved one wins over an older one in Vercel.
+    process.env.PRINTFUL_WEBHOOK_SECRET = "older-key-from-vercel";
+    expect(await printfulWebhookSecret()).toBe("abcdef0123456789");
   });
 });
 
