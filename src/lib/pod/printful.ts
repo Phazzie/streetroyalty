@@ -283,11 +283,21 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     return pages;
   }
 
-  async function loadVariants(productId: string, technique?: string): Promise<{ variants: CatalogVariant[]; currency: string }> {
+  /**
+   * A product's variants and prices. `allPages` reads every page, and is only for the house
+   * pieces the shop sells: any other id can arrive from a visitor, so it gets the first page.
+   */
+  async function loadVariants(
+    productId: string,
+    technique?: string,
+    allPages = false,
+  ): Promise<{ variants: CatalogVariant[]; currency: string }> {
     const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
+    const read = (path: string, count: (payload: unknown) => number) =>
+      allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
     const [variantPages, pricePages] = await Promise.all([
-      everyPage(`${base}/catalog-variants`, (payload) => asArray(payload).length),
-      everyPage(`${base}/prices?currency=USD`, (payload) => asArray(asRecord(payload)?.variants).length).catch(
+      read(`${base}/catalog-variants`, (payload) => asArray(payload).length),
+      read(`${base}/prices?currency=USD`, (payload) => asArray(asRecord(payload)?.variants).length).catch(
         () => [] as unknown[],
       ),
     ]);
@@ -310,7 +320,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    */
   async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
     const keep = houseVariantIds(house);
-    const piece = options.pieces ? await options.pieces.piece(productId).catch(() => null) : null;
+    const piece = await syncedPiece(productId);
     if (piece) {
       const synced = new Map(pieceVariants(piece, markup).map((variant) => [variant.id, variant]));
       const areas = houseAreas(house);
@@ -336,8 +346,32 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       );
     }
     const wanted = new Set(keep);
-    const loaded = await loadVariants(productId, technique);
+    const loaded = await loadVariants(productId, technique, true);
     return loaded.variants.filter((item) => wanted.has(item.id));
+  }
+
+  /**
+   * The synced copy of a house piece, or null to read Printful live instead. A lookup
+   * that fails or stalls is logged and given up on, so a database problem is seen and
+   * never holds a product page.
+   */
+  async function syncedPiece(productId: string) {
+    if (!options.pieces) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        console.warn(`[printful] synced catalog lookup for ${productId} took over 4s; reading Printful live`);
+        resolve(null);
+      }, 4000);
+    });
+    try {
+      return await Promise.race([options.pieces.piece(productId), stalled]);
+    } catch (error) {
+      console.warn(`[printful] synced catalog lookup for ${productId} failed; reading Printful live`, error);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function layerPosition(area: PrintArea | undefined) {
