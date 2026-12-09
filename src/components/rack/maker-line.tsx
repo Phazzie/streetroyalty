@@ -39,12 +39,14 @@ export function MakerLine({
     <Link
       to="/m/$handle"
       params={{ handle: maker.handle }}
-      aria-label={`Made by ${maker.name}. See their page`}
       className={cn(
         shape,
         "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-fg",
       )}
     >
+      {/* Spoken as "Made by <name> @<handle>". No aria-label: it would hide the visible name
+          from voice control, which matches links by the words on screen. */}
+      <span className="sr-only">Made by </span>
       {body}
     </Link>
   );
