@@ -166,6 +166,8 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "sandbox: boolean",
     "shipping_cents: integer",
     "shipping_method: text",
+    "shop_alerted_at: timestamp with time zone",
+    "shop_handled_at: timestamp with time zone",
     "status: text",
     "subtotal_cents: integer",
     "total_cents: integer",

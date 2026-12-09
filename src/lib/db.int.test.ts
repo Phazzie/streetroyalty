@@ -30,6 +30,7 @@ describe("the database handle", () => {
       "0023_clean_results.sql",
       "0024_listing.sql",
       "0025_stores.sql",
+      "0026_shop_order_alerts.sql",
     ]);
   });
 

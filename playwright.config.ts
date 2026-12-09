@@ -56,6 +56,8 @@ export default defineConfig({
           BETTER_AUTH_SECRET: "e2e-only-secret-e2e-only-secret-e2e",
           STRIPE_WEBHOOK_SECRET: "whsec_e2e",
           PRINTFUL_WEBHOOK_SECRET: "printful-e2e",
+          // The one account e2e/shop-orders.spec.ts signs up to run the shop.
+          STUDIO_ADMIN_EMAILS: "shop-e2e@example.com",
           XAI_API_KEY: "",
         },
       },

@@ -60,7 +60,13 @@ const guarded: Record<string, Door> = {
     attempt: (ids) => repo.completeSandboxPayment(BO, ids.orderId),
     expect: "refused",
   },
+  // The three shop doors open only for STUDIO_ADMIN_EMAILS. Bo is not on it.
   retryFulfillment: { attempt: (ids) => repo.retryFulfillment(BO, ids.orderId), expect: "refused" },
+  listShopOrders: { attempt: () => repo.listShopOrders(BO), expect: "refused" },
+  markShopOrderHandled: {
+    attempt: (ids) => repo.markShopOrderHandled(BO, ids.orderId),
+    expect: "refused",
+  },
   syncStripeReturn: { attempt: () => repo.syncStripeReturn(BO, "cs_test_ada"), expect: "refused" },
   listOrders: { attempt: () => repo.listOrders(BO), expect: "empty" },
   readStudioAccess: { attempt: () => repo.readStudioAccess(BO), expect: "ignored" },

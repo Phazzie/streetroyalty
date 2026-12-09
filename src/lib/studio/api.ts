@@ -258,6 +258,21 @@ export const retryPrint = createServerFn({ method: "POST" })
     return retryFulfillment(context.userId, data.orderId);
   });
 
+export const shopOrders = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listShopOrders } = await import("./repo.server.ts");
+    return listShopOrders(context.userId);
+  });
+
+export const markOrderHandled = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { orderId?: string }) => ({ orderId: String(input?.orderId ?? "") }))
+  .handler(async ({ data, context }) => {
+    const { markShopOrderHandled } = await import("./repo.server.ts");
+    return markShopOrderHandled(context.userId, data.orderId);
+  });
+
 export const studioAccess = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
