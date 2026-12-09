@@ -2,7 +2,7 @@ import { getSql, type Sql } from "../db.ts";
 import { HOUSE_MAKER_IDS } from "../label/launch.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { formatMoney } from "../pod/money.ts";
-import { isStudioAdmin } from "../studio/admin.ts";
+import { runsShop } from "../studio/admin.server.ts";
 import { activePrinter, catalogLookupId } from "../studio/garments.ts";
 import { findVariant } from "../studio/garment-bridge.ts";
 import { ownedDesign, type DesignRow } from "../studio/shared.server.ts";
@@ -68,11 +68,7 @@ export async function ensureStore(ownerId: string): Promise<StoreRow> {
 export async function assertMayOpenStore(ownerId: string): Promise<void> {
   if (readStoreSettings().signup === "open") return;
   if (storeKindFor(ownerId) === "house") return;
-  const sql = await getSql();
-  const rows = await sql<{
-    email: string | null;
-  }>`select email from "user" where "id" = ${ownerId}`;
-  if (isStudioAdmin(rows[0]?.email, process.env.STUDIO_ADMIN_EMAILS)) return;
+  if (await runsShop(ownerId)) return;
   throw new Error("New stores are invite-only right now. Ask the shop to let you in.");
 }
 
