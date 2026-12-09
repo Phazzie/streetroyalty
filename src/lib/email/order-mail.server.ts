@@ -125,7 +125,8 @@ type AlertRow = Row & {
 
 /**
  * Emails the shop once when a paid order fails to print or is held for a refund.
- * Marked first, in one statement, so two webhooks arriving together send one alert.
+ * Marked first, in one statement, so two webhooks arriving together send one alert;
+ * the mark is taken back if nobody received it, so a later event tries again.
  * Never throws: an alert that cannot go out still leaves the order on the shop orders page.
  */
 export async function sendShopAlert(
@@ -159,12 +160,16 @@ export async function sendShopAlert(
       reason: row.failure_reason ?? "",
     });
     let last: SendResult = { sent: false, reason: "no_recipient" };
+    let delivered = false;
     for (const to of shopAlertRecipients(env)) {
       last = await send({ to, ...rendered });
+      delivered ||= last.sent;
       if (!last.sent && last.reason !== "not_configured") {
         console.warn(`[email] shop alert for ${orderId} did not send: ${last.reason}`);
       }
     }
+    // Nobody got it, so the next change to this order tries again. The board shows it meanwhile.
+    if (!delivered) await sql`update orders set shop_alerted_at = null where id = ${orderId}`;
     return last;
   } catch (error) {
     console.warn(`[email] shop alert for ${orderId} failed:`, error);

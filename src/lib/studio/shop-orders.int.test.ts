@@ -56,9 +56,21 @@ describe("the shop orders board", () => {
     await order("fine", "submitted");
     await order("unpaid", "failed", false);
 
+    // Placed on different days, so the order of the rail is fixed: oldest first.
+    const sql = await getSql();
+    for (const [id, day] of [
+      ["held", 1],
+      ["jam", 2],
+      ["stalled", 3],
+      ["printing", 4],
+      ["fine", 5],
+    ] as const) {
+      await sql`update orders set created_at = ${`2026-12-0${day}T12:00:00Z`}::timestamptz where id = ${id}`;
+    }
+
     const board = await listShopOrders("boss");
 
-    expect(board.stuck.map((row) => [row.id, row.stuck]).sort()).toEqual([
+    expect(board.stuck.map((row) => [row.id, row.stuck])).toEqual([
       ["held", "needs_review"],
       ["jam", "failed"],
       ["stalled", "stalled"],
@@ -71,12 +83,13 @@ describe("the shop orders board", () => {
       items: [{ title: "Do Better Look Fly Tee", quantity: 1, variantLabel: "Black / M" }],
     });
     // Recent is paid orders only. The unpaid draft never shows.
-    expect(board.recent.map((row) => row.id).sort()).toEqual([
+    // Newest first.
+    expect(board.recent.map((row) => row.id)).toEqual([
       "fine",
-      "held",
-      "jam",
       "printing",
       "stalled",
+      "jam",
+      "held",
     ]);
   });
 
@@ -156,12 +169,54 @@ describe("the shop orders board", () => {
       select failure_reason, shop_alerted_at from orders where id = 'sent'
     `;
     expect(rows[0]?.failure_reason).toBe("Printful reported it failed after it was sent (failed).");
-    expect(rows[0]?.shop_alerted_at).toBeTruthy();
+    // Without mail nothing is delivered, so the order stays due for an alert.
+    expect(rows[0]?.shop_alerted_at).toBeNull();
     const board = await listShopOrders("boss");
     expect(board.stuck).toMatchObject([{ id: "sent", stuck: "printer" }]);
     await expect(retryFulfillment("boss", "sent")).rejects.toThrow(
       /Printful already has this order/,
     );
     expect(await markShopOrderHandled("boss", "sent")).toEqual({ orderId: "sent", handled: true });
+  });
+
+  it("never prints an order the shop marked handled, whoever asks", async () => {
+    await seedOrderRow(
+      {
+        id: "refunded",
+        status: "failed",
+        paymentStatus: "paid",
+        totalCents: 3500,
+        providerOrderId: "p",
+      },
+      { userId: "dee", items: ITEMS },
+    );
+    await markShopOrderHandled("boss", "refunded");
+    await expect(retryFulfillment("boss", "refunded")).rejects.toThrow(/marked handled/);
+    // A late payment notice goes through the same claim, and is turned away there too.
+    const sql = await getSql();
+    expect(await dbStore(sql).claimForPrint("refunded")).toBe(false);
+  });
+
+  it("keeps Printful's own reason when it fails an order it took", async () => {
+    await seedOrderRow(
+      {
+        id: "sent",
+        status: "submitted",
+        paymentStatus: "paid",
+        totalCents: 3500,
+        providerOrderId: "p",
+      },
+      { userId: "dee", items: ITEMS },
+    );
+    const sql = await getSql();
+    await dbStore(sql).applyProviderUpdate("sent", {
+      status: "failed",
+      providerStatus: "failed",
+      failureReason: "Address could not be verified",
+    });
+    const board = await listShopOrders("boss");
+    expect(board.stuck[0]?.failureReason).toBe(
+      "Printful reported it failed after it was sent: Address could not be verified",
+    );
   });
 });

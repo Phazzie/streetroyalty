@@ -198,6 +198,14 @@ export async function startCheckout(
   }
 }
 
+/** What the shop reads when Printful fails an order it already took: Printful's own reason when it gave one. */
+function printerFailureNote(patch: { providerStatus?: string; failureReason?: string }): string {
+  const said = patch.failureReason?.trim();
+  return said
+    ? `Printful reported it failed after it was sent: ${said}`.slice(0, 500)
+    : `Printful reported it failed after it was sent (${patch.providerStatus ?? "no status"}).`;
+}
+
 /** The SQL order store. Exported so the store contract can run against it. */
 export function dbStore(sql: Sql): OrderStore {
   return {
@@ -234,6 +242,8 @@ export function dbStore(sql: Sql): OrderStore {
         update orders
         set status = 'paid', payment_status = 'paid', updated_at = now()
         where id = ${id}
+          -- Once the shop has dealt with an order (refunded it, say), nothing sends it to print.
+          and shop_handled_at is null
           and (
             status = any(string_to_array(${CLAIMABLE.join(",")}, ','))
             or (status = 'paid' and updated_at < ${staleBefore}::timestamptz)
@@ -281,7 +291,7 @@ export function dbStore(sql: Sql): OrderStore {
           -- Every expression here reads the row as it was, so this only fires on the move into failed.
           failure_reason = case
             when ${next}::text = 'failed' and status <> 'failed' and status = any(string_to_array(${from}, ','))
-              then ${`Printful reported it failed after it was sent (${patch.providerStatus ?? "no status"}).`}::text
+              then ${printerFailureNote(patch)}::text
             else failure_reason
           end,
           tracking_number = coalesce(${patch.trackingNumber ?? null}, tracking_number),

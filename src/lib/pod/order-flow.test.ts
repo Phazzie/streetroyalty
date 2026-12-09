@@ -3,6 +3,7 @@ import { describe, it } from "vitest";
 import { createSandboxProvider } from "./sandbox.ts";
 import { signPrintfulBody } from "./signature.ts";
 import {
+  parsePrintfulEvent,
   assertFulfillmentAllowed,
   assertLivePaymentHasPrinter,
   canTransition,
@@ -540,5 +541,16 @@ describe("webhooks", () => {
     assert.notEqual(a.id, b.id);
     assert.equal((await first.getOrder(a.id)).externalId, "ord-a");
     assert.equal((await second.getOrder(b.id)).externalId, "ord-b");
+  });
+});
+
+describe("reading a Printful notice", () => {
+  it("keeps Printful's reason for a failed order, and leaves it out when there is none", () => {
+    const failed = parsePrintfulEvent(
+      JSON.stringify({ type: "order_failed", data: { reason: " Address not valid ", order: { id: 7, external_id: "o1" } } }),
+    );
+    assert.equal(failed.failureReason, "Address not valid");
+    const plain = parsePrintfulEvent(JSON.stringify({ type: "order_failed", data: { order: { id: 7 } } }));
+    assert.equal(plain.failureReason, undefined);
   });
 });

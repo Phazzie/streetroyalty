@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/pod/money";
 import { confirmStripeReturn, linkWebhooks, myOrders, studioAccess } from "@/lib/studio/api";
 import type { OrderSummary } from "@/lib/studio/models";
 import { returnNote } from "@/lib/studio/return-note";
-import { buyerOrderNote } from "@/lib/studio/shop-orders";
+import { buyerOrderNote, webLink } from "@/lib/studio/shop-orders";
 
 export const Route = createFileRoute("/orders")({
   validateSearch: (search: Record<string, unknown>): { session_id?: string } => {
@@ -132,8 +132,8 @@ function OrdersPage() {
             {order.trackingNumber ? (
               <p className="mt-2 text-sm">
                 Tracking{" "}
-                {order.trackingUrl ? (
-                  <a className="underline" href={order.trackingUrl}>
+                {webLink(order.trackingUrl) ? (
+                  <a className="underline" href={webLink(order.trackingUrl) ?? undefined}>
                     {order.trackingNumber}
                   </a>
                 ) : (

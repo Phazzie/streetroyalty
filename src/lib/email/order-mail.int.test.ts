@@ -251,12 +251,21 @@ describe("telling the shop about a stuck order", () => {
       { items: ITEMS },
     );
     const sql = await getSql();
-    // No mail key here, so nothing leaves; the order is still marked as alerted, once.
+    // No mail key here, so nothing leaves, and the order stays due for an alert once mail works.
     await dbStore(sql).markFulfillmentFailed("s1", "Printful timed out");
     const rows = await sql<{
       shop_alerted_at: unknown;
     }>`select shop_alerted_at from orders where id = 's1'`;
-    expect(rows[0]?.shop_alerted_at).toBeTruthy();
+    expect(rows[0]?.shop_alerted_at).toBeNull();
+    const { sent, send } = catcher();
+    expect(
+      (
+        await sendShopAlert(sql, "s1", send, {
+          STUDIO_ADMIN_EMAILS: "boss@example.com",
+        } as NodeJS.ProcessEnv)
+      ).sent,
+    ).toBe(true);
+    expect(sent).toHaveLength(1);
   });
 });
 

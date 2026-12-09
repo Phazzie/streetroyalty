@@ -78,7 +78,7 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
       (status in ('failed', 'needs_review') and shop_handled_at is null)
       or (status = 'paid' and updated_at < ${stale}::timestamptz)
     )
-    order by created_at asc limit 100
+    order by created_at asc limit 200
   `;
   const recent = await sql<Record<string, unknown>>`
     select id, status, total_cents, currency, sandbox, recipient_json, items_json, failure_reason,
@@ -105,8 +105,9 @@ export async function retryFulfillment(userId: string, orderId: string) {
     total_cents: number;
     updated_at: string;
     provider_status: string | null;
+    shop_handled_at: unknown;
   }>`
-    select status, payment_status, total_cents, provider_status, updated_at::text as updated_at
+    select status, payment_status, total_cents, provider_status, shop_handled_at, updated_at::text as updated_at
     from orders where id = ${orderId}
   `;
   const row = rows[0];
@@ -116,6 +117,9 @@ export async function retryFulfillment(userId: string, orderId: string) {
     new Date(row.updated_at).getTime() < new Date(stalledBefore()).getTime();
   if (row.payment_status !== "paid" || (row.status !== "failed" && !stalled)) {
     throw new Error("This order is not waiting on a print retry.");
+  }
+  if (row.shop_handled_at) {
+    throw new Error("This order was marked handled, so it stays off the printer.");
   }
   if (row.status === "failed" && sentToPrinter(row.provider_status)) {
     throw new Error(
@@ -129,9 +133,10 @@ export async function retryFulfillment(userId: string, orderId: string) {
     podMode: config.podMode,
     paymentsMode: config.paymentsMode,
   });
-  if (!result.ok && result.reason !== IN_PROGRESS) {
-    throw new Error(`The printer still did not take the order (${result.reason}).`);
-  }
+  // Someone else (a payment notice, another tab) is sending it right now. Say so, not "sent".
+  if (!result.ok && result.reason === IN_PROGRESS)
+    return { orderId, status: "in_progress" as const };
+  if (!result.ok) throw new Error(`The printer still did not take the order (${result.reason}).`);
   return { orderId, status: "submitted" as const };
 }
 

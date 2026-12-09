@@ -6,7 +6,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { formatMoney } from "@/lib/pod/money";
 import { markOrderHandled, retryPrint, shopOrders } from "@/lib/studio/api";
 import type { ShopOrder, ShopOrderBoard } from "@/lib/studio/models";
-import { SHOP_ONLY, shortOrderId } from "@/lib/studio/shop-orders";
+import { SHOP_ONLY, mailLink, shortOrderId, webLink } from "@/lib/studio/shop-orders";
 
 type Phase =
   | { name: "loading" }
@@ -58,7 +58,10 @@ export function ShopOrdersBoard() {
 
   const load = useCallback(async () => {
     try {
-      setPhase({ name: "open", board: await shopOrders() });
+      const board = await shopOrders();
+      // Stamps belong to the last look. A ticket that comes back (sent, then failed again) has to be pressable.
+      setSettled({});
+      setPhase({ name: "open", board });
     } catch (cause: unknown) {
       const message = cause instanceof Error ? cause.message : "";
       if (message === SHOP_ONLY || message === "Unauthorized") setPhase({ name: "closed" });
@@ -206,6 +209,7 @@ function Ticket({
   const jam = JAM[order.stuck ?? "failed"];
   const number = shortOrderId(order.id);
   const canPrint = order.stuck === "failed" || order.stuck === "stalled";
+  const mail = mailLink(order.buyerEmail, `Your order ${number}`);
   const canSettle =
     order.stuck === "failed" || order.stuck === "printer" || order.stuck === "needs_review";
 
@@ -215,7 +219,13 @@ function Ticket({
     setError("");
     try {
       if (kind === "print") {
-        await retryPrint({ data: { orderId: order.id } });
+        const result = await retryPrint({ data: { orderId: order.id } });
+        if (result.status === "in_progress") {
+          setError(
+            "It's being sent to the printer right now by another tab or a payment notice. Check again in a minute.",
+          );
+          return;
+        }
         onSettled(order, "Sent", `Order ${number} went to the printer.`);
       } else {
         await markOrderHandled({ data: { orderId: order.id } });
@@ -277,12 +287,16 @@ function Ticket({
           {order.buyerEmail ? (
             <>
               {" / "}
-              <a
-                className="inline-flex min-h-11 items-center break-all underline decoration-2 underline-offset-4"
-                href={`mailto:${order.buyerEmail}?subject=${encodeURIComponent(`Your order ${number}`)}`}
-              >
-                {order.buyerEmail}
-              </a>
+              {mail ? (
+                <a
+                  className="inline-flex min-h-11 items-center break-all underline decoration-2 underline-offset-4"
+                  href={mail}
+                >
+                  {order.buyerEmail}
+                </a>
+              ) : (
+                <span className="break-all">{order.buyerEmail}</span>
+              )}
             </>
           ) : null}
         </p>
@@ -401,10 +415,10 @@ function Recent({ orders }: { orders: ShopOrder[] }) {
                   {order.status.replaceAll("_", " ")}
                 </span>
                 {order.sandbox ? <span className="text-muted">Test</span> : null}
-                {order.trackingUrl ? (
+                {webLink(order.trackingUrl) ? (
                   <a
                     className="inline-flex min-h-11 items-center underline underline-offset-2"
-                    href={order.trackingUrl}
+                    href={webLink(order.trackingUrl) ?? undefined}
                   >
                     Tracking
                   </a>
