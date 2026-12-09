@@ -67,12 +67,12 @@ const CSS = `
 .sr-fit-drape {
   position: absolute; top: 0; bottom: 6.5%; width: 50.5%; z-index: 2;
   background:
-    linear-gradient(to top, #3d2896 0 12px, transparent 12px),
-    repeating-linear-gradient(90deg, #7c5cff 0 13px, #6748ec 13px 21px, #9079ff 21px 28px, #5438c9 28px 32px);
+    linear-gradient(to top, #2a0710 0 12px, transparent 12px),
+    repeating-linear-gradient(90deg, #5a1020 0 13px, #4a0d1a 13px 21px, #6e1527 21px 28px, #3a0912 28px 32px);
   transition: transform 0.85s cubic-bezier(0.22, 0.8, 0.2, 1);
 }
-.sr-fit-drape-l { left: 0; transform-origin: left center; border-right: 2px solid #2c1c75; }
-.sr-fit-drape-r { right: 0; transform-origin: right center; border-left: 2px solid #2c1c75; }
+.sr-fit-drape-l { left: 0; transform-origin: left center; border-right: 2px solid #240509; }
+.sr-fit-drape-r { right: 0; transform-origin: right center; border-left: 2px solid #240509; }
 .sr-fit-mirror[data-curtain="parted"] .sr-fit-drape { transform: scaleX(0.16); }
 .sr-fit-mirror[data-curtain="wide"] .sr-fit-drape { transform: scaleX(0.05); }
 .sr-fit-mirror[data-curtain="shut"] .sr-fit-drape { transform: scaleX(1); }
@@ -168,7 +168,7 @@ function Sneaker({ side }: { side: "l" | "r" }) {
         strokeLinejoin="round"
       />
       <path d="M14 8 L17 12 M19 10 L22 13" stroke="#17101f" strokeWidth="1.5" />
-      <rect x="2" y="19" width="46" height="4" fill="#ff2d95" stroke="#17101f" strokeWidth="1.5" />
+      <rect x="2" y="19" width="46" height="4" fill="#e0182d" stroke="#17101f" strokeWidth="1.5" />
     </svg>
   );
 }

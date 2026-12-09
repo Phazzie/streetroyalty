@@ -4,7 +4,7 @@ import { SizeChart } from "@/components/help/size-chart";
 import { getSizeGuides } from "@/lib/help/sizes";
 
 export const Route = createFileRoute("/sizes")({
-  head: () => ({ meta: [{ title: "Size guide · Street Royalty" }] }),
+  head: () => ({ meta: [{ title: "Size guide · Chey Society" }] }),
   loader: () => getSizeGuides(),
   component: SizesPage,
 });

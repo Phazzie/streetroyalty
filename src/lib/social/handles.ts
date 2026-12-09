@@ -23,6 +23,9 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   "royalty",
   "streetroyalty",
   "street_royalty",
+  "chey",
+  "cheysociety",
+  "chey_society",
   "support",
   "help",
   "login",
@@ -236,7 +239,7 @@ export function asItLooks(name: string): string {
 
 export function isHouseName(name: string): boolean {
   const flat = houseFlat(asItLooks(name));
-  return flat.includes("streetroyalty") || HOUSE_NAMES.has(flat);
+  return flat.includes("streetroyalty") || flat.includes("cheysociety") || HOUSE_NAMES.has(flat);
 }
 
 export function checkDisplayName(raw: string): Checked {

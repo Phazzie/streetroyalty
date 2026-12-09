@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { FineSection, HelpPage } from "@/components/help/help-page";
 
 export const Route = createFileRoute("/returns")({
-  head: () => ({ meta: [{ title: "Returns · Street Royalty" }] }),
+  head: () => ({ meta: [{ title: "Returns · Chey Society" }] }),
   component: ReturnsPage,
 });
 

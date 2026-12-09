@@ -17,7 +17,7 @@ export const Route = createFileRoute("/go-live")({
     }
   },
   head: () => ({
-    meta: [{ title: "Go live · Street Royalty" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Go live · Chey Society" }, { name: "robots", content: "noindex" }],
   }),
   component: GoLivePage,
 });

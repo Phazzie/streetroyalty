@@ -143,6 +143,12 @@ export async function makerPage(
   rawHandle: string,
 ): Promise<{ maker: MakerProfile; pieces: RackPiece[]; look: StoreLook }> {
   const handle = normalizeHandle(rawHandle);
+  // The label's own shops are made on first visit, like the rack. Other makers don't wait on it.
+  const { MAKERS } = await import("../label/launch.ts");
+  if (Object.values(MAKERS).some((maker) => maker.handle === handle)) {
+    const { ensureLabelStock } = await import("../label/stock.server.ts");
+    await ensureLabelStock();
+  }
   const sql = await getSql();
   const row = handle ? await profileStats(sql, viewerId, { handle }) : null;
   if (!row) throw new Error("No maker goes by that handle.");

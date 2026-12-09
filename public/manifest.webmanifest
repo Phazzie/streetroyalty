@@ -1,12 +1,12 @@
 {
-  "name": "Street Royalty",
-  "short_name": "Royalty",
+  "name": "Chey Society",
+  "short_name": "Chey",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#cbb6ee",
-  "theme_color": "#cbb6ee",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
   "icons": [
     {
       "src": "/pwa/icon-192.png",
