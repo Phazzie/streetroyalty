@@ -59,7 +59,9 @@ describe("taking the Dec 4 test pieces off the rack", () => {
     }>`select design_id from cart_items where user_id = 'shopper'`;
     expect(cart.map((row) => row.design_id)).toEqual([real.id]);
     expect(await statusOf(kept.id)).toBe("draft");
-    const own = await sql<{ design_id: string }>`select design_id from cart_items where user_id = 'wc'`;
+    const own = await sql<{
+      design_id: string;
+    }>`select design_id from cart_items where user_id = 'wc'`;
     expect(own.map((row) => row.design_id)).toEqual([kept.id]);
     // Nothing is deleted: the account and its piece are still there.
     expect(await sql`select id from "user" where id = 'wc'`).toHaveLength(1);
