@@ -29,7 +29,7 @@ import {
   taxCodeFor,
 } from "../payments/stripe.ts";
 import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
-import { isStudioAdmin } from "./admin.ts";
+import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
 import { priceCart } from "./cart.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
@@ -476,9 +476,7 @@ export async function receivePrintfulWebhook(
 }
 
 export async function readStudioAccess(userId: string): Promise<{ admin: boolean }> {
-  const sql = await getSql();
-  const rows = await sql<{ email: string }>`select email from "user" where id = ${userId}`;
-  return { admin: isStudioAdmin(rows[0]?.email, process.env.STUDIO_ADMIN_EMAILS) };
+  return { admin: await runsShop(userId) };
 }
 
 export async function connectWebhooks(userId: string) {
