@@ -25,16 +25,34 @@ export type MailTransport = {
   sendMail(message: Record<string, unknown>): Promise<{ messageId?: string }>;
 };
 
+/** Google's own mail servers, whose app passwords are shown in groups of four with spaces. */
+const GOOGLE_SMTP = new Set(["smtp.gmail.com", "smtp-relay.gmail.com"]);
+
+/**
+ * What is wrong with an SMTP setup that was started (SMTP_HOST is set) but not finished, or
+ * "" when there is nothing wrong. SMTP_HOST chooses SMTP, so a half-done setup sends nothing
+ * at all, even with a Resend key; this says why.
+ */
+export function smtpProblem(env: NodeJS.ProcessEnv = process.env): string {
+  if (!env.SMTP_HOST?.trim()) return "";
+  const missing = ["EMAIL_FROM", "SMTP_USER", "SMTP_PASS"].filter((name) => !env[name]?.trim());
+  if (missing.length > 0) return `SMTP_HOST is set but ${missing.join(", ")} is not`;
+  const port = Number(env.SMTP_PORT?.trim() || "465");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return "SMTP_PORT is not a port number";
+  return "";
+}
+
 export function mailConfig(env: NodeJS.ProcessEnv = process.env): MailConfig | null {
   const from = env.EMAIL_FROM?.trim() ?? "";
   if (!from) return null;
   const host = env.SMTP_HOST?.trim() ?? "";
   if (host) {
+    if (smtpProblem(env)) return null;
     const user = env.SMTP_USER?.trim() ?? "";
-    // Google shows app passwords in groups of four with spaces; the spaces aren't part of it.
-    const pass = (env.SMTP_PASS ?? "").replace(/\s+/g, "");
+    const raw = env.SMTP_PASS ?? "";
+    // Only Google's spaces are decoration; any other server's password is used exactly as typed.
+    const pass = GOOGLE_SMTP.has(host.toLowerCase()) ? raw.replace(/\s+/g, "") : raw;
     const port = Number(env.SMTP_PORT?.trim() || "465");
-    if (!user || !pass || !Number.isInteger(port) || port <= 0) return null;
     return { via: "smtp", from, host, port, user, pass };
   }
   const apiKey = env.RESEND_API_KEY?.trim() ?? "";
@@ -69,7 +87,14 @@ export async function sendEmail(
   } = {},
 ): Promise<SendResult> {
   const config = mailConfig(options.env);
-  if (!config) return { sent: false, reason: "not_configured" };
+  if (!config) {
+    const problem = smtpProblem(options.env);
+    if (problem) {
+      console.error(`[email] mail is off: ${problem}`);
+      return { sent: false, reason: "smtp_incomplete" };
+    }
+    return { sent: false, reason: "not_configured" };
+  }
   try {
     if (config.via === "smtp") {
       const info = await (options.transport ?? smtpTransport)(config).sendMail({

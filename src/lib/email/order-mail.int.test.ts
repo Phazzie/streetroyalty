@@ -59,6 +59,24 @@ describe("order emails", () => {
     });
   });
 
+  it("tries again on the next webhook when the mail server turned the email away", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await seedOrderRow(
+      { id: "o9", status: "submitted", paymentStatus: "paid", totalCents: 2000, providerOrderId: "p9" },
+      { items: ITEMS },
+    );
+    await withRecipient("o9", { name: "Dee", email: "dee@example.com" });
+    const refused = vi.fn(async () => ({ sent: false as const, reason: "Invalid login" }));
+    const sql = await getSql();
+    expect(await sendOrderMail(sql, "o9", "placed", refused)).toEqual({ sent: false, reason: "Invalid login" });
+    const [row] = await sql<{ emailed_placed_at: unknown }>`select emailed_placed_at from orders where id = 'o9'`;
+    expect(row?.emailed_placed_at).toBeNull();
+    const fine = vi.fn(async () => ({ sent: true as const, id: "m9" }));
+    expect(await sendOrderMail(sql, "o9", "placed", fine)).toEqual({ sent: true, id: "m9" });
+    expect(await sendOrderMail(sql, "o9", "placed", fine)).toEqual({ sent: false, reason: "not_due" });
+    expect(fine).toHaveBeenCalledTimes(1);
+  });
+
   it("sends 'it shipped' with tracking when Printful says it went out", async () => {
     vi.stubEnv("APP_PUBLIC_URL", "https://shop.example");
     await seedOrderRow(

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import nodemailer from "nodemailer";
-import { mailConfig, sendEmail, smtpOptions, type MailTransport } from "./send.server.ts";
+import { mailConfig, sendEmail, smtpOptions, smtpProblem, type MailTransport } from "./send.server.ts";
 
 const EMAIL = { to: "a@example.com", subject: "Hi", text: "Hi", html: "<p>Hi</p>" };
 const ENV = { RESEND_API_KEY: "re_test", EMAIL_FROM: "Street Royalty <orders@example.com>" };
@@ -66,6 +66,24 @@ describe("sending through a mail server (Google Workspace and the like)", () => 
     expect(mailConfig({ ...SMTP, SMTP_USER: " " })).toBeNull();
     expect(mailConfig({ ...SMTP, EMAIL_FROM: "" })).toBeNull();
     expect(mailConfig({ ...SMTP, SMTP_PORT: "nope" })).toBeNull();
+    expect(mailConfig({ ...SMTP, SMTP_PORT: "70000" })).toBeNull();
+    expect(mailConfig({ ...SMTP, SMTP_PORT: "0" })).toBeNull();
+  });
+
+  it("keeps another server's password exactly as typed, spaces and all", () => {
+    const config = mailConfig({ ...SMTP, SMTP_HOST: "smtp.fastmail.com", SMTP_PASS: " pass with spaces " });
+    expect(config).toMatchObject({ via: "smtp", pass: " pass with spaces " });
+  });
+
+  it("says out loud when SMTP was started but not finished, even with a Resend key", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const env = { ...SMTP, SMTP_PASS: "", RESEND_API_KEY: "re_test" };
+    expect(smtpProblem(env)).toBe("SMTP_HOST is set but SMTP_PASS is not");
+    expect(await sendEmail(EMAIL, { env })).toEqual({ sent: false, reason: "smtp_incomplete" });
+    expect(said).toHaveBeenCalledWith("[email] mail is off: SMTP_HOST is set but SMTP_PASS is not");
+    expect(smtpProblem({ ...SMTP, SMTP_PORT: "99999" })).toBe("SMTP_PORT is not a port number");
+    expect(smtpProblem(SMTP)).toBe("");
+    said.mockRestore();
   });
 
   it("speaks TLS from the start on 465 and insists on upgrading on 587", () => {
