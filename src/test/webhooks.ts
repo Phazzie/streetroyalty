@@ -12,6 +12,8 @@ export function stripeEvent(input: {
   type?: string;
   orderId?: string;
   amountCents?: number;
+  /** Sales tax inside amountCents, as Stripe reports it in total_details. */
+  taxCents?: number;
   paymentStatus?: string;
   livemode?: boolean;
 }): SignedWebhook {
@@ -23,6 +25,7 @@ export function stripeEvent(input: {
       object: {
         payment_status: input.paymentStatus ?? "paid",
         amount_total: input.amountCents,
+        ...(input.taxCents === undefined ? {} : { total_details: { amount_tax: input.taxCents } }),
         client_reference_id: input.orderId,
         metadata: input.orderId ? { order_id: input.orderId } : {},
       },

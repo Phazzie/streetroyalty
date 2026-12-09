@@ -76,6 +76,8 @@ export interface OrderStore {
   markFulfillmentFailed(id: string, reason: string): Promise<void>;
   /** The captured amount does not match the order. Do not print. A human refunds in Stripe. */
   markNeedsReview(id: string, reason: string): Promise<void>;
+  /** The sales tax Stripe collected on top of the order total. */
+  recordTax(id: string, taxCents: number): Promise<void>;
   /** A status the order cannot legally move to is dropped. Tracking and printer status are kept either way. */
   applyProviderUpdate(
     id: string,
@@ -158,11 +160,14 @@ export function purchasedLineKeys(items: unknown): { designId: string; variantId
 
 export function decidePaymentFulfillment(
   order: FulfillmentOrder | null,
-  payment: { paid: boolean; amountCents?: number },
+  payment: { paid: boolean; amountCents?: number; taxCents?: number },
 ): FulfillmentResult {
   if (!order) return { ok: false, reason: "not_found" };
   if (!payment.paid) return { ok: false, reason: "unpaid" };
-  if (payment.amountCents != null && payment.amountCents !== order.totalCents) {
+  // Sales tax rides on top of the order total, so the order is what was paid less the tax.
+  const tax = payment.taxCents ?? 0;
+  if (!Number.isInteger(tax) || tax < 0) return { ok: false, reason: "amount_mismatch" };
+  if (payment.amountCents != null && payment.amountCents - tax !== order.totalCents) {
     return { ok: false, reason: "amount_mismatch" };
   }
   if (order.status === "canceled") return { ok: false, reason: "canceled" };
@@ -211,6 +216,7 @@ export async function fulfillPaidOrder(
     orderId: string;
     paid: boolean;
     amountCents?: number;
+    taxCents?: number;
     podMode: "live" | "sandbox";
     paymentsMode: PaymentsMode;
   },
@@ -219,6 +225,7 @@ export async function fulfillPaidOrder(
   const decision = decidePaymentFulfillment(order, {
     paid: input.paid,
     amountCents: input.amountCents,
+    taxCents: input.taxCents,
   });
   if (!decision.ok || decision.action === "ignored") return decision;
   assertLivePaymentHasPrinter(input.podMode, input.paymentsMode);
@@ -258,6 +265,21 @@ const HOLD_REASONS: Record<string, string> = {
  * and the order cannot print, it holds the order for a human instead of leaving
  * a charge with nothing on record.
  */
+/**
+ * Keeps the sales tax Stripe took on the order. Done as soon as a paid payment
+ * is seen, before printing or holding, so the "order placed" email, the buyer's
+ * orders page and a refund alert all show what was really charged, held or not.
+ */
+export async function recordPaidTax(
+  store: OrderStore,
+  orderId: string,
+  payment: { paid: boolean; taxCents?: number },
+): Promise<void> {
+  const tax = payment.taxCents;
+  if (!payment.paid || tax == null || !Number.isInteger(tax) || tax <= 0) return;
+  await store.recordTax(orderId, tax);
+}
+
 export async function settleCardPayment(
   store: OrderStore,
   provider: PodProvider,
@@ -396,6 +418,7 @@ export async function processStripeWebhook(args: {
     await args.store.recordEvent(event.id, "stripe", event.type);
     return { status: 200, body: { ignored: true } };
   }
+  await recordPaidTax(args.store, event.orderId, event);
   // A test-mode event must never confirm a real print order, and a real payment must
   // never land in a practice shop. Events that say which they are get checked.
   // Real Stripe events always say which mode they came from. Live takes only live events,
@@ -442,6 +465,7 @@ export async function processStripeWebhook(args: {
       orderId: event.orderId,
       paid: event.paid,
       amountCents: event.amountCents,
+      taxCents: event.taxCents,
       podMode: args.podMode,
       paymentsMode: args.paymentsMode,
     });

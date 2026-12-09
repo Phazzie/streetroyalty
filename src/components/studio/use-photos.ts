@@ -4,7 +4,7 @@ import type { BlankState } from "@/components/studio/use-blank";
 import type { DesignState } from "@/components/studio/use-design";
 import type { StudioStatus } from "@/components/studio/use-studio-status";
 import { garmentMockupSvg } from "@/lib/gfx/garments";
-import { getStudioConfig, keepSpotFile, makeMockup, photoMockup, photoMockupStatus } from "@/lib/studio/api";
+import { getStudioConfig, keepSpotFile, photoMockup, photoMockupStatus } from "@/lib/studio/api";
 import { designVisualKey } from "@/lib/studio/design-key";
 import type { PrintedSpot } from "@/lib/studio/print-spots";
 
@@ -35,7 +35,7 @@ export function usePhotos({
   onShowPhoto: () => void;
 }) {
   const { placement, layers } = design;
-  const { product, variant, variantId, area, areaFor, aop, garment } = blank;
+  const { product, variant, variantId, area, areaFor } = blank;
   const { setNote, flight, failed } = status;
   const [photoReady, setPhotoReady] = useState(false);
   const [photos, setPhotos] = useState<Photos | null>(null);
@@ -58,13 +58,12 @@ export function usePhotos({
       variantId,
       placement,
       layers,
-      garment: product?.construction === "aop" && product.aopTemplateId ? garment : null,
     });
     if (mockupStamp.current !== key) {
       mockupStamp.current = "";
       setMockupUrl("");
     }
-  }, [garment, layers, mockupUrl, placement, product?.aopTemplateId, product?.construction, product?.id, variantId]);
+  }, [layers, mockupUrl, placement, product?.id, variantId]);
 
   /** The print file of the spot on screen. */
   async function exportPrint() {
@@ -74,7 +73,7 @@ export function usePhotos({
   const photoKey = JSON.stringify({
     product: product?.id,
     variantId,
-    spots: spots.map((spot) => designVisualKey({ productId: "", variantId: "", placement: spot.placement, layers: spot.layers, garment: null })),
+    spots: spots.map((spot) => designVisualKey({ productId: "", variantId: "", placement: spot.placement, layers: spot.layers })),
   });
   const photosCurrent = photos != null && photos.key === photoKey;
 
@@ -103,35 +102,23 @@ export function usePhotos({
     return photos;
   }
 
-  /**
-   * The drawn mockup. A regular piece is drawn here from the same paint as the print file,
-   * so the type is the type that prints; an all-over piece is drawn by the server from its panels.
-   */
+  /** The drawn mockup, from the same paint as the print file, so the type is the type that prints. */
   async function drawMockup(): Promise<string> {
     if (!product || !variant) return "";
-    let url: string;
-    if (aop) {
-      const result = await makeMockup({
-        data: { productId: product.id, variantId: variant.id, placement, layers, printFile: await exportPrint(), garment },
-      });
-      url = result.mockupUrl;
-    } else {
-      const front = spots[0] ?? { placement, layers };
-      const print = await renderPreview(areaFor(front.placement), front.layers);
-      url = garmentMockupSvg({
-        shape: product.type,
-        colorHex: variant.colorHex,
-        placement: front.placement,
-        printArea: areaFor(front.placement),
-        layers: [{ id: "print", type: "image", src: print, x: 0.5, y: 0.5, scale: 1 / 0.52, rotation: 0 }],
-      });
-    }
+    const front = spots[0] ?? { placement, layers };
+    const print = await renderPreview(areaFor(front.placement), front.layers);
+    const url = garmentMockupSvg({
+      shape: product.type,
+      colorHex: variant.colorHex,
+      placement: front.placement,
+      printArea: areaFor(front.placement),
+      layers: [{ id: "print", type: "image", src: print, x: 0.5, y: 0.5, scale: 1 / 0.52, rotation: 0 }],
+    });
     mockupStamp.current = designVisualKey({
       productId: product.id,
       variantId: variant.id,
       placement,
       layers,
-      garment: aop ? garment : null,
     });
     setMockupUrl(url);
     return url;
@@ -141,14 +128,14 @@ export function usePhotos({
   async function onPhotos() {
     if (!product || !variant) return;
     onShowPhoto();
-    if (spots.length === 0 && !aop) {
+    if (spots.length === 0) {
       setNote("Put art on a spot first.");
       return;
     }
     await flight.current(async () => {
       setPhotoBusy(true);
       try {
-        if (!photoReady || aop) {
+        if (!photoReady) {
           await drawMockup();
           setNote("");
           return;

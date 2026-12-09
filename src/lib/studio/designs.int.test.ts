@@ -14,7 +14,7 @@ import {
   saveDesign,
 } from "./designs.server.ts";
 import { authorizePrintFile } from "./shared.server.ts";
-import { catalogIdFor } from "./garments.ts";
+import { catalogIdFor } from "./garment-bridge.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { TEE, seedDesign, seedUser } from "../../test/seed.ts";

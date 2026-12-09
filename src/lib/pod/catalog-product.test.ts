@@ -37,7 +37,7 @@ const piece: CatalogPiece = {
 describe("a synced piece as a studio product", () => {
   it("offers only its DTG spots, with each surcharge at the shop's markup", () => {
     const product = pieceProduct(piece, 2.2);
-    expect(product).toMatchObject({ id: "380", brand: "Bella + Canvas", construction: "placement", imageUrl: piece.summary.imageUrl });
+    expect(product).toMatchObject({ id: "380", brand: "Bella + Canvas", imageUrl: piece.summary.imageUrl });
     expect(product.placements).toEqual([
       { placement: "front", technique: "dtg", title: "Front" },
       { placement: "back", technique: "dtg", title: "Back", extraRetailCents: 1400, extraWholesaleCents: 595 },

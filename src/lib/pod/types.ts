@@ -1,7 +1,9 @@
 /** Shared print-on-demand types. Safe to import from client code. */
-import type { GarmentDesign } from "../garments/types.ts";
 
 export type PodMode = "live" | "sandbox";
+
+/** Printful asks for print files at 150 DPI or more on anything that is not a paper print. */
+export const PRINT_DPI = 150;
 
 /**
  * sandbox: no card at all, a button stands in for paying.
@@ -68,11 +70,6 @@ export type CatalogProduct = {
   colors: CatalogColor[];
   sizes: string[];
   variants: CatalogVariant[];
-  /** placement = one print on a blank. aop = a panel-built sublimation garment. */
-  construction?: "placement" | "aop";
-  /** Shown on all-over pieces. Names the fabric and the print method. */
-  materialNote?: string;
-  aopTemplateId?: string;
 };
 
 export type CatalogPage = {
@@ -121,8 +118,6 @@ export type MockupRequest = {
   productType: string;
   layers: DesignLayer[];
   printArea?: PrintArea;
-  /** The maker's panels and colorways on an all-over piece, already parsed. */
-  garment?: GarmentDesign;
 };
 
 export type MockupResult = {
@@ -182,8 +177,8 @@ export type DraftOrderItem = {
   printArea?: PrintArea;
   /**
    * One file per placement. When present the printer gets these instead of the
-   * single `placement` / `fileUrl` pair. An all-over file fills its whole
-   * placement; a file with an `area` is placed in that print area.
+   * single `placement` / `fileUrl` pair. A file with an `area` is placed in
+   * that print area; one without fills its placement.
    */
   files?: { placement: string; url: string; area?: PrintArea }[];
 };

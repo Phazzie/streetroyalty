@@ -34,7 +34,7 @@ export function Editor({
   const ai = useAiPrompt();
   const studio = useStudio(designId, pieceId);
   useStartLanding(studio, start);
-  const { product, aop } = studio.blank;
+  const { product } = studio.blank;
   const { arm } = studio.design;
   const { chat } = studio;
 
@@ -67,7 +67,7 @@ export function Editor({
       </div>
 
       <div className="contents lg:flex lg:flex-col lg:gap-4">
-        {product && !aop ? (
+        {product ? (
           <div className="order-2 lg:order-none">
             <DesignChat
               ready={chat.ready}

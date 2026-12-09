@@ -31,6 +31,7 @@ describe("the database handle", () => {
       "0024_listing.sql",
       "0025_stores.sql",
       "0026_shop_order_alerts.sql",
+      "0027_order_tax.sql",
       "0029_app_secrets.sql",
     ]);
   });

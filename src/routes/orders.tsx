@@ -108,7 +108,12 @@ function OrdersPage() {
           <li key={order.id} className="border-2 border-ink bg-surface p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-display uppercase">{order.status.replaceAll("_", " ")}</p>
-              <p>{formatMoney(order.totalCents)}</p>
+              <p>
+                {formatMoney(order.totalCents + order.taxCents)}
+                {order.taxCents > 0 ? (
+                  <span className="text-sm text-muted"> incl. {formatMoney(order.taxCents)} tax</span>
+                ) : null}
+              </p>
             </div>
             <p className="text-sm text-muted">
               {order.sandbox ? "Sandbox" : "Live"} · payment {order.paymentStatus}
