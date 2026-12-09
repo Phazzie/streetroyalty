@@ -7,64 +7,85 @@ import { addToCart } from "./cart.server.ts";
 import { publishDesign } from "./designs.server.ts";
 
 const MIGRATION = readFileSync(
-  new URL("../../../migrations/0027_take_down_dec4_test_pieces.sql", import.meta.url),
+  new URL("../../../migrations/0030_delete_dec4_test_data.sql", import.meta.url),
   "utf8",
 );
 
-async function statusOf(id: string): Promise<string> {
+async function runMigration() {
   const sql = await getSql();
-  const rows = await sql<{ status: string }>`select status from designs where id = ${id}`;
-  return rows[0]?.status ?? "";
+  // The migration ran on the empty test database already. Run it again on these rows, a statement at a time.
+  const statements = MIGRATION.replace(/^--.*$/gm, "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const statement of statements) await sql.query(statement);
+}
+
+async function count(table: string, where: string): Promise<number> {
+  const sql = await getSql();
+  const rows = await sql.query(`select count(*)::int as n from ${table} where ${where}`);
+  return Number((rows as unknown as { rows?: { n: number }[] }).rows?.[0]?.n ?? (rows as unknown as { n: number }[])[0]?.n);
 }
 
 beforeEach(async () => {
   await truncateAll();
 });
 
-describe("taking the Dec 4 test pieces off the rack", () => {
-  it("drafts only pieces by wc-*@example.com accounts, and keeps everyone else's", async () => {
-    await seedUser("wc", "wc-stores-ab12cd@example.com");
+describe("deleting the Dec 4 test data", () => {
+  it("deletes the wc-*@example.com accounts and everything they made, and nobody else's", async () => {
+    await seedUser("wc", "WC-stores-ab12cd@example.com");
     await seedUser("real", "maker@example.com");
     await seedUser("near", "wcfan@example.com");
     await seedUser("shopper", "shopper@example.com");
     const test = await seedDesign("wc");
+    const draft = await seedDesign("wc");
     const real = await seedDesign("real");
     const near = await seedDesign("near");
-    for (const [owner, design] of [
-      ["wc", test],
-      ["real", real],
-      ["near", near],
-    ] as const) {
-      await publishDesign(owner, design.id);
-    }
+    await publishDesign("wc", test.id);
+    await publishDesign("real", real.id);
+    await publishDesign("near", near.id);
     await addToCart("shopper", test.id, TEE.variantId);
     await addToCart("shopper", real.id, TEE.variantId);
-    // A piece the test account never published is not touched, nor is its own cart line.
-    const kept = await seedDesign("wc");
-    await addToCart("wc", kept.id, TEE.variantId);
+    await addToCart("wc", draft.id, TEE.variantId);
 
     const sql = await getSql();
-    // The migration ran on the empty test database already. Run it again on these rows, a statement at a time.
-    const statements = MIGRATION.replace(/^--.*$/gm, "")
-      .split(";")
-      .map((part) => part.trim())
-      .filter(Boolean);
-    for (const statement of statements) await sql.query(statement);
+    await sql`insert into session ("id", "expiresAt", "token", "userId", "createdAt", "updatedAt")
+      values ('s-wc', now() + interval '1 day', 'tok-wc', 'wc', now(), now())`;
+    await sql`insert into follows (follower_id, maker_id) values ('shopper', 'wc'), ('shopper', 'real')`;
+    await sql`insert into profiles (user_id, handle, display_name) values ('wc', 'wc', 'WC'), ('real', 'real', 'Real')`;
 
-    expect(await statusOf(test.id)).toBe("draft");
-    expect(await statusOf(real.id)).toBe("published");
-    expect(await statusOf(near.id)).toBe("published");
-    const cart = await sql<{
-      design_id: string;
-    }>`select design_id from cart_items where user_id = 'shopper'`;
-    expect(cart.map((row) => row.design_id)).toEqual([real.id]);
-    expect(await statusOf(kept.id)).toBe("draft");
-    const own = await sql<{
-      design_id: string;
-    }>`select design_id from cart_items where user_id = 'wc'`;
-    expect(own.map((row) => row.design_id)).toEqual([kept.id]);
-    // Nothing is deleted: the account and its piece are still there.
-    expect(await sql`select id from "user" where id = 'wc'`).toHaveLength(1);
-    expect(await sql`select id from designs where id = ${test.id}`).toHaveLength(1);
+    await runMigration();
+
+    expect(await count(`"user"`, `id = 'wc'`)).toBe(0);
+    expect(await count("session", `"userId" = 'wc'`)).toBe(0);
+    expect(await count("designs", `user_id = 'wc'`)).toBe(0);
+    expect(await count("print_files", `user_id = 'wc'`)).toBe(0);
+    expect(await count("cart_items", `user_id = 'wc' or design_id = '${test.id}'`)).toBe(0);
+    expect(await count("follows", `maker_id = 'wc'`)).toBe(0);
+    expect(await count("profiles", `user_id = 'wc'`)).toBe(0);
+
+    // Everyone else, including an address that only starts with "wc", keeps everything.
+    for (const id of ["real", "near", "shopper"]) expect(await count(`"user"`, `id = '${id}'`)).toBe(1);
+    expect(await count("designs", `id in ('${real.id}', '${near.id}') and status = 'published'`)).toBe(2);
+    expect(await count("cart_items", `user_id = 'shopper' and design_id = '${real.id}'`)).toBe(1);
+    expect(await count("follows", `maker_id = 'real'`)).toBe(1);
+    expect(await count("profiles", `user_id = 'real'`)).toBe(1);
+    expect(await count("print_files", `user_id = 'real'`)).toBeGreaterThan(0);
+  });
+
+  it("keeps a live order as a record, even one a test account placed", async () => {
+    await seedUser("wc", "wc-buyer@example.com");
+    const sql = await getSql();
+    for (const [id, sandbox] of [
+      ["o-sandbox", true],
+      ["o-live", false],
+    ] as const) {
+      await sql`insert into orders (id, user_id, status, subtotal_cents, shipping_cents, total_cents, shipping_method,
+          recipient_json, items_json, provider, sandbox)
+        values (${id}, 'wc', 'paid', 100, 0, 100, 'STANDARD', '{}', '[]', 'sandbox', ${sandbox})`;
+    }
+    await runMigration();
+    const left = await sql<{ id: string }>`select id from orders`;
+    expect(left.map((row) => row.id)).toEqual(["o-live"]);
   });
 });
