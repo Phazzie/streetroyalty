@@ -87,6 +87,9 @@ export type OrderSummary = {
   currency: string;
   subtotalCents: number;
   shippingCents: number;
+  /** Sales tax Stripe added on top of the total. 0 when none was collected. */
+  taxCents: number;
+  /** Before tax. What the buyer paid is totalCents + taxCents. */
   totalCents: number;
   shippingMethod: string;
   providerOrderId: string | null;

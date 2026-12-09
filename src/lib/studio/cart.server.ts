@@ -221,6 +221,7 @@ export async function priceCart(userId: string) {
     lines.push({
       designId: row.id,
       title: row.title,
+      productType: product.type,
       variantId: variant.id,
       variantLabel: variant.name,
       quantity: Number(row.quantity),

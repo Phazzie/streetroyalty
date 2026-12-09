@@ -4,7 +4,9 @@ import { getSql } from "../db.ts";
 import { addToCart, listCart } from "./cart.server.ts";
 import { generateMockup, publishDesign } from "./designs.server.ts";
 import {
+  collectsTax,
   connectWebhooks,
+  listOrders,
   receiveStripeWebhook,
   startCheckout,
   syncStripeReturn,
@@ -389,5 +391,150 @@ describe("a live mockup", () => {
     await expect(
       generateMockup({ ...request, printFile: pngDataUrl(10, 10), userId: "ada" }),
     ).rejects.toThrow(/File is too small/);
+  });
+});
+
+describe("sales tax with Stripe Tax", () => {
+  const TAX = 278;
+
+  function taxSettings(status: string | null) {
+    server.use(
+      http.get("https://api.stripe.com/v1/tax/settings", () =>
+        status === null
+          ? HttpResponse.json({ error: { message: "Stripe is down" } }, { status: 500 })
+          : HttpResponse.json({ object: "tax.settings", status }),
+      ),
+      http.post("https://api.stripe.com/v1/customers", () => HttpResponse.json({ id: "cus_1" })),
+    );
+  }
+
+  function sessionBody(): URLSearchParams {
+    const call = seenTo("api.stripe.com").find((entry) => entry.url === STRIPE);
+    return new URLSearchParams(call?.body ?? "");
+  }
+
+  beforeEach(() => {
+    delete process.env.STRIPE_TAX;
+  });
+
+  it("adds tax on the shipping address once Stripe Tax is set up", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+
+    const started = await startCheckout("ada", STANDARD);
+
+    expect(started.totalCents).toBe(TOTAL);
+    await vi.waitFor(() => expect(sessionBody().get("customer")).toBe("cus_1"));
+    const sent = sessionBody();
+    expect(sent.get("automatic_tax[enabled]")).toBe("true");
+    expect(sent.get("customer_email")).toBeNull();
+    expect(sent.get("line_items[0][price_data][product_data][tax_code]")).toBe("txcd_30011000");
+    expect(sent.get("line_items[1][price_data][product_data][tax_code]")).toBe("txcd_92010001");
+    expect(sent.get("line_items[0][price_data][tax_behavior]")).toBe("exclusive");
+    const customer = seenTo("api.stripe.com").find((entry) => entry.url.endsWith("/v1/customers"));
+    const address = new URLSearchParams(customer?.body ?? "");
+    expect(address.get("shipping[address][postal_code]")).toBe(RECIPIENT.zip);
+    expect(address.get("shipping[address][country]")).toBe(RECIPIENT.countryCode);
+  });
+
+  it("prints the order when the card paid the total plus tax, and keeps the tax on the order", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    const paid = stripeEvent({ id: "evt_tax", orderId, amountCents: TOTAL + TAX, taxCents: TAX });
+
+    const answer = await receiveStripeWebhook(paid.raw, paid.signature);
+
+    expect(answer.body).toEqual({ ok: true, action: "confirmed" });
+    expect(printful.confirms).toHaveLength(1);
+    expect(await order(orderId)).toMatchObject({ status: "submitted", total_cents: TOTAL, tax_cents: TAX });
+    const [mine] = await listOrders("ada");
+    expect(mine).toMatchObject({ totalCents: TOTAL, taxCents: TAX });
+  });
+
+  it("reads the tax from the buyer's return too", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    stripeSession({
+      payment_status: "paid",
+      amount_total: TOTAL + TAX,
+      total_details: { amount_tax: TAX },
+      metadata: { order_id: orderId },
+    });
+
+    expect(await syncStripeReturn("ada", "cs_test_1")).toEqual({ ok: true, action: "confirmed" });
+    expect((await order(orderId))?.tax_cents).toBe(TAX);
+  });
+
+  it("still holds an order whose payment is off by more than the tax", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    const paid = stripeEvent({ id: "evt_off", orderId, amountCents: TOTAL + TAX + 1, taxCents: TAX });
+
+    await receiveStripeWebhook(paid.raw, paid.signature);
+
+    expect(printful.confirms).toEqual([]);
+    // Held for a refund, and the refund note shows the tax that was really taken.
+    expect(await order(orderId)).toMatchObject({ status: "needs_review", tax_cents: TAX });
+  });
+
+  it("keeps the tax on an order that was canceled before the buyer paid", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("active");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'canceled' where id = ${orderId}`;
+    const paid = stripeEvent({ id: "evt_late", orderId, amountCents: TOTAL + TAX, taxCents: TAX });
+
+    await receiveStripeWebhook(paid.raw, paid.signature);
+
+    expect(printful.confirms).toEqual([]);
+    expect(await order(orderId)).toMatchObject({ status: "needs_review", tax_cents: TAX });
+  });
+
+  it("charges no tax until Stripe Tax is set up, and asks Stripe once for a while", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings("pending");
+
+    await startCheckout("ada", STANDARD);
+
+    expect(sessionBody().get("automatic_tax[enabled]")).toBeNull();
+    expect(sessionBody().get("customer_email")).toBe(RECIPIENT.email);
+    expect(seenTo("api.stripe.com").some((entry) => entry.url.endsWith("/v1/customers"))).toBe(false);
+    expect(await collectsTax("sk_live_key")).toBe(false);
+    const asked = seenTo("api.stripe.com").filter((entry) => entry.url.endsWith("/v1/tax/settings"));
+    expect(asked).toHaveLength(1);
+  });
+
+  it("sells without tax when Stripe cannot say whether tax is on", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    taxSettings(null);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const started = await startCheckout("ada", STANDARD);
+
+    expect(started.mode).toBe("stripe");
+    expect(sessionBody().get("automatic_tax[enabled]")).toBeNull();
+    expect(logged).toHaveBeenCalledWith("stripe tax check failed", "Stripe is down");
+  });
+
+  it("never asks Stripe about tax when STRIPE_TAX is off", async () => {
+    process.env.STRIPE_TAX = "off";
+    await cartWithTee();
+    stripeCheckout();
+
+    await startCheckout("ada", STANDARD);
+
+    expect(seenTo("api.stripe.com").some((entry) => entry.url.includes("/tax/"))).toBe(false);
+    expect(sessionBody().get("automatic_tax[enabled]")).toBeNull();
   });
 });

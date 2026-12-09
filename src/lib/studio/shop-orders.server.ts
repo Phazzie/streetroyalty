@@ -71,7 +71,7 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
   const sql = await getSql();
   const stale = stalledBefore();
   const stuck = await sql<Record<string, unknown>>`
-    select id, status, total_cents, currency, sandbox, recipient_json, items_json, failure_reason,
+    select id, status, (total_cents + tax_cents) as total_cents, currency, sandbox, recipient_json, items_json, failure_reason,
       provider_status, tracking_url, shop_handled_at, created_at::text as created_at, updated_at::text as updated_at
     from orders
     where payment_status = 'paid' and (
@@ -81,7 +81,7 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
     order by created_at asc limit 200
   `;
   const recent = await sql<Record<string, unknown>>`
-    select id, status, total_cents, currency, sandbox, recipient_json, items_json, failure_reason,
+    select id, status, (total_cents + tax_cents) as total_cents, currency, sandbox, recipient_json, items_json, failure_reason,
       provider_status, tracking_url, shop_handled_at, created_at::text as created_at, updated_at::text as updated_at
     from orders where payment_status = 'paid' order by created_at desc limit 25
   `;

@@ -12,6 +12,8 @@ const IN_THE_PRINTERS_HANDS: OrderStatus[] = ["submitted", "shipped", "delivered
 
 export type MemoryStore = OrderStore & {
   orders: Map<string, FulfillmentOrder>;
+  /** Sales tax recorded per order. */
+  taxes: Map<string, number>;
   events: string[];
   /** When each order was claimed for printing. Tests rewind this to let a claim go stale. */
   claims: Map<string, number>;
@@ -26,10 +28,12 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
   const orders = new Map(seed.map((order) => [order.id, { ...order }]));
   const events: string[] = [];
   const claims = new Map<string, number>();
+  const taxes = new Map<string, number>();
   return {
     orders,
     events,
     claims,
+    taxes,
     async getOrder(id) {
       const order = orders.get(id);
       return order ? { ...order } : null;
@@ -70,6 +74,9 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
       if (!order || !HOLDABLE.includes(order.status)) return;
       order.status = "needs_review";
       order.paymentStatus = "paid";
+    },
+    async recordTax(id, taxCents) {
+      if (orders.has(id)) taxes.set(id, taxCents);
     },
     async applyProviderUpdate(id, patch) {
       const order = orders.get(id);
