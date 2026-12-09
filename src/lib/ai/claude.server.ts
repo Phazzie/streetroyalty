@@ -112,13 +112,16 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const now = new Date();
   const who = meterPerson(usageDay(now), ask.userId);
   if (!who) return null;
-  const email = await accountEmail(ask.userId);
-  // A budget that can't be read stops the call (Grok answers instead) rather than guessing.
-  const saved = await savedBudgetFor(email).catch((error: unknown) => {
-    console.error("ai budget read", error);
-    return null;
-  });
-  if (!saved) return null;
+  // An account or budget that can't be read stops the call (Grok answers instead) rather
+  // than guessing, because a saved budget can be smaller than the usual share.
+  const budget = await accountEmail(ask.userId)
+    .then(async (email) => ({ email, saved: await savedBudgetFor(email) }))
+    .catch((error: unknown) => {
+      console.error("ai budget read", error);
+      return null;
+    });
+  if (!budget) return null;
+  const { email, saved } = budget;
   const share = { who, capMicro: personCapForEmail(email, process.env, saved) };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
   // What to settle the hold at. It stays at the full hold unless the call is known to

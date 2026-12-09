@@ -60,6 +60,18 @@ describe("the AI budgets page", () => {
     }
   });
 
+  it("stops Claude rather than guess when the account can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await saveAiBudget("owner", "ana@example.com", 0);
+    const sql = await getSql();
+    await sql`alter table "user" rename to user_away`;
+    try {
+      expect(await askClaude({ system: "s", messages: hi, userId: "ana" })).toBeNull();
+    } finally {
+      await sql`alter table user_away rename to "user"`;
+    }
+  });
+
   it("lists every named budget with where it came from and what it allows", async () => {
     process.env.AI_CLAUDE_BUDGETS = "bo@example.com:2, ana@example.com:1";
     process.env.AI_CLAUDE_BIGGER_SHARE_EMAILS = "cy@example.com";
