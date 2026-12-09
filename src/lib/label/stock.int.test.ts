@@ -96,6 +96,19 @@ describe("the label's launch pieces", () => {
     expect(rows[0]?.count).toBe(ALL_LAUNCH_PIECES.length);
   });
 
+  it("keeps a piece an earlier run published but never recorded, instead of a second copy", async () => {
+    const sql = await getSql();
+    const piece = LAUNCH_PIECES[1]!;
+    expect((await stockLabel([piece])).made).toEqual([piece.key]);
+    // That run stopped after publishing and before writing down which design it made.
+    await sql`delete from label_stock where piece_key = ${piece.key}`;
+    expect((await stockLabel([piece])).made).toEqual([piece.key]);
+    const copies = await sql`select id from designs where user_id = ${LABEL_MAKER.id} and title = ${piece.title}`;
+    expect(copies).toHaveLength(1);
+    const recorded = await sql<{ design_id: string }>`select design_id from label_stock where piece_key = ${piece.key}`;
+    expect(recorded[0]?.design_id).toBe(copies[0]?.id);
+  });
+
   it("stocks nothing under a handle someone else already holds", async () => {
     const sql = await getSql();
     await sql`insert into "user" ("id", "name", "email", "emailVerified") values ('squatter', 'Squatter', 'sq@example.com', true)`;

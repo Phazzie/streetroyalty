@@ -169,7 +169,14 @@ export async function stockLabel(
     `;
     if (!claimed[0]) continue;
     try {
-      const id = await makeLaunchPiece(piece);
+      // An earlier run may have published this piece and stopped before recording it.
+      // Keep that one instead of publishing a second copy.
+      const earlier = await sql<{ id: string }>`
+        select id from designs
+        where user_id = ${pieceMaker(piece).id} and title = ${piece.title} and status = 'published'
+        order by created_at limit 1
+      `;
+      const id = earlier[0]?.id ?? (await makeLaunchPiece(piece));
       const kept = await sql<{ piece_key: string }>`
         update label_stock set design_id = ${id}
         where piece_key = ${piece.key} and design_id is null
@@ -177,12 +184,13 @@ export async function stockLabel(
       `;
       if (!kept[0]) {
         // Our claim went stale and another server made this piece. Take ours back off the rack.
-        await sql`delete from designs where id = ${id} and user_id = ${pieceMaker(piece).id}`;
+        if (!earlier[0])
+          await sql`delete from designs where id = ${id} and user_id = ${pieceMaker(piece).id}`;
         continue;
       }
       made.push(piece.key);
     } catch (error) {
-      await sql`delete from label_stock where piece_key = ${piece.key}`;
+      await sql`delete from label_stock where piece_key = ${piece.key} and design_id is null`;
       failed.push(piece.key);
       console.warn(`[label] ${piece.key} did not go on the rack:`, error);
     }
