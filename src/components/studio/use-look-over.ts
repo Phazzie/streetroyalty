@@ -80,7 +80,7 @@ export function lookFacts(input: {
  * the design changes, since it no longer describes the piece.
  */
 export function useLookOver({ blank, check, keep }: { blank: BlankState; check: PrintCheckState; keep: SaveState }) {
-  const { product, variant, aop, garment } = blank;
+  const { product, variant } = blank;
   const [seen, setSeen] = useState<Seen | null>(null);
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState("");
@@ -94,9 +94,8 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
         variantId: variant?.id ?? "",
         placement: spots.map((spot) => spot.placement).join(","),
         layers: spots.flatMap((spot) => spot.layers),
-        garment: aop ? garment : null,
       }),
-    [aop, garment, product?.id, spots, variant?.id],
+    [product?.id, spots, variant?.id],
   );
   const current = seen && seen.key === key ? seen : null;
   // The latest design and listing, read when Claude answers, so a slow answer never lands on a changed piece.
@@ -105,8 +104,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   latest.current = { key, listing: listingNow };
 
   async function run() {
-    // An all-over piece's panels aren't in the picture Claude would see, so it isn't offered there yet.
-    if (busy.current || !product || aop || spots.every((spot) => spot.layers.length === 0)) return;
+    if (busy.current || !product || spots.every((spot) => spot.layers.length === 0)) return;
     busy.current = true;
     setLooking(true);
     setNote("");
@@ -164,7 +162,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   /** How the piece stands with Claude's finds counted too, so "Clean" never sits above one of them. */
   const level = issuesVerdict(issues);
 
-  return { issues, level, offered: !aop, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
+  return { issues, level, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
 }
 
 export type LookOverState = ReturnType<typeof useLookOver>;

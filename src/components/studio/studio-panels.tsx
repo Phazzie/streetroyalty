@@ -5,7 +5,6 @@ import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/pod/money";
-import { AOP_ORDER_CLOSED, canOrderProduct } from "@/lib/studio/garments";
 import { studioErrorText } from "@/lib/studio/notes";
 
 /** The blanks the shop prints on. */
@@ -39,7 +38,6 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
             <span className="min-w-0">
               <span className="block font-display text-[0.65rem] uppercase">{item.type}</span>
               <span className="block text-sm leading-tight">{item.name}</span>
-              {item.construction === "aop" ? <span className="block text-xs text-muted">All-over print</span> : null}
             </span>
           </button>
         ))}
@@ -50,8 +48,8 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
 
 /** The piece's name, spots, colour, size and price. */
 export function PiecePanel({ studio }: { studio: Studio }) {
-  const { placement, setPlacement, arm } = studio.design;
-  const { product, variant, variantId, setVariantId, colors, sizes, aop } = studio.blank;
+  const { arm } = studio.design;
+  const { product, variant, variantId, setVariantId, colors, sizes } = studio.blank;
   const { title, setTitle } = studio.keep;
   const { spots, spotExtra, spotWholesale } = studio;
   return (
@@ -63,21 +61,7 @@ export function PiecePanel({ studio }: { studio: Studio }) {
       <div className="mt-3">
         <ListingFields studio={studio} />
       </div>
-      {aop ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {product?.placements.map((item) => (
-            <button
-              key={item.placement}
-              type="button"
-              aria-pressed={placement === item.placement}
-              onClick={() => setPlacement(item.placement)}
-              className={`chip ${placement === item.placement ? "chip-on" : ""}`}
-            >
-              {item.title}
-            </button>
-          ))}
-        </div>
-      ) : product ? (
+      {product ? (
         <p className="mt-2 text-sm text-muted">
           Each spot has its own art. Every spot with art gets printed.
           {spots.length > 1 ? ` ${spots.length} spots print on this piece.` : ""}
@@ -138,15 +122,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
 /** What will print badly, each with its fix, Claude's look, and the say-so to publish anyway. */
 export function PrintCheckPanel({ studio }: { studio: Studio }) {
   const { issues, level: verdict } = studio.lookOver;
-  const { product, aop } = studio.blank;
-  const closed = aop && product && !canOrderProduct(product.id);
   return (
     <Panel title="Print check">
-      <p className="mb-2 text-sm text-muted">
-        {closed
-          ? `These checks cover the chest logo only. ${AOP_ORDER_CLOSED}`
-          : `${aop ? "These checks cover your logo layers. The panels print from the print sheets. " : ""}${verdictLine(verdict, issues.length)}`}
-      </p>
+      <p className="mb-2 text-sm text-muted">{verdictLine(verdict, issues.length)}</p>
       <IssueList issues={issues} studio={studio} />
       <PublishAnyway studio={studio} />
       <LookOverButton studio={studio} className="mt-3" />
@@ -159,7 +137,6 @@ export function KeepPanel({ studio }: { studio: Studio }) {
   const { collectionId, setCollectionId, collections, newCollection, onSave, onPublish, onCart } = studio.keep;
   const { photoReady, photoBusy, onPhotos } = studio.photos;
   const { busy } = studio.status;
-  const { aop } = studio.blank;
   return (
     <Panel title="Keep it">
       <label className="mb-2 block text-sm text-muted" htmlFor="collection">
@@ -191,7 +168,7 @@ export function KeepPanel({ studio }: { studio: Studio }) {
       </Button>
       <div className="grid gap-2">
         <Button disabled={busy || photoBusy} onClick={() => void onPhotos()}>
-          {photoReady && !aop ? "Real photo" : "Mockup"}
+          {photoReady ? "Real photo" : "Mockup"}
         </Button>
         <Button variant="ghost" disabled={busy} onClick={() => void onSave()}>
           Save
