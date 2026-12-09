@@ -343,8 +343,8 @@ function compose(options: {
 <rect width="480" height="600" fill="url(#m)"/>
 <rect width="480" height="600" fill="url(#d)"/>
 <rect width="9" height="600" fill="url(#r)"/>
-<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="#b7a8d4" stroke-width="1" opacity=".55"/>
-<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="#b7a8d4" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
+<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="#8d8d94" stroke-width="1" opacity=".55"/>
+<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="#8d8d94" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
 <g${place}>
 <g fill="#05020a" stroke="#05020a" stroke-linejoin="round"><g filter="url(#g)" opacity=".7" transform="translate(7 16)"><path d="${drawing.sil}" stroke="none"/>${bands}</g><g filter="url(#f)" opacity=".75" transform="translate(1.5 4)"><path d="${drawing.sil}" stroke="none"/>${bands}</g></g>
 ${paintAll(drawing.behind, tones)}
