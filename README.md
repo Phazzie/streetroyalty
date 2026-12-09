@@ -114,9 +114,7 @@ Orders are created with v2 `POST /v2/orders`, which leaves them in `draft`. `POS
 
 - **Vercel**, on every push. `vercel.json` makes `npm run ci` the build command, so a failed lint, type, or test stops the deploy and shows as a failed Vercel check on the pull request. The install asks for the dev tools by name (`--include=dev`), because lint needs them and npm leaves them out when a host sets `NODE_ENV=production`.
 - **Bitbucket Pipelines** (`bitbucket-pipelines.yml`), once the Bitbucket mirror is being pushed and Pipelines is switched on there. Neither is done yet. It is set to run on `main` and on pull requests, because the free plan has 50 build minutes a month.
-- **Depot on Origin**, described below.
-
-GitHub Actions runs again since the account's billing was fixed on 22 November; the workflows are listed below.
+- **GitHub Actions**, for the browser checks, described below. (Depot on Origin is no longer used.)
 
 On a build host the tests never see the real database. `scripts/ci.sh` clears `DATABASE_URL` for the test step, so the integration tests use the in-memory one, and the build step after it still gets the real one for migrations.
 
