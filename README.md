@@ -57,11 +57,20 @@ Copy `.env.example` to the host’s secret store. Do not commit real keys. This 
 | `STUDIO_MARKUP`                                           | No                   | Retail = wholesale × markup. Default `2.2`. Clamped between 1 and 5.                                                                                                                                                                                         |
 | `PRINT_FILE_SIGNING_SECRET`                               | Live print files     | HMAC key for print-file URLs. Sandbox uses a built-in secret. Live mode will not publish a file URL without it.                                                                                                                                              |
 | `STUDIO_ADMIN_EMAILS`                                     | Webhook setup        | Comma-separated sign-in emails allowed to press **Connect webhooks**. Empty means nobody can.                                                                                                                                                                |
-| `RESEND_API_KEY` | Order emails | Key from [Resend](https://resend.com). With `EMAIL_FROM`, buyers get an email when an order is in and when it ships. Left out, no email is sent and orders work as before. |
+| `RESEND_API_KEY` | Order emails | Key from [Resend](https://resend.com). With `EMAIL_FROM`, buyers get an email when an order is in and when it ships. Left out, no email is sent and orders work as before. It also switches on account emails: new password accounts confirm their email before signing in, and "Forgot password?" appears on Sign in. `EMAIL_VERIFICATION=off` keeps those two off while order emails still send. |
 | `EMAIL_FROM` | Order emails | Sender, on a domain verified in Resend, e.g. `Street Royalty <orders@yourdomain>`. |
 | `SHOP_EMAIL` | No | Where customers write. Shown on `/contact` and used as the reply-to on order emails. Defaults to the shop's inbox, chey@cheysociety.com. |
+| `SHOP_ALERT_EMAIL` | No | Who is emailed when a paid order fails to print or is held for a refund (comma-separated). Defaults to `STUDIO_ADMIN_EMAILS`, then `SHOP_EMAIL`. Needs `RESEND_API_KEY`; the `/shop-orders` page shows stuck orders either way. |
 | `DATABASE_URL`                                            | Deploy               | Postgres connection. Injected on deploy. Unset in local preview.                                                                                                                                                                                             |
 | `XAI_API_KEY`                                             | AI                   | Server-only key for try-on pictures, print art, print lines, print advice, the studio's design chat, rack search, and pull-request review. When it is missing, the text features use a built-in fallback, pictures say they are unavailable, and review skips. |
+| `ANTHROPIC_API_KEY` | AI | Server-only. Claude answers the studio's design chat and writes print lines and advice first; Grok takes over when it is missing, declines, fails, or today's Claude budget is spent. |
+| `CRON_SECRET` | Catalog | Server-only. Random string of 16+ characters. Vercel sends it on the daily `catalog-sync` schedule that refreshes the All pieces catalog from Printful. Unset, the schedule is refused and the owner refreshes from the button on `/pieces`. |
+| `AI_CLAUDE_MONTHLY_USD` | No | Monthly Claude budget in dollars, default 190. Each day may spend a thirtieth of it, tracked in the `ai_spend` table. `0` turns Claude off. |
+| `AI_CLAUDE_PERSON_DAILY_USD` | No | Most one person (account, or address when signed out) can spend on Claude in a day, default 1.50. Never more than the site's day. `0` turns Claude off. |
+| `AI_CLAUDE_BIGGER_SHARE_EMAILS` | No | Comma-separated sign-in emails that get a bigger daily Claude share. Only counts for an email proven by signing in with Google or X. Default `chey@cheysociety.com` (Cheyenne). Set it empty to give nobody extra. |
+| `AI_CLAUDE_BIGGER_SHARE_DAILY_USD` | No | That bigger share in dollars a day, default 4. Never more than the site's day. |
+| `AI_GROK_MONTHLY_USD` | No | Monthly budget for Grok, the backup for the studio's text jobs, default 90 ($3 a day). `0` turns Grok text off. |
+| `AI_GROK_PERSON_DAILY_USD` | No | Most one person can spend on Grok in a day, default 0.50. |
 | `BETTER_AUTH_URL`                                         | Hosting outside Grok | The site's public https origin. Sign-in refuses requests from any other origin.                                                                                                                                                                              |
 | `BETTER_AUTH_SECRET`                                      | Hosting outside Grok | Long random string that signs sessions. Without it every server instance invents its own and sign-ins do not stick.                                                                                                                                          |
 | `AI_VISITOR_IMAGE`, `AI_VISITOR_VIDEO`, `AI_VISITOR_TEXT` | No                   | Most generations one visitor gets per day. Defaults 30, 5, 80. Nothing makes video any more, so the video caps are unused.                                                                                                                                                                                               |
@@ -106,9 +115,7 @@ Orders are created with v2 `POST /v2/orders`, which leaves them in `draft`. `POS
 
 - **Vercel**, on every push. `vercel.json` makes `npm run ci` the build command, so a failed lint, type, or test stops the deploy and shows as a failed Vercel check on the pull request. The install asks for the dev tools by name (`--include=dev`), because lint needs them and npm leaves them out when a host sets `NODE_ENV=production`.
 - **Bitbucket Pipelines** (`bitbucket-pipelines.yml`), once the Bitbucket mirror is being pushed and Pipelines is switched on there. Neither is done yet. It is set to run on `main` and on pull requests, because the free plan has 50 build minutes a month.
-- **Depot on Origin**, described below.
-
-GitHub Actions is not used. Since 12 November every run on this repository has ended in about two seconds with no runner assigned and no log, which is what GitHub does when it will not start jobs for an account. Once that is cleared in the account's billing settings, the old workflow can come back from `git show df37b18:.github/workflows/ci.yml`.
+- **GitHub Actions**, for the browser checks, described below. (Depot on Origin is no longer used.)
 
 On a build host the tests never see the real database. `scripts/ci.sh` clears `DATABASE_URL` for the test step, so the integration tests use the in-memory one, and the build step after it still gets the real one for migrations.
 
@@ -138,9 +145,13 @@ Shared pieces live in `src/test/`: the database and request helpers, a stand-in 
 
 Coverage floors are in `vitest.config.ts`: 90% of lines and 85% of branches on printing, payments, the studio's server code and the AI caps, and 50% overall.
 
-Origin runs the checks through Depot. `.depot/workflows/ci.yml` has four jobs: `verify` (`npm run ci`), `postgres` (the integration tests on Postgres 16), `e2e` (Chromium), and the Grok review. Connect the Depot app from the Origin codebase Apps page, then put `XAI_API_KEY` in Depot if you want the review job. That job skips when the key is missing. It comments on the Origin pull request when `PR_NUMBER` is set and the Origin CLI is signed in, and otherwise leaves the review in the log.
+Where the checks run:
 
-`.depot/workflows/live.yml` runs the live checks and mutation testing nightly and on demand, never on a pull request. It reads `XAI_API_KEY`, `STRIPE_TEST_SECRET_KEY`, `PRINTFUL_API_KEY` and `PRINTFUL_STORE_ID` from Depot's secrets and skips any service whose key is missing. Stripe is only ever called with a test key.
+- Vercel runs `npm run ci` (lint, types, unit and integration tests with coverage, build) on every deploy, and a failure stops the deploy.
+- `.github/workflows/browser-checks.yml` runs `npm run test:browser` and `npm run e2e` against a fresh build on every pull request and every push to `main`.
+- `.github/workflows/live-site-check.yml` runs the same journeys against the live site, read only, after each production deploy of `main`, every morning at 13:00 UTC, and on demand from the Actions tab.
+
+`.depot/workflows/` is from before the move to GitHub Actions and nothing runs it. Its nightly `live.yml` (`npm run test:live` with real keys) has no replacement yet.
 
 ## Develop
 

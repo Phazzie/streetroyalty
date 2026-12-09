@@ -39,7 +39,7 @@ function RackPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [terms, setTerms] = useState<string[]>([]);
-  const [source, setSource] = useState<"local" | "grok" | "">("");
+  const [source, setSource] = useState<"local" | "ai" | "">("");
   const flight = useRef(createSingleFlight());
   const viewerId = user?.id ?? "";
 
@@ -67,7 +67,7 @@ function RackPage() {
       rack,
       active,
       (piece) =>
-        `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle}`,
+        `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle} ${piece.tags.join(" ")}`,
     );
   }, [pieces, query, terms]);
 
@@ -196,7 +196,7 @@ function RackPage() {
       ) : null}
       {source ? (
         <p className="mb-4 text-sm text-muted">
-          Matched with {source === "grok" ? "the crown" : "the words you typed"}.
+          Matched with {source === "ai" ? "the crown" : "the words you typed"}.
         </p>
       ) : null}
       {error ? <p className="border-2 border-pipe p-4">{error}</p> : null}

@@ -32,11 +32,14 @@ function failText(kind: string): string {
 /** Types an idea, gets print art back with the backdrop already cut out. */
 export function ArtMaker({
   full,
+  spot,
   onArt,
   onNote,
 }: {
   full: boolean;
-  onArt: (src: string, original: string) => void;
+  /** The spot on screen when the art is asked for. The art lands there, even if the designer moves on while it draws. */
+  spot: { placement: string; title: string };
+  onArt: (src: string, original: string, spot: string) => "here" | "away" | "moved" | "full";
   onNote: (text: string) => void;
 }) {
   const [idea, setIdea] = useState("");
@@ -52,6 +55,7 @@ export function ArtMaker({
       onNote("Say what the art is first. A panther in a crown, a rose on fire.");
       return;
     }
+    const askedOn = spot;
     void flight.current(async () => {
       setBusy(true);
       onNote("Drawing it. This takes a few seconds.");
@@ -61,9 +65,15 @@ export function ArtMaker({
           onNote(failText(result.kind));
           return;
         }
-        onArt(result.png, result.png);
+        const landed = onArt(result.png, result.png, askedOn.placement);
         onNote(
-          "Art is on the piece with the white cut away. Pick an ink below to make it one colour.",
+          landed === "here"
+            ? "Art is on the piece with the white cut away. Pick an ink below to make it one colour."
+            : landed === "away"
+              ? `Your art is on the ${askedOn.title.toLowerCase()}, where you asked for it. Switch back to see it.`
+              : landed === "moved"
+                ? `This piece has no ${askedOn.title.toLowerCase()}, so your art went on the spot you're on.`
+                : `The ${askedOn.title.toLowerCase()} already has eight layers, so the art had nowhere to go. Drop one and make it again.`,
         );
       } catch (reason: unknown) {
         if (ai.refused(reason)) {

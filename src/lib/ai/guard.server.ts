@@ -40,7 +40,12 @@ function accountId(userId?: string): string | null {
   return id;
 }
 
-function visitorBucket(day: string, userId?: string): string {
+/**
+ * Who a call is for today: a salted hash of the account, or of the address when there is
+ * no account. It changes every day, so nobody can be followed from one day to the next.
+ * The dollar meters use it to give each person their own share of a day's AI budget.
+ */
+export function visitorBucket(day: string, userId?: string): string {
   // The day is part of the hash, so the same person cannot be followed from one day to the next.
   const salt = usageSalt();
   const account = accountId(userId);
@@ -138,13 +143,20 @@ export async function count(
 
 export type Admission = "ok" | "limit" | "unavailable";
 
+/** Text runs on Claude or Grok; pictures and video only on xAI. */
+export function providerReady(kind: AiKind): boolean {
+  const xai = Boolean(process.env.XAI_API_KEY?.trim());
+  if (kind === "text") return xai || Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return xai;
+}
+
 /**
  * The gate in front of a paid call. Call it only after the request itself has
  * been checked, so a malformed request cannot use up the day's allowance.
- * With no key nothing is counted, because nothing will be spent.
+ * With no key for that kind nothing is counted, because nothing will be spent.
  */
 export async function admit(kind: AiKind, userId?: string): Promise<Admission> {
-  if (!process.env.XAI_API_KEY?.trim()) return "unavailable";
+  if (!providerReady(kind)) return "unavailable";
   return (await spend(kind, userId)).ok ? "ok" : "limit";
 }
 

@@ -56,6 +56,58 @@ describe("a design held without a screen", () => {
     expect(result.current.design.spotLayers).toEqual({});
   });
 
+  it("puts a late result on a layer that moved under another spot", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.design.switchSpot("back"));
+    act(() => result.current.design.patchAnywhere("tagline", { x: 0.2 }));
+    expect(result.current.design.spotLayers.front?.[0]).toMatchObject({ id: "tagline", x: 0.2 });
+    act(() => result.current.design.switchSpot("front"));
+    expect(result.current.design.layers[0]).toMatchObject({ id: "tagline", x: 0.2 });
+  });
+
+  it("keeps a print effect's starting picture in step with undo and redo", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.actions.addArt("data:upload", "data:upload"));
+    act(() => vi.advanceTimersByTime(SETTLE_MS + 10));
+    const id = result.current.design.active?.id ?? "";
+    const base = () => {
+      const layer = result.current.design.layers.find((item) => item.id === id);
+      return layer && layer.type === "image" ? result.current.design.baseFor(layer) : null;
+    };
+    expect(base()).toBe("data:upload");
+
+    // A clean-up: its picture is the new start.
+    act(() => {
+      result.current.design.setBase(id, "data:clean", "data:clean");
+      result.current.design.patchAnywhere(id, { src: "data:clean" });
+    });
+    act(() => vi.advanceTimersByTime(SETTLE_MS + 10));
+    expect(base()).toBe("data:clean");
+
+    // Undo brings back the upload and its own start; redo the clean-up's.
+    act(() => result.current.design.undo());
+    expect(base()).toBe("data:upload");
+    act(() => result.current.design.redo());
+    expect(base()).toBe("data:clean");
+  });
+
+  it("keeps two layers' starting pictures apart when they show the same picture", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.actions.addArt("data:a", "data:a"));
+    const first = result.current.design.active?.id ?? "";
+    act(() => result.current.actions.addArt("data:b", "data:b"));
+    const second = result.current.design.active?.id ?? "";
+    act(() => {
+      result.current.design.setBase(first, "data:ink", "data:a");
+      result.current.design.setBase(second, "data:ink", "data:b");
+    });
+    expect(result.current.design.baseFor({ id: first, src: "data:ink" })).toBe("data:a");
+    expect(result.current.design.baseFor({ id: second, src: "data:ink" })).toBe("data:b");
+    act(() => result.current.actions.duplicate(first));
+    const copy = result.current.design.active?.id ?? "";
+    expect(result.current.design.baseFor({ id: copy, src: "data:ink" })).toBe("data:a");
+  });
+
   it("copies, restacks, lines up and drops the picked layer", () => {
     const { result } = renderHook(useBareStudio);
     act(() => result.current.actions.duplicate("tagline"));

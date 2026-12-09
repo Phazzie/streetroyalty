@@ -82,6 +82,7 @@ export function useChatLink({
       blank: { id: now.product.id, name: now.product.name, type: now.product.type },
       blanks: chatBlanks(catalog),
       colors: namedColors(now.product),
+      ...(now.variant ? { color: { name: now.variant.color, hex: now.variant.colorHex } } : {}),
     };
   }
 

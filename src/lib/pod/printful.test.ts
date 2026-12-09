@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { describe, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { HOUSE_BLANKS, houseVariantIds } from "./house-blanks.ts";
 import { createPrintfulProvider, studioCatalog } from "./printful.ts";
 import { PodError } from "./types.ts";
 import { buildMockupSvg, createSandboxProvider } from "./sandbox.ts";
@@ -88,6 +89,154 @@ describe("printful client", () => {
     assert.equal(tee.construction, "placement");
     // Only the colours the studio shows: a variant outside them is dropped.
     assert.deepEqual(tee.variants.map((item) => item.id), ["15115"]);
+  });
+
+  it("reads every page of a house piece's variants and prices, so no colour drops out", async () => {
+    // Printful pages its lists 100 at a time; the tee has 350 variants and 413 price rows.
+    const tee = HOUSE_BLANKS.find((blank) => blank.printfulId === 586)!;
+    const ids = houseVariantIds(tee).map(Number);
+    const all = Array.from({ length: 250 }, (_, i) => (i < ids.length ? ids[i]! : 900000 + i));
+    const { fetchImpl, calls } = mockFetch((call) => {
+      const offset = Number(new URL(call.url).searchParams.get("offset") ?? 0);
+      if (call.url.includes("/catalog-variants")) {
+        // The shop's own variants sit on the last page, past where one page stops.
+        const reversed = [...all].reverse();
+        return {
+          json: {
+            data: reversed.slice(offset, offset + 100).map((id) => ({ ...variant, id })),
+            paging: { total: all.length, offset, limit: 100 },
+          },
+        };
+      }
+      if (call.url.includes("/prices")) {
+        const reversed = [...all].reverse();
+        return {
+          json: {
+            data: {
+              currency: "USD",
+              variants: reversed
+                .slice(offset, offset + 100)
+                .map((id) => ({ id, techniques: [{ technique_key: "dtg", price: "10.00" }] })),
+            },
+            paging: { total: all.length, offset, limit: 100 },
+          },
+        };
+      }
+      return { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } };
+    });
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 });
+    const product = await provider.getProduct("586");
+    assert.equal(product.variants.length, ids.length);
+    assert.ok(product.variants.every((item) => item.wholesaleCents === 1000));
+    assert.equal(calls.filter((call) => call.url.includes("/catalog-variants")).length, 3);
+    assert.equal(calls.filter((call) => call.url.includes("/prices")).length, 3);
+  });
+
+  it("serves a house piece from the synced catalog, and shows a size the sync left out as sold out", async () => {
+    const tee = HOUSE_BLANKS.find((blank) => blank.printfulId === 586)!;
+    const [first, second, ...rest] = houseVariantIds(tee);
+    const { fetchImpl, calls } = mockFetch(() => ({
+      json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } },
+    }));
+    const synced = [first!, ...rest].map((id) => ({
+      id,
+      size: "M",
+      color: "Black",
+      hex: "#111111",
+      cents: 1234,
+      areas: [{ placement: "front", widthIn: 12, heightIn: 16 }],
+    }));
+    const provider = createPrintfulProvider({
+      apiKey: "pk_test",
+      fetchImpl,
+      markup: 2,
+      pieces: {
+        async piece(id) {
+          assert.equal(id, "586");
+          return {
+            summary: {
+              id: "586",
+              name: "Tee",
+              type: "T-SHIRT",
+              group: "tees",
+              description: "",
+              colors: [],
+              sizes: [],
+              spots: [],
+              fromCents: 1234,
+            },
+            variants: synced,
+          };
+        },
+        async productForVariant() {
+          return null;
+        },
+      },
+    });
+    const product = await provider.getProduct("586");
+    assert.equal(product.variants.length, houseVariantIds(tee).length);
+    const missing = product.variants.find((item) => item.id === second);
+    assert.equal(missing?.inStock, false);
+    const found = product.variants.find((item) => item.id === first);
+    assert.equal(found?.inStock, true);
+    assert.equal(found?.wholesaleCents, 1234);
+    // Only the product itself is read from Printful: sizes, prices and stock come from the copy.
+    assert.equal(calls.length, 1);
+  });
+
+  it("reads only the first page for a product the shop does not sell, since anyone can ask for one", async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({ ...variant, id: 9000 + i }));
+    const { fetchImpl, calls } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) return { json: { data: page, paging: { total: 400 } } };
+      if (call.url.includes("/prices")) return { json: { data: { currency: "USD", variants: [] } } };
+      return { json: { data: { id: 999, name: "Other", techniques: [{ key: "dtg", is_default: true }] } } };
+    });
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    const product = await provider.getProduct("999");
+    assert.equal(product.variants.length, 100);
+    assert.equal(calls.filter((call) => call.url.includes("/catalog-variants")).length, 1);
+  });
+
+  it("reads a house piece live when the synced catalog fails or stalls, and says so", async () => {
+    const tee = HOUSE_BLANKS.find((blank) => blank.printfulId === 586)!;
+    const ids = houseVariantIds(tee);
+    const fetchFor = () =>
+      mockFetch((call) => {
+        if (call.url.includes("/catalog-variants")) {
+          return { json: { data: ids.map((id) => ({ ...variant, id: Number(id) })) } };
+        }
+        if (call.url.includes("/prices")) return { json: { data: { currency: "USD", variants: [] } } };
+        return { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } };
+      }).fetchImpl;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const broken = createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl: fetchFor(),
+        pieces: {
+          piece: async () => {
+            throw new Error("db down");
+          },
+          productForVariant: async () => null,
+        },
+      });
+      assert.equal((await broken.getProduct("586")).variants.length, ids.length);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("failed"), expect.any(Error));
+
+      vi.useFakeTimers();
+      const stuck = createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl: fetchFor(),
+        pieces: { piece: () => new Promise(() => {}), productForVariant: async () => null },
+      });
+      const pending = stuck.getProduct("586");
+      await vi.advanceTimersByTimeAsync(4100);
+      assert.equal((await pending).variants.length, ids.length);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("over 4s"));
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 
   it("loads variants and wholesale prices", async () => {

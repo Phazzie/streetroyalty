@@ -11,6 +11,7 @@ import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "..
 import type { PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
+import { syncedPieces } from "../pod/index.ts";
 
 export type PhotoResult = {
   taskId: string;
@@ -34,6 +35,8 @@ function providerFor(deps: Deps): PrintfulProvider {
     storeId: process.env.PRINTFUL_STORE_ID?.trim() || undefined,
     // The visitor is waiting. Anything slower comes back as pending and the studio asks again.
     mockupPoll: { attempts: 6, delayMs: 1500 },
+    // House pieces read their print areas from the synced catalog, not page after page of Printful.
+    pieces: syncedPieces,
   });
 }
 
@@ -66,6 +69,17 @@ async function readSpots(
   return spots;
 }
 
+/** The Printful product behind a piece: a house blank, or a piece the catalog sync found printable. */
+async function photoTarget(
+  productId: string,
+): Promise<{ printfulId: string | number; technique: string; placements: { placement: string }[] } | null> {
+  const house = houseBlank(productId) ?? houseBlankByPrintfulId(productId);
+  if (house) return house;
+  const { catalogPiece } = await import("../pod/catalog.server.ts");
+  const piece = await catalogPiece(productId);
+  return piece ? { printfulId: piece.summary.id, technique: "dtg", placements: piece.summary.spots } : null;
+}
+
 export async function makePhotoMockup(
   userId: string,
   input: { productId: string; variantId: string; spots: unknown },
@@ -74,8 +88,8 @@ export async function makePhotoMockup(
   if (!deps.provider && !photoMockupsReady()) {
     throw new Error("Real photos switch on once the shop's Printful key and public address are set.");
   }
-  const blank = houseBlank(input.productId) ?? houseBlankByPrintfulId(input.productId);
-  if (!blank) throw new Error("Real photos are for the shop's own pieces.");
+  const blank = await photoTarget(input.productId);
+  if (!blank) throw new Error("Real photos are for pieces the shop can print.");
   const variantId = /^\d+$/.test(input.variantId)
     ? input.variantId
     : printfulVariantFor(input.variantId);

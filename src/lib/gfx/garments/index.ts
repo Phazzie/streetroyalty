@@ -21,6 +21,7 @@ import {
   type PrintWindow,
   type Tone,
 } from "./shapes.ts";
+import { fitWindow } from "./window.ts";
 
 /**
  * Mockups that look like clothes: a flat lay on the night table, drawn as one SVG.
@@ -259,35 +260,6 @@ function layerMarkup(layer: DesignLayer, window: PrintWindow, fallbackInk: strin
   const width = window.w * 0.52 * scale;
   const height = width * 3;
   return `<image href="${href}" x="${f(cx - width / 2)}" y="${f(cy - height / 2)}" width="${f(width)}" height="${f(height)}" preserveAspectRatio="xMidYMid meet" transform="${turn}"/>`;
-}
-
-/**
- * Reshapes the drawn print area to a blank's real one. A chest or back area keeps its
- * top edge and its centre line, so the print still rides high. A sleeve area keeps its
- * centre. It never grows more than a quarter taller than the drawn one.
- */
-function fitWindow(
-  window: PrintWindow,
-  area: { widthIn: number; heightIn: number } | undefined,
-): PrintWindow {
-  const wide = num(area?.widthIn, 0, 0, 1000);
-  const tall = num(area?.heightIn, 0, 0, 1000);
-  if (!(wide > 0 && tall > 0)) return window;
-  const ratio = Math.min(8, Math.max(0.125, wide / tall));
-  let w = window.w;
-  let h = w / ratio;
-  const most = window.h * 1.25;
-  if (h > most) {
-    h = most;
-    w = h * ratio;
-  }
-  return {
-    x: window.x + (window.w - w) / 2,
-    y: window.rot === 0 ? window.y : window.y + (window.h - h) / 2,
-    w,
-    h,
-    rot: window.rot,
-  };
 }
 
 /* --------------------------------------------------------------- painter */

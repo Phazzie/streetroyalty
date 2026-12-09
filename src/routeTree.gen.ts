@@ -26,13 +26,17 @@ import { Route as MathRouteImport } from './routes/math'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as PatternsRouteImport } from './routes/patterns'
+import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RackRouteImport } from './routes/rack'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReturnsRouteImport } from './routes/returns'
 import { Route as SayRouteImport } from './routes/say'
 import { Route as ShippingRouteImport } from './routes/shipping'
+import { Route as ShopOrdersRouteImport } from './routes/shop-orders'
 import { Route as SizesRouteImport } from './routes/sizes'
+import { Route as StoreRouteImport } from './routes/store'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EpisodesSlugRouteImport } from './routes/episodes.$slug'
@@ -41,6 +45,7 @@ import { Route as RackIndexRouteImport } from './routes/rack.index'
 import { Route as RackSlugRouteImport } from './routes/rack.$slug'
 import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
@@ -131,6 +136,11 @@ const PatternsRoute = PatternsRouteImport.update({
   path: '/patterns',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PiecesRoute = PiecesRouteImport.update({
+  id: '/pieces',
+  path: '/pieces',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -144,6 +154,11 @@ const RackRoute = RackRouteImport.update({
 const ReportsRoute = ReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReturnsRoute = ReturnsRouteImport.update({
@@ -161,9 +176,19 @@ const ShippingRoute = ShippingRouteImport.update({
   path: '/shipping',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopOrdersRoute = ShopOrdersRouteImport.update({
+  id: '/shop-orders',
+  path: '/shop-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SizesRoute = SizesRouteImport.update({
   id: '/sizes',
   path: '/sizes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoreRoute = StoreRouteImport.update({
+  id: '/store',
+  path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StudioRoute = StudioRouteImport.update({
@@ -206,6 +231,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronCatalogRoute = ApiCronCatalogRouteImport.update({
+  id: '/api/cron/catalog',
+  path: '/api/cron/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev/seed',
   path: '/api/dev/seed',
@@ -245,13 +275,17 @@ export interface FileRoutesByFullPath {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
+  '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
@@ -260,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/tag/$slug': typeof TagSlugRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -283,12 +318,16 @@ export interface FileRoutesByTo {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
+  '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
@@ -297,6 +336,7 @@ export interface FileRoutesByTo {
   '/tag/$slug': typeof TagSlugRoute
   '/rack': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -321,13 +361,17 @@ export interface FileRoutesById {
   '/me': typeof MeRoute
   '/orders': typeof OrdersRoute
   '/patterns': typeof PatternsRoute
+  '/pieces': typeof PiecesRoute
   '/privacy': typeof PrivacyRoute
   '/rack': typeof RackRouteWithChildren
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
+  '/shop-orders': typeof ShopOrdersRoute
   '/sizes': typeof SizesRoute
+  '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
@@ -336,6 +380,7 @@ export interface FileRoutesById {
   '/tag/$slug': typeof TagSlugRoute
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
@@ -361,13 +406,17 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/rack'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
+    | '/store'
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
@@ -376,6 +425,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack/'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -399,12 +449,16 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
+    | '/store'
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
@@ -413,6 +467,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -436,13 +491,17 @@ export interface FileRouteTypes {
     | '/me'
     | '/orders'
     | '/patterns'
+    | '/pieces'
     | '/privacy'
     | '/rack'
     | '/reports'
+    | '/reset-password'
     | '/returns'
     | '/say'
     | '/shipping'
+    | '/shop-orders'
     | '/sizes'
+    | '/store'
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
@@ -451,6 +510,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/rack/'
     | '/api/auth/$'
+    | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
@@ -475,18 +535,23 @@ export interface RootRouteChildren {
   MeRoute: typeof MeRoute
   OrdersRoute: typeof OrdersRoute
   PatternsRoute: typeof PatternsRoute
+  PiecesRoute: typeof PiecesRoute
   PrivacyRoute: typeof PrivacyRoute
   RackRoute: typeof RackRouteWithChildren
   ReportsRoute: typeof ReportsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ReturnsRoute: typeof ReturnsRoute
   SayRoute: typeof SayRoute
   ShippingRoute: typeof ShippingRoute
+  ShopOrdersRoute: typeof ShopOrdersRoute
   SizesRoute: typeof SizesRoute
+  StoreRoute: typeof StoreRoute
   StudioRoute: typeof StudioRoute
   TermsRoute: typeof TermsRoute
   MHandleRoute: typeof MHandleRoute
   TagSlugRoute: typeof TagSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
@@ -614,6 +679,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PatternsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pieces': {
+      id: '/pieces'
+      path: '/pieces'
+      fullPath: '/pieces'
+      preLoaderRoute: typeof PiecesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -633,6 +705,13 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/returns': {
@@ -656,11 +735,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShippingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop-orders': {
+      id: '/shop-orders'
+      path: '/shop-orders'
+      fullPath: '/shop-orders'
+      preLoaderRoute: typeof ShopOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sizes': {
       id: '/sizes'
       path: '/sizes'
       fullPath: '/sizes'
       preLoaderRoute: typeof SizesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/store': {
+      id: '/store'
+      path: '/store'
+      fullPath: '/store'
+      preLoaderRoute: typeof StoreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/studio': {
@@ -717,6 +810,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/catalog': {
+      id: '/api/cron/catalog'
+      path: '/api/cron/catalog'
+      fullPath: '/api/cron/catalog'
+      preLoaderRoute: typeof ApiCronCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/dev/seed': {
@@ -792,18 +892,23 @@ const rootRouteChildren: RootRouteChildren = {
   MeRoute: MeRoute,
   OrdersRoute: OrdersRoute,
   PatternsRoute: PatternsRoute,
+  PiecesRoute: PiecesRoute,
   PrivacyRoute: PrivacyRoute,
   RackRoute: RackRouteWithChildren,
   ReportsRoute: ReportsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ReturnsRoute: ReturnsRoute,
   SayRoute: SayRoute,
   ShippingRoute: ShippingRoute,
+  ShopOrdersRoute: ShopOrdersRoute,
   SizesRoute: SizesRoute,
+  StoreRoute: StoreRoute,
   StudioRoute: StudioRoute,
   TermsRoute: TermsRoute,
   MHandleRoute: MHandleRoute,
   TagSlugRoute: TagSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,

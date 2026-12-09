@@ -15,8 +15,10 @@ const OPEN: Record<string, string> = {
   getShopContact: "the shop email shown on the public contact page",
   getSizeGuides: "Printful size tables shown on the public size guide",
   listOAuthProviders: "login page asks which sign-in buttons this host may show; no user data",
+  getAccountMail: "login page asks whether reset links can be emailed; one yes or no, no user data",
   listCatalog: "public catalog",
   getCatalogProduct: "public catalog",
+  allPieces: "the All pieces screen: every printable piece and its price, the same for everyone",
   makeMockup: "anyone can preview a mockup; it reads the user only if there is one",
   shopList: "the public rack",
   shopPiece: "a public rack page",
@@ -86,8 +88,12 @@ describe("server functions", () => {
     expect(Object.keys(OPEN).filter((name) => !names.has(name))).toEqual([]);
   });
 
-  it("refuses a signed-out caller on every route that spends on xAI", () => {
+  it("refuses a signed-out caller on every route that spends on xAI, Claude or Recraft", () => {
     const paid = [
+      "cleanUpArt",
+      "ideaCards",
+      "lookOver",
+      "lookAtArt",
       "generateArt",
       "generateLook",
       "suggestLines",

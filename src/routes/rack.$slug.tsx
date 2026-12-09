@@ -133,6 +133,16 @@ function ProductPage() {
             <div className="min-w-0">
               <p className="tag">{piece.productType}</p>
               <h1 className="mt-3 font-display text-4xl leading-none break-words">{piece.title}</h1>
+              {piece.blurb ? <p className="mt-3 text-fg">{piece.blurb}</p> : null}
+              {piece.tags.length > 0 ? (
+                <ul aria-label="Tags" className="mt-3 flex flex-wrap gap-1.5">
+                  {piece.tags.map((tag) => (
+                    <li key={tag} className="border border-line px-2 py-0.5 text-xs text-muted">
+                      #{tag}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y-2 border-line py-2">
                 <MakerLine maker={piece.maker} size="md" className="flex-1" />
                 {shop ? (
@@ -252,6 +262,9 @@ function ProductPage() {
                 <MoneySplit
                   retailCents={size?.retailCents ?? piece.retailCents}
                   productType={piece.productType}
+                  makingCents={size?.makingCents ?? null}
+                  storeKind={piece.store.kind}
+                  houseBps={piece.store.houseBps}
                 />
               </div>
             </div>

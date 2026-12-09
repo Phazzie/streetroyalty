@@ -1,5 +1,5 @@
 import { getSql } from "../db.ts";
-import { isStudioAdmin } from "../studio/admin.ts";
+import { runsShop } from "../studio/admin.server.ts";
 import {
   NOTE_LIMIT,
   REPORT_MESSAGES,
@@ -40,9 +40,7 @@ export type FileReportInput = {
 };
 
 async function isAdmin(userId: string): Promise<boolean> {
-  const sql = await getSql();
-  const rows = await sql<{ email: string }>`select email from "user" where id = ${userId}`;
-  return isStudioAdmin(rows[0]?.email, process.env.STUDIO_ADMIN_EMAILS);
+  return runsShop(userId);
 }
 
 async function requireAdmin(userId: string): Promise<void> {

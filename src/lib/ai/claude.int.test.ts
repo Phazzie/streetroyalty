@@ -1,0 +1,237 @@
+import { delay, http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getSql } from "../db.ts";
+import { guardedText, textReady, thinkChat, turnTaking } from "./brain.server.ts";
+import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
+import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
+import { dailyCapMicroUsd } from "./claude-cost.ts";
+import { admit, providerReady } from "./guard.server.ts";
+import { truncateAll } from "../../test/db.ts";
+import { claudeMessage } from "../../test/fixtures/anthropic.ts";
+import { xaiChat } from "../../test/fixtures/xai.ts";
+import { seenTo, server } from "../../test/msw/server.ts";
+import { asVisitor } from "../../test/request.ts";
+
+/**
+ * Claude is paid from the owner's monthly credits, so the cap, the meter and the
+ * hand-off to Grok are what keep a busy day from running the bill past them.
+ */
+
+const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+const XAI_URL = "https://api.x.ai/v1/chat/completions";
+
+function claudeSays(text: string, usage?: Parameters<typeof claudeMessage>[1], stop?: string) {
+  server.use(http.post(CLAUDE_URL, () => HttpResponse.json(claudeMessage(text, usage, stop))));
+}
+
+async function lastClaudeBody() {
+  const calls = seenTo("api.anthropic.com");
+  const call = calls.at(-1);
+  await vi.waitFor(() => expect(call?.body).not.toBe(""));
+  return { call, body: JSON.parse(call?.body ?? "{}") };
+}
+
+async function meterRows() {
+  const sql = await getSql();
+  return sql<{ provider: string; micro_usd: string | number; calls: number }>`
+    select provider, micro_usd, calls from ai_spend order by provider
+  `;
+}
+
+beforeEach(async () => {
+  await truncateAll();
+  process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+  asVisitor("203.0.113.7");
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+});
+
+describe("one call to Claude", () => {
+  it("sends the model, a cached system prompt and low effort, with the shop's own key", async () => {
+    claudeSays("Here you go.");
+    const answer = await askClaude({ system: "Be brief.", messages: [{ role: "user", content: "hi" }] });
+    expect(answer).toEqual({ text: "Here you go.", microUsd: 8000 });
+    const { call, body } = await lastClaudeBody();
+    // This SDK version sends the key as a bearer token.
+    expect(call?.headers.get("authorization")).toBe("Bearer sk-ant-test-key");
+    expect(body.model).toBe("claude-opus-5-5");
+    expect(body.system).toEqual([{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral" } }]);
+    expect(body.output_config).toEqual({ effort: "low" });
+    expect(body.max_tokens).toBe(4000);
+    expect(body.messages).toEqual([{ role: "user", content: "hi" }]);
+  });
+
+  it("adds what each call cost to today's meter", async () => {
+    claudeSays("one", { input_tokens: 1000, output_tokens: 200 });
+    await askClaude({ system: "s", messages: [{ role: "user", content: "a" }] });
+    claudeSays("two", { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 1000 });
+    await askClaude({ system: "s", messages: [{ role: "user", content: "b" }] });
+    // 8,000 for the first; 40 + 200 + 200 for the second.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(8440);
+    expect((await meterRows()).filter((row) => row.provider === "claude")).toEqual([
+      { provider: "claude", micro_usd: expect.anything(), calls: 2 },
+    ]);
+  });
+
+  it("makes no call once today's share of the budget is spent", async () => {
+    process.env.AI_CLAUDE_MONTHLY_USD = "30"; // $1 a day
+    const cap = dailyCapMicroUsd(process.env);
+    expect(await reserveSpend(CLAUDE_PROVIDER, cap, cap)).toBe(true);
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+
+  it("lets only as many calls start at once as today's budget can cover", async () => {
+    // $0.30 a day is a cent a day; each call below holds about 8 cents, so only the first may start.
+    process.env.AI_CLAUDE_MONTHLY_USD = "0.3";
+    // Claude is slow to answer, so every other ask checks the meter while the first is still running.
+    server.use(
+      http.post(CLAUDE_URL, async () => {
+        await delay(300);
+        return HttpResponse.json(claudeMessage("ok", { input_tokens: 10, output_tokens: 10 }));
+      }),
+    );
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, () => askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })),
+    );
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    // The hold was swapped for the real cost: 10 in at $4/M plus 10 out at $20/M.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(240);
+  });
+
+  it("hands a hold back when the call never ran", async () => {
+    expect(await reserveSpend(CLAUDE_PROVIDER, 5000, 1_000_000)).toBe(true);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(5000);
+    await settleSpend(CLAUDE_PROVIDER, 5000, 0);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(0);
+    expect(await meterRows()).toEqual([{ provider: "claude", micro_usd: expect.anything(), calls: 0 }]);
+  });
+
+  it("makes no call with no key, a zero budget, or nothing for Claude to answer", async () => {
+    expect(await askClaude({ system: "s", messages: [] })).toBeNull();
+    expect(await askClaude({ system: "s", messages: [{ role: "assistant", content: "hello" }] })).toBeNull();
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "   " }] })).toBeNull();
+    process.env.AI_CLAUDE_MONTHLY_USD = "0";
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    delete process.env.AI_CLAUDE_MONTHLY_USD;
+    process.env.ANTHROPIC_API_KEY = "  ";
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+
+  it("answers nothing on a refusal or an empty answer, but still counts what they cost", async () => {
+    claudeSays("", { input_tokens: 100, output_tokens: 5 }, "refusal");
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "x" }] })).toBeNull();
+    claudeSays("", { input_tokens: 100, output_tokens: 5 });
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "y" }] })).toBeNull();
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(1000);
+  });
+
+  it("answers nothing, without throwing, when Claude errors", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(
+      http.post(CLAUDE_URL, () =>
+        HttpResponse.json({ type: "error", error: { type: "invalid_request_error", message: "bad" } }, { status: 400 }),
+      ),
+    );
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    expect(errors).toHaveBeenCalledWith("claude", 400, expect.any(String));
+    // Claude refused the request outright, so nothing was billed and the hold goes back.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(0);
+  });
+
+  it("keeps the whole hold when the connection drops, since Claude may still have billed it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.error()));
+    expect(await askClaude({ system: "abc", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    // 5 characters is 2 tokens at the cache-write rate, plus 4,000 output tokens: never retried.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(2 * 5 + 4000 * 20);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+  });
+});
+
+describe("who answers the studio's text jobs", () => {
+  it("is Claude when it can", async () => {
+    claudeSays('{"reply":"ok","ops":[]}');
+    expect(await thinkChat("sys", [{ role: "user", content: "make it red" }])).toEqual({
+      raw: '{"reply":"ok","ops":[]}',
+      by: "claude",
+    });
+    expect(seenTo("api.x.ai")).toEqual([]);
+  });
+
+  it("is Grok, with the same instructions, when Claude can't", async () => {
+    process.env.XAI_API_KEY = "xai-test-key";
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json({}, { status: 400 })));
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat('{"reply":"grok","ops":[]}'))));
+    const thought = await thinkChat("sys", [
+      { role: "user", content: "make it red" },
+      { role: "assistant", content: "done" },
+      { role: "user", content: "now blue" },
+    ]);
+    expect(thought).toEqual({ raw: '{"reply":"grok","ops":[]}', by: "grok" });
+    const [call] = seenTo("api.x.ai");
+    await vi.waitFor(() => expect(call?.body).not.toBe(""));
+    const body = JSON.parse(call?.body ?? "{}");
+    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(body.messages[0].content).toBe("sys");
+  });
+
+  it("is nobody, so the free reader answers, when neither has a key", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    expect(textReady()).toBe(false);
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }])).toBeNull();
+    expect(await guardedText("write a name")).toBeNull();
+  });
+
+  it("writes short copy with Claude, counting it against the visitor's allowance", async () => {
+    claudeSays("Night Shift Tee");
+    process.env.AI_VISITOR_TEXT = "1";
+    expect(await guardedText("name this shirt", 40)).toBe("Night Shift Tee");
+    const { body } = await lastClaudeBody();
+    // Claude thinks first, so a tiny answer still gets room to think.
+    expect(body.max_tokens).toBe(1500);
+    expect(body.messages[0].content).toBe("name this shirt");
+    // The allowance is spent, so the next ask makes no call at all.
+    expect(await guardedText("again")).toBeNull();
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+  });
+
+  it("falls back to Grok for copy when Claude has no budget left", async () => {
+    process.env.XAI_API_KEY = "xai-test-key";
+    process.env.AI_CLAUDE_MONTHLY_USD = "0";
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat("Grok Tee"))));
+    expect(await guardedText("name this shirt")).toBe("Grok Tee");
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+});
+
+describe("turn order for Claude", () => {
+  it("starts with the designer, joins back-to-back lines and drops empty ones", () => {
+    expect(
+      turnTaking([
+        { role: "assistant", content: "Welcome!" },
+        { role: "user", content: "make it red" },
+        { role: "user", content: "  " },
+        { role: "user", content: "and bigger" },
+        { role: "assistant", content: "done" },
+        { role: "user", content: "thanks" },
+      ]),
+    ).toEqual([
+      { role: "user", content: "make it red\n\nand bigger" },
+      { role: "assistant", content: "done" },
+      { role: "user", content: "thanks" },
+    ]);
+  });
+});
+
+describe("the gate with only a Claude key", () => {
+  it("lets text through but keeps pictures and video closed", async () => {
+    expect(providerReady("text")).toBe(true);
+    expect(providerReady("image")).toBe(false);
+    expect(await admit("text")).toBe("ok");
+    expect(await admit("image")).toBe("unavailable");
+    expect(await admit("video")).toBe("unavailable");
+  });
+});

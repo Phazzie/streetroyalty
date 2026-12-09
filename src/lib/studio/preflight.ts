@@ -40,8 +40,8 @@ export type PreflightInput = {
   images?: ImageFacts[];
 };
 
-const FAIL_CONTRAST = 2;
-const WARN_CONTRAST = 3.2;
+export const FAIL_CONTRAST = 2;
+export const WARN_CONTRAST = 3.2;
 
 /** Width a layer occupies, as a fraction of the print area. */
 export function layerWidthFraction(layer: DesignLayer, area?: PrintArea): number {
@@ -58,10 +58,50 @@ const INK_EM = 0.8;
 const EDGE_GRACE = 0.005;
 
 /**
+ * How a line of words prints, unturned, in inches: how wide it runs, how tall its ink
+ * stands, how tall its letters are, and how far it is squeezed sideways (1 when not).
+ * It follows the print file: text set at its size and shrunk to fit the width, curves
+ * with the room their ends take.
+ */
+export function textFit(
+  layer: Extract<DesignLayer, { type: "text" }>,
+  area: PrintArea,
+): { widthIn: number; heightIn: number; letterIn: number; squeeze: number } {
+  const width = Math.max(0.01, area.widthIn);
+  const height = Math.max(0.01, area.heightIn);
+  const size = height * TEXT_EM * layer.scale;
+  const room = width * LINE_FIT;
+  const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+  if (isFlatText(fx)) {
+    // A plain line keeps its height and is squeezed sideways to fit.
+    const natural = textWidthEm(layer.text, layer.font) * size;
+    return {
+      widthIn: Math.min(room, natural),
+      heightIn: size * INK_EM,
+      letterIn: size * INK_EM,
+      squeeze: natural > room ? room / natural : 1,
+    };
+  }
+  if (Math.abs(fx.arc) < 0.001) {
+    const span =
+      textWidthEm(layer.text, layer.font) + fx.tracking * Math.max(0, [...layer.text].length - 1);
+    const fitted = fitFontSize(size, Math.max(0.01, span), room);
+    return { widthIn: span * fitted, heightIn: fitted * INK_EM, letterIn: fitted * INK_EM, squeeze: 1 };
+  }
+  const cells = arcLayout(layer.text, fx);
+  const fitted = fitFontSize(size, lineSpanEm(cells), room);
+  return {
+    widthIn: lineSpanEm(cells) * fitted,
+    heightIn: (lineRiseEm(cells) - 1.2 + INK_EM) * fitted,
+    letterIn: fitted * INK_EM,
+    squeeze: 1,
+  };
+}
+
+/**
  * How far a layer reaches from its centre, as shares of the print area's width (x) and
- * height (y). It follows the print file: text set at its size and shrunk to fit the
- * width, curves with the room their ends take, pictures at their own proportions, all
- * turned by the layer's rotation.
+ * height (y). It follows the print file (see `textFit`), pictures at their own
+ * proportions, all turned by the layer's rotation.
  */
 export function layerReach(
   layer: DesignLayer,
@@ -76,25 +116,9 @@ export function layerReach(
     w = width * IMAGE_SHARE * layer.scale;
     h = image && image.widthPx > 0 && image.heightPx > 0 ? (w * image.heightPx) / image.widthPx : w;
   } else {
-    const size = height * TEXT_EM * layer.scale;
-    const room = width * LINE_FIT;
-    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-    if (isFlatText(fx)) {
-      // A plain line keeps its height and is squeezed sideways to fit.
-      w = Math.min(room, textWidthEm(layer.text, layer.font) * size);
-      h = size * INK_EM;
-    } else if (Math.abs(fx.arc) < 0.001) {
-      const span =
-        textWidthEm(layer.text, layer.font) + fx.tracking * Math.max(0, [...layer.text].length - 1);
-      const fitted = fitFontSize(size, Math.max(0.01, span), room);
-      w = span * fitted;
-      h = fitted * INK_EM;
-    } else {
-      const cells = arcLayout(layer.text, fx);
-      const fitted = fitFontSize(size, lineSpanEm(cells), room);
-      w = lineSpanEm(cells) * fitted;
-      h = (lineRiseEm(cells) - 1.2 + INK_EM) * fitted;
-    }
+    const fit = textFit(layer, area);
+    w = fit.widthIn;
+    h = fit.heightIn;
   }
   const turn = (layer.rotation * Math.PI) / 180;
   const cos = Math.abs(Math.cos(turn));

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
+import { CleanUpCard } from "@/components/studio/clean-up-card";
 import { LayerInspector } from "@/components/studio/layer-inspector";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
@@ -17,7 +18,7 @@ import { studioErrorText } from "@/lib/studio/notes";
  */
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
   const { design, blank, status, check, actions, keep } = studio;
-  const { layers, selected, setSelected, active, originals, arm } = design;
+  const { layers, selected, setSelected, active, baseFor, setBase, patchAnywhere, arm, placement } = design;
   const { area, aop, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
@@ -162,7 +163,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       void suggestLines({ data: { seed: `${keep.title} ${active.text}` } })
                         .then((result) => {
                           setLines(result.lines);
-                          setNote(result.source === "grok" ? "Lines from the crown." : "Lines from the house, no key needed.");
+                          setNote(result.source === "ai" ? "Lines from the crown." : "Lines from the house, no key needed.");
                         })
                         .catch((error) => {
                           if (ai.refused(error)) setNote(copy.signInToDraw);
@@ -191,12 +192,37 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
             }
             imageTools={
               active.type === "image" ? (
-                <ArtEffects
-                  key={active.id}
-                  original={originals.current.get(active.id) ?? active.src}
-                  onResult={(src) => patchLayer(active.id, { src })}
-                  onNote={setNote}
-                />
+                <div className="flex flex-col gap-3">
+                  <CleanUpCard
+                    key={`clean-${active.id}`}
+                    layerId={active.id}
+                    src={active.src}
+                    original={baseFor(active)}
+                    ai={ai}
+                    onClean={(src) => {
+                      arm();
+                      // The cleaned picture is where print effects start from now. It can
+                      // land after the designer moved to another spot, so it is put on the
+                      // layer wherever it is.
+                      setBase(active.id, src, src);
+                      patchAnywhere(active.id, { src });
+                    }}
+                    onRestore={(src) => {
+                      arm();
+                      patchAnywhere(active.id, { src });
+                    }}
+                    onNote={setNote}
+                  />
+                  <ArtEffects
+                    key={`${active.id}-${baseFor(active).length}`}
+                    original={baseFor(active)}
+                    onResult={(src) => {
+                      setBase(active.id, src, baseFor(active));
+                      patchLayer(active.id, { src });
+                    }}
+                    onNote={setNote}
+                  />
+                </div>
               ) : undefined
             }
           />
@@ -207,7 +233,12 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
       <details className="mt-4 border-t-2 border-line pt-3">
         <summary className="cursor-pointer font-display text-xs tracking-wide uppercase">Make art with AI</summary>
         <div className="mt-3">
-          <ArtMaker full={atLayerLimit} onArt={addArt} onNote={setNote} />
+          <ArtMaker
+            full={atLayerLimit}
+            spot={{ placement, title: placementTitle }}
+            onArt={addArt}
+            onNote={setNote}
+          />
         </div>
       </details>
     </Panel>

@@ -5,6 +5,8 @@ import { renderGarmentSvg } from "../garments/render.ts";
 import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
 import { AOP_DPI, aopOnSale } from "./aop-printful.ts";
 import { aopFieldsFor, bindingsFor, printfulFactsForTemplate } from "./garment-map.ts";
+import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
+import { shapeForGroup } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import type {
@@ -382,8 +384,15 @@ function nextIdFor(orders: Map<string, SandboxOrder>): () => string {
 export function createSandboxProvider(
   orders: Map<string, SandboxOrder> = new Map(),
   markup = 2.2,
+  /** Synced Printful pieces beyond the house blanks. Without it only the house blanks exist. */
+  pieces?: PiecesSource,
 ): PodProvider {
   const nextId = nextIdFor(orders);
+
+  async function syncedPiece(productId: string) {
+    if (!pieces || BLANKS.some((item) => item.id === productId)) return null;
+    return pieces.piece(productId);
+  }
 
   return {
     id: "sandbox",
@@ -402,12 +411,32 @@ export function createSandboxProvider(
       } satisfies CatalogPage;
     },
     async getProduct(productId) {
+      const piece = await syncedPiece(productId);
+      if (piece) return pieceProduct(piece, markup);
       return toProduct(findBlank(productId), markup, true);
     },
     async uploadFile(file: FileUpload) {
       return { id: nextId(), url: file.url, status: "ok" };
     },
     async createMockup(input: MockupRequest): Promise<MockupResult> {
+      const piece = await syncedPiece(input.productId);
+      if (piece) {
+        const variant = pieceVariants(piece, markup).find((item) => item.id === input.variantId);
+        if (!variant) throw new PodError(`Unknown sandbox variant ${input.variantId}`, 404);
+        const spot = piece.summary.spots.find((item) => item.placement === input.placement);
+        if (!spot) throw new PodError(`${piece.summary.name} has no ${input.placement} placement`, 400);
+        return {
+          id: nextId(),
+          status: "completed",
+          mockupUrl: garmentMockupSvg({
+            shape: shapeForGroup(piece.summary.group),
+            colorHex: input.colorHex,
+            placement: input.placement,
+            layers: input.layers,
+            printArea: input.printArea,
+          }),
+        };
+      }
       const blank = findBlank(input.productId);
       findVariant(blank, input.variantId, markup);
       const allowed = blank.placements.some((placement) => placement.placement === input.placement);
@@ -457,7 +486,8 @@ export function createSandboxProvider(
       if (input.items.length === 0) throw new PodError("Order needs at least one item", 400);
       for (const item of input.items) {
         const blank = BLANKS.find((entry) => item.variantId.startsWith(entry.id));
-        if (!blank) throw new PodError(`Sandbox cannot print variant ${item.variantId}`, 400);
+        const synced = blank ? null : await pieces?.productForVariant(item.variantId);
+        if (!blank && !synced) throw new PodError(`Sandbox cannot print variant ${item.variantId}`, 400);
         if (!item.fileUrl) throw new PodError("Print file URL is required", 400);
       }
       const id = nextId();

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
-import { guardedText } from "./grok.server.ts";
+import { guardedText } from "./brain.server.ts";
 import { admit, count, spend } from "./guard.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";

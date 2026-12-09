@@ -34,12 +34,18 @@ export type DesignSummary = {
   /** Our garment id. Placement blanks use their sandbox id. */
   templateId: string;
   provider: "sandbox" | "printful";
+  /** The listing: a short description and the tags shoppers search by. Empty on older pieces. */
+  blurb: string;
+  tags: string[];
 };
 
 export type ShopPiece = DesignSummary & {
   /** Every spot that carries art, front first. The price already counts each one. */
   placements: string[];
-  sizes: { variantId: string; label: string; retailCents: number }[];
+  /** makingCents is what the printer charges for that size, when it is known. */
+  sizes: { variantId: string; label: string; retailCents: number; makingCents: number | null }[];
+  /** Whose store it sells in, and the site's cut today, for "where the money goes". */
+  store: { kind: "house" | "designer"; houseBps: number };
   colorways: Colorway[];
   activeColorwayId: string | null;
   materialNote: string | null;
@@ -94,7 +100,31 @@ export type OrderSummary = {
   trackingNumber: string | null;
   trackingUrl: string | null;
   sandbox: boolean;
-  failureReason: string | null;
   createdAt: string;
   items: { title: string; quantity: number; variantLabel: string; unitCents: number }[];
 };
+
+/** A paid order as the people running the shop see it, with the buyer and the printer's note. */
+export type ShopOrder = {
+  id: string;
+  status: string;
+  totalCents: number;
+  currency: string;
+  sandbox: boolean;
+  buyerName: string;
+  buyerEmail: string;
+  failureReason: string | null;
+  providerStatus: string | null;
+  trackingUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: { title: string; quantity: number; variantLabel: string }[];
+  /**
+   * Why it is on the board: the printer refused it ("failed"), Printful took it and
+   * then reported it failed ("printer"), the money did not match ("needs_review"),
+   * or a send to the printer died midway ("stalled").
+   */
+  stuck: "failed" | "printer" | "needs_review" | "stalled" | null;
+};
+
+export type ShopOrderBoard = { stuck: ShopOrder[]; recent: ShopOrder[] };

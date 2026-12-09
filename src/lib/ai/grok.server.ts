@@ -1,74 +1,97 @@
-/** One short user-initiated chat completion. Returns null when the key is missing or the call fails. */
-export async function completeText(prompt: string, maxTokens = 180): Promise<string | null> {
-  const apiKey = process.env.XAI_API_KEY?.trim();
-  if (!apiKey) return null;
-  try {
-    const res = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "grok-4.5",
-        max_tokens: maxTokens,
-        temperature: 0.4,
-        messages: [{ role: "user", content: prompt.slice(0, 1200) }],
-      }),
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = body.choices?.[0]?.message?.content?.trim();
-    return text || null;
-  } catch (error) {
-    console.error("xai chat", error);
-    return null;
-  }
-}
+import { reserveSpend, settleSpend } from "./budget.server.ts";
+import {
+  GROK_MODEL,
+  GROK_PROVIDER,
+  grokCostMicroUsd,
+  grokDailyCapMicroUsd,
+  grokMaxCostMicroUsd,
+  grokPersonDailyCapMicroUsd,
+  type GrokUsage,
+} from "./grok-cost.ts";
+import { usageDay } from "./limits.ts";
+import { meterPerson } from "./person.server.ts";
 
-/** The same call, counted against the daily text cap first. Over the cap it answers null, like a missing key. */
-export async function guardedText(
-  prompt: string,
-  maxTokens = 180,
-  userId?: string,
-): Promise<string | null> {
-  if (!process.env.XAI_API_KEY?.trim()) return null;
-  const { spend } = await import("./guard.server.ts");
-  if (!(await spend("text", userId)).ok) return null;
-  return completeText(prompt, maxTokens);
-}
+/**
+ * Grok, the backup for the studio's text jobs. Like Claude, every call holds the most it
+ * could cost against the day's Grok budget and the person's own share of it before it
+ * starts, and settles the hold against the real cost afterwards. Null instead of
+ * throwing whenever Grok can't help (no key, budget spent, meter unreadable, failed).
+ */
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
-/** A short conversation for the design chat. Asks for JSON back. Null when the key is missing or the call fails. */
-export async function completeChat(messages: ChatMessage[], maxTokens = 700): Promise<string | null> {
-  const apiKey = process.env.XAI_API_KEY?.trim();
+type GrokBody = {
+  max_tokens: number;
+  temperature: number;
+  response_format?: { type: "json_object" };
+  messages: ChatMessage[];
+};
+
+type GrokReply = { choices?: { message?: { content?: string } }[]; usage?: GrokUsage | null };
+
+function key(): string | undefined {
+  const value = process.env.XAI_API_KEY?.trim();
+  return value ? value : undefined;
+}
+
+/** One metered call. `label` names it in the logs. */
+async function callGrok(body: GrokBody, timeoutMs: number, label: string, userId?: string): Promise<string | null> {
+  const apiKey = key();
   if (!apiKey) return null;
+  const now = new Date();
+  const who = meterPerson(usageDay(now), userId);
+  if (!who) return null;
+  const inputChars = body.messages.reduce((sum, message) => sum + message.content.length, 0);
+  const hold = grokMaxCostMicroUsd(inputChars, body.max_tokens);
+  const share = { who, capMicro: grokPersonDailyCapMicroUsd(process.env) };
+  if (!(await reserveSpend(GROK_PROVIDER, hold, grokDailyCapMicroUsd(process.env), now, share))) return null;
+  // Stays at the full hold unless the call is known to have cost less.
+  let charge = hold;
   try {
     const res = await fetch("https://api.x.ai/v1/chat/completions", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: "grok-4.5",
-        max_tokens: maxTokens,
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-        messages: messages.map((message) => ({ ...message, content: message.content.slice(0, 12_000) })),
-      }),
-      signal: AbortSignal.timeout(30_000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: GROK_MODEL, ...body }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
-      console.error("xai design chat", res.status);
+      // An error status means the request was refused and not billed.
+      charge = 0;
+      console.error(label, res.status);
       return null;
     }
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    return body.choices?.[0]?.message?.content?.trim() || null;
+    const reply = (await res.json()) as GrokReply;
+    if (reply.usage) charge = grokCostMicroUsd(reply.usage);
+    return reply.choices?.[0]?.message?.content?.trim() || null;
   } catch (error) {
-    console.error("xai design chat", error);
+    console.error(label, error);
     return null;
+  } finally {
+    await settleSpend(GROK_PROVIDER, hold, charge, now, who);
   }
+}
+
+/** One short user-initiated completion. Null when the key is missing, the budget is spent or the call fails. */
+export async function completeText(prompt: string, maxTokens = 180, userId?: string): Promise<string | null> {
+  return callGrok(
+    { max_tokens: maxTokens, temperature: 0.4, messages: [{ role: "user", content: prompt.slice(0, 1200) }] },
+    25_000,
+    "xai chat",
+    userId,
+  );
+}
+
+/** A short conversation for the design chat. Asks for JSON back. Null when Grok can't answer. */
+export async function completeChat(messages: ChatMessage[], maxTokens = 700, userId?: string): Promise<string | null> {
+  return callGrok(
+    {
+      max_tokens: maxTokens,
+      temperature: 0.3,
+      response_format: { type: "json_object" },
+      messages: messages.map((message) => ({ ...message, content: message.content.slice(0, 12_000) })),
+    },
+    30_000,
+    "xai design chat",
+    userId,
+  );
 }

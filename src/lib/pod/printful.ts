@@ -1,5 +1,6 @@
 import { AOP_DPI, aopOnSale, PRINTFUL_AOP } from "./aop-printful.ts";
-import { HOUSE_BLANKS, houseBlankByPrintfulId, houseVariantIds } from "./house-blanks.ts";
+import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
+import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { aopFieldsFor, isPrintfulPlacementProduct } from "./garment-map.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
@@ -19,6 +20,8 @@ export type PrintfulClientOptions = {
    * pieces and the all-over pieces: the products the studio knows how to make.
    */
   catalog?: readonly string[];
+  /** Synced Printful pieces beyond the house blanks, read from the shop's own copy of the catalog. */
+  pieces?: PiecesSource;
 };
 
 /** The products the studio sells on Printful. All-over pieces only while `aopOnSale()`. */
@@ -148,12 +151,16 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       return spec;
     }).filter((area): area is PrintArea => area !== null);
     const wholesale = priceCents;
+    const color = text(raw.color, "Default");
     return {
       id: text(raw.id),
       productId,
       name: text(raw.name, "Variant"),
       size: text(raw.size, "One size"),
-      color: text(raw.color, "Default"),
+      color,
+      // The same colour key the sandbox and synced pieces carry, so size pickers and the
+      // bag can tell colours apart on every printer.
+      colorCode: colorCodeFor(color),
       colorHex: text(raw.color_code, "#111111"),
       wholesaleCents: wholesale,
       retailCents: wholesale == null ? null : applyMarkup(wholesale, markup),
@@ -259,19 +266,112 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     };
   }
 
-  async function loadVariants(productId: string, technique?: string): Promise<{ variants: CatalogVariant[]; currency: string }> {
-    const [variantEnvelope, priceEnvelope] = await Promise.all([
-      request(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?limit=100`),
-      request(`/v2/catalog-products/${encodeURIComponent(productId)}/prices?currency=USD`).catch(() => ({ data: null }) as Envelope),
+  /**
+   * Every page of a list. Printful hands lists out 100 at a time, and a tee alone has
+   * 350 variants and over 400 price rows, so reading one page loses most colours.
+   */
+  async function everyPage(path: string, count: (payload: unknown) => number): Promise<unknown[]> {
+    const joiner = path.includes("?") ? "&" : "?";
+    const pages: unknown[] = [];
+    for (let offset = 0; offset < 2000; offset += 100) {
+      const envelope = await request(`${path}${joiner}limit=100&offset=${offset}`);
+      const payload = payloadOf(envelope);
+      pages.push(payload);
+      const total = Number(envelope.paging?.total);
+      if (count(payload) < 100 || (Number.isFinite(total) && offset + 100 >= total)) break;
+    }
+    return pages;
+  }
+
+  /**
+   * A product's variants and prices. `allPages` reads every page, and is only for the house
+   * pieces the shop sells: any other id can arrive from a visitor, so it gets the first page.
+   */
+  async function loadVariants(
+    productId: string,
+    technique?: string,
+    allPages = false,
+  ): Promise<{ variants: CatalogVariant[]; currency: string }> {
+    const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
+    const read = (path: string, count: (payload: unknown) => number) =>
+      allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
+    const [variantPages, pricePages] = await Promise.all([
+      read(`${base}/catalog-variants`, (payload) => asArray(payload).length),
+      read(`${base}/prices?currency=USD`, (payload) => asArray(asRecord(payload)?.variants).length).catch(
+        () => [] as unknown[],
+      ),
     ]);
     const prices = new Map<string, { technique: string; cents: number }[]>();
-    collectPrices(payloadOf(priceEnvelope), prices);
-    const currency = text(asRecord(payloadOf(priceEnvelope))?.currency, "USD") || "USD";
-    const variants = asArray(payloadOf(variantEnvelope))
+    collectPrices(pricePages, prices);
+    const currency = text(asRecord(pricePages[0])?.currency, "USD") || "USD";
+    const variants = variantPages
+      .flatMap(asArray)
       .map((entry) => asRecord(entry))
       .filter((entry): entry is Record<string, unknown> => entry !== null)
       .map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
     return { variants, currency };
+  }
+
+  /**
+   * A house piece's sizes and colours. Read from the shop's synced copy of the catalog when
+   * it has the piece: that copy has every page, real prices and real US stock, and costs no
+   * Printful call. A size the studio sells that the copy leaves out is out of stock there,
+   * so it stays on the picker as sold out. Without the copy, every page is read live.
+   */
+  async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
+    const keep = houseVariantIds(house);
+    const piece = await syncedPiece(productId);
+    if (piece) {
+      const synced = new Map(pieceVariants(piece, markup).map((variant) => [variant.id, variant]));
+      const areas = houseAreas(house);
+      return house.colors.flatMap((color) =>
+        Object.entries(color.variants).map(([size, known]): CatalogVariant => {
+          const found = synced.get(String(known.id));
+          if (found) return found;
+          return {
+            id: String(known.id),
+            productId,
+            name: `${house.name} / ${color.name} / ${size}`,
+            size,
+            color: color.name,
+            colorCode: colorCodeFor(color.name),
+            colorHex: color.hex,
+            wholesaleCents: known.cents,
+            retailCents: applyMarkup(known.cents, markup),
+            currency: "USD",
+            printAreas: areas,
+            inStock: false,
+          };
+        }),
+      );
+    }
+    const wanted = new Set(keep);
+    const loaded = await loadVariants(productId, technique, true);
+    return loaded.variants.filter((item) => wanted.has(item.id));
+  }
+
+  /**
+   * The synced copy of a house piece, or null to read Printful live instead. A lookup
+   * that fails or stalls is logged and given up on, so a database problem is seen and
+   * never holds a product page.
+   */
+  async function syncedPiece(productId: string) {
+    if (!options.pieces) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        console.warn(`[printful] synced catalog lookup for ${productId} took over 4s; reading Printful live`);
+        resolve(null);
+      }, 4000);
+    });
+    try {
+      return await Promise.race([options.pieces.piece(productId), stalled]);
+    } catch (error) {
+      console.warn(`[printful] synced catalog lookup for ${productId} failed; reading Printful live`, error);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function layerPosition(area: PrintArea | undefined) {
@@ -434,17 +534,21 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       return { products, total: catalog.length, offset, limit } satisfies CatalogPage;
     },
     async getProduct(productId) {
+      // A synced piece beyond the house blanks: the DTG spots and priced variants the sync read.
+      if (options.pieces && !houseBlankByPrintfulId(productId)) {
+        const piece = await options.pieces.piece(productId);
+        if (piece) return pieceProduct(piece, markup);
+      }
       const envelope = await request(`/v2/catalog-products/${encodeURIComponent(productId)}`);
       const raw = asRecord(payloadOf(envelope));
       if (!raw) throw new PodError(`Printful product ${productId} was not found`, 404);
       const product = mapProduct(raw);
       const technique = product.techniques.find((item) => item.isDefault)?.key ?? product.techniques[0]?.key;
-      const loaded = await loadVariants(productId, technique);
       // A house piece keeps to the colours the studio shows in sandbox too.
       const house = houseBlankByPrintfulId(productId);
-      const keep = house ? new Set(houseVariantIds(house)) : null;
-      const variants = keep ? loaded.variants.filter((item) => keep.has(item.id)) : loaded.variants;
-      return { ...product, variants };
+      if (house) return { ...product, variants: await houseVariants(house, productId, technique) };
+      const loaded = await loadVariants(productId, technique);
+      return { ...product, variants: loaded.variants };
     },
     async uploadFile(file: FileUpload): Promise<UploadedFile> {
       const envelope = await request("/v2/files", {

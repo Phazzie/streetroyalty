@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 /** Every page a visitor can land on, and the heading that proves it rendered. */
 const ROUTES: [path: string, heading: string][] = [
   ["/", "Crown never"],
-  ["/studio", "Build the piece"],
+  ["/studio", "Start with what"],
   ["/rack", "The rack"],
   ["/gallery", "Your rack"],
   ["/cart", "Cart"],
@@ -16,6 +16,8 @@ const ROUTES: [path: string, heading: string][] = [
   ["/me", "Your name on the rack"],
   ["/go-live", "Go live"],
   ["/reports", "The report queue"],
+  ["/reset-password", "New password"],
+  ["/shop-orders", "The print rail"],
 ];
 
 /** Pages that were taken down. Old links still land somewhere real. */
@@ -62,6 +64,9 @@ for (const [path, heading] of ROUTES) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(path);
       await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+      // Pages such as the rack fill in after they load. Scan what a visitor ends up
+      // seeing, not the empty frame before the data lands.
+      await page.waitForLoadState("networkidle");
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         // The "Created with Grok" pill is injected by the platform, not this app.

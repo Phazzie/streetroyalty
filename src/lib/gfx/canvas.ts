@@ -34,6 +34,37 @@ export async function loadPixels(src: string, maxEdge = 900): Promise<Pixels> {
   return { data: frame.data, width: canvas.width, height: canvas.height };
 }
 
+/**
+ * The picture drawn with its long side at `longEdge` pixels, larger or smaller than it came.
+ * For a vector this is how sharp it ends up; for anything else, prefer loadPixels.
+ */
+export async function drawAt(src: string, longEdge: number): Promise<Pixels> {
+  const image = await loadImage(src);
+  const natural = Math.max(image.naturalWidth, image.naturalHeight, 1);
+  const scale = longEdge / natural;
+  const { canvas, ctx } = surface(image.naturalWidth * scale, image.naturalHeight * scale);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: frame.data, width: canvas.width, height: canvas.height };
+}
+
+/** The pixels redrawn `scale` times their size, smoothly. */
+export function scalePixels(pixels: Pixels, scale: number): Pixels {
+  const source = draw(pixels);
+  const { canvas, ctx } = surface(pixels.width * scale, pixels.height * scale);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: frame.data, width: canvas.width, height: canvas.height };
+}
+
+/** The picture's own size in pixels. */
+export async function naturalSize(src: string): Promise<{ width: number; height: number }> {
+  const image = await loadImage(src);
+  return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
 function draw(pixels: Pixels): HTMLCanvasElement {
   const { canvas, ctx } = surface(pixels.width, pixels.height);
   ctx.putImageData(
@@ -56,6 +87,16 @@ export function fitPng(pixels: Pixels, maxChars = 1_250_000): string {
     png = canvas.toDataURL("image/png");
   }
   return png;
+}
+
+/** An opaque picture as a JPEG, lowering the quality if it has to fit `maxChars`. */
+export function pixelsToJpeg(pixels: Pixels, maxChars: number, quality = 0.92): string {
+  const canvas = draw(pixels);
+  let jpeg = canvas.toDataURL("image/jpeg", quality);
+  for (let next = quality - 0.1; jpeg.length > maxChars && next >= 0.5; next -= 0.1) {
+    jpeg = canvas.toDataURL("image/jpeg", next);
+  }
+  return jpeg;
 }
 
 /** The print laid on a flat field of the garment colour, small enough to send as a clothing reference. */

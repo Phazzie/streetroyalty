@@ -75,7 +75,7 @@ export async function piecesFor(options: {
     select d.id, d.user_id, d.collection_id, d.title, d.slug, d.status, d.product_id,
       d.product_name, d.product_type, d.variant_id, d.variant_label, d.color_name, d.color_hex,
       d.size_label, d.placement, d.technique, d.print_file_id, d.mockup_url, d.retail_cents,
-      d.currency, d.provider_product_id, d.updated_at,
+      d.currency, d.provider_product_id, d.updated_at, d.blurb, d.tags_json,
       coalesce((
         select json_agg(json_build_object('type', 'text', 'color', layer ->> 'color'))::text
         from json_array_elements(

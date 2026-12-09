@@ -13,7 +13,7 @@ function PrivacyPage() {
       eyebrow="Privacy"
       title="What we keep, and why."
       lede="We keep what it takes to make your piece and get it to you. We don't sell it, and we don't run ad trackers."
-      updated="2026-11-26"
+      updated="2026-12-02"
     >
       <FineSection n={1} title="What we keep">
         <ul>
@@ -42,6 +42,11 @@ function PrivacyPage() {
             xAI makes the pictures when you ask the studio for art or try a piece on. What you
             type or say, and any photo of you saved on this device, is sent to them to make that
             picture.
+          </li>
+          <li>
+            Anthropic (Claude) answers the studio's design chat and writes names and blurbs for
+            your pieces. What you type to it, and a short description of the design on screen,
+            is sent to them for that answer. If Claude can't answer, xAI gets the same.
           </li>
           <li>Your sign-in provider, like Google, if you sign in with one.</li>
           <li>Our host, Vercel, which runs the site and its database.</li>

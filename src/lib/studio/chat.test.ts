@@ -1,9 +1,12 @@
+import { contrastRatio } from "../contrast.ts";
+import { HOUSE_BLANKS } from "../pod/house-blanks.ts";
 import { describe, expect, it } from "vitest";
 import type { DesignLayer } from "../pod/types.ts";
 import {
   applyOps,
   cheyDemo,
   cleanContext,
+  inksFor,
   localAnswer,
   matchFont,
   matchGarmentColor,
@@ -17,6 +20,7 @@ import {
   type ChatOp,
   type LocalDesign,
 } from "./chat.ts";
+import { WARN_CONTRAST } from "./preflight.ts";
 import { parseLayers } from "./validate.ts";
 
 const text = (id: string, extra: Partial<Extract<DesignLayer, { type: "text" }>> = {}): DesignLayer => ({
@@ -239,7 +243,7 @@ describe("asking for an idea with no AI", () => {
       colors: [],
     };
     const answer = localAnswer("give me an idea", start);
-    expect(answer?.reply).toMatch(/^Try this/);
+    expect(answer?.reply).toMatch(/^For your Heavyweight Tee: /);
     const stamps: Record<string, string> = {};
     for (const need of stampsNeeded(answer!.ops)) stamps[stampKey(need.stamp, need.color)] = "data:image/png;base64,AAAA";
     const out = applyOps(start.canvas, answer!.ops, options({ stamps }));
@@ -248,4 +252,55 @@ describe("asking for an idea with no AI", () => {
     expect(out.canvas.spots.front!.some((layer) => layer.id === "a")).toBe(false);
     expect(parseLayers(out.canvas.spots.front)).toEqual(out.canvas.spots.front);
   });
+
+  it("names the piece and inks every idea to read on the garment colour", () => {
+    for (const [name, hex] of [
+      ["White", "#ffffff"],
+      ["Black", "#0c0c0c"],
+      ["Red", "#d0021b"],
+      ["Athletic Heather", "#c9c9c9"],
+      ["Sport Grey", "#9b969c"],
+    ] as const) {
+      for (let count = 0; count < 3; count += 1) {
+        const layers = Array.from({ length: count }, (_, index) => text(`l${index}`));
+        const answer = localAnswer("give me an idea", {
+          canvas: canvas({ front: layers }),
+          blank: { id: "71", name: "Softstyle Tee", type: "T-Shirt" },
+          blanks: [],
+          colors: [],
+          color: { name, hex },
+        });
+        expect(answer?.reply.startsWith(`For your ${name} Softstyle Tee: `)).toBe(true);
+        for (const op of answer!.ops) {
+          if (op.op !== "add_text" && op.op !== "add_stamp") continue;
+          expect(contrastRatio(op.color!, hex), `${op.op} ${op.color} on ${name}`).toBeGreaterThanOrEqual(2.5);
+        }
+      }
+    }
+  });
 });
+
+describe("the main ink of an idea", () => {
+  it("is whichever of black and white stands out more, so mid greys get black", () => {
+    expect(inksFor("#9b969c").main).toBe("#141018");
+    expect(inksFor("#ffffff").main).toBe("#141018");
+    expect(inksFor("#0c0c0c").main).toBe("#ffffff");
+    expect(inksFor("#1f3a93").main).toBe("#ffffff");
+    expect(contrastRatio(inksFor("#9b969c").main, "#9b969c")).toBeGreaterThan(5);
+  });
+
+  it("reads on every house garment colour, by the design check's own measure", () => {
+    // Pepper and Military Green used to get black words at 2.3 to 1, which the check
+    // flagged as disappearing; its fix button then picked the same black.
+    expect(inksFor("#514f4c").main).toBe("#ffffff");
+    expect(inksFor("#5c4f32").main).toBe("#ffffff");
+    for (const blank of HOUSE_BLANKS) {
+      for (const color of blank.colors) {
+        const ink = inksFor(color.hex);
+        expect(contrastRatio(ink.main, color.hex), `${blank.id} ${color.name} main`).toBeGreaterThanOrEqual(WARN_CONTRAST);
+        expect(contrastRatio(ink.pop, color.hex), `${blank.id} ${color.name} pop`).toBeGreaterThanOrEqual(WARN_CONTRAST);
+      }
+    }
+  });
+});
+

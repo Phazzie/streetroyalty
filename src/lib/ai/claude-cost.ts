@@ -1,0 +1,124 @@
+/**
+ * What a Claude call costs, and how much the shop lets Claude spend in a day. Pure, so
+ * the money rules can be tested without a key, a database or a request.
+ */
+
+/** The model every text and thinking job uses. */
+export const CLAUDE_MODEL = "claude-opus-5-5";
+
+/**
+ * Claude Opus 5.5 list prices in US dollars per million tokens (Anthropic, Nov 2026).
+ * A five-minute cache write costs 1.25 times the input price. Thinking is billed as output.
+ */
+export const CLAUDE_PRICES = {
+  input: 4,
+  cacheWrite: 5,
+  cacheRead: 0.2,
+  output: 20,
+} as const;
+
+export type TokenUsage = {
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+};
+
+const count = (value: number | null | undefined) => (Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value ?? 0) : 0);
+
+/** The cost of one call in millionths of a dollar, rounded up so the meter never reads low. */
+export function costMicroUsd(usage: TokenUsage | null | undefined): number {
+  if (!usage) return 0;
+  // Dollars per million tokens is the same number as millionths of a dollar per token.
+  const micro =
+    count(usage.input_tokens) * CLAUDE_PRICES.input +
+    count(usage.cache_creation_input_tokens) * CLAUDE_PRICES.cacheWrite +
+    count(usage.cache_read_input_tokens) * CLAUDE_PRICES.cacheRead +
+    count(usage.output_tokens) * CLAUDE_PRICES.output;
+  return Math.ceil(micro);
+}
+
+/**
+ * The most a call could cost, held from the day's budget before it starts. Input is
+ * guessed high at one token per three characters and priced as a cache write, the
+ * dearest input rate; output is the full max_tokens allowance.
+ */
+export function maxCostMicroUsd(inputChars: number, maxTokens: number): number {
+  const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
+  return Math.ceil(inputTokens * CLAUDE_PRICES.cacheWrite + Math.max(0, maxTokens) * CLAUDE_PRICES.output);
+}
+
+/** Default monthly Claude budget: the $200 of credits, less $10 of headroom. */
+export const DEFAULT_MONTHLY_USD = 190;
+
+/**
+ * Today's ceiling in millionths of a dollar: a thirtieth of the monthly budget.
+ * AI_CLAUDE_MONTHLY_USD sets the budget; 0 turns Claude off. Anything unreadable
+ * falls back to the default rather than to no limit.
+ */
+export function dailyCapMicroUsd(env: Record<string, string | undefined>): number {
+  const raw = env.AI_CLAUDE_MONTHLY_USD?.trim();
+  let monthly = DEFAULT_MONTHLY_USD;
+  if (raw) {
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0) monthly = Math.min(10_000, value);
+  }
+  return Math.floor((monthly / 30) * 1_000_000);
+}
+
+/** Default most one person can spend on Claude in a day. */
+export const DEFAULT_PERSON_DAILY_USD = 1.5;
+
+/**
+ * One person's ceiling for the day in millionths of a dollar, so a heavy designer can't
+ * use the whole site's day. AI_CLAUDE_PERSON_DAILY_USD sets it; 0 turns Claude off for
+ * everyone. It is never more than the site's own daily cap, and anything unreadable
+ * falls back to the default.
+ */
+export function personDailyCapMicroUsd(env: Record<string, string | undefined>): number {
+  return Math.min(dailyCapMicroUsd(env), readDollars(env.AI_CLAUDE_PERSON_DAILY_USD, DEFAULT_PERSON_DAILY_USD));
+}
+
+/** Who gets a bigger daily Claude share by default: Cheyenne, Chey Society's designer. */
+export const DEFAULT_BIGGER_SHARE_EMAILS = "chey@cheysociety.com";
+
+/** Default daily Claude share for the people on the bigger-share list. */
+export const DEFAULT_BIGGER_SHARE_DAILY_USD = 4;
+
+/**
+ * One person's Claude ceiling for the day, given their sign-in email. People listed in
+ * AI_CLAUDE_BIGGER_SHARE_EMAILS (comma-separated; Cheyenne by default) get
+ * AI_CLAUDE_BIGGER_SHARE_DAILY_USD ($4 by default); everyone else gets the usual share.
+ * Nobody ever gets more than the site's own daily cap, and a usual share of 0 still turns
+ * Claude off for everyone.
+ */
+export function personCapForEmail(email: string | null | undefined, env: Record<string, string | undefined>): number {
+  const listed = (env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS)
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  const address = email?.trim().toLowerCase();
+  const usual = personDailyCapMicroUsd(env);
+  // A zero share is the switch that turns Claude off for everyone, the list included.
+  if (usual === 0 || !address || !listed.includes(address)) return usual;
+  return Math.min(
+    dailyCapMicroUsd(env),
+    readDollars(env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD, DEFAULT_BIGGER_SHARE_DAILY_USD),
+  );
+}
+
+/** A dollar setting as millionths of a dollar. Blank or unreadable gives the default; at most $10,000. */
+export function readDollars(raw: string | undefined, fallbackUsd: number): number {
+  let usd = fallbackUsd;
+  const text = raw?.trim();
+  if (text) {
+    const value = Number(text);
+    if (Number.isFinite(value) && value >= 0) usd = Math.min(10_000, value);
+  }
+  return Math.floor(usd * 1_000_000);
+}
+
+/** Cents, for logs and the proof pack. */
+export function microToCents(micro: number): number {
+  return Math.round(micro / 100) / 100;
+}

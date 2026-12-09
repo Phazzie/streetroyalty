@@ -1,4 +1,5 @@
-import { PreflightPanel } from "@/components/studio/preflight-panel";
+import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
+import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { studioErrorText } from "@/lib/studio/notes";
 export function BlanksPanel({ studio }: { studio: Studio }) {
   const { catalog, product, chooseProduct } = studio.blank;
   const { setNote } = studio.status;
+  const { arm } = studio.design;
   return (
     <Panel title="Blanks">
       <div className="flex w-full min-w-0 gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
@@ -19,7 +21,10 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
             key={item.id}
             type="button"
             aria-pressed={product?.id === item.id}
-            onClick={() => void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)))}
+            onClick={() => {
+              arm();
+              void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)));
+            }}
             className={`studio-card flex w-32 shrink-0 flex-col border-2 p-1.5 text-left lg:w-full lg:flex-row lg:items-center lg:gap-2 ${product?.id === item.id ? "border-accent" : "border-line"}`}
           >
             {item.imageUrl ? (
@@ -45,7 +50,7 @@ export function BlanksPanel({ studio }: { studio: Studio }) {
 
 /** The piece's name, spots, colour, size and price. */
 export function PiecePanel({ studio }: { studio: Studio }) {
-  const { placement, setPlacement } = studio.design;
+  const { placement, setPlacement, arm } = studio.design;
   const { product, variant, variantId, setVariantId, colors, sizes, aop } = studio.blank;
   const { title, setTitle } = studio.keep;
   const { spots, spotExtra, spotWholesale } = studio;
@@ -55,6 +60,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
         Name
       </label>
       <Input id="piece-title" value={title} onChange={(event) => setTitle(event.target.value)} />
+      <div className="mt-3">
+        <ListingFields studio={studio} />
+      </div>
       {aop ? (
         <div className="mt-3 flex flex-wrap gap-2">
           {product?.placements.map((item) => (
@@ -87,6 +95,7 @@ export function PiecePanel({ studio }: { studio: Studio }) {
             onClick={() => {
               const match =
                 product?.variants.find((entry) => entry.color === item.color && entry.size === variant?.size) ?? item;
+              arm();
               setVariantId(match.id);
             }}
             className={`size-11 border-2 ${variant?.color === item.color ? "border-accent ring-2 ring-accent/50" : "border-ink"}`}
@@ -101,7 +110,10 @@ export function PiecePanel({ studio }: { studio: Studio }) {
             key={item.id}
             type="button"
             aria-pressed={item.id === variantId}
-            onClick={() => setVariantId(item.id)}
+            onClick={() => {
+              arm();
+              setVariantId(item.id);
+            }}
             className={`chip ${item.id === variantId ? "chip-on" : ""}`}
           >
             {item.size}
@@ -123,20 +135,21 @@ export function PiecePanel({ studio }: { studio: Studio }) {
   );
 }
 
-/** Whether the piece prints well, and the say-so to publish anyway. */
+/** What will print badly, each with its fix, Claude's look, and the say-so to publish anyway. */
 export function PrintCheckPanel({ studio }: { studio: Studio }) {
-  const { checks, verdict, printOverride, setPrintOverride } = studio.check;
+  const { issues, level: verdict } = studio.lookOver;
   const { product, aop } = studio.blank;
+  const closed = aop && product && !canOrderProduct(product.id);
   return (
     <Panel title="Print check">
-      <PreflightPanel
-        checks={checks}
-        verdict={verdict}
-        override={printOverride}
-        onOverride={setPrintOverride}
-        notPrintingYet={aop && product && !canOrderProduct(product.id) ? AOP_ORDER_CLOSED : undefined}
-        scope={aop ? "These checks cover your logo layers. The panels print from the print sheets." : undefined}
-      />
+      <p className="mb-2 text-sm text-muted">
+        {closed
+          ? `These checks cover the chest logo only. ${AOP_ORDER_CLOSED}`
+          : `${aop ? "These checks cover your logo layers. The panels print from the print sheets. " : ""}${verdictLine(verdict, issues.length)}`}
+      </p>
+      <IssueList issues={issues} studio={studio} />
+      <PublishAnyway studio={studio} />
+      <LookOverButton studio={studio} className="mt-3" />
     </Panel>
   );
 }

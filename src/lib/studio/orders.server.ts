@@ -1,4 +1,4 @@
-import { sendOrderMail } from "../email/order-mail.server.ts";
+import { sendOrderMail, sendShopAlert } from "../email/order-mail.server.ts";
 import { getSql, type Sql } from "../db.ts";
 import {
   CLAIMABLE,
@@ -22,7 +22,7 @@ import type { Recipient } from "../pod/types.ts";
 import { PodError } from "../pod/types.ts";
 import { createCheckoutSession, retrieveCheckoutSession } from "../payments/stripe.ts";
 import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
-import { isStudioAdmin } from "./admin.ts";
+import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
 import { priceCart } from "./cart.server.ts";
 import { aopFileUrls, saveAopRecipe } from "./aop-print.server.ts";
@@ -30,6 +30,7 @@ import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import { claimCheckout, releaseCheckout, waitForReplay } from "./checkout-claim.ts";
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
+import { recordSaleSplits } from "../stores/stores.server.ts";
 
 export async function startCheckout(
   userId: string,
@@ -147,6 +148,21 @@ export async function startCheckout(
         ${idempotencyKey}
       )
     `;
+    // Who gets what from each line, written once with the order. No money moves from here.
+    await recordSaleSplits(
+      sql,
+      orderId,
+      lines.map((line) => ({
+        designId: line.designId,
+        variantId: line.variantId,
+        colorwayId: line.colorwayId ?? null,
+        quantity: line.quantity,
+        unitCents: line.unitCents,
+        makingCents: line.makingCents,
+        makerId: line.makerId,
+      })),
+      rate.rateCents,
+    );
     if (config.paymentsMode === "sandbox") {
       return { mode: "sandbox" as const, orderId, totalCents };
     }
@@ -180,6 +196,14 @@ export async function startCheckout(
     if (error instanceof PodError || error instanceof Error) throw error;
     throw new Error("Checkout did not start.");
   }
+}
+
+/** What the shop reads when Printful fails an order it already took: Printful's own reason when it gave one. */
+function printerFailureNote(patch: { providerStatus?: string; failureReason?: string }): string {
+  const said = patch.failureReason?.trim();
+  return said
+    ? `Printful reported it failed after it was sent: ${said}`.slice(0, 500)
+    : `Printful reported it failed after it was sent (${patch.providerStatus ?? "no status"}).`;
 }
 
 /** The SQL order store. Exported so the store contract can run against it. */
@@ -218,6 +242,8 @@ export function dbStore(sql: Sql): OrderStore {
         update orders
         set status = 'paid', payment_status = 'paid', updated_at = now()
         where id = ${id}
+          -- Once the shop has dealt with an order (refunded it, say), nothing sends it to print.
+          and shop_handled_at is null
           and (
             status = any(string_to_array(${CLAIMABLE.join(",")}, ','))
             or (status = 'paid' and updated_at < ${staleBefore}::timestamptz)
@@ -240,6 +266,7 @@ export function dbStore(sql: Sql): OrderStore {
         set status = 'failed', payment_status = 'paid', failure_reason = ${reason.slice(0, 500)}, updated_at = now()
         where id = ${id} and status not in ('submitted', 'shipped', 'delivered')
       `;
+      await sendShopAlert(sql, id);
     },
     async markNeedsReview(id, reason) {
       await sql`
@@ -247,6 +274,7 @@ export function dbStore(sql: Sql): OrderStore {
         set status = 'needs_review', payment_status = 'paid', failure_reason = ${reason.slice(0, 500)}, updated_at = now()
         where id = ${id} and status = any(string_to_array(${HOLDABLE.join(",")}, ','))
       `;
+      await sendShopAlert(sql, id);
     },
     async applyProviderUpdate(id, patch) {
       // The legal-move check is part of the write. A check made on an earlier read
@@ -260,12 +288,19 @@ export function dbStore(sql: Sql): OrderStore {
             else status
           end,
           provider_status = coalesce(${patch.providerStatus ?? null}, provider_status),
+          -- Every expression here reads the row as it was, so this only fires on the move into failed.
+          failure_reason = case
+            when ${next}::text = 'failed' and status <> 'failed' and status = any(string_to_array(${from}, ','))
+              then ${printerFailureNote(patch)}::text
+            else failure_reason
+          end,
           tracking_number = coalesce(${patch.trackingNumber ?? null}, tracking_number),
           tracking_url = coalesce(${patch.trackingUrl ?? null}, tracking_url),
           updated_at = now()
         where id = ${id}
       `;
       await sendOrderMail(sql, id, "shipped");
+      await sendShopAlert(sql, id);
     },
     async hasEvent(id) {
       const rows = await sql<{ id: string }>`select id from webhook_events where id = ${id}`;
@@ -346,7 +381,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const sql = await getSql();
   const rows = await sql<Record<string, unknown>>`
     select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, shipping_method,
-      provider_order_id, provider_status, tracking_number, tracking_url, sandbox, failure_reason,
+      provider_order_id, provider_status, tracking_number, tracking_url, sandbox,
       created_at::text as created_at, items_json
     from orders where user_id = ${userId} order by created_at desc limit 40
   `;
@@ -364,34 +399,9 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
     trackingUrl: row.tracking_url ? String(row.tracking_url) : null,
     sandbox: row.sandbox === true || row.sandbox === "t" || row.sandbox === "true",
-    failureReason: row.failure_reason ? String(row.failure_reason) : null,
     createdAt: String(row.created_at),
     items: JSON.parse(String(row.items_json)) as OrderSummary["items"],
   }));
-}
-
-export async function retryFulfillment(userId: string, orderId: string) {
-  const config = readStudioConfig();
-  const sql = await getSql();
-  const rows = await sql<{ status: string; payment_status: string; total_cents: number }>`
-    select status, payment_status, total_cents from orders where id = ${orderId} and user_id = ${userId}
-  `;
-  const row = rows[0];
-  if (!row) throw new Error("Order not found.");
-  if (row.payment_status !== "paid" || row.status !== "failed") {
-    throw new Error("This order is not waiting on a print retry.");
-  }
-  const result = await fulfillPaidOrder(dbStore(sql), getPodProvider(), {
-    orderId,
-    paid: true,
-    amountCents: Number(row.total_cents),
-    podMode: config.podMode,
-    paymentsMode: config.paymentsMode,
-  });
-  if (!result.ok && result.reason !== IN_PROGRESS) {
-    throw new Error(`The printer still did not take the order (${result.reason}).`);
-  }
-  return { orderId, status: "submitted" as const };
 }
 
 export async function receiveStripeWebhook(
@@ -425,9 +435,7 @@ export async function receivePrintfulWebhook(
 }
 
 export async function readStudioAccess(userId: string): Promise<{ admin: boolean }> {
-  const sql = await getSql();
-  const rows = await sql<{ email: string }>`select email from "user" where id = ${userId}`;
-  return { admin: isStudioAdmin(rows[0]?.email, process.env.STUDIO_ADMIN_EMAILS) };
+  return { admin: await runsShop(userId) };
 }
 
 export async function connectWebhooks(userId: string) {

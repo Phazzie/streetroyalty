@@ -11,6 +11,7 @@ import {
   NAME_MAX,
 } from "./handles.ts";
 import { piecesFor } from "./rack.server.ts";
+import { readLook, type StoreLook } from "../stores/look.ts";
 import type { MakerProfile, RackPiece } from "./types.ts";
 
 export type ProfileRow = {
@@ -140,7 +141,7 @@ export async function myProfile(userId: string): Promise<MakerProfile> {
 export async function makerPage(
   viewerId: string | null,
   rawHandle: string,
-): Promise<{ maker: MakerProfile; pieces: RackPiece[] }> {
+): Promise<{ maker: MakerProfile; pieces: RackPiece[]; look: StoreLook }> {
   const handle = normalizeHandle(rawHandle);
   // The label's own shops are made on first visit, like the rack.
   const { ensureLabelStock } = await import("../label/stock.server.ts");
@@ -149,7 +150,17 @@ export async function makerPage(
   const row = handle ? await profileStats(sql, viewerId, { handle }) : null;
   if (!row) throw new Error("No maker goes by that handle.");
   const pieces = await piecesFor({ viewerId, sort: "fresh", makerId: row.user_id });
-  return { maker: toProfile(row, viewerId), pieces };
+  // The store's look dresses this page only. A maker who never set one keeps the plain front.
+  const stores = await sql<{ look_json: string }>`
+    select look_json from stores where owner_id = ${row.user_id}
+  `;
+  const look = readLook(stores[0]?.look_json);
+  const live = new Set(pieces.map((piece) => piece.id));
+  return {
+    maker: toProfile(row, viewerId),
+    pieces,
+    look: { ...look, lead: look.lead.filter((id) => live.has(id)) },
+  };
 }
 
 function isUniqueViolation(reason: unknown): boolean {
