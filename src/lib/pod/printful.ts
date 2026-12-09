@@ -1,6 +1,6 @@
 import { AOP_DPI, aopOnSale, PRINTFUL_AOP } from "./aop-printful.ts";
-import { colorCodeFor, pieceProduct, type PiecesSource } from "./catalog-product.ts";
-import { HOUSE_BLANKS, houseBlankByPrintfulId, houseVariantIds } from "./house-blanks.ts";
+import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
+import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { aopFieldsFor, isPrintfulPlacementProduct } from "./garment-map.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
@@ -266,19 +266,78 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     };
   }
 
+  /**
+   * Every page of a list. Printful hands lists out 100 at a time, and a tee alone has
+   * 350 variants and over 400 price rows, so reading one page loses most colours.
+   */
+  async function everyPage(path: string, count: (payload: unknown) => number): Promise<unknown[]> {
+    const joiner = path.includes("?") ? "&" : "?";
+    const pages: unknown[] = [];
+    for (let offset = 0; offset < 2000; offset += 100) {
+      const envelope = await request(`${path}${joiner}limit=100&offset=${offset}`);
+      const payload = payloadOf(envelope);
+      pages.push(payload);
+      const total = Number(envelope.paging?.total);
+      if (count(payload) < 100 || (Number.isFinite(total) && offset + 100 >= total)) break;
+    }
+    return pages;
+  }
+
   async function loadVariants(productId: string, technique?: string): Promise<{ variants: CatalogVariant[]; currency: string }> {
-    const [variantEnvelope, priceEnvelope] = await Promise.all([
-      request(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?limit=100`),
-      request(`/v2/catalog-products/${encodeURIComponent(productId)}/prices?currency=USD`).catch(() => ({ data: null }) as Envelope),
+    const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
+    const [variantPages, pricePages] = await Promise.all([
+      everyPage(`${base}/catalog-variants`, (payload) => asArray(payload).length),
+      everyPage(`${base}/prices?currency=USD`, (payload) => asArray(asRecord(payload)?.variants).length).catch(
+        () => [] as unknown[],
+      ),
     ]);
     const prices = new Map<string, { technique: string; cents: number }[]>();
-    collectPrices(payloadOf(priceEnvelope), prices);
-    const currency = text(asRecord(payloadOf(priceEnvelope))?.currency, "USD") || "USD";
-    const variants = asArray(payloadOf(variantEnvelope))
+    collectPrices(pricePages, prices);
+    const currency = text(asRecord(pricePages[0])?.currency, "USD") || "USD";
+    const variants = variantPages
+      .flatMap(asArray)
       .map((entry) => asRecord(entry))
       .filter((entry): entry is Record<string, unknown> => entry !== null)
       .map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
     return { variants, currency };
+  }
+
+  /**
+   * A house piece's sizes and colours. Read from the shop's synced copy of the catalog when
+   * it has the piece: that copy has every page, real prices and real US stock, and costs no
+   * Printful call. A size the studio sells that the copy leaves out is out of stock there,
+   * so it stays on the picker as sold out. Without the copy, every page is read live.
+   */
+  async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
+    const keep = houseVariantIds(house);
+    const piece = options.pieces ? await options.pieces.piece(productId).catch(() => null) : null;
+    if (piece) {
+      const synced = new Map(pieceVariants(piece, markup).map((variant) => [variant.id, variant]));
+      const areas = houseAreas(house);
+      return house.colors.flatMap((color) =>
+        Object.entries(color.variants).map(([size, known]): CatalogVariant => {
+          const found = synced.get(String(known.id));
+          if (found) return found;
+          return {
+            id: String(known.id),
+            productId,
+            name: `${house.name} / ${color.name} / ${size}`,
+            size,
+            color: color.name,
+            colorCode: colorCodeFor(color.name),
+            colorHex: color.hex,
+            wholesaleCents: known.cents,
+            retailCents: applyMarkup(known.cents, markup),
+            currency: "USD",
+            printAreas: areas,
+            inStock: false,
+          };
+        }),
+      );
+    }
+    const wanted = new Set(keep);
+    const loaded = await loadVariants(productId, technique);
+    return loaded.variants.filter((item) => wanted.has(item.id));
   }
 
   function layerPosition(area: PrintArea | undefined) {
@@ -451,12 +510,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       if (!raw) throw new PodError(`Printful product ${productId} was not found`, 404);
       const product = mapProduct(raw);
       const technique = product.techniques.find((item) => item.isDefault)?.key ?? product.techniques[0]?.key;
-      const loaded = await loadVariants(productId, technique);
       // A house piece keeps to the colours the studio shows in sandbox too.
       const house = houseBlankByPrintfulId(productId);
-      const keep = house ? new Set(houseVariantIds(house)) : null;
-      const variants = keep ? loaded.variants.filter((item) => keep.has(item.id)) : loaded.variants;
-      return { ...product, variants };
+      if (house) return { ...product, variants: await houseVariants(house, productId, technique) };
+      const loaded = await loadVariants(productId, technique);
+      return { ...product, variants: loaded.variants };
     },
     async uploadFile(file: FileUpload): Promise<UploadedFile> {
       const envelope = await request("/v2/files", {
