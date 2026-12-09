@@ -100,7 +100,31 @@ export type OrderSummary = {
   trackingNumber: string | null;
   trackingUrl: string | null;
   sandbox: boolean;
-  failureReason: string | null;
   createdAt: string;
   items: { title: string; quantity: number; variantLabel: string; unitCents: number }[];
 };
+
+/** A paid order as the people running the shop see it, with the buyer and the printer's note. */
+export type ShopOrder = {
+  id: string;
+  status: string;
+  totalCents: number;
+  currency: string;
+  sandbox: boolean;
+  buyerName: string;
+  buyerEmail: string;
+  failureReason: string | null;
+  providerStatus: string | null;
+  trackingUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: { title: string; quantity: number; variantLabel: string }[];
+  /**
+   * Why it is on the board: the printer refused it ("failed"), Printful took it and
+   * then reported it failed ("printer"), the money did not match ("needs_review"),
+   * or a send to the printer died midway ("stalled").
+   */
+  stuck: "failed" | "printer" | "needs_review" | "stalled" | null;
+};
+
+export type ShopOrderBoard = { stuck: ShopOrder[]; recent: ShopOrder[] };

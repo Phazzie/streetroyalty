@@ -39,6 +39,9 @@ describe("taking the Dec 4 test pieces off the rack", () => {
     }
     await addToCart("shopper", test.id, TEE.variantId);
     await addToCart("shopper", real.id, TEE.variantId);
+    // A piece the test account never published is not touched, nor is its own cart line.
+    const kept = await seedDesign("wc");
+    await addToCart("wc", kept.id, TEE.variantId);
 
     const sql = await getSql();
     // The migration ran on the empty test database already. Run it again on these rows, a statement at a time.
@@ -55,6 +58,9 @@ describe("taking the Dec 4 test pieces off the rack", () => {
       design_id: string;
     }>`select design_id from cart_items where user_id = 'shopper'`;
     expect(cart.map((row) => row.design_id)).toEqual([real.id]);
+    expect(await statusOf(kept.id)).toBe("draft");
+    const own = await sql<{ design_id: string }>`select design_id from cart_items where user_id = 'wc'`;
+    expect(own.map((row) => row.design_id)).toEqual([kept.id]);
     // Nothing is deleted: the account and its piece are still there.
     expect(await sql`select id from "user" where id = 'wc'`).toHaveLength(1);
     expect(await sql`select id from designs where id = ${test.id}`).toHaveLength(1);

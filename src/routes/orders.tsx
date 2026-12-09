@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { isUnauthorized } from "@/lib/ai/access";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { formatMoney } from "@/lib/pod/money";
-import {
-  confirmStripeReturn,
-  linkWebhooks,
-  myOrders,
-  retryPrint,
-  studioAccess,
-} from "@/lib/studio/api";
+import { confirmStripeReturn, linkWebhooks, myOrders, studioAccess } from "@/lib/studio/api";
 import type { OrderSummary } from "@/lib/studio/models";
 import { returnNote } from "@/lib/studio/return-note";
+import { buyerOrderNote, webLink } from "@/lib/studio/shop-orders";
 
 export const Route = createFileRoute("/orders")({
   validateSearch: (search: Record<string, unknown>): { session_id?: string } => {
@@ -67,27 +62,32 @@ function OrdersPage() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-4xl leading-none">Orders</h1>
         {admin ? (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              void linkWebhooks()
-                .then((result) => {
-                  setSecret(result.secretHex ?? "");
-                  setNote(
-                    result.mode === "sandbox"
-                      ? `Sandbox mode. When you go live, point Printful at ${result.url}`
-                      : `Printful will post to ${result.url}. Copy the secret into PRINTFUL_WEBHOOK_SECRET.`,
+          <div className="flex flex-wrap gap-2">
+            <Link to="/shop-orders" className="chip">
+              Shop orders
+            </Link>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                void linkWebhooks()
+                  .then((result) => {
+                    setSecret(result.secretHex ?? "");
+                    setNote(
+                      result.mode === "sandbox"
+                        ? `Sandbox mode. When you go live, point Printful at ${result.url}`
+                        : `Printful will post to ${result.url}. Copy the secret into PRINTFUL_WEBHOOK_SECRET.`,
+                    );
+                  })
+                  .catch((reason: unknown) =>
+                    setNote(
+                      reason instanceof Error ? reason.message : "Could not register webhooks.",
+                    ),
                   );
-                })
-                .catch((reason: unknown) =>
-                  setNote(
-                    reason instanceof Error ? reason.message : "Could not register webhooks.",
-                  ),
-                );
-            }}
-          >
-            Connect webhooks
-          </Button>
+              }}
+            >
+              Connect webhooks
+            </Button>
+          </div>
         ) : null}
       </div>
       {signedOut ? (
@@ -119,28 +119,8 @@ function OrdersPage() {
               {order.sandbox ? "Sandbox" : "Live"} · payment {order.paymentStatus}
               {order.providerStatus ? ` · print ${order.providerStatus}` : ""}
             </p>
-            {order.failureReason ? <p className="mt-2 text-sm">{order.failureReason}</p> : null}
-            {order.status === "failed" && order.paymentStatus === "paid" ? (
-              <Button
-                className="mt-3"
-                onClick={() => {
-                  void retryPrint({ data: { orderId: order.id } })
-                    .then(() => {
-                      setNote("Print submitted. The charge was not refunded.");
-                      reload();
-                    })
-                    .catch((reason: unknown) =>
-                      setNote(reason instanceof Error ? reason.message : "Retry failed."),
-                    );
-                }}
-              >
-                Retry print
-              </Button>
-            ) : null}
-            {order.status === "needs_review" ? (
-              <p className="mt-2 text-sm">
-                The print was not submitted. The shop refunds this charge in Stripe.
-              </p>
+            {buyerOrderNote(order.status) ? (
+              <p className="mt-2 text-sm">{buyerOrderNote(order.status)}</p>
             ) : null}
             <ul className="mt-2 text-sm">
               {order.items.map((item, index) => (
@@ -152,8 +132,8 @@ function OrdersPage() {
             {order.trackingNumber ? (
               <p className="mt-2 text-sm">
                 Tracking{" "}
-                {order.trackingUrl ? (
-                  <a className="underline" href={order.trackingUrl}>
+                {webLink(order.trackingUrl) ? (
+                  <a className="underline" href={webLink(order.trackingUrl) ?? undefined}>
                     {order.trackingNumber}
                   </a>
                 ) : (

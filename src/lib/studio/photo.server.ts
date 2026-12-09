@@ -11,6 +11,7 @@ import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "..
 import type { PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
+import { syncedPieces } from "../pod/index.ts";
 
 export type PhotoResult = {
   taskId: string;
@@ -34,6 +35,8 @@ function providerFor(deps: Deps): PrintfulProvider {
     storeId: process.env.PRINTFUL_STORE_ID?.trim() || undefined,
     // The visitor is waiting. Anything slower comes back as pending and the studio asks again.
     mockupPoll: { attempts: 6, delayMs: 1500 },
+    // House pieces read their print areas from the synced catalog, not page after page of Printful.
+    pieces: syncedPieces,
   });
 }
 
