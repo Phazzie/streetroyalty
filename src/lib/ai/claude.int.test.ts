@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText, textReady, thinkChat, turnTaking } from "./brain.server.ts";
 import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
-import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
-import { dailyCapMicroUsd } from "./claude-cost.ts";
+import { askClaude, CLAUDE_PROVIDER, checkClaudeKey } from "./claude.server.ts";
+import { CLAUDE_MODEL, dailyCapMicroUsd } from "./claude-cost.ts";
+import { keptClaudeKeyCheck } from "./claude-key-health.server.ts";
 import { admit, providerReady } from "./guard.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { claudeMessage } from "../../test/fixtures/anthropic.ts";
@@ -233,5 +234,73 @@ describe("the gate with only a Claude key", () => {
     expect(await admit("text")).toBe("ok");
     expect(await admit("image")).toBe("unavailable");
     expect(await admit("video")).toBe("unavailable");
+  });
+});
+
+describe("checking the key", () => {
+  const COUNT_URL = "https://api.anthropic.com/v1/messages/count_tokens";
+  const refusal = (status: number, message: string) =>
+    http.post(COUNT_URL, () =>
+      HttpResponse.json({ type: "error", error: { type: "invalid_request_error", message } }, { status }),
+    );
+
+  it("says the key works when Anthropic counts tokens on the shop's model, and spends nothing", async () => {
+    let model: unknown;
+    server.use(
+      http.post(COUNT_URL, async ({ request }) => {
+        model = ((await request.json()) as { model?: unknown }).model;
+        return HttpResponse.json({ input_tokens: 8 });
+      }),
+    );
+    expect(await checkClaudeKey()).toEqual({ claude: "ok", model: CLAUDE_MODEL });
+    expect(model).toBe(CLAUDE_MODEL);
+    expect(seenTo("api.anthropic.com").map((call) => call.method)).toEqual(["POST"]);
+    expect(await meterRows()).toEqual([]);
+  });
+
+  it("passes on Anthropic's reason when the key is refused", async () => {
+    const message = "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header.";
+    server.use(refusal(400, message));
+    expect(await checkClaudeKey()).toEqual({ claude: "rejected", status: 400, reason: message });
+  });
+
+  it("calls a busy or broken Anthropic unreachable, not a bad key", async () => {
+    server.use(refusal(429, "Number of requests has exceeded your rate limit."));
+    expect(await checkClaudeKey()).toEqual({ claude: "unreachable", status: 429 });
+    server.use(refusal(529, "Overloaded"));
+    expect(await checkClaudeKey()).toEqual({ claude: "unreachable", status: 529 });
+  });
+
+  it("says the key is missing without calling anyone", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    expect(await checkClaudeKey()).toEqual({ claude: "missing" });
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+
+  it("tells a network failure apart from a refusal", async () => {
+    server.use(http.post(COUNT_URL, () => HttpResponse.error()));
+    expect(await checkClaudeKey()).toEqual({ claude: "unreachable" });
+  });
+
+  it("names the workspace when the key needs one", async () => {
+    process.env.ANTHROPIC_WORKSPACE_ID = "wrkspc_test";
+    server.use(http.post(COUNT_URL, () => HttpResponse.json({ input_tokens: 8 })));
+    expect(await checkClaudeKey()).toMatchObject({ claude: "ok" });
+    expect(seenTo("api.anthropic.com").at(-1)?.headers.get("anthropic-workspace-id")).toBe("wrkspc_test");
+  });
+
+  it("asks Anthropic once for a burst of visitors, and keeps the answer", async () => {
+    let calls = 0;
+    server.use(
+      http.post(COUNT_URL, async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return HttpResponse.json({ input_tokens: 8 });
+      }),
+    );
+    const answers = await Promise.all(Array.from({ length: 25 }, () => keptClaudeKeyCheck()));
+    expect(answers.every((answer) => answer.claude === "ok")).toBe(true);
+    expect(await keptClaudeKeyCheck()).toMatchObject({ claude: "ok" });
+    expect(calls).toBe(1);
   });
 });
