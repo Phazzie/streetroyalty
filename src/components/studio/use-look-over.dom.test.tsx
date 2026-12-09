@@ -30,10 +30,10 @@ const REPLY = {
   textLeft: 9,
 };
 
-function setup(aop = false) {
+function setup() {
   const applyListing = vi.fn();
   const props = (text: string, title: string) => ({
-    blank: { product: { id: "tee", name: "Heavyweight Tee", type: "tee" }, variant: { id: "v1", color: "Black" }, aop, garment: null },
+    blank: { product: { id: "tee", name: "Heavyweight Tee", type: "tee" }, variant: { id: "v1", color: "Black" } },
     check: {
       spotsChecked: [{ placement: "front", title: "Front", layers: [word(text)], area: AREA, seams: [] }],
       groundHex: "#1b1b1c",
@@ -78,16 +78,6 @@ describe("Claude's look-over never lands on a piece that changed while it looked
     expect(view.applyListing).not.toHaveBeenCalled();
     expect(view.result.current.note).toMatch(/so yours stays/);
     expect(view.result.current.looked).toBe(true);
-  });
-
-  it("isn't offered on an all-over piece, whose panels the picture can't show", async () => {
-    const view = setup(true);
-    expect(view.result.current.offered).toBe(false);
-    await act(async () => {
-      await view.result.current.run();
-    });
-    expect(view.result.current.looking).toBe(false);
-    expect(view.applyListing).not.toHaveBeenCalled();
   });
 
   it("sets the whole read aside when the design changed while Claude looked", async () => {

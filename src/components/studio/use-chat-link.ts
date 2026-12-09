@@ -103,7 +103,7 @@ export function useChatLink({
       const card =
         catalog.find((item) => item.id === blankOp.blank) ??
         catalog.find((item) => `${item.name} ${item.type}`.toLowerCase().includes(wanted));
-      if (!card || card.construction === "aop") skipped.push("That blank isn't one the shop prints on.");
+      if (!card) skipped.push("That blank isn't one the shop prints on.");
       else {
         detail = await chooseProduct(card.id, undefined);
         placementNow = keepPlacement(detail, placementNow);

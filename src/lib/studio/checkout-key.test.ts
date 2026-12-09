@@ -17,12 +17,7 @@ const LINE = { designId: "d1", variantId: "v1", quantity: 1 };
 describe("checkout attempt key", () => {
   it("matches a retry and changes when the cart or the account changes", () => {
     const first = checkoutAttemptKey("ada", [LINE], "STANDARD", RECIPIENT);
-    const again = checkoutAttemptKey(
-      "ada",
-      [{ ...LINE, colorwayId: undefined }],
-      "STANDARD",
-      RECIPIENT,
-    );
+    const again = checkoutAttemptKey("ada", [{ ...LINE }], "STANDARD", RECIPIENT);
     expect(again).toBe(first);
     expect(checkoutAttemptKey("bo", [LINE], "STANDARD", RECIPIENT)).not.toBe(first);
     expect(checkoutAttemptKey("ada", [{ ...LINE, quantity: 2 }], "STANDARD", RECIPIENT)).not.toBe(

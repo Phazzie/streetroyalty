@@ -1,16 +1,9 @@
 /**
- * Studio-facing garment rules that need both the printer-agnostic domain and
- * the pod mapping. The domain does not import this file.
+ * Studio-facing piece rules: which printer is in use, and how a saved product id maps to
+ * a printer's catalog id. The pieces are the house blanks in `pod/house-blanks.ts`.
  */
-import { parseGarment } from "../garments/colorways.ts";
-import type { GarmentDesign } from "../garments/types.ts";
-import { getTemplate } from "../garments/panels.ts";
-import { coverageProblems } from "../garments/print.ts";
-import { aopOrderable } from "../pod/aop-printful.ts";
 import {
-  aopFieldsFor,
   isSandboxPlacementProduct,
-  printfulFactsForTemplate,
   productForTemplate,
   templateForProduct,
   variantsForTemplate,
@@ -20,12 +13,7 @@ import { printfulVariantFor } from "../pod/house-blanks.ts";
 import type { CatalogProduct, PodMode } from "../pod/types.ts";
 
 export type { PrinterId };
-export { productForTemplate, templateForProduct, variantsForTemplate, aopFieldsFor };
 
-/**
- * Template id for a stored or catalog id. Accepts a template id, a sandbox
- * product id, or a Printful catalog id. Unknown ids return null.
- */
 export function activePrinter(mode: PodMode): PrinterId {
   return mode === "live" ? "printful" : "sandbox";
 }
@@ -45,31 +33,25 @@ export function findVariant(
   return product.variants.find((item) => item.id === wanted);
 }
 
-export function canonicalTemplateId(id: string): string | null {
-  if (getTemplate(id)) return id;
-  const mapped = templateForProduct("sandbox", id) ?? templateForProduct("printful", id);
-  return mapped && getTemplate(mapped) ? mapped : null;
-}
-
 /**
- * Template id for a stored product id, including placement blanks. All-over
- * catalog numbers map back to the template. An id we have never named returns
- * null so a raw Printful catalog id can still be looked up on its own.
+ * Template id for a stored product id: a house blank id, or a Printful catalog id of a
+ * house blank. An id we have never named returns null so a raw Printful catalog id can
+ * still be looked up on its own.
  */
 export function resolveTemplateId(id: string): string | null {
   if (!id) return null;
-  if (getTemplate(id) || isSandboxPlacementProduct(id)) return id;
+  if (isSandboxPlacementProduct(id)) return id;
   const sandbox = templateForProduct("sandbox", id);
-  if (sandbox && (getTemplate(sandbox) || isSandboxPlacementProduct(sandbox))) return sandbox;
+  if (sandbox && isSandboxPlacementProduct(sandbox)) return sandbox;
   const live = templateForProduct("printful", id);
-  if (live && (getTemplate(live) || isSandboxPlacementProduct(live))) return live;
+  if (live && isSandboxPlacementProduct(live)) return live;
   return null;
 }
 
 /**
- * Printer catalog id for a template. Our garments return null until that
- * printer is bound. An id that is not one of ours is returned as-is so a
- * live catalog product we have not named can still be ordered.
+ * Printer catalog id for a stored product id. A house blank maps to that printer's
+ * product. An id that is not one of ours is returned as-is so a live catalog product we
+ * have not named can still be ordered.
  */
 export function catalogIdFor(
   provider: PrinterId,
@@ -84,27 +66,16 @@ export function catalogIdFor(
   return null;
 }
 
-/**
- * Catalog id to fetch. All-over pieces whose Printful variant ids are still
- * unknown are not fetched: the saved row is enough to show the piece, and a
- * call would 404 or invent a product.
- */
+/** Catalog id to fetch for a stored product id. */
 export function catalogLookupId(
   provider: PrinterId,
   id: string,
   storedCatalogId?: string | null,
 ): string | null {
-  const catalogId = catalogIdFor(provider, id, storedCatalogId);
-  if (!catalogId) return null;
-  const templateId = resolveTemplateId(id);
-  if (provider === "printful" && templateId && getTemplate(templateId)) {
-    const variants = variantsForTemplate("printful", templateId);
-    if (!variants || variants.length === 0) return null;
-  }
-  return catalogId;
+  return catalogIdFor(provider, id, storedCatalogId);
 }
 
-/** A placement blank can be ordered only when this printer has a real binding. */
+/** A house blank can be ordered only when this printer has a real binding. */
 export function isPlacementBound(provider: PrinterId, templateId: string): boolean {
   if (!isSandboxPlacementProduct(templateId)) return false;
   const productId = productForTemplate(provider, templateId);
@@ -114,97 +85,4 @@ export function isPlacementBound(provider: PrinterId, templateId: string): boole
     return Boolean(variants && variants.length > 0);
   }
   return true;
-}
-
-export function isAopProduct(productId: string): boolean {
-  return canonicalTemplateId(productId) != null;
-}
-
-/**
- * A placement blank we sell can be ordered. An all-over piece can be ordered
- * once its printer variants are known and its panels cover every piece the
- * printer cuts, so a print file exists for every placement. Anything we do not
- * recognize is refused. An unknown id used to fall through as orderable,
- * which let a Printful all-over catalog id skip the gate.
- */
-export function canOrderProduct(productId: string, provider: PrinterId = "sandbox"): boolean {
-  const templateId = resolveTemplateId(productId) ?? canonicalTemplateId(productId);
-  if (templateId && getTemplate(templateId)) {
-    const template = getTemplate(templateId);
-    const catalogProductId = printfulFactsForTemplate(templateId)?.catalogProductId;
-    if (!template || catalogProductId == null) return false;
-    return aopOrderable(catalogProductId, coverageProblems(template.id));
-  }
-  if (templateId && isSandboxPlacementProduct(templateId))
-    return isPlacementBound(provider, templateId);
-  return false;
-}
-
-export function materialLine(templateId: string): string {
-  const id = canonicalTemplateId(templateId);
-  if (!id) return "";
-  return printfulFactsForTemplate(id)?.material.line ?? "";
-}
-
-export type PrintfulCard = {
-  catalogProductId: number;
-  name: string;
-  materialLine: string;
-};
-
-/** The Printful product a template is cut from. Null when the id is not an all-over template. */
-export function printfulCard(templateId: string): PrintfulCard | null {
-  const id = canonicalTemplateId(templateId);
-  if (!id) return null;
-  const facts = printfulFactsForTemplate(id);
-  if (!facts) return null;
-  return {
-    catalogProductId: facts.catalogProductId,
-    name: facts.name,
-    materialLine: facts.material.line,
-  };
-}
-
-/**
- * Sandbox variant id, `${productId}-printed-${size}`. On Printful, the
- * catalog variant for that size, or the first variant when the size is not
- * made (a 2XS jogger, say).
- */
-export function variantForPrinter(
-  provider: PrinterId,
-  templateId: string,
-  size = "m",
-): string | null {
-  if (provider === "printful") {
-    const bySize = printfulFactsForTemplate(templateId)?.catalogVariants;
-    const id = bySize?.[size.toUpperCase()];
-    return id != null ? String(id) : (variantsForTemplate("printful", templateId)?.[0] ?? null);
-  }
-  const productId = productForTemplate("sandbox", templateId);
-  if (!productId) return null;
-  return `${productId}-printed-${size.toLowerCase()}`;
-}
-
-export function variantIdFor(templateId: string, size = "m"): string {
-  const id = variantForPrinter("sandbox", templateId, size);
-  if (!id) throw new Error("That garment is not in the sandbox catalog.");
-  return id;
-}
-
-/**
- * Reads a garment saved in the database. A template id loads as itself. A
- * Printful catalog id written into `templateId` by mistake maps back to the
- * template, so older rows and a live catalog id both open.
- */
-export function parseStoredGarment(input: string | null | undefined): GarmentDesign | null {
-  if (!input) return null;
-  try {
-    const raw = JSON.parse(input) as Record<string, unknown>;
-    if (raw && typeof raw.templateId === "string") {
-      raw.templateId = canonicalTemplateId(raw.templateId) ?? raw.templateId;
-    }
-    return parseGarment(raw);
-  } catch {
-    return null;
-  }
 }

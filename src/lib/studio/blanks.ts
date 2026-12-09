@@ -1,5 +1,4 @@
-import { AOP_DPI } from "@/lib/pod/aop-printful";
-import type { CatalogProduct, CatalogVariant, PrintArea } from "@/lib/pod/types";
+import { PRINT_DPI, type CatalogProduct, type CatalogVariant, type PrintArea } from "@/lib/pod/types";
 
 /** A blank as the studio's picker lists it. */
 export type CatalogCard = {
@@ -7,7 +6,6 @@ export type CatalogCard = {
   name: string;
   type: string;
   imageUrl?: string;
-  construction?: "placement" | "aop";
 };
 
 /** What tells two colours of a blank apart: the stable code when there is one. */
@@ -34,7 +32,7 @@ export function namedColors(detail: CatalogProduct): { name: string; hex: string
 export function printAreaFor(variant: CatalogVariant | null, placement: string): PrintArea {
   return (
     variant?.printAreas.find((item) => item.placement === placement) ??
-    variant?.printAreas[0] ?? { placement, widthIn: 12, heightIn: 16, dpi: AOP_DPI }
+    variant?.printAreas[0] ?? { placement, widthIn: 12, heightIn: 16, dpi: PRINT_DPI }
   );
 }
 
@@ -45,12 +43,12 @@ export function keepPlacement(detail: CatalogProduct, current: string): string {
     : (detail.placements[0]?.placement ?? "front");
 }
 
-/** The blanks the design partner may move a piece to: every one but the all-over pieces. */
+/** The blanks the design partner may move a piece to. */
 export function chatBlanks(catalog: CatalogCard[]): { id: string; name: string; type: string }[] {
-  return catalog.filter((item) => item.construction !== "aop").map((item) => ({ id: item.id, name: item.name, type: item.type }));
+  return catalog.map((item) => ({ id: item.id, name: item.name, type: item.type }));
 }
 
 /** The hoodie the Chey Society walk-through plays on, or null when the shop has none. */
 export function demoHoodieId(catalog: CatalogCard[]): string | null {
-  return catalog.find((item) => /hoodie/i.test(`${item.type} ${item.name}`) && item.construction !== "aop")?.id ?? null;
+  return catalog.find((item) => /hoodie/i.test(`${item.type} ${item.name}`))?.id ?? null;
 }

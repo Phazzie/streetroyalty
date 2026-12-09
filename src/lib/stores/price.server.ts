@@ -1,6 +1,5 @@
 import { readMarkup } from "../pod/index.ts";
 import type { CatalogProduct, CatalogVariant } from "../pod/types.ts";
-import { isAopProduct } from "../studio/garments.ts";
 import {
   designSpots,
   spotExtraCents,
@@ -31,8 +30,7 @@ export function pricePiece(
   variant: Pick<CatalogVariant, "retailCents" | "wholesaleCents">,
 ): PiecePrice | null {
   if (variant.retailCents == null) return null;
-  const templateId = row.template_id ?? row.product_id;
-  const placements = isAopProduct(templateId) ? [] : designSpots(row).map((spot) => spot.placement);
+  const placements = designSpots(row).map((spot) => spot.placement);
   const siteCents = variant.retailCents + spotExtraCents(product, placements);
   const makingCents = makingCentsOf({
     wholesaleCents: variant.wholesaleCents,

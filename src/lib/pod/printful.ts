@@ -1,9 +1,7 @@
-import { AOP_DPI, aopOnSale, PRINTFUL_AOP } from "./aop-printful.ts";
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
-import { aopFieldsFor, isPrintfulPlacementProduct } from "./garment-map.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
-import { PodError, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
+import { PodError, PRINT_DPI, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
 type FetchLike = typeof fetch;
 
@@ -17,21 +15,16 @@ export type PrintfulClientOptions = {
   markup?: number;
   /**
    * Catalog product ids the studio lists, in order. Defaults to the house
-   * pieces and the all-over pieces: the products the studio knows how to make.
+   * pieces: the products the studio knows how to make.
    */
   catalog?: readonly string[];
   /** Synced Printful pieces beyond the house blanks, read from the shop's own copy of the catalog. */
   pieces?: PiecesSource;
 };
 
-/** The products the studio sells on Printful. All-over pieces only while `aopOnSale()`. */
+/** The products the studio sells on Printful. */
 export function studioCatalog(): readonly string[] {
-  return [
-    ...HOUSE_BLANKS.map((blank) => String(blank.printfulId)),
-    ...(aopOnSale()
-      ? Object.values(PRINTFUL_AOP).map((product) => String(product.catalogProductId))
-      : []),
-  ];
+  return HOUSE_BLANKS.map((blank) => String(blank.printfulId));
 }
 
 const DEFAULT_POLL = { attempts: 4, delayMs: 1200 };
@@ -146,7 +139,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
         placement: text(area.placement, "front"),
         widthIn,
         heightIn,
-        dpi: AOP_DPI,
+        dpi: PRINT_DPI,
       };
       return spec;
     }).filter((area): area is PrintArea => area !== null);
@@ -238,10 +231,6 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
             : {}),
         }))
       : placements;
-    const linked = aopFieldsFor("printful", id);
-    const techniqueKeys = techniques.map((item) => item.key);
-    const placement =
-      linked.construction !== "aop" && isPrintfulPlacementProduct(id, techniqueKeys);
     return {
       id,
       name: text(raw.name, "Untitled product"),
@@ -258,11 +247,6 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       }),
       sizes: asArray(raw.sizes).map((size) => text(size)).filter(Boolean),
       variants,
-      ...(linked.construction === "aop"
-        ? { construction: linked.construction, aopTemplateId: linked.aopTemplateId, materialNote: linked.materialNote }
-        : placement
-          ? { construction: "placement" as const }
-          : {}),
     };
   }
 
@@ -392,7 +376,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       quantity: item.quantity,
       retail_price: centsToDecimal(item.retailCents),
       name: item.name,
-      // An all-over line sends one file per placement. Each one fills its placement, so no position.
+      // A piece printed on more than one spot sends one file per placement.
       placements: item.files?.length
         ? item.files.map((file) => ({
             placement: file.placement,

@@ -5,7 +5,6 @@ export type CheckoutLineId = {
   designId: string;
   variantId: string;
   quantity: number;
-  colorwayId?: string;
 };
 
 /** Same account, same cart, same ship-to. A retry matches. A new address does not. */
@@ -16,7 +15,7 @@ export function checkoutAttemptKey(
   recipient: Recipient,
 ): string {
   const cart = [...lines]
-    .map((line) => `${line.designId}:${line.variantId}:${line.colorwayId ?? ""}:${line.quantity}`)
+    .map((line) => `${line.designId}:${line.variantId}::${line.quantity}`)
     .sort()
     .join("|");
   const shipTo = [

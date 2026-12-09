@@ -25,7 +25,6 @@ import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
 import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
 import { priceCart } from "./cart.server.ts";
-import { aopFileUrls, saveAopRecipe } from "./aop-print.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import { claimCheckout, releaseCheckout, waitForReplay } from "./checkout-claim.ts";
 import { checkoutAttemptKey } from "./checkout-key.ts";
@@ -43,22 +42,8 @@ export async function startCheckout(
   assertFulfillmentAllowed(config.podMode, config.paymentsMode);
   // A missing or wrong-kind Stripe key fails before any draft or order row exists.
   if (config.paymentsMode !== "sandbox") readStripeSecret(config.paymentsMode);
-  const { provider, lines: priced } = await priceCart(userId);
-  // An all-over line gets one print file per placement, rendered from a snapshot of the piece.
-  const lines = await Promise.all(
-    priced.map(async (line) => {
-      // A regular line already carries one file per spot when it prints more than one.
-      if (!line.aop) return line;
-      const recipe = await saveAopRecipe(userId, {
-        templateId: line.templateId,
-        garment: line.aop.garment,
-        colorwayId: line.aop.colorwayId,
-        logoFileId: line.aop.logoFileId,
-      });
-      const files = aopFileUrls(recipe, line.templateId);
-      return { ...line, files, fileUrl: files[0]?.url ?? line.fileUrl };
-    }),
-  );
+  // A line that prints more than one spot already carries one file per spot.
+  const { provider, lines } = await priceCart(userId);
   if (
     config.podMode === "live" &&
     lines.some(
@@ -106,7 +91,7 @@ export async function startCheckout(
       shippingMethod: rate.id,
       currency: "USD",
       items: lines.map((line) => ({
-        externalId: `${orderId}:${line.designId}:${line.variantId}${line.colorwayId ? `:${line.colorwayId}` : ""}`,
+        externalId: `${orderId}:${line.designId}:${line.variantId}`,
         variantId: line.variantId,
         quantity: line.quantity,
         retailCents: line.unitCents,
@@ -128,8 +113,6 @@ export async function startCheckout(
         quantity: line.quantity,
         variantLabel: line.variantLabel,
         unitCents: line.unitCents,
-        colorwayId: line.colorwayId ?? null,
-        colorwayName: line.colorwayName ?? null,
         templateId: line.templateId,
         provider: line.provider,
         providerCatalogId: line.providerCatalogId,
@@ -155,7 +138,6 @@ export async function startCheckout(
       lines.map((line) => ({
         designId: line.designId,
         variantId: line.variantId,
-        colorwayId: line.colorwayId ?? null,
         quantity: line.quantity,
         unitCents: line.unitCents,
         makingCents: line.makingCents,

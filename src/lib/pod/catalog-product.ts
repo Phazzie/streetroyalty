@@ -3,11 +3,10 @@
  * with its surcharge, and only the variants Printful priced. Sandbox and live both build
  * a non-house piece from this, so the studio shows the same piece either way.
  */
-import { AOP_DPI } from "./aop-printful.ts";
 import type { CatalogPiece } from "./catalog-rules.ts";
 import { sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
-import type { CatalogProduct, CatalogVariant } from "./types.ts";
+import { PRINT_DPI, type CatalogProduct, type CatalogVariant } from "./types.ts";
 
 /** Where the provider finds synced pieces. Injected so the providers stay free of the database. */
 export type PiecesSource = {
@@ -34,7 +33,7 @@ export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVaria
     wholesaleCents: variant.cents,
     retailCents: applyMarkup(variant.cents, markup),
     currency: "USD",
-    printAreas: variant.areas.map((area) => ({ ...area, dpi: AOP_DPI })),
+    printAreas: variant.areas.map((area) => ({ ...area, dpi: PRINT_DPI })),
     ...(variant.imageUrl ? { imageUrl: variant.imageUrl } : {}),
     // The sync keeps only variants Printful has in stock for the USA.
     inStock: true,
@@ -63,6 +62,5 @@ export function pieceProduct(piece: CatalogPiece, markup: number): CatalogProduc
     colors: summary.colors.map((color) => ({ ...color, code: colorCodeFor(color.name) })),
     sizes: summary.sizes,
     variants: pieceVariants(piece, markup),
-    construction: "placement",
   };
 }

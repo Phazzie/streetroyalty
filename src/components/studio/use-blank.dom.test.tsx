@@ -48,8 +48,7 @@ function blank(id: string, name: string, spots: string[]): CatalogProduct {
 
 const TEE = blank("tee", "Tee", ["front", "back"]);
 const HOODIE = blank("hoodie", "Hoodie", ["front"]);
-const ALL_OVER = { ...blank("aop", "All-over hoodie", ["front"]), construction: "aop" as const, aopTemplateId: "aop-hoodie" };
-const DETAILS: Record<string, CatalogProduct> = { tee: TEE, hoodie: HOODIE, aop: ALL_OVER };
+const DETAILS: Record<string, CatalogProduct> = { tee: TEE, hoodie: HOODIE };
 
 const api = vi.hoisted(() => ({
   listCatalog: vi.fn(),
@@ -75,9 +74,6 @@ function useBlankStudio() {
   });
   return { design, blank: blankState, actions };
 }
-
-const starterInk = (layers: { id: string; type: string; color?: string }[]) =>
-  layers.find((layer) => layer.id === "tagline")?.color?.toLowerCase();
 
 async function settle() {
   await act(async () => {
@@ -141,55 +137,6 @@ describe("undo and the blank", () => {
     expect(result.current.design.placement).toBe("back");
     // The tee's detail was already known: undo does not fetch it again.
     expect(api.getCatalogProduct).toHaveBeenCalledTimes(2);
-  });
-
-  it("undoes back onto an all-over blank and can still redo", async () => {
-    const { result } = renderHook(useBlankStudio);
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
-    act(() => result.current.design.arm());
-    await act(async () => {
-      await result.current.blank.chooseProduct("aop");
-    });
-    await settle();
-    expect(result.current.blank.garment?.templateId).toBe("aop-hoodie");
-    await act(async () => {
-      await result.current.blank.chooseProduct("hoodie");
-    });
-    await settle();
-
-    act(() => result.current.design.undo());
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("aop"));
-    await settle();
-    // Following the blank back did not count as an edit, so redo is still there.
-    expect(result.current.design.canRedo).toBe(true);
-    act(() => result.current.design.redo());
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("hoodie"));
-  });
-
-  it("brings the designer's lime back after an all-over switch was undone and redone", async () => {
-    const { result } = renderHook(useBlankStudio);
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
-    expect(starterInk(result.current.design.layers)).toBe("#d6ff3c");
-    act(() => result.current.design.arm());
-    await act(async () => {
-      await result.current.blank.chooseProduct("aop");
-    });
-    await settle();
-    // Lime does not read on the all-over body, so the studio swapped it.
-    expect(starterInk(result.current.design.layers)).not.toBe("#d6ff3c");
-
-    act(() => result.current.design.undo());
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("tee"));
-    expect(starterInk(result.current.design.layers)).toBe("#d6ff3c");
-    act(() => result.current.design.redo());
-    await waitFor(() => expect(result.current.blank.product?.id).toBe("aop"));
-    expect(starterInk(result.current.design.layers)).not.toBe("#d6ff3c");
-    await settle();
-
-    await act(async () => {
-      await result.current.blank.chooseProduct("hoodie");
-    });
-    await waitFor(() => expect(starterInk(result.current.design.layers)).toBe("#d6ff3c"));
   });
 
   it("puts art on the spot on screen when the new blank has no spot it was asked for", async () => {
