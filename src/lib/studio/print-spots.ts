@@ -17,17 +17,14 @@ export function printedSpots(
     .filter((spot) => spot.layers.length > 0);
 }
 
-/** What the extra printed spots add, at retail or at Printful's price. An all-over piece prints whole, so nothing. */
+/** What the extra printed spots add, at retail or at Printful's price. */
 export function extraSpotCents(
   product: CatalogProduct | null,
   spots: PrintedSpot[],
-  aop: boolean,
   key: "extraRetailCents" | "extraWholesaleCents",
 ): number {
-  return aop
-    ? 0
-    : spots.reduce(
-        (sum, spot) => sum + (product?.placements.find((item) => item.placement === spot.placement)?.[key] ?? 0),
-        0,
-      );
+  return spots.reduce(
+    (sum, spot) => sum + (product?.placements.find((item) => item.placement === spot.placement)?.[key] ?? 0),
+    0,
+  );
 }

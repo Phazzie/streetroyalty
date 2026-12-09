@@ -19,7 +19,7 @@ import { studioErrorText } from "@/lib/studio/notes";
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
   const { design, blank, status, check, actions, keep } = studio;
   const { layers, selected, setSelected, active, baseFor, setBase, patchAnywhere, arm, placement } = design;
-  const { area, aop, placementTitle } = blank;
+  const { area, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
   const { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align } = actions;
@@ -27,7 +27,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
   const signedOut = ai.signedOut;
 
   return (
-    <Panel title={aop ? "Logo layers" : `Layers · ${placementTitle}`}>
+    <Panel title={`Layers · ${placementTitle}`}>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <Button variant="primary" disabled={atLayerLimit} onClick={addText}>
           Add text

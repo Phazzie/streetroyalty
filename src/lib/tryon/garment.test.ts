@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSandboxProvider } from "../pod/sandbox.ts";
 import type { CatalogProduct } from "../pod/types.ts";
-import { defaultGarment, HOUSE_COLORWAYS } from "../studio/garments.ts";
-import { allOverWords, panelColorWords, pieceKind, placementWords, printSpot } from "./garment.ts";
+import { pieceKind, placementWords, printSpot } from "./garment.ts";
 
 async function sandboxBlanks(): Promise<CatalogProduct[]> {
   const provider = createSandboxProvider();
@@ -18,9 +17,6 @@ const NOUN: Record<string, string> = {
   "longsleeve-block": "long-sleeve top",
   "jogger-court": "joggers",
   "tote-corner": "canvas tote bag",
-  "aop-hoodie": "pullover hoodie",
-  "aop-joggers": "joggers",
-  "aop-track-jacket": "zip-up track jacket",
 };
 
 describe("every sandbox blank", () => {
@@ -120,93 +116,5 @@ describe("placementWords", () => {
     expect(words).not.toContain('"');
     expect(words).not.toContain("<");
     expect(words.length).toBeLessThan(320);
-  });
-});
-
-describe("an all-over piece", () => {
-  it("is described by its active colourway's panel colours, front and back", () => {
-    const words = allOverWords({
-      productType: "Hoodie",
-      productName: "AOP Hoodie",
-      garment: defaultGarment("aop-hoodie"),
-    });
-    expect(words.startsWith("an all-over printed pullover hoodie, made exactly like")).toBe(true);
-    expect(words).toContain("front and back");
-    // Lilac / cream: lilac body, cream side stripes, orange trim.
-    expect(words).toContain("lavender hood, sleeves and body");
-    expect(words).toContain("side stripes and pocket");
-    expect(words).toContain("orange cuffs, piping and waistband");
-    expect(words).not.toContain("t-shirt");
-  });
-
-  it("follows the colourway the maker switched to", () => {
-    const garment = { ...defaultGarment("aop-hoodie"), activeColorwayId: "black-gold" };
-    const words = panelColorWords(garment);
-    expect(words).toBe(
-      "black hood, sleeves and body; tan cuffs, side stripes, piping, pocket and waistband; white chest logo",
-    );
-    expect(words).not.toContain("lavender");
-  });
-
-  it("names a panel the maker painted or patterned on its own", () => {
-    const base = defaultGarment("aop-joggers");
-    const garment = {
-      ...base,
-      panels: base.panels.map((item) =>
-        item.id === "cuff_left" || item.id === "cuff_right"
-          ? {
-              id: item.id,
-              fill: {
-                kind: "pattern" as const,
-                pattern: "checker" as const,
-                hex: "#141414",
-                accent: "#ffffff",
-              },
-            }
-          : item,
-      ),
-    };
-    expect(panelColorWords(garment)).toContain("black and white check cuffs");
-  });
-
-  it("stays inside what the picture maker reads, even with every panel painted its own way", () => {
-    const base = defaultGarment("aop-track-jacket");
-    const garment = {
-      ...base,
-      panels: base.panels.map((item, index) => ({
-        id: item.id,
-        fill: {
-          kind: "pattern" as const,
-          pattern: index % 2 ? ("stripe" as const) : ("checker" as const),
-          hex: `#${(index * 23).toString(16).padStart(2, "0")}3355`,
-          accent: `#ff${(index * 17).toString(16).padStart(2, "0")}00`,
-        },
-      })),
-    };
-    const words = allOverWords({ productType: "Jacket", productName: "AOP Track Jacket", garment });
-    expect(words.length).toBeLessThan(1600);
-  });
-
-  it("wears all-over joggers on the legs and a track jacket as a jacket", () => {
-    const joggers = allOverWords({
-      productType: "Joggers",
-      productName: "AOP Joggers",
-      garment: defaultGarment("aop-joggers"),
-    });
-    expect(joggers.startsWith("all-over printed joggers worn on the legs")).toBe(true);
-    expect(joggers).toContain("lavender legs");
-    expect(joggers).toContain("a plain black top and white sneakers");
-    const jacket = allOverWords({
-      productType: "Jacket",
-      productName: "AOP Track Jacket",
-      garment: {
-        ...defaultGarment("aop-track-jacket"),
-        colorways: [HOUSE_COLORWAYS[1]!],
-        activeColorwayId: "lilac-white",
-      },
-    });
-    expect(jacket.startsWith("an all-over printed zip-up track jacket")).toBe(true);
-    expect(jacket).toContain("collar");
-    expect(jacket).not.toContain("t-shirt");
   });
 });

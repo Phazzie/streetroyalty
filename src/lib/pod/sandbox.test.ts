@@ -15,7 +15,6 @@ import {
   sharedSandboxOrders,
 } from "./sandbox.ts";
 import type { DesignLayer } from "./types.ts";
-import { defaultGarment } from "../garments/index.ts";
 
 const WORD: DesignLayer = {
   id: "t",
@@ -111,35 +110,10 @@ describe("the sandbox catalog", () => {
     expect(cheap.variants[0]?.retailCents).toBe(Math.ceil((cheap.variants[0]?.wholesaleCents ?? 0) / 100) * 100);
   });
 
-  it("labels all-over blanks as sublimation on polyester, not sewn cotton", async () => {
-    const hoodie = await provider.getProduct("aop-hoodie");
-    expect(hoodie.construction).toBe("aop");
-    expect(hoodie.techniques[0]?.key).toBe("sublimation");
-    expect(hoodie.materialNote).toMatch(/sublimation/);
-    expect(hoodie.materialNote).toMatch(/not sewn cotton/);
-    expect(hoodie.description).toMatch(/388/);
-    // The Printful API confirms the joggers' and jacket's cloth too (docs/printful-aop-data.md).
-    for (const id of ["aop-joggers", "aop-track-jacket"]) {
-      const piece = await provider.getProduct(id);
-      expect(piece.materialNote).toMatch(/recycled polyester and elastane/i);
-      expect(piece.materialNote).toMatch(/not sewn cotton/);
-    }
-  });
-
-  it("draws an all-over mockup from the garment it is given", async () => {
-    const mockup = await provider.createMockup({
-      productId: "aop-hoodie",
-      variantId: "aop-hoodie-printed-m",
-      placement: "front",
-      technique: "sublimation",
-      colorHex: "#c4a6e0",
-      productType: "Hoodie",
-      layers: [],
-      garment: { ...defaultGarment("aop-hoodie"), activeColorwayId: "black-gold" },
-    });
-    const svg = decodeURIComponent(mockup.mockupUrl ?? "");
-    expect(svg).toContain("#141414");
-    expect(svg).not.toContain("#c4a6e0");
+  it("carries no all-over piece", async () => {
+    const { products } = await provider.listProducts();
+    expect(products.some((item) => item.id.startsWith("aop-"))).toBe(false);
+    await expect(provider.getProduct("aop-hoodie")).rejects.toMatchObject({ status: 404 });
   });
 
   it("answers 404 for a product it does not carry", async () => {

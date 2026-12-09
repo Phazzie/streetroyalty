@@ -14,6 +14,8 @@ export type StripeCheckoutEvent = {
   orderId?: string;
   paid: boolean;
   amountCents?: number;
+  /** Sales tax Stripe Tax added on top of the order, inside amountCents. */
+  taxCents?: number;
   /** Stripe's own flag: true for real money, false for test mode. */
   livemode?: boolean;
 };
@@ -22,6 +24,20 @@ export type CheckoutLine = {
   name: string;
   quantity: number;
   unitAmountCents: number;
+  /** Stripe Tax product tax code, such as clothing or shipping. Used only when tax is on. */
+  taxCode?: string;
+};
+
+/** Where the order ships. Stripe Tax works the sales tax out from this address. */
+export type TaxAddress = {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state?: string;
+  postalCode: string;
+  country: string;
+  phone?: string;
 };
 
 export type CreateCheckoutInput = {
@@ -31,9 +47,83 @@ export type CreateCheckoutInput = {
   successUrl: string;
   cancelUrl: string;
   customerEmail?: string;
+  /** Set to collect sales tax with Stripe Tax on the shipping address. Prices are before tax. */
+  taxShipTo?: TaxAddress;
 };
 
+/** Stripe Tax product tax codes. https://docs.stripe.com/tax/tax-codes */
+export const TAX_CODES = {
+  clothing: "txcd_30011000",
+  goods: "txcd_99999999",
+  shipping: "txcd_92010001",
+} as const;
+
+/** The tax code for a piece: bags are general goods, everything worn is clothing. */
+export function taxCodeFor(productType: string | undefined): string {
+  return /\b(tote|bag)\b/i.test(productType ?? "") ? TAX_CODES.goods : TAX_CODES.clothing;
+}
+
 type FetchLike = typeof fetch;
+
+/**
+ * True once Stripe Tax is set up on the account (origin address saved, so its
+ * status is "active"). Checkout asks for tax only then, because a session that
+ * asks for it earlier is refused and nobody could pay.
+ */
+export async function stripeTaxActive(options: {
+  secretKey: string;
+  fetchImpl?: FetchLike;
+}): Promise<boolean> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl("https://api.stripe.com/v1/tax/settings", {
+    headers: { Authorization: `Bearer ${options.secretKey}` },
+  });
+  const json = (await response.json()) as { status?: string; error?: { message?: string } };
+  if (!response.ok) {
+    throw new Error(json.error?.message || `Stripe tax settings lookup failed (${response.status})`);
+  }
+  return json.status === "active";
+}
+
+/** A Stripe customer that carries the shipping address, so Stripe Tax uses where the order goes. */
+async function createTaxCustomer(
+  input: { orderId: string; email?: string; shipTo: TaxAddress },
+  options: { secretKey: string; fetchImpl: FetchLike },
+): Promise<string> {
+  const body = new URLSearchParams();
+  const { shipTo } = input;
+  body.set("name", shipTo.name.slice(0, 200));
+  if (input.email) body.set("email", input.email);
+  body.set("metadata[order_id]", input.orderId);
+  body.set("shipping[name]", shipTo.name.slice(0, 200));
+  if (shipTo.phone) body.set("shipping[phone]", shipTo.phone);
+  body.set("shipping[address][line1]", shipTo.line1);
+  if (shipTo.line2) body.set("shipping[address][line2]", shipTo.line2);
+  body.set("shipping[address][city]", shipTo.city);
+  if (shipTo.state) body.set("shipping[address][state]", shipTo.state);
+  body.set("shipping[address][postal_code]", shipTo.postalCode);
+  body.set("shipping[address][country]", shipTo.country);
+  const response = await options.fetchImpl("https://api.stripe.com/v1/customers", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${options.secretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      // A retried checkout for the same order reuses the same customer.
+      "Idempotency-Key": `tax-customer-${input.orderId}`,
+    },
+    body: body.toString(),
+  });
+  const json = (await response.json()) as { id?: string; error?: { message?: string } };
+  if (!response.ok || !json.id) {
+    throw new Error(json.error?.message || `Stripe customer failed (${response.status})`);
+  }
+  return json.id;
+}
+
+function taxCentsOf(totalDetails: unknown): number | undefined {
+  const tax = (totalDetails as { amount_tax?: unknown } | null | undefined)?.amount_tax;
+  return typeof tax === "number" && Number.isFinite(tax) && tax >= 0 ? tax : undefined;
+}
 
 /**
  * Stripe Checkout via the REST API. The secret key stays on the server.
@@ -49,16 +139,35 @@ export async function createCheckoutSession(
   body.set("cancel_url", input.cancelUrl);
   body.set("client_reference_id", input.orderId);
   body.set("metadata[order_id]", input.orderId);
-  if (input.customerEmail) body.set("customer_email", input.customerEmail);
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const taxed = Boolean(input.taxShipTo);
+  if (input.taxShipTo) {
+    // Stripe refuses customer_email next to a customer; the customer carries the email.
+    const customer = await createTaxCustomer(
+      { orderId: input.orderId, email: input.customerEmail, shipTo: input.taxShipTo },
+      { secretKey: options.secretKey, fetchImpl },
+    );
+    body.set("customer", customer);
+    body.set("automatic_tax[enabled]", "true");
+  } else if (input.customerEmail) {
+    body.set("customer_email", input.customerEmail);
+  }
   input.lines.forEach((line, index) => {
     body.set(`line_items[${index}][quantity]`, String(line.quantity));
     body.set(`line_items[${index}][price_data][currency]`, input.currency.toLowerCase());
     body.set(`line_items[${index}][price_data][unit_amount]`, String(line.unitAmountCents));
     body.set(`line_items[${index}][price_data][product_data][name]`, line.name.slice(0, 120));
+    if (taxed) {
+      // Shop prices are before tax. Tax is added on top at checkout.
+      body.set(`line_items[${index}][price_data][tax_behavior]`, "exclusive");
+      body.set(
+        `line_items[${index}][price_data][product_data][tax_code]`,
+        line.taxCode ?? TAX_CODES.goods,
+      );
+    }
   });
   // Stripe substitutes this token only when the braces are left unencoded.
   const encoded = body.toString().replaceAll("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
-  const fetchImpl = options.fetchImpl ?? fetch;
   const response = await fetchImpl("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",
     headers: {
@@ -77,7 +186,7 @@ export async function createCheckoutSession(
 export async function retrieveCheckoutSession(
   sessionId: string,
   options: { secretKey: string; fetchImpl?: FetchLike },
-): Promise<{ id: string; paid: boolean; orderId?: string; amountCents?: number }> {
+): Promise<{ id: string; paid: boolean; orderId?: string; amountCents?: number; taxCents?: number }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const response = await fetchImpl(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
     headers: { Authorization: `Bearer ${options.secretKey}` },
@@ -86,6 +195,7 @@ export async function retrieveCheckoutSession(
     id?: string;
     payment_status?: string;
     amount_total?: number;
+    total_details?: { amount_tax?: number } | null;
     client_reference_id?: string;
     metadata?: { order_id?: string };
     error?: { message?: string };
@@ -98,6 +208,7 @@ export async function retrieveCheckoutSession(
     paid: json.payment_status === "paid",
     orderId: json.metadata?.order_id || json.client_reference_id || undefined,
     amountCents: typeof json.amount_total === "number" ? json.amount_total : undefined,
+    taxCents: taxCentsOf(json.total_details),
   };
 }
 
@@ -136,6 +247,7 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
       object?: {
         payment_status?: unknown;
         amount_total?: unknown;
+        total_details?: unknown;
         client_reference_id?: unknown;
         metadata?: { order_id?: unknown };
       };
@@ -151,6 +263,7 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
     orderId: orderFromMeta != null && orderFromMeta !== "" ? String(orderFromMeta) : object.client_reference_id ? String(object.client_reference_id) : undefined,
     paid,
     amountCents: typeof object.amount_total === "number" ? object.amount_total : undefined,
+    taxCents: taxCentsOf(object.total_details),
     livemode: typeof body.livemode === "boolean" ? body.livemode : undefined,
   };
 }

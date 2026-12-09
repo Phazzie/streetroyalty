@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AOP_DPI } from "@/lib/pod/aop-printful";
+import { PRINT_DPI } from "@/lib/pod/types";
 import type { CatalogProduct, CatalogVariant } from "@/lib/pod/types";
 import {
   chatBlanks,
@@ -64,7 +64,7 @@ describe("the blank picker's helpers", () => {
   it("finds a spot's print area, falling back to the first, then to a stand-in", () => {
     expect(printAreaFor(tee.variants[0]!, "back").widthIn).toBe(14);
     expect(printAreaFor(tee.variants[0]!, "sleeve").placement).toBe("front");
-    expect(printAreaFor(null, "front")).toEqual({ placement: "front", widthIn: 12, heightIn: 16, dpi: AOP_DPI });
+    expect(printAreaFor(null, "front")).toEqual({ placement: "front", widthIn: 12, heightIn: 16, dpi: PRINT_DPI });
   });
 
   it("keeps the spot on a blank that has it and moves to the first spot otherwise", () => {
@@ -73,14 +73,13 @@ describe("the blank picker's helpers", () => {
     expect(keepPlacement({ ...tee, placements: [] }, "hood")).toBe("front");
   });
 
-  it("keeps all-over pieces away from the design partner and finds the walk-through hoodie", () => {
+  it("hands the design partner every blank and finds the walk-through hoodie", () => {
     const catalog: CatalogCard[] = [
       { id: "tee", name: "Heavyweight Tee", type: "T-Shirt" },
-      { id: "aop", name: "All-Over Hoodie", type: "Hoodie", construction: "aop" },
       { id: "hood", name: "Pullover", type: "Hoodie" },
     ];
     expect(chatBlanks(catalog).map((item) => item.id)).toEqual(["tee", "hood"]);
     expect(demoHoodieId(catalog)).toBe("hood");
-    expect(demoHoodieId(catalog.slice(0, 2))).toBeNull();
+    expect(demoHoodieId(catalog.slice(0, 1))).toBeNull();
   });
 });

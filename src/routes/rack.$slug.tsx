@@ -25,7 +25,6 @@ import { localPrintNote } from "@/lib/ai/local";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { makerPage, rackPiece } from "@/lib/social/api";
 import { cartAdd } from "@/lib/studio/api";
-import { AOP_ORDER_CLOSED, canOrderProduct } from "@/lib/studio/garments";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 
 export const Route = createFileRoute("/rack/$slug")({ component: ProductPage });
@@ -41,7 +40,6 @@ function ProductPage() {
   const [piece, setPiece] = useState<Piece | null>(null);
   const [shop, setShop] = useState<Shop | null>(null);
   const [variantId, setVariantId] = useState("");
-  const [colorwayId, setColorwayId] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [cartError, setCartError] = useState("");
@@ -63,7 +61,6 @@ function ProductPage() {
             ? next.variantId
             : (next.sizes[0]?.variantId ?? ""),
         );
-        setColorwayId(next.activeColorwayId ?? next.colorways[0]?.id ?? "");
         if (!next.maker.handle) return;
         // The maker's follow state and their other pieces. The page works without it.
         void makerPage({ data: { handle: next.maker.handle } })
@@ -156,7 +153,7 @@ function ProductPage() {
                   <span aria-hidden="true" className="block min-h-11 w-24" />
                 )}
               </div>
-              <PieceOptions piece={piece} colorwayId={colorwayId} onColorway={setColorwayId} />
+              <PieceOptions piece={piece} />
               <p className="mt-4 font-display text-3xl">
                 {formatMoney(size?.retailCents ?? piece.retailCents)}
               </p>
@@ -211,44 +208,39 @@ function ProductPage() {
                 </Button>
               )}
               {advice ? <p className="mt-3 text-sm text-muted">{advice}</p> : null}
-              {piece.construction !== "aop" || canOrderProduct(piece.productId) ? (
-                <Button
-                  className="mt-6 w-full"
-                  size="lg"
-                  disabled={adding || !variantId}
-                  onClick={() => {
-                    void flight.current(async () => {
-                      setAdding(true);
-                      setCartError("");
-                      try {
-                        await cartAdd({
-                          data: {
-                            designId: piece.id,
-                            variantId,
-                            colorwayId: colorwayId || undefined,
-                          },
-                        });
-                        void navigate({ to: "/cart" });
-                      } catch (reason: unknown) {
-                        // The cart lives on your account. Sign in, then land back on this piece.
-                        if (isUnauthorized(reason)) {
-                          void navigate({ to: "/login", search: { next: `/rack/${slug}` } });
-                          return;
-                        }
-                        setCartError(
-                          reason instanceof Error ? reason.message : "Could not add it. Try again.",
-                        );
-                      } finally {
-                        setAdding(false);
+              <Button
+                className="mt-6 w-full"
+                size="lg"
+                disabled={adding || !variantId}
+                onClick={() => {
+                  void flight.current(async () => {
+                    setAdding(true);
+                    setCartError("");
+                    try {
+                      await cartAdd({
+                        data: {
+                          designId: piece.id,
+                          variantId,
+                        },
+                      });
+                      void navigate({ to: "/cart" });
+                    } catch (reason: unknown) {
+                      // The cart lives on your account. Sign in, then land back on this piece.
+                      if (isUnauthorized(reason)) {
+                        void navigate({ to: "/login", search: { next: `/rack/${slug}` } });
+                        return;
                       }
-                    });
-                  }}
-                >
-                  Add to cart
-                </Button>
-              ) : (
-                <p className="mt-6 border-2 border-ink p-3 text-sm">{AOP_ORDER_CLOSED}</p>
-              )}
+                      setCartError(
+                        reason instanceof Error ? reason.message : "Could not add it. Try again.",
+                      );
+                    } finally {
+                      setAdding(false);
+                    }
+                  });
+                }}
+              >
+                Add to cart
+              </Button>
               {cartError ? (
                 <p role="alert" className="mt-3 border-2 border-pipe p-3 text-sm">
                   {cartError}

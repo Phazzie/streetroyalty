@@ -175,6 +175,7 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "shop_handled_at: timestamp with time zone",
     "status: text",
     "subtotal_cents: integer",
+    "tax_cents: integer",
     "total_cents: integer",
     "tracking_number: text",
     "tracking_url: text",

@@ -98,20 +98,6 @@ describe("tryOnWords", () => {
     for (const words of [tote, long]) expect(words).not.toContain("t-shirt");
   });
 
-  it("knows an all-over piece is its print, not a colour", () => {
-    const words = tryOnWords(
-      { productType: "Hoodie", colorName: "Printed", placement: "front" },
-      true,
-    );
-    expect(words).toContain(
-      "the exact all-over printed pullover hoodie shown in the clothing reference",
-    );
-    expect(words).toContain("every panel in the same colours");
-    expect(
-      tryOnWords({ productType: "Joggers", colorName: "Printed", placement: "front" }, false),
-    ).toBe("plain joggers with no print, a plain black top and white sneakers");
-  });
-
   it("reads a placement written with underscores", () => {
     expect(tryOnWords({ ...TEE, placement: "sleeve_left" }, true)).toContain("on the left sleeve,");
   });
