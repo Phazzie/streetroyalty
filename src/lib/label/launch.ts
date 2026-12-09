@@ -7,6 +7,7 @@
  * (`node scripts/label/render-launch.mjs`) and kept in ./prints. Change a piece
  * here, run that script, and commit both.
  */
+import cheyMark from "./art/chey-mark.png?inline";
 
 export type LaunchLine = {
   text: string;
@@ -21,7 +22,15 @@ export type LaunchLine = {
   tracking?: number;
 };
 
-export type LaunchSpot = { placement: string; lines: LaunchLine[] };
+/** A picture on a spot, from ./art. Placed like a studio picture layer. */
+export type LaunchArt = { art: keyof typeof ART; x?: number; y: number; scale: number; rotation?: number };
+
+export type LaunchSpot = { placement: string; lines: (LaunchLine | LaunchArt)[] };
+
+/** Artwork the label's pieces print, as PNG data URLs. */
+export const ART = {
+  "chey-mark": cheyMark,
+} as const;
 
 export type LaunchPiece = {
   /** Stable key. A piece is made once per key and never again. */
@@ -33,6 +42,8 @@ export type LaunchPiece = {
   color: string;
   /** The first spot is the main one. */
   spots: LaunchSpot[];
+  /** Whose shop the piece goes in. Street Royalty's own when left out. */
+  maker?: MakerKey;
 };
 
 export const LABEL_MAKER = {
@@ -42,8 +53,23 @@ export const LABEL_MAKER = {
   bio: "The label's own pieces. Crown never came off.",
 } as const;
 
+/** Cheyenne's line. Its pieces sit in its own shop, at /m/cheysociety and /chey. */
+export const CHEY_MAKER = {
+  id: "label-chey-society",
+  handle: "cheysociety",
+  name: "Chey Society",
+  bio: "Black and red. Made to order.",
+} as const;
+
+export const MAKERS = { label: LABEL_MAKER, chey: CHEY_MAKER } as const;
+export type MakerKey = keyof typeof MAKERS;
+
+export function pieceMaker(piece: Pick<LaunchPiece, "maker">) {
+  return MAKERS[piece.maker ?? "label"];
+}
+
 /** The label's own shops. Their stores are house stores: what a sale leaves goes to the house. */
-export const HOUSE_MAKER_IDS: ReadonlySet<string> = new Set([LABEL_MAKER.id]);
+export const HOUSE_MAKER_IDS: ReadonlySet<string> = new Set([LABEL_MAKER.id, CHEY_MAKER.id]);
 
 const LIME = "#d6ff3c";
 const PINK = "#ff2d95";
@@ -197,9 +223,85 @@ export const LAUNCH_PIECES: readonly LaunchPiece[] = [
   },
 ];
 
+const BONE = "#f2ece4";
+const CHEY_RED = "#e0182d";
+
+/** Chey Society's first pieces: her mark on real black blanks. */
+export const CHEY_PIECES: readonly LaunchPiece[] = [
+  {
+    key: "chey-mark-hoodie",
+    title: "Chey Society Mark Hoodie",
+    blank: "hoodie-pullover",
+    color: "black",
+    maker: "chey",
+    spots: [
+      { placement: "front", lines: [{ art: "chey-mark", x: 0.7, y: 0.2, scale: 0.42 }] },
+      {
+        placement: "back",
+        lines: [
+          { art: "chey-mark", y: 0.34, scale: 1.5 },
+          { text: "CHEY SOCIETY", color: BONE, y: 0.66, scale: 1.05, tracking: 0.08 },
+        ],
+      },
+    ],
+  },
+  {
+    key: "chey-mark-tee",
+    title: "Chey Society Mark Tee",
+    blank: "tee-heavy",
+    color: "black",
+    maker: "chey",
+    spots: [{ placement: "front", lines: [{ art: "chey-mark", x: 0.7, y: 0.16, scale: 0.42 }] }],
+  },
+  {
+    key: "chey-society-crew",
+    title: "Chey Society Crew",
+    blank: "crew-sweat",
+    color: "black",
+    maker: "chey",
+    spots: [
+      {
+        placement: "front",
+        lines: [
+          { art: "chey-mark", y: 0.3, scale: 1.05 },
+          { text: "CHEY", color: BONE, y: 0.62, scale: 1.4, tracking: 0.12 },
+          { text: "SOCIETY", color: CHEY_RED, y: 0.8, scale: 0.72, tracking: 0.24 },
+        ],
+      },
+    ],
+  },
+  {
+    key: "chey-mark-joggers",
+    title: "Chey Society Joggers",
+    blank: "jogger-court",
+    color: "black",
+    maker: "chey",
+    spots: [{ placement: "leg_front_left", lines: [{ art: "chey-mark", y: 0.16, scale: 0.9 }] }],
+  },
+];
+
+/** Every piece the shop stocks itself, both shops. */
+export const ALL_LAUNCH_PIECES: readonly LaunchPiece[] = [...LAUNCH_PIECES, ...CHEY_PIECES];
+
 /** Studio layers for one spot. */
 export function launchLayers(spot: LaunchSpot) {
-  return spot.lines.map((line, index) => ({
+  return spot.lines.map((line, index) =>
+    "art" in line
+      ? {
+          id: `${spot.placement}-${index}`,
+          type: "image" as const,
+          src: ART[line.art],
+          x: line.x ?? 0.5,
+          y: line.y,
+          scale: line.scale,
+          rotation: line.rotation ?? 0,
+        }
+      : textLayer(spot, line, index),
+  );
+}
+
+function textLayer(spot: LaunchSpot, line: LaunchLine, index: number) {
+  return {
     id: `${spot.placement}-${index}`,
     type: "text" as const,
     text: line.text,
@@ -212,7 +314,7 @@ export function launchLayers(spot: LaunchSpot) {
     ...(line.arc ? { arc: line.arc } : {}),
     ...(line.outline ? { outline: true } : {}),
     ...(line.tracking ? { tracking: line.tracking } : {}),
-  }));
+  };
 }
 
 /** File name of one spot's print file in ./prints. */

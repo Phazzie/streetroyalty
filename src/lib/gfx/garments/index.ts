@@ -53,10 +53,10 @@ export type GarmentMockupInput = {
 
 type Rgb = readonly [number, number, number];
 
-const NIGHT: Rgb = [11, 6, 20];
+const NIGHT: Rgb = [10, 10, 11];
 const WHITE: Rgb = [255, 255, 255];
-const PAPER = "#f5ebdd";
-const INK = "#17101f";
+const PAPER = "#f2ece4";
+const INK = "#0a0a0b";
 const FALLBACK_COLOR = "#141414";
 const MAX_TEXT = 120;
 const MAX_LAYERS = 40;
@@ -327,10 +327,10 @@ function compose(options: {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="480" height="${options.square ? 480 : 600}">
 <defs>
-<radialGradient id="b" cx=".5" cy=".47" r=".72"><stop offset="0" stop-color="#3a2d52"/><stop offset=".5" stop-color="#20182c"/><stop offset="1" stop-color="#0b0614"/></radialGradient>
-<pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".7" fill="#f6f1ff" opacity=".06"/></pattern>
-<pattern id="m" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#b7a8d4" stroke-width=".7" opacity=".1"/></pattern>
-<pattern id="r" width="9" height="48" patternUnits="userSpaceOnUse"><path d="M0 .5H9M0 12.5H4M0 24.5H6M0 36.5H4" fill="none" stroke="#b7a8d4" stroke-width=".8" opacity=".4"/></pattern>
+<radialGradient id="b" cx=".5" cy=".47" r=".72"><stop offset="0" stop-color="#2a2a2e"/><stop offset=".5" stop-color="#161618"/><stop offset="1" stop-color="#0a0a0b"/></radialGradient>
+<pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".7" fill="#f2ece4" opacity=".06"/></pattern>
+<pattern id="m" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#a19c95" stroke-width=".7" opacity=".1"/></pattern>
+<pattern id="r" width="9" height="48" patternUnits="userSpaceOnUse"><path d="M0 .5H9M0 12.5H4M0 24.5H6M0 36.5H4" fill="none" stroke="#a19c95" stroke-width=".8" opacity=".4"/></pattern>
 <linearGradient id="l" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${f(tones.lightAlpha * 0.9)}"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="${tones.shade}" stop-opacity="0"/><stop offset="1" stop-color="${tones.shade}" stop-opacity="${f(tones.shadeAlpha * 0.55)}"/></linearGradient>
 <filter id="f" filterUnits="userSpaceOnUse" ${whole}><feGaussianBlur stdDeviation="3.2"/></filter>
 <filter id="w" filterUnits="userSpaceOnUse" ${whole}><feGaussianBlur stdDeviation="9"/></filter>
@@ -343,8 +343,8 @@ function compose(options: {
 <rect width="480" height="600" fill="url(#m)"/>
 <rect width="480" height="600" fill="url(#d)"/>
 <rect width="9" height="600" fill="url(#r)"/>
-<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="#b7a8d4" stroke-width="1" opacity=".55"/>
-<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="#b7a8d4" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
+<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="#8d8d94" stroke-width="1" opacity=".55"/>
+<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="#8d8d94" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
 <g${place}>
 <g fill="#05020a" stroke="#05020a" stroke-linejoin="round"><g filter="url(#g)" opacity=".7" transform="translate(7 16)"><path d="${drawing.sil}" stroke="none"/>${bands}</g><g filter="url(#f)" opacity=".75" transform="translate(1.5 4)"><path d="${drawing.sil}" stroke="none"/>${bands}</g></g>
 ${paintAll(drawing.behind, tones)}

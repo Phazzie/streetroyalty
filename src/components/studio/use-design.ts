@@ -20,7 +20,7 @@ import { MAX_LAYERS } from "@/lib/studio/validate";
 export const STARTER_LAYER: DesignLayer = {
   id: "tagline",
   type: "text",
-  text: "STREET ROYALTY",
+  text: "CHEY SOCIETY",
   font: "Archivo Black",
   color: "#d6ff3c",
   x: 0.5,

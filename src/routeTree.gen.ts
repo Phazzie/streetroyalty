@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BattlesRouteImport } from './routes/battles'
+import { Route as BudgetsRouteImport } from './routes/budgets'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as CheyRouteImport } from './routes/chey'
 import { Route as ClashRouteImport } from './routes/clash'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as EpisodesRouteImport } from './routes/episodes'
@@ -46,6 +48,7 @@ import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
+import { Route as ApiHealthClaudeRouteImport } from './routes/api/health/claude'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
@@ -60,6 +63,11 @@ const BattlesRoute = BattlesRouteImport.update({
   path: '/battles',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BudgetsRoute = BudgetsRouteImport.update({
+  id: '/budgets',
+  path: '/budgets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CartRoute = CartRouteImport.update({
   id: '/cart',
   path: '/cart',
@@ -68,6 +76,11 @@ const CartRoute = CartRouteImport.update({
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheyRoute = CheyRouteImport.update({
+  id: '/chey',
+  path: '/chey',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClashRoute = ClashRouteImport.update({
@@ -235,6 +248,11 @@ const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   path: '/api/dev/seed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHealthClaudeRoute = ApiHealthClaudeRouteImport.update({
+  id: '/api/health/claude',
+  path: '/api/health/claude',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPrintFilesIdRoute = ApiPrintFilesIdRouteImport.update({
   id: '/api/print-files/$id',
   path: '/api/print-files/$id',
@@ -254,8 +272,10 @@ const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -289,6 +309,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -296,8 +317,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -330,6 +353,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -338,8 +362,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/battles': typeof BattlesRoute
+  '/budgets': typeof BudgetsRoute
   '/cart': typeof CartRoute
   '/checkout': typeof CheckoutRoute
+  '/chey': typeof CheyRoute
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
@@ -373,6 +399,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -382,8 +409,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -417,6 +446,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -424,8 +454,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -458,6 +490,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -465,8 +498,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/battles'
+    | '/budgets'
     | '/cart'
     | '/checkout'
+    | '/chey'
     | '/clash'
     | '/contact'
     | '/episodes'
@@ -500,6 +535,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -508,8 +544,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BattlesRoute: typeof BattlesRoute
+  BudgetsRoute: typeof BudgetsRoute
   CartRoute: typeof CartRoute
   CheckoutRoute: typeof CheckoutRoute
+  CheyRoute: typeof CheyRoute
   ClashRoute: typeof ClashRoute
   ContactRoute: typeof ContactRoute
   EpisodesRoute: typeof EpisodesRouteWithChildren
@@ -540,6 +578,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
+  ApiHealthClaudeRoute: typeof ApiHealthClaudeRoute
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
@@ -561,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BattlesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/budgets': {
+      id: '/budgets'
+      path: '/budgets'
+      fullPath: '/budgets'
+      preLoaderRoute: typeof BudgetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cart': {
       id: '/cart'
       path: '/cart'
@@ -573,6 +619,13 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/checkout'
       preLoaderRoute: typeof CheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chey': {
+      id: '/chey'
+      path: '/chey'
+      fullPath: '/chey'
+      preLoaderRoute: typeof CheyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clash': {
@@ -806,6 +859,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDevSeedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health/claude': {
+      id: '/api/health/claude'
+      path: '/api/health/claude'
+      fullPath: '/api/health/claude'
+      preLoaderRoute: typeof ApiHealthClaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/print-files/$id': {
       id: '/api/print-files/$id'
       path: '/api/print-files/$id'
@@ -857,8 +917,10 @@ const RackRouteWithChildren = RackRoute._addFileChildren(RackRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BattlesRoute: BattlesRoute,
+  BudgetsRoute: BudgetsRoute,
   CartRoute: CartRoute,
   CheckoutRoute: CheckoutRoute,
+  CheyRoute: CheyRoute,
   ClashRoute: ClashRoute,
   ContactRoute: ContactRoute,
   EpisodesRoute: EpisodesRouteWithChildren,
@@ -889,6 +951,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
+  ApiHealthClaudeRoute: ApiHealthClaudeRoute,
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,

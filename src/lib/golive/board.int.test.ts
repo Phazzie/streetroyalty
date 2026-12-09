@@ -1,3 +1,4 @@
+import { getSql } from "../db.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { truncateAll } from "@/test/db.ts";
 import { seedUser } from "@/test/seed.ts";
@@ -88,5 +89,18 @@ describe("readBoard", () => {
       "PRINTFUL_WEBHOOK_SECRET",
       "PRINTFUL_STORE_ID",
     ]);
+  });
+
+  it("counts a Printful key saved by Connect webhooks, without showing it", async () => {
+    await seedUser("ada", "ada@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "ada@example.com";
+    process.env.POD_MODE = "live";
+    const sql = await getSql();
+    await sql`insert into app_secrets (name, value) values ('printful_webhook', 'Hk3Wq9e1d0c2ZxYv')`;
+    const view = await readBoard("ada");
+    if (view.view !== "admin") throw new Error("expected the live board");
+    const printing = view.board.services.find((service) => service.id === "printing");
+    expect(printing?.missing).not.toContain("PRINTFUL_WEBHOOK_SECRET");
+    expect(JSON.stringify(view)).not.toContain("Hk3Wq9e1d0c2ZxYv");
   });
 });

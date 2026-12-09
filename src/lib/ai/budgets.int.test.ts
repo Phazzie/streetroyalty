@@ -1,0 +1,123 @@
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { askClaude } from "./claude.server.ts";
+import { AI_BUDGETS_ONLY } from "./budgets.ts";
+import { listAiBudgets, removeAiBudget, saveAiBudget, vouchForEmail } from "./budgets.server.ts";
+import { getSql } from "../db.ts";
+import { truncateAll } from "../../test/db.ts";
+import { claudeMessage } from "../../test/fixtures/anthropic.ts";
+import { server } from "../../test/msw/server.ts";
+import { asVisitor } from "../../test/request.ts";
+import { seedUser } from "../../test/seed.ts";
+
+/**
+ * The shop owner sets each person's daily Claude budget on the AI budgets page, or in
+ * the AI_CLAUDE_BUDGETS setting, and the meter follows it on the very next call.
+ */
+
+const hi = [{ role: "user" as const, content: "hi" }];
+
+async function callsUntilRefused(userId: string): Promise<number> {
+  let made = 0;
+  while (made < 100 && (await askClaude({ system: "s", messages: hi, userId }))) made += 1;
+  return made;
+}
+
+beforeEach(async () => {
+  await truncateAll();
+  process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+  process.env.STUDIO_ADMIN_EMAILS = "owner@example.com";
+  // Each call costs 0.8 cents; a 10-cent usual share is about 13 calls.
+  process.env.AI_CLAUDE_PERSON_DAILY_USD = "0.1";
+  asVisitor("203.0.113.7");
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  server.use(http.post("https://api.anthropic.com/v1/messages", () => HttpResponse.json(claudeMessage("ok"))));
+  await seedUser("owner");
+  await seedUser("ana");
+});
+
+describe("the AI budgets page", () => {
+  it("is only for the people who run the shop", async () => {
+    await expect(listAiBudgets("ana")).rejects.toThrow(AI_BUDGETS_ONLY);
+    await expect(saveAiBudget("ana", "ana@example.com", 50)).rejects.toThrow(AI_BUDGETS_ONLY);
+    await expect(removeAiBudget("ana", "ana@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
+  });
+
+  it("gives a person their saved budget on the next call", async () => {
+    await saveAiBudget("owner", " Ana@Example.com ", 0.2);
+    expect(await callsUntilRefused("ana")).toBe(25);
+  });
+
+  it("stops Claude rather than guess when the saved budgets can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await saveAiBudget("owner", "ana@example.com", 0);
+    const sql = await getSql();
+    await sql`alter table ai_budgets rename to ai_budgets_away`;
+    try {
+      expect(await askClaude({ system: "s", messages: hi, userId: "ana" })).toBeNull();
+    } finally {
+      await sql`alter table ai_budgets_away rename to ai_budgets`;
+    }
+  });
+
+  it("stops Claude rather than guess when the account can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await saveAiBudget("owner", "ana@example.com", 0);
+    const sql = await getSql();
+    await sql`alter table "user" rename to user_away`;
+    try {
+      expect(await askClaude({ system: "s", messages: hi, userId: "ana" })).toBeNull();
+    } finally {
+      await sql`alter table user_away rename to "user"`;
+    }
+  });
+
+  it("lists every named budget with where it came from and what it allows", async () => {
+    process.env.AI_CLAUDE_BUDGETS = "bo@example.com:2, ana@example.com:1";
+    process.env.AI_CLAUDE_BIGGER_SHARE_EMAILS = "cy@example.com";
+    process.env.AI_CLAUDE_MONTHLY_USD = "30"; // $1 a day for the whole site
+    await saveAiBudget("owner", "ana@example.com", 0.5);
+    await askClaude({ system: "s", messages: hi, userId: "ana" });
+    const board = await listAiBudgets("owner");
+    expect(board.siteDailyUsd).toBe(1);
+    expect(board.usualUsd).toBe(0.1);
+    expect(board.people).toEqual([
+      { email: "ana@example.com", dailyUsd: 0.5, source: "page", allowedUsd: 0.5, spentTodayUsd: 0.01, account: "proven" },
+      { email: "bo@example.com", dailyUsd: 2, source: "setting", allowedUsd: 1, spentTodayUsd: 0, account: "none" },
+      { email: "cy@example.com", dailyUsd: 4, source: "list", allowedUsd: 1, spentTodayUsd: 0, account: "none" },
+    ]);
+  });
+
+  it("falls back to the setting once the page's budget is removed", async () => {
+    process.env.AI_CLAUDE_BUDGETS = "ana@example.com:0.2";
+    await saveAiBudget("owner", "ana@example.com", 0);
+    expect(await callsUntilRefused("ana")).toBe(0);
+    const board = await removeAiBudget("owner", "ANA@example.com");
+    if (!board) throw new Error("the board did not come back");
+    expect(board.people.find((row) => row.email === "ana@example.com")?.source).toBe("setting");
+    expect(await callsUntilRefused("ana")).toBe(25);
+  });
+
+  it("refuses an address or amount it can't use", async () => {
+    await expect(saveAiBudget("owner", "not an email", 5)).rejects.toThrow(/email/);
+    await expect(saveAiBudget("owner", "ana@example.com", -1)).rejects.toThrow(/between/);
+    await expect(saveAiBudget("owner", "ana@example.com", Number.NaN)).rejects.toThrow(/between/);
+    expect((await listAiBudgets("owner")).people.filter((row) => row.source === "page")).toEqual([]);
+  });
+
+  it("lets an admin vouch for a password account, so its budget counts", async () => {
+    const sql = await getSql();
+    await sql`insert into "user" ("id", "name", "email", "emailVerified") values ('chey', 'chey', 'chey@example.com', false)`;
+    await saveAiBudget("owner", "chey@example.com", 0.2);
+    expect((await listAiBudgets("owner")).people.find((row) => row.email === "chey@example.com")?.account).toBe("unproven");
+    // Unproven, so only the usual share.
+    expect(await callsUntilRefused("chey")).toBe(13);
+
+    await expect(vouchForEmail("ana", "chey@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
+    const board = await vouchForEmail("owner", "CHEY@example.com");
+    if (!board) throw new Error("the board did not come back");
+    expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
+    // The rest of her $0.20: 25 calls in all.
+    expect(await callsUntilRefused("chey")).toBe(12);
+  });
+});

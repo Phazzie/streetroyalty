@@ -130,3 +130,25 @@ export const ADDRESS = {
   "Postal code": "11201",
   Country: "US",
 };
+
+/** The one shop admin the preview server knows (STUDIO_ADMIN_EMAILS in playwright.config.ts). */
+const SHOP_EMAIL = "shop-e2e@example.com";
+
+/**
+ * Signs in as the one shop account the preview server knows, making it the first time.
+ * Both screen sizes and any retry share the server, so the account may already exist.
+ */
+export async function signInAsShop(page: Page): Promise<void> {
+  const origin = new URL(test.info().project.use.baseURL ?? "http://127.0.0.1:8081").origin;
+  const headers = { origin, "content-type": "application/json" };
+  const account = { email: SHOP_EMAIL, password: "correct horse battery" };
+  await expect(async () => {
+    const made = await page.request.post("/api/auth/sign-up/email", {
+      headers,
+      data: { ...account, name: "shop" },
+    });
+    if (made.ok()) return;
+    const back = await page.request.post("/api/auth/sign-in/email", { headers, data: account });
+    expect(back.ok(), `sign-in answered ${back.status()}`).toBe(true);
+  }).toPass({ timeout: 50_000, intervals: [3000] });
+}

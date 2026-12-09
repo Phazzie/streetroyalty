@@ -23,6 +23,11 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "user_id: text",
     "window_key: text",
   ],
+  "ai_budgets": [
+    "email: text",
+    "micro_usd: bigint",
+    "updated_at: timestamp with time zone",
+  ],
   "ai_spend": [
     "calls: integer",
     "day: text",
@@ -34,6 +39,11 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "count: integer",
     "day: text",
     "kind: text",
+  ],
+  "app_secrets": [
+    "name: text",
+    "updated_at: timestamp with time zone",
+    "value: text",
   ],
   "battle_votes": [
     "created_at: timestamp with time zone",

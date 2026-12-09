@@ -1,30 +1,9 @@
 import { createHmac } from "node:crypto";
-import type { Page } from "@playwright/test";
-import { ADDRESS, expect, publishTee, signUp, test, writesData } from "./fixtures";
+import { ADDRESS, expect, publishTee, signInAsShop, signUp, test, writesData } from "./fixtures";
 
 /** The preview server's Printful webhook secret, from playwright.config.ts. */
 const PRINTFUL_SECRET = "printful-e2e";
-const SHOP_EMAIL = "shop-e2e@example.com";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-
-/**
- * Signs in as the one shop account the preview server knows, making it the first time.
- * Both screen sizes and any retry share the server, so the account may already exist.
- */
-async function signInAsShop(page: Page): Promise<void> {
-  const origin = new URL(test.info().project.use.baseURL ?? "http://127.0.0.1:8081").origin;
-  const headers = { origin, "content-type": "application/json" };
-  const account = { email: SHOP_EMAIL, password: "correct horse battery" };
-  await expect(async () => {
-    const made = await page.request.post("/api/auth/sign-up/email", {
-      headers,
-      data: { ...account, name: "shop" },
-    });
-    if (made.ok()) return;
-    const back = await page.request.post("/api/auth/sign-in/email", { headers, data: account });
-    expect(back.ok(), `sign-in answered ${back.status()}`).toBe(true);
-  }).toPass({ timeout: 50_000, intervals: [3000] });
-}
 
 test.describe("a paid order that fails at the printer", () => {
   writesData();

@@ -3,7 +3,7 @@ import { FineSection, HelpPage } from "@/components/help/help-page";
 import { getShopContact } from "@/lib/help/contact";
 
 export const Route = createFileRoute("/contact")({
-  head: () => ({ meta: [{ title: "Contact · Street Royalty" }] }),
+  head: () => ({ meta: [{ title: "Contact · Chey Society" }] }),
   loader: () => getShopContact(),
   component: ContactPage,
 });

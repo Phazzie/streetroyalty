@@ -19,7 +19,7 @@ export const Route = createFileRoute("/pieces")({
   },
   head: () => ({
     meta: [
-      { title: "All pieces · Street Royalty" },
+      { title: "All pieces · Chey Society" },
       { name: "description", content: "Every piece the studio prints, with the spots you can design on, colours, sizes and price." },
     ],
   }),
