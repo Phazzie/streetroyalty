@@ -38,19 +38,37 @@ export function AiBudgetsBoard() {
     else setSaid((cause instanceof Error && cause.message) || "That didn't work. Try again.");
   }, []);
 
+  const userId = user?.id ?? null;
   useEffect(() => {
     if (isPending) return;
-    if (!user) {
-      setPhase({ name: "closed" });
-      return;
-    }
+    // A different person (or nobody) is looking now: nothing of the last board stays up.
+    setPhase(userId ? { name: "loading" } : { name: "closed" });
+    setSaid("");
+    if (!userId) return;
+    let current = true;
     aiBudgets()
-      .then((board) => setPhase({ name: "open", board }))
+      .then((board) => {
+        if (current) setPhase({ name: "open", board });
+      })
       .catch((cause: unknown) => {
+        if (!current) return;
         if (shutOut(cause)) setPhase({ name: "closed" });
         else setPhase({ name: "error", message: (cause instanceof Error && cause.message) || "The budgets did not load." });
       });
-  }, [isPending, user]);
+    return () => {
+      current = false;
+    };
+  }, [isPending, userId]);
+
+  /** Shows the board a change sent back, or keeps the old one when only the re-read failed. */
+  function after(board: AiBudgetBoard | null, done: string) {
+    if (board) {
+      setPhase({ name: "open", board });
+      setSaid(done);
+    } else {
+      setSaid(`${done} The list didn't refresh; reload the page to see it.`);
+    }
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -58,8 +76,7 @@ export function AiBudgetsBoard() {
     setSaid("");
     try {
       const board = await setAiBudget({ data: { email, dailyUsd: Number(amount) } });
-      setPhase({ name: "open", board });
-      setSaid(`Saved ${dollars(Number(amount))} a day for ${email.trim().toLowerCase()}.`);
+      after(board, `Saved ${dollars(Number(amount))} a day for ${email.trim().toLowerCase()}.`);
       setEmail("");
       setAmount("");
     } catch (cause) {
@@ -74,8 +91,7 @@ export function AiBudgetsBoard() {
     setSaid("");
     try {
       const board = await clearAiBudget({ data: { email: row.email } });
-      setPhase({ name: "open", board });
-      setSaid(`Took away the budget set here for ${row.email}.`);
+      after(board, `Took away the budget set here for ${row.email}.`);
     } catch (cause) {
       fail(cause);
     } finally {
@@ -88,8 +104,7 @@ export function AiBudgetsBoard() {
     setSaid("");
     try {
       const board = await vouchAiBudget({ data: { email: row.email } });
-      setPhase({ name: "open", board });
-      setSaid(`${row.email} is marked as theirs. Their budget counts from their next request.`);
+      after(board, `${row.email} is marked as theirs. Their budget counts from their next request.`);
     } catch (cause) {
       fail(cause);
     } finally {
@@ -131,7 +146,7 @@ export function AiBudgetsBoard() {
             required
             min={0}
             max={10000}
-            step="0.5"
+            step="any"
             inputMode="decimal"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}

@@ -48,6 +48,18 @@ describe("the AI budgets page", () => {
     expect(await callsUntilRefused("ana")).toBe(25);
   });
 
+  it("stops Claude rather than guess when the saved budgets can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await saveAiBudget("owner", "ana@example.com", 0);
+    const sql = await getSql();
+    await sql`alter table ai_budgets rename to ai_budgets_away`;
+    try {
+      expect(await askClaude({ system: "s", messages: hi, userId: "ana" })).toBeNull();
+    } finally {
+      await sql`alter table ai_budgets_away rename to ai_budgets`;
+    }
+  });
+
   it("lists every named budget with where it came from and what it allows", async () => {
     process.env.AI_CLAUDE_BUDGETS = "bo@example.com:2, ana@example.com:1";
     process.env.AI_CLAUDE_BIGGER_SHARE_EMAILS = "cy@example.com";
@@ -69,6 +81,7 @@ describe("the AI budgets page", () => {
     await saveAiBudget("owner", "ana@example.com", 0);
     expect(await callsUntilRefused("ana")).toBe(0);
     const board = await removeAiBudget("owner", "ANA@example.com");
+    if (!board) throw new Error("the board did not come back");
     expect(board.people.find((row) => row.email === "ana@example.com")?.source).toBe("setting");
     expect(await callsUntilRefused("ana")).toBe(25);
   });
@@ -90,6 +103,7 @@ describe("the AI budgets page", () => {
 
     await expect(vouchForEmail("ana", "chey@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
     const board = await vouchForEmail("owner", "CHEY@example.com");
+    if (!board) throw new Error("the board did not come back");
     expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
     // The rest of her $0.20: 25 calls in all.
     expect(await callsUntilRefused("chey")).toBe(12);

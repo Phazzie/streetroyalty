@@ -113,7 +113,13 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   const who = meterPerson(usageDay(now), ask.userId);
   if (!who) return null;
   const email = await accountEmail(ask.userId);
-  const share = { who, capMicro: personCapForEmail(email, process.env, await savedBudgetFor(email)) };
+  // A budget that can't be read stops the call (Grok answers instead) rather than guessing.
+  const saved = await savedBudgetFor(email).catch((error: unknown) => {
+    console.error("ai budget read", error);
+    return null;
+  });
+  if (!saved) return null;
+  const share = { who, capMicro: personCapForEmail(email, process.env, saved) };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.

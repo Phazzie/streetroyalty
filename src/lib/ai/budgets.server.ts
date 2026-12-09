@@ -20,19 +20,27 @@ const CLAUDE_PROVIDER = "claude";
 
 /**
  * The budget saved on the AI budgets page for one email, as a map namedBudgetFor reads.
- * Empty when there is none or the table can't be read: the person then falls back to the
- * setting or the usual share, and the site cap still holds.
+ * Empty when there is none. Throws when the table can't be read, so a saved limit (even $0)
+ * is never skipped by falling back to a bigger setting.
  */
 export async function savedBudgetFor(email: string | null | undefined): Promise<PersonBudgets> {
   const address = budgetEmail(email);
   if (!address) return new Map();
+  const sql = await getSql();
+  const rows = await sql<{ micro_usd: string | number }>`select micro_usd from ai_budgets where email = ${address}`;
+  return rows[0] ? new Map([[address, Number(rows[0].micro_usd)]]) : new Map();
+}
+
+/**
+ * The board after a change that has already been written. If only the re-read fails, the
+ * change still stands, so the page is told "saved, refresh to see it" rather than "failed".
+ */
+async function boardAfterChange(userId: string): Promise<AiBudgetBoard | null> {
   try {
-    const sql = await getSql();
-    const rows = await sql<{ micro_usd: string | number }>`select micro_usd from ai_budgets where email = ${address}`;
-    return rows[0] ? new Map([[address, Number(rows[0].micro_usd)]]) : new Map();
+    return await listAiBudgets(userId);
   } catch (error) {
-    console.error("ai budget read", error);
-    return new Map();
+    console.error("ai budget board after change", error);
+    return null;
   }
 }
 
@@ -103,7 +111,7 @@ export async function listAiBudgets(userId: string, now = new Date()): Promise<A
 }
 
 /** Sets one person's daily Claude budget from the page. */
-export async function saveAiBudget(userId: string, email: string, dailyUsd: number): Promise<AiBudgetBoard> {
+export async function saveAiBudget(userId: string, email: string, dailyUsd: number): Promise<AiBudgetBoard | null> {
   await assertRunsShop(userId);
   const address = budgetEmail(email);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
@@ -116,15 +124,15 @@ export async function saveAiBudget(userId: string, email: string, dailyUsd: numb
     insert into ai_budgets (email, micro_usd) values (${address}, ${micro})
     on conflict (email) do update set micro_usd = excluded.micro_usd, updated_at = now()
   `;
-  return listAiBudgets(userId);
+  return boardAfterChange(userId);
 }
 
 /** Takes a page budget away. A budget in the AI_CLAUDE_BUDGETS setting then applies again. */
-export async function removeAiBudget(userId: string, email: string): Promise<AiBudgetBoard> {
+export async function removeAiBudget(userId: string, email: string): Promise<AiBudgetBoard | null> {
   await assertRunsShop(userId);
   const sql = await getSql();
   await sql`delete from ai_budgets where email = ${budgetEmail(email)}`;
-  return listAiBudgets(userId);
+  return boardAfterChange(userId);
 }
 
 /**
@@ -132,7 +140,7 @@ export async function removeAiBudget(userId: string, email: string): Promise<AiB
  * proves the email the way a confirmation email would. For someone who signed up with a
  * password before the site could send mail. Only an account that already exists is touched.
  */
-export async function vouchForEmail(userId: string, email: string): Promise<AiBudgetBoard> {
+export async function vouchForEmail(userId: string, email: string): Promise<AiBudgetBoard | null> {
   await assertRunsShop(userId);
   const address = budgetEmail(email);
   const sql = await getSql();
@@ -142,5 +150,5 @@ export async function vouchForEmail(userId: string, email: string): Promise<AiBu
     returning id
   `;
   console.info("ai budget vouched", { accounts: rows.length });
-  return listAiBudgets(userId);
+  return boardAfterChange(userId);
 }

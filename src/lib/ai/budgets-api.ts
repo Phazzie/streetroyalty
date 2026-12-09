@@ -12,7 +12,8 @@ export const setAiBudget = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { email?: string; dailyUsd?: number }) => ({
     email: String(input?.email ?? ""),
-    dailyUsd: Number(input?.dailyUsd),
+    // Only a real number: Number(null) and Number("") are 0, which would switch Claude off.
+    dailyUsd: typeof input?.dailyUsd === "number" ? input.dailyUsd : Number.NaN,
   }))
   .handler(async ({ data, context }) => {
     const { saveAiBudget } = await import("./budgets.server.ts");
