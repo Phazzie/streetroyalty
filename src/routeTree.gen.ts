@@ -46,6 +46,7 @@ import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
+import { Route as ApiHealthClaudeRouteImport } from './routes/api/health/claude'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
@@ -235,6 +236,11 @@ const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   path: '/api/dev/seed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHealthClaudeRoute = ApiHealthClaudeRouteImport.update({
+  id: '/api/health/claude',
+  path: '/api/health/claude',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPrintFilesIdRoute = ApiPrintFilesIdRouteImport.update({
   id: '/api/print-files/$id',
   path: '/api/print-files/$id',
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -330,6 +337,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -373,6 +381,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
+  '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -417,6 +426,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -458,6 +468,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -500,6 +511,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/dev/seed'
+    | '/api/health/claude'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -540,6 +552,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
+  ApiHealthClaudeRoute: typeof ApiHealthClaudeRoute
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
@@ -806,6 +819,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDevSeedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health/claude': {
+      id: '/api/health/claude'
+      path: '/api/health/claude'
+      fullPath: '/api/health/claude'
+      preLoaderRoute: typeof ApiHealthClaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/print-files/$id': {
       id: '/api/print-files/$id'
       path: '/api/print-files/$id'
@@ -889,6 +909,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
+  ApiHealthClaudeRoute: ApiHealthClaudeRoute,
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,

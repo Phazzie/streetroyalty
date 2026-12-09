@@ -280,6 +280,12 @@ export const auth = betterAuth({
   // every other device out) for at most this long.
   session: { cookieCache: { enabled: true, maxAge: 60 } },
 
+  // Reading your own session is not something to ration: a 429 there makes a signed-in
+  // person look signed out (the shop board then shows its "shop only" note). Where no
+  // client IP reaches the server, every visitor shares one bucket of 100 per 10 seconds,
+  // which a few busy pages use up. Sign-in, sign-up and reset keep their limits.
+  rateLimit: { customRules: { "/get-session": false } },
+
   // Local email/password — toggled only via `./email-password` (not a plugin).
   // Confirmation and reset switch on with mail (see account-mail.server.ts).
   ...(emailAndPasswordEnabled ? { emailAndPassword: emailAndPasswordOptions() } : {}),

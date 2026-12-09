@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-start/server", async () => {
 const AMBIENT = [
   "XAI_API_KEY",
   "ANTHROPIC_API_KEY",
+  "ANTHROPIC_WORKSPACE_ID",
   "AI_CLAUDE_MONTHLY_USD",
   "AI_CLAUDE_PERSON_DAILY_USD",
   "AI_CLAUDE_BIGGER_SHARE_EMAILS",
@@ -59,6 +60,8 @@ const AMBIENT = [
 /** Module-level caches the app keeps on globalThis so they survive hot reloads. */
 const CACHES = [
   "__srAiUsage__",
+  "__srClaudeKeyCheck",
+  "__srClaudeKeyCheckRunning",
   "__srSandboxOrders",
   "__srSandboxSeq",
   "__srStripeTax",
