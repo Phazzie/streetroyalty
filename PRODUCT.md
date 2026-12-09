@@ -62,7 +62,10 @@ who do not dress by anybody's rules. **(derived wording)**
 
 ## Brand Commitments
 
-- Name: Street Royalty. Mark: a crown, drawn in code (`src/components/site/shell.tsx`).
+- Name: Chey Society (renamed from Street Royalty by the owner, December 2026). Mark: the
+  CHY wordmark, C and H in lipstick red with an eye for the Y (`public/chey/`). The old
+  crown is being retired in favour of the eye. Colours: black, red, bone, steel grey.
+- Same app, same studio and rack: the rename changes the name and look, not the product.
 - It has to be uniquely the founder's. **Open decision:** his taste has not been captured
   yet. He needs to be asked.
 - The colour-blocked sweatsuits in the site's pictures are the first pieces he wants made
