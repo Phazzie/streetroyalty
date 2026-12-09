@@ -1,10 +1,6 @@
 import { garmentMockupSvg } from "../gfx/garments/index.ts";
 import { luminance } from "../color.ts";
-import { getTemplate } from "../garments/panels.ts";
-import { renderGarmentSvg } from "../garments/render.ts";
 import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
-import { AOP_DPI, aopOnSale } from "./aop-printful.ts";
-import { aopFieldsFor, bindingsFor, printfulFactsForTemplate } from "./garment-map.ts";
 import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { shapeForGroup } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, sizeCode } from "./house-blanks.ts";
@@ -34,16 +30,6 @@ type SandboxOrder = {
   confirmed: boolean;
 };
 
-const CHEST: PrintArea[] = [{ placement: "front", widthIn: 4, heightIn: 3, dpi: AOP_DPI }];
-
-const APPAREL_SIZES = [
-  { code: "s", name: "S" },
-  { code: "m", name: "M" },
-  { code: "l", name: "L" },
-  { code: "xl", name: "XL" },
-  { code: "2xl", name: "2XL" },
-];
-
 /** Variant ids use the codes, never the labels a buyer sees. */
 export function sandboxVariantId(productId: string, colorCode: string, sizeCode: string): string {
   return `${productId}-${colorCode}-${sizeCode}`;
@@ -70,7 +56,7 @@ type Blank = {
   }[];
   sizes: BlankSize[];
   wholesaleCents: number;
-  shape: "tee" | "hoodie" | "hat" | "crew" | "tote" | "joggers" | "aop";
+  shape: "tee" | "hoodie" | "hat" | "crew" | "tote" | "joggers";
 };
 
 /** The regular pieces: the same Printful products, colours and sizes the live shop sells. */
@@ -105,34 +91,7 @@ function houseBlanks(): Blank[] {
   }));
 }
 
-const BLANKS: Blank[] = [...houseBlanks(), ...aopBlanks()];
-
-function aopBlanks(): Blank[] {
-  return bindingsFor("sandbox")
-    .filter((binding) => getTemplate(binding.templateId))
-    .map((binding) => {
-    const template = getTemplate(binding.templateId);
-    const facts = printfulFactsForTemplate(binding.templateId);
-    if (!template || !facts || !binding.productId) {
-      throw new Error(`Sandbox has no all-over template for ${binding.templateId}.`);
-    }
-    return {
-      id: binding.productId,
-      name: template.name,
-      type: template.kind,
-      description: `${facts.material.line} Matched to Printful ${facts.catalogProductId}, ${facts.name}. Panel colors are the print, not a dyed blank. Printful's template pixel sizes are not confirmed yet.`,
-      technique: "sublimation",
-      techniqueTitle: "Sublimation",
-      brand: "Chey Society",
-      placements: [{ placement: "front", title: "Chest logo", extraCents: 0 }],
-      areas: CHEST,
-      colors: [{ code: "printed", name: "Printed", hex: "#c4a6e0" }],
-      sizes: APPAREL_SIZES,
-      wholesaleCents: facts.startingPriceCents,
-      shape: "aop",
-    };
-  });
-}
+const BLANKS: Blank[] = houseBlanks();
 
 function sizePremium(size: string): number {
   if (size === "XL") return 200;
@@ -191,7 +150,6 @@ function toProduct(blank: Blank, markup: number, withVariants: boolean): Catalog
     colors: blank.colors.map((color) => ({ code: color.code, name: color.name, hex: color.hex })),
     sizes: blank.sizes.map((size) => size.name),
     variants: withVariants ? variantsFor(blank, markup) : [],
-    ...aopFieldsFor("sandbox", blank.id),
   };
 }
 
@@ -311,9 +269,6 @@ function mockupShape(blank: Blank): string {
 }
 
 function blankImage(blank: Blank): string {
-  // An all-over blank is its panels; the house colorway shows what the garment is.
-  const templateId = aopTemplateOf(blank.id);
-  if (templateId) return renderGarmentSvg({ templateId });
   return garmentMockupSvg({
     shape: mockupShape(blank),
     colorHex: blank.colors[0]?.hex ?? "#141414",
@@ -332,11 +287,6 @@ function blankImage(blank: Blank): string {
       },
     ],
   });
-}
-
-function aopTemplateOf(productId: string): string | undefined {
-  const linked = aopFieldsFor("sandbox", productId);
-  return linked.construction === "aop" ? linked.aopTemplateId : undefined;
 }
 
 function findBlank(productId: string): Blank {
@@ -399,10 +349,7 @@ export function createSandboxProvider(
     async listProducts(input) {
       const offset = input?.offset ?? 0;
       const limit = input?.limit ?? 24;
-      // An off-sale all-over blank still loads by id, for designs and orders made before.
-      const products = BLANKS.filter((blank) => aopOnSale() || blank.shape !== "aop").map((blank) =>
-        toProduct(blank, markup, false),
-      );
+      const products = BLANKS.map((blank) => toProduct(blank, markup, false));
       return {
         products: products.slice(offset, offset + limit),
         total: products.length,
@@ -441,20 +388,16 @@ export function createSandboxProvider(
       findVariant(blank, input.variantId, markup);
       const allowed = blank.placements.some((placement) => placement.placement === input.placement);
       if (!allowed) throw new PodError(`${blank.name} has no ${input.placement} placement`, 400);
-      const label = input.layers.find((layer) => layer.type === "text")?.text;
-      const templateId = aopTemplateOf(blank.id);
       return {
         id: nextId(),
         status: "completed",
-        mockupUrl: templateId
-          ? renderGarmentSvg({ templateId, garment: input.garment, label })
-          : garmentMockupSvg({
-              shape: mockupShape(blank),
-              colorHex: input.colorHex,
-              placement: input.placement,
-              layers: input.layers,
-              printArea: input.printArea,
-            }),
+        mockupUrl: garmentMockupSvg({
+          shape: mockupShape(blank),
+          colorHex: input.colorHex,
+          placement: input.placement,
+          layers: input.layers,
+          printArea: input.printArea,
+        }),
       };
     },
     async getMockup(taskId) {

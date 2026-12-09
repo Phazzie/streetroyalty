@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogProduct, PrintArea } from "@/lib/pod/types";
 import { getCatalogProduct, listCatalog } from "@/lib/studio/api";
 import {
@@ -8,15 +8,12 @@ import {
   sizesInColor,
   type CatalogCard,
 } from "@/lib/studio/blanks";
-import { defaultGarment, type GarmentDesign } from "@/lib/studio/garments";
-import { garmentInk, restoreInk, restoreNote, swapForAllOver, swapNote, type InkSwap } from "@/lib/studio/ink";
 import { studioErrorText } from "@/lib/studio/notes";
 import type { DesignState } from "@/components/studio/use-design";
 
 /**
- * The blank under the design: the catalog, the picked blank, its colour and size, and
- * the panels of an all-over piece. Changing blank keeps the spot when the new blank
- * has it, and swaps lime ink that would vanish on an all-over body.
+ * The blank under the design: the catalog, the picked blank, its colour and size.
+ * Changing blank keeps the spot when the new blank has it.
  */
 export function useBlank({
   designId,
@@ -30,13 +27,13 @@ export function useBlank({
   design: DesignState;
   onNote: (text: string) => void;
 }) {
-  const { placement, setPlacement, layers, setLayers, pick, setPick } = design;
+  const { setPlacement, placement, pick, setPick } = design;
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
   // The full detail of the picked blank. The pick itself lives with the design, so undo
   // can bring it back; this follows it.
   const [product, setProduct] = useState<CatalogProduct | null>(null);
   const details = useRef(new Map<string, CatalogProduct>());
-  const { variantId, garment } = pick;
+  const { variantId } = pick;
 
   const loadDetail = useCallback(async (productId: string): Promise<CatalogProduct> => {
     const known = details.current.get(productId);
@@ -50,15 +47,6 @@ export function useBlank({
   // is never recorded as a new edit (which would wipe the redo steps).
   const setVariantId = useCallback(
     (id: string) => setPick((now) => (now.variantId === id ? now : { ...now, variantId: id })),
-    [setPick],
-  );
-
-  const setGarment = useCallback(
-    (next: SetStateAction<GarmentDesign | null>) =>
-      setPick((now) => {
-        const garment = typeof next === "function" ? next(now.garment) : next;
-        return garment === now.garment ? now : { ...now, garment };
-      }),
     [setPick],
   );
 
@@ -121,7 +109,6 @@ export function useBlank({
         name: product.name,
         type: product.type,
         ...(product.imageUrl ? { imageUrl: product.imageUrl } : {}),
-        ...(product.construction ? { construction: product.construction } : {}),
       },
       ...catalog,
     ];
@@ -132,57 +119,7 @@ export function useBlank({
   const sizes = sizesInColor(product, variant);
   const area: PrintArea = useMemo(() => printAreaFor(variant, placement), [placement, variant]);
   const areaFor = (key: string): PrintArea => printAreaFor(variant, key);
-  const aop = product?.construction === "aop" && Boolean(product.aopTemplateId);
   const placementTitle = product?.placements.find((item) => item.placement === placement)?.title ?? "Front";
-
-  /* ------------------------------------------------- all-over ink swap */
-
-  // Lime the studio swapped so it reads on an all-over body, kept so the maker's own ink
-  // comes back. It lives in the pick, so undo and redo bring it back with the layers it
-  // describes: following a blank through history then finds nothing left to swap.
-  const setInkSwap = useCallback(
-    (inkSwap: InkSwap | null) => setPick((now) => (now.inkSwap === inkSwap ? now : { ...now, inkSwap })),
-    [setPick],
-  );
-  // A saved piece opens on its own blank in the ink it was saved in.
-  const opening = useRef(Boolean(designId));
-  const latest = useRef({ layers, garment, inkSwap: pick.inkSwap });
-  latest.current = { layers, garment, inkSwap: pick.inkSwap };
-  const productId = product?.id;
-  const aopTemplateId = product?.aopTemplateId;
-
-  useEffect(() => {
-    if (!productId) return;
-    const opened = opening.current;
-    opening.current = false;
-    if (!aopTemplateId) {
-      const swap = latest.current.inkSwap;
-      if (!swap) return;
-      setInkSwap(null);
-      const back = restoreInk(latest.current.layers, swap);
-      if (back.restored > 0) {
-        setLayers(back.layers);
-        note.current(restoreNote(back.restored));
-      }
-      return;
-    }
-    const current = latest.current.garment;
-    const next = current?.templateId === aopTemplateId ? current : defaultGarment(aopTemplateId);
-    setGarment((now) => (now?.templateId === aopTemplateId ? now : next));
-    // Already on an all-over blank: the swap, if any, was made and told when the piece arrived.
-    if (latest.current.inkSwap) return;
-    if (opened) {
-      setInkSwap({});
-      return;
-    }
-    const moved = swapForAllOver(latest.current.layers, garmentInk(next));
-    setInkSwap(moved.swap);
-    const count = Object.keys(moved.swap).length;
-    if (count > 0) {
-      setLayers(moved.layers);
-      note.current(swapNote(count));
-    }
-  }, [productId, aopTemplateId, setGarment, setInkSwap, setLayers]);
 
   return {
     catalog: offered,
@@ -195,10 +132,7 @@ export function useBlank({
     sizes,
     area,
     areaFor,
-    aop,
     placementTitle,
-    garment,
-    setGarment,
   };
 }
 

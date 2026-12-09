@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { areaSeams } from "@/lib/gfx/garments/seams";
 import { designIssues, issuesVerdict, type SpotToCheck } from "@/lib/studio/design-check";
-import { printGround } from "@/lib/studio/ink";
 import { effectiveDpi, type ImageFacts } from "@/lib/studio/preflight";
 import type { PrintedSpot } from "@/lib/studio/print-spots";
 import type { BlankState } from "@/components/studio/use-blank";
@@ -21,7 +20,7 @@ export function usePrintCheck({
   spots: PrintedSpot[];
 }) {
   const { layers, active, placement } = design;
-  const { area, aop, product, variant, garment, areaFor } = blank;
+  const { area, product, variant, areaFor } = blank;
   const [printOverride, setPrintOverride] = useState(false);
   const [imageFacts, setImageFacts] = useState<ImageFacts[]>([]);
 
@@ -57,17 +56,12 @@ export function usePrintCheck({
 
   const factsFor = (id: string) => imageFacts.find((item) => item.layerId === id);
 
-  // The print check measures ink against the garment actually selected, never one left over from an all-over visit.
-  const groundHex = printGround({
-    aopTemplateId: aop ? product?.aopTemplateId : null,
-    garment,
-    variantHex: variant?.colorHex,
-  });
+  // The print check measures ink against the colour of the selected blank.
+  const groundHex = variant?.colorHex || "#141414";
   const shape = product?.type ?? "";
   const toCheck = useMemo((): SpotToCheck[] => {
     const title = (key: string) => product?.placements.find((item) => item.placement === key)?.title ?? key;
-    // An all-over piece prints from its panels; the check covers the logo layers on screen.
-    const list = aop || spots.length === 0 ? [{ placement, layers }] : spots;
+    const list = spots.length === 0 ? [{ placement, layers }] : spots;
     return list.map((spot) => {
       const spotArea = spot.placement === placement ? area : areaFor(spot.placement);
       return {
@@ -75,16 +69,14 @@ export function usePrintCheck({
         title: title(spot.placement),
         layers: spot.layers,
         area: spotArea,
-        seams: aop
-          ? []
-          : areaSeams({
-              shape,
-              placement: spot.placement,
-              printArea: { widthIn: spotArea.widthIn, heightIn: spotArea.heightIn },
-            }),
+        seams: areaSeams({
+          shape,
+          placement: spot.placement,
+          printArea: { widthIn: spotArea.widthIn, heightIn: spotArea.heightIn },
+        }),
       };
     });
-  }, [aop, area, areaFor, layers, placement, product?.placements, shape, spots]);
+  }, [area, areaFor, layers, placement, product?.placements, shape, spots]);
   const issues = useMemo(
     () => designIssues({ spots: toCheck, garmentHex: groundHex, images: imageFacts, shape }),
     [groundHex, imageFacts, shape, toCheck],

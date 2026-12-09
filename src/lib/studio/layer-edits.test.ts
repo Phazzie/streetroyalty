@@ -109,10 +109,9 @@ describe("the spots that print", () => {
     expect(printedSpots(null, "front", [text("a")], {})).toEqual([]);
   });
 
-  it("prices the extra spots, and nothing on an all-over piece", () => {
+  it("prices the extra spots", () => {
     const spots = printedSpots(product, "front", [text("f")], { back: [text("b")], sleeve: [text("s")] });
-    expect(extraSpotCents(product, spots, false, "extraRetailCents")).toBe(2000);
-    expect(extraSpotCents(product, spots, false, "extraWholesaleCents")).toBe(990);
-    expect(extraSpotCents(product, spots, true, "extraRetailCents")).toBe(0);
+    expect(extraSpotCents(product, spots, "extraRetailCents")).toBe(2000);
+    expect(extraSpotCents(product, spots, "extraWholesaleCents")).toBe(990);
   });
 });

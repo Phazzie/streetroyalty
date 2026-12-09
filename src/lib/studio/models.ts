@@ -1,5 +1,4 @@
 import type { DesignLayer } from "../pod/types.ts";
-import type { Colorway, GarmentDesign } from "./garments.ts";
 
 export type StudioConfig = {
   podMode: "live" | "sandbox";
@@ -46,10 +45,6 @@ export type ShopPiece = DesignSummary & {
   sizes: { variantId: string; label: string; retailCents: number; makingCents: number | null }[];
   /** Whose store it sells in, and the site's cut today, for "where the money goes". */
   store: { kind: "house" | "designer"; houseBps: number };
-  colorways: Colorway[];
-  activeColorwayId: string | null;
-  materialNote: string | null;
-  construction: "aop" | "placement";
 };
 
 /** One printed spot of a regular piece: its own art and its own print file. */
@@ -65,7 +60,6 @@ export type DesignRecord = DesignSummary & {
   /** Every spot with art, the first one being `placement` / `layers` / `printFileId`. */
   spots: DesignSpot[];
   printFileId: string | null;
-  garment: GarmentDesign | null;
 };
 
 export type CollectionRecord = {

@@ -43,20 +43,14 @@ export function usableImage(value: unknown): value is string {
 export function tryOnWords(piece: TryOnPiece, hasReference: boolean): string {
   const kind = pieceKind(piece.productType);
   const tone = plain(piece.colorName, "black");
-  // An all-over piece comes in one colour, "Printed": its colours are the print itself.
-  const allOver = tone === "printed";
   const spot = printSpot(kind, piece.placement);
   const rest = outfitRest(kind);
   if (kind.wear === "unknown") {
     return hasReference
-      ? `the exact ${allOver ? "all-over printed" : tone} piece shown in the clothing reference, worn or carried the way it is made to be, with the same print in the same place ${spot}, same colours and same size, ${rest}`
-      : `a plain ${allOver ? "" : `${tone} `}piece of clothing with no print, ${rest}`;
+      ? `the exact ${tone} piece shown in the clothing reference, worn or carried the way it is made to be, with the same print in the same place ${spot}, same colours and same size, ${rest}`
+      : `a plain ${tone} piece of clothing with no print, ${rest}`;
   }
-  if (!hasReference)
-    return `${named(kind, allOver ? "plain" : `plain ${tone}`)} with no print, ${rest}`;
-  if (allOver) {
-    return `the exact all-over printed ${kind.noun} shown in the clothing reference${howWorn(kind)}, every panel in the same colours, the same print in the same place, ${rest}`;
-  }
+  if (!hasReference) return `${named(kind, `plain ${tone}`)} with no print, ${rest}`;
   if (kind.wear === "head") {
     return `the exact ${tone} ${kind.noun} shown in the clothing reference, with the same graphic ${spot}, ${rest}`;
   }

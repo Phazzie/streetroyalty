@@ -1,12 +1,9 @@
 /**
  * Template id ↔ printer catalog id. The studio, the cart, sets and the rack
- * speak template ids (`aop-hoodie`). Sandbox product ids stay equal to those
- * template ids so designs, sets and cart lines saved under migrations 0005
- * and 0013 still load. Printful product ids are the catalog numbers (388,
- * 400, 801). The regular pieces bind to the real Printful products listed in
+ * speak template ids (`tee-heavy`). Sandbox product ids stay equal to those
+ * template ids. The pieces bind to the real Printful products listed in
  * `house-blanks.ts`.
  */
-import { PRINTFUL_AOP, type AopPrintfulProduct } from "./aop-printful.ts";
 import { HOUSE_BLANKS, HOUSE_BLANK_IDS, houseVariantIds } from "./house-blanks.ts";
 
 export type PrinterId = "sandbox" | "printful";
@@ -27,14 +24,6 @@ export type GarmentBinding = {
 /** Placement blanks the sandbox sells. Not all-over garments. Each is a real Printful product. */
 export const SANDBOX_PLACEMENT_PRODUCT_IDS: readonly string[] = HOUSE_BLANK_IDS;
 
-const TEMPLATE_ORDER = ["aop-hoodie", "aop-joggers", "aop-track-jacket"] as const;
-
-const PRINTFUL_KEY = {
-  "aop-hoodie": "hoodie",
-  "aop-joggers": "joggers",
-  "aop-track-jacket": "jacket",
-} as const satisfies Record<(typeof TEMPLATE_ORDER)[number], keyof typeof PRINTFUL_AOP>;
-
 /** Turns a printer's variant list into strings. Empty and null both mean unknown. */
 export function normalizeVariantIds(
   ids: readonly (string | number)[] | null,
@@ -42,16 +31,6 @@ export function normalizeVariantIds(
   if (ids == null) return null;
   if (ids.length === 0) return null;
   return ids.map((id) => String(id));
-}
-
-function printfulBinding(templateId: (typeof TEMPLATE_ORDER)[number]): GarmentBinding {
-  const facts = PRINTFUL_AOP[PRINTFUL_KEY[templateId]];
-  return {
-    templateId,
-    provider: "printful",
-    productId: String(facts.catalogProductId),
-    variantIds: normalizeVariantIds(facts.catalogVariantIds),
-  };
 }
 
 function placementBindings(): GarmentBinding[] {
@@ -72,18 +51,7 @@ function placementBindings(): GarmentBinding[] {
   ]);
 }
 
-export const GARMENT_BINDINGS: readonly GarmentBinding[] = [
-  ...TEMPLATE_ORDER.map((templateId): GarmentBinding => ({
-    templateId,
-    provider: "sandbox",
-    // Same string as the template id on purpose. Saved product_id columns use it.
-    productId: templateId,
-    // Sandbox variants are `${productId}-{colorCode}-{sizeCode}`, resolved by prefix.
-    variantIds: null,
-  })),
-  ...TEMPLATE_ORDER.map(printfulBinding),
-  ...placementBindings(),
-];
+export const GARMENT_BINDINGS: readonly GarmentBinding[] = placementBindings();
 
 export function bindingsFor(
   provider: PrinterId,
@@ -143,11 +111,6 @@ export function templateForVariant(
   return matches[0]?.templateId ?? null;
 }
 
-export function printfulFactsForTemplate(templateId: string): AopPrintfulProduct | null {
-  const key = PRINTFUL_KEY[templateId as keyof typeof PRINTFUL_KEY];
-  return key ? PRINTFUL_AOP[key] : null;
-}
-
 export function isSandboxPlacementProduct(productId: string): boolean {
   return SANDBOX_PLACEMENT_PRODUCT_IDS.includes(productId);
 }
@@ -163,7 +126,7 @@ function techniqueKey(value: string): string {
 
 /**
  * A Printful product is a placement blank only when its catalog techniques say
- * so. A mapped all-over id is never one. An id with no technique list is not
+ * so. An all-over technique never is. An id with no technique list is not
  * one either: a bare number used to count as a tee.
  */
 export function isPrintfulPlacementProduct(
@@ -176,22 +139,4 @@ export function isPrintfulPlacementProduct(
   if (keys.length === 0) return false;
   if (keys.some((key) => ALLOVER_TECHNIQUES.has(key))) return false;
   return keys.every((key) => PLACEMENT_TECHNIQUES.has(key));
-}
-
-export type AopCatalogFields =
-  | { construction: "placement" }
-  | { construction: "aop"; aopTemplateId: string; materialNote: string };
-
-/** What a catalog product should carry so the panel editor can attach. */
-export function aopFieldsFor(provider: PrinterId, productId: string): AopCatalogFields {
-  const templateId = templateForProduct(provider, productId);
-  const facts = templateId ? printfulFactsForTemplate(templateId) : null;
-  // A placement blank is in the binding table too. Only an all-over template
-  // with Printful facts is cut-and-sew.
-  if (!templateId || !facts) return { construction: "placement" };
-  return {
-    construction: "aop",
-    aopTemplateId: templateId,
-    materialNote: facts.material.line,
-  };
 }
