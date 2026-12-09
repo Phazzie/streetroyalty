@@ -3,8 +3,6 @@
  * reads. Pure, and shared by the studio's "On a person" and the rack's fitting room, so a
  * paid picture is never spent on the wrong garment.
  */
-import { colorName } from "../say/colors.ts";
-import { resolveGarment, type GarmentDesign, type Paint } from "../studio/garments.ts";
 
 export type Wear = "top" | "legs" | "head" | "carried" | "unknown";
 
@@ -139,60 +137,4 @@ export function placementWords(input: {
     return `the exact ${tone} piece from the clothing reference, worn or carried the way it is made to be, with the same graphic ${spot}, ${rest}`;
   }
   return `${named(piece, tone)}${howWorn(piece)}, printed with the exact graphic from the clothing reference ${spot}, same colours, same size and same placement, ${rest}`;
-}
-
-function paintWords(paint: Paint): string {
-  if (paint.type === "solid") return colorName(paint.hex);
-  if (paint.type === "pattern") {
-    const pattern = paint.pattern === "checker" ? "check" : "stripe";
-    return `${colorName(paint.hex)} and ${colorName(paint.accent)} ${pattern}`;
-  }
-  return "printed art";
-}
-
-/** "Left sleeve" and "Right sleeve" are the sleeves; "Body front" and "Body back" are the body. */
-function panelNouns(title: string): string[] {
-  const lower = title.toLowerCase();
-  if (/^body (front|back)$/.test(lower)) return ["body"];
-  // "Seat and back" is two places, said apart so the list still reads.
-  if (lower.includes(" and ")) return lower.split(" and ");
-  const pair = /^(left|right) (.+)$/.exec(lower);
-  if (!pair) return [lower];
-  const noun = pair[2] ?? lower;
-  return [/(s|ing)$/.test(noun) ? noun : `${noun}s`];
-}
-
-function list(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-/**
- * Every panel of an all-over piece in the colours of its active colourway, front and back,
- * grouped by colour: "lavender hood, sleeves and body; bone side panels and pocket".
- */
-export function panelColorWords(garment: GarmentDesign): string {
-  const groups = new Map<string, string[]>();
-  for (const face of ["front", "back"] as const) {
-    for (const { panel, paint } of resolveGarment(garment, face).panels) {
-      const colour = paintWords(paint);
-      const nouns = groups.get(colour) ?? [];
-      for (const noun of panelNouns(panel.title)) if (!nouns.includes(noun)) nouns.push(noun);
-      groups.set(colour, nouns);
-    }
-  }
-  return [...groups.entries()].map(([colour, nouns]) => `${colour} ${list(nouns)}`).join("; ");
-}
-
-/** The studio's words for an all-over piece, read beside a picture of the whole garment. */
-export function allOverWords(input: {
-  productType: string;
-  productName?: string;
-  garment: GarmentDesign;
-}): string {
-  const piece = pieceKind(input.productType, input.productName);
-  const noun = piece.wear === "unknown" ? "garment" : piece.noun;
-  const what = named({ ...piece, noun: `all-over printed ${noun}` }, "");
-  const rest = outfitRest(piece);
-  return `${what}${howWorn(piece)}, made exactly like the clothing reference, which shows its front and back: ${panelColorWords(input.garment)}. Same panels, same colours, same small logo in the same spot, ${rest}`;
 }

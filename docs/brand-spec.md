@@ -1,6 +1,6 @@
 # Brand spec: makers launch clothing brands
 
-Last updated: Nov 19, 2026 · Task C9 in `AGENT-TALK.md` (coordinator, 20:55 UTC)
+Last updated: Nov 19, 2026. All-over pieces were taken off the shop on Nov 26, 2026, and their code was removed on Dec 9, 2026.
 
 The product is **anyone can design clothing and launch a whole clothing brand**. The lilac
 tracksuit is the first test. This spec defines what a brand is, how designs, sets and collections
@@ -81,8 +81,7 @@ export type BrandKit = {
   A scheduled drop shows a countdown on the storefront and opens for sale at `drop_at`.
 - **Sets sell as one look.** A hoodie + joggers set is one product card and one "add the set"
   button. The rule from the owner applies: **sets only in XS–3XL**, single pieces in every size.
-- Nothing in a drop is buyable until the piece itself is orderable. For all-over pieces that
-  means the garment rebuild, then the physical sample approved (see `AGENT-TALK.md`).
+- Nothing in a drop is buyable until the piece itself is orderable.
 
 ## 5. The storefront
 

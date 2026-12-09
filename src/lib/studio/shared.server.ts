@@ -4,7 +4,7 @@ import { type Sql } from "../db.ts";
 import { getPodProvider, readPaymentsMode, readPodMode, readMarkup } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { printFileAuthorized, printSigningSecret, signedPrintFileUrl } from "../pod/print-access.ts";
-import { activePrinter, catalogIdFor, parseStoredGarment, resolveTemplateId } from "./garments.ts";
+import { activePrinter, catalogIdFor, resolveTemplateId } from "./garment-bridge.ts";
 import { parseLayers } from "./validate.ts";
 import type { DesignRecord, DesignSpot, DesignSummary, StudioConfig } from "./models.ts";
 
@@ -149,7 +149,6 @@ export function record(row: DesignRow): DesignRecord {
     spots: designSpots(row),
     layers: parseLayers(JSON.parse(row.layers_json)),
     printFileId: row.print_file_id,
-    garment: parseStoredGarment(row.garment_json),
   };
 }
 
@@ -206,8 +205,6 @@ export async function loadCatalog(offset: number, limit: number) {
       imageUrl: product.imageUrl,
       placements: product.placements,
       colors: product.colors,
-      construction: product.construction ?? "placement",
-      materialNote: product.materialNote,
     })),
     total: page.total,
     offset: page.offset,

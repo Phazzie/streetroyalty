@@ -109,6 +109,15 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         expect(await harness.store.claimForPrint("ord-1")).toBe(false);
       });
 
+      it("still lets a stale claim be taken over after the tax is written", async () => {
+        await harness.seed(order("awaiting_payment"));
+        expect(await harness.store.claimForPrint("ord-1")).toBe(true);
+        await harness.ageClaim("ord-1");
+        // Every paid retry writes the tax first. That must not make a dead claim look fresh.
+        await harness.store.recordTax("ord-1", 278);
+        expect(await harness.store.claimForPrint("ord-1")).toBe(true);
+      });
+
       it("opens again after a refused print, so a retry can claim it", async () => {
         await harness.seed(order("awaiting_payment"));
         await harness.store.claimForPrint("ord-1");

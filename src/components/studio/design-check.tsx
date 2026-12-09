@@ -91,7 +91,7 @@ export function PublishAnyway({ studio }: { studio: Studio }) {
 export function LookOverButton({ studio, className }: { studio: Studio; className?: string }) {
   const ai = useAiPrompt();
   const look = studio.lookOver;
-  if (ai.signedOut || !look.offered) return null;
+  if (ai.signedOut) return null;
   const empty = studio.check.spotsChecked.every((spot) => spot.layers.length === 0);
   return (
     <div className={className}>

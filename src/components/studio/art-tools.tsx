@@ -15,11 +15,8 @@ import {
   type Pixels,
 } from "@/lib/gfx/effects";
 import { generateLook } from "@/lib/lab-api";
-import type { GarmentDesign } from "@/lib/studio/garments";
 import { tryOnFaces } from "@/lib/tryon/faces";
-import { allOverSheet } from "@/lib/tryon/flat";
-import { allOverWords, placementWords } from "@/lib/tryon/garment";
-import { mockupReference } from "@/lib/tryon/reference";
+import { placementWords } from "@/lib/tryon/garment";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { makePrintArt } from "@/lib/studio/print-art";
 
@@ -233,11 +230,7 @@ export function ArtEffects({
   );
 }
 
-/**
- * The picture and the words the picture maker gets for a piece. A placement piece is its print
- * on the blank's colour; an all-over piece is the whole garment, front and back, in its colourway.
- * Null when the all-over picture could not be drawn, so nothing is spent on a wrong one.
- */
+/** The picture and the words the picture maker gets for a piece: its print on the blank's colour. */
 async function clothing(input: {
   print: string;
   colorHex: string;
@@ -245,13 +238,7 @@ async function clothing(input: {
   productType: string;
   productName?: string;
   placement: string;
-  garment?: GarmentDesign | null;
-}): Promise<{ reference: string; spoken: string } | null> {
-  if (input.garment) {
-    const reference = await mockupReference(allOverSheet(input.garment, input.print));
-    if (!reference) return null;
-    return { reference, spoken: allOverWords({ ...input, garment: input.garment }) };
-  }
+}): Promise<{ reference: string; spoken: string }> {
   return {
     reference: await garmentPreview(input.print, input.colorHex),
     spoken: placementWords(input),
@@ -267,7 +254,6 @@ export function WornPreview({
   productType,
   productName,
   placement,
-  garment,
   onNote,
 }: {
   ready: boolean;
@@ -277,8 +263,6 @@ export function WornPreview({
   productType: string;
   productName?: string;
   placement: string;
-  /** The all-over garment, when the piece is one. The picture maker then sees all of it. */
-  garment?: GarmentDesign | null;
   onNote: (text: string) => void;
 }) {
   const [image, setImage] = useState("");
@@ -301,12 +285,7 @@ export function WornPreview({
           productType,
           productName,
           placement,
-          garment,
         });
-        if (!piece) {
-          onNote("The whole garment could not be drawn for the model. Nothing was spent.");
-          return;
-        }
         const result = await generateLook({
           data: {
             mode: "look",
