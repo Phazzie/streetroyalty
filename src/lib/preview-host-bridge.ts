@@ -6,10 +6,8 @@
  */
 
 import { z } from "zod";
+import { CONNECTOR_TOKEN_READY_EVENT } from "./app-data/types";
 import { resolveParentEmbedderOrigin } from "./preview-embedder-origin";
-
-/** Told to the page when the preview host hands over a connector token. */
-const CONNECTOR_TOKEN_READY_EVENT = "grok:connector-token-ready";
 
 export {
   isGrokEmbedderOrigin,
