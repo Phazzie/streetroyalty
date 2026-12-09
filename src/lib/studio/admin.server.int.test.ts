@@ -43,6 +43,16 @@ describe("who runs the shop", () => {
     expect(await runsShop("google")).toBe(true);
   });
 
+  it("is not an unconfirmed account that no identity provider vouches for", async () => {
+    await person("bare", { verified: false, providers: [] });
+    expect(await runsShop("bare")).toBe(false);
+  });
+
+  it("is the owner who added Google to a password account", async () => {
+    await person("both", { verified: false, providers: ["credential", "grok-google"] });
+    expect(await runsShop("both")).toBe(true);
+  });
+
   it("is never someone whose email is not on the list", async () => {
     await person("other", {
       verified: true,

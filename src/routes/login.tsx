@@ -79,6 +79,8 @@ function LoginPage() {
                         return;
                       }
                       setSent(`If there's an account for ${email.trim()}, a link to pick a new password is on its way. It works for one hour.`);
+                    } catch {
+                      setError("That did not go through. Check your connection and try again.");
                     } finally {
                       setBusy(false);
                     }

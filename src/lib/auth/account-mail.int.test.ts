@@ -24,6 +24,8 @@ async function freshAuth() {
   vi.resetModules();
   vi.stubEnv("RESEND_API_KEY", "re_test");
   vi.stubEnv("EMAIL_FROM", "Shop <shop@example.com>");
+  // The kill switch is off here whatever the shell running the tests says.
+  vi.stubEnv("EMAIL_VERIFICATION", "");
   return (await import("./server.ts")).auth;
 }
 
@@ -60,14 +62,25 @@ describe("accounts once mail is on", () => {
     ).rejects.toMatchObject({ body: { code: "EMAIL_NOT_VERIFIED" } });
     expect(outbox).toHaveLength(2);
 
+    // Tapping the link signs them in: the answer carries a session cookie that works.
     const confirmed = await auth.handler(new Request(linkIn(outbox[1]), { headers }));
     expect(confirmed.status).toBe(302);
+    const cookie = confirmed.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+    expect(cookie).toContain("session_token=");
+    const session = await auth.api.getSession({
+      headers: new Headers({ origin: ORIGIN, cookie }),
+    });
+    expect(session?.user.email).toBe("dee@example.com");
+    expect(session?.user.emailVerified).toBe(true);
+
     const signedIn = await auth.api.signInEmail({
       body: { email: "dee@example.com", password: PASSWORD },
       headers,
     });
     expect(signedIn.token).toBeTruthy();
-    expect(signedIn.user.emailVerified).toBe(true);
   });
 
   it("resets a forgotten password by emailed link, and the old one stops working", async () => {
@@ -80,15 +93,16 @@ describe("accounts once mail is on", () => {
     await auth.handler(new Request(linkIn(outbox[0]), { headers }));
     outbox.length = 0;
 
-    await auth.api.requestPasswordReset({
+    const known = await auth.api.requestPasswordReset({
       body: { email: "dee@example.com", redirectTo: "/reset-password" },
       headers,
     });
     // Nobody learns whether an address has an account: an unknown one gets the same answer and no mail.
-    await auth.api.requestPasswordReset({
+    const unknown = await auth.api.requestPasswordReset({
       body: { email: "nobody@example.com", redirectTo: "/reset-password" },
       headers,
     });
+    expect(unknown).toEqual(known);
     expect(outbox.map((mail) => [mail.to, mail.subject])).toEqual([
       ["dee@example.com", "Reset your password"],
     ]);

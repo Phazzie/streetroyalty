@@ -66,6 +66,8 @@ function ResetPasswordPage() {
                     return;
                   }
                   setDone(true);
+                } catch {
+                  setError("That did not go through. Check your connection and try again.");
                 } finally {
                   setBusy(false);
                 }
