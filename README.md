@@ -114,9 +114,7 @@ Orders are created with v2 `POST /v2/orders`, which leaves them in `draft`. `POS
 
 - **Vercel**, on every push. `vercel.json` makes `npm run ci` the build command, so a failed lint, type, or test stops the deploy and shows as a failed Vercel check on the pull request. The install asks for the dev tools by name (`--include=dev`), because lint needs them and npm leaves them out when a host sets `NODE_ENV=production`.
 - **Bitbucket Pipelines** (`bitbucket-pipelines.yml`), once the Bitbucket mirror is being pushed and Pipelines is switched on there. Neither is done yet. It is set to run on `main` and on pull requests, because the free plan has 50 build minutes a month.
-- **Depot on Origin**, described below.
-
-GitHub Actions is not used. Since 12 November every run on this repository has ended in about two seconds with no runner assigned and no log, which is what GitHub does when it will not start jobs for an account. Once that is cleared in the account's billing settings, the old workflow can come back from `git show df37b18:.github/workflows/ci.yml`.
+- **GitHub Actions**, for the browser checks, described below. (Depot on Origin is no longer used.)
 
 On a build host the tests never see the real database. `scripts/ci.sh` clears `DATABASE_URL` for the test step, so the integration tests use the in-memory one, and the build step after it still gets the real one for migrations.
 
@@ -146,9 +144,13 @@ Shared pieces live in `src/test/`: the database and request helpers, a stand-in 
 
 Coverage floors are in `vitest.config.ts`: 90% of lines and 85% of branches on printing, payments, the studio's server code and the AI caps, and 50% overall.
 
-Origin runs the checks through Depot. `.depot/workflows/ci.yml` has four jobs: `verify` (`npm run ci`), `postgres` (the integration tests on Postgres 16), `e2e` (Chromium), and the Grok review. Connect the Depot app from the Origin codebase Apps page, then put `XAI_API_KEY` in Depot if you want the review job. That job skips when the key is missing. It comments on the Origin pull request when `PR_NUMBER` is set and the Origin CLI is signed in, and otherwise leaves the review in the log.
+Where the checks run:
 
-`.depot/workflows/live.yml` runs the live checks and mutation testing nightly and on demand, never on a pull request. It reads `XAI_API_KEY`, `STRIPE_TEST_SECRET_KEY`, `PRINTFUL_API_KEY` and `PRINTFUL_STORE_ID` from Depot's secrets and skips any service whose key is missing. Stripe is only ever called with a test key.
+- Vercel runs `npm run ci` (lint, types, unit and integration tests with coverage, build) on every deploy, and a failure stops the deploy.
+- `.github/workflows/browser-checks.yml` runs `npm run test:browser` and `npm run e2e` against a fresh build on every pull request and every push to `main`.
+- `.github/workflows/live-site-check.yml` runs the same journeys against the live site, read only, after each production deploy of `main`, every morning at 13:00 UTC, and on demand from the Actions tab.
+
+`.depot/workflows/` is from before the move to GitHub Actions and nothing runs it. Its nightly `live.yml` (`npm run test:live` with real keys) has no replacement yet.
 
 ## Develop
 
