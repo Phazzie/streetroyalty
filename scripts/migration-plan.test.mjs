@@ -80,6 +80,7 @@ test("app migrations are applied from the top-level directory and the auth sourc
     { name: "0023_clean_results.sql", path: "0023_clean_results.sql" },
     { name: "0024_listing.sql", path: "0024_listing.sql" },
     { name: "0025_stores.sql", path: "0025_stores.sql" },
+    { name: "0027_take_down_dec4_test_pieces.sql", path: "0027_take_down_dec4_test_pieces.sql" },
   ]);
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });
