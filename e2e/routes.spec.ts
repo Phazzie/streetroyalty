@@ -16,6 +16,7 @@ const ROUTES: [path: string, heading: string][] = [
   ["/me", "Your name on the rack"],
   ["/go-live", "Go live"],
   ["/reports", "The report queue"],
+  ["/reset-password", "New password"],
   ["/shop-orders", "The print rail"],
 ];
 
