@@ -1,5 +1,5 @@
 import type { PaymentsMode, PodMode } from "../pod/types.ts";
-import { readStudioAccess } from "../studio/orders.server.ts";
+import { printfulWebhookSecret, readStudioAccess } from "../studio/orders.server.ts";
 import { readStudioConfig } from "../studio/shared.server.ts";
 import { switchboard, type Switchboard } from "./switchboard.ts";
 
@@ -17,7 +17,12 @@ export type BoardView =
 export async function readBoard(userId: string | null): Promise<BoardView> {
   if (userId) {
     const access = await readStudioAccess(userId);
-    if (access.admin) return { view: "admin", board: switchboard(process.env) };
+    if (access.admin) {
+      // A Printful key saved by Connect webhooks counts the same as one set in Vercel.
+      const saved = await printfulWebhookSecret().catch(() => "");
+      const env = saved ? { ...process.env, PRINTFUL_WEBHOOK_SECRET: saved } : process.env;
+      return { view: "admin", board: switchboard(env) };
+    }
   }
   const config = readStudioConfig();
   return {
