@@ -61,6 +61,7 @@ const AMBIENT = [
 const CACHES = [
   "__srAiUsage__",
   "__srClaudeKeyCheck",
+  "__srClaudeKeyCheckRunning",
   "__srSandboxOrders",
   "__srSandboxSeq",
   "__srStripeTax",

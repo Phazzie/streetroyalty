@@ -162,22 +162,34 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
 
 export type ClaudeKeyCheck =
   | { claude: "missing" }
-  | { claude: "ok" }
+  | { claude: "ok"; model: string }
   | { claude: "rejected"; status: number; reason: string }
-  | { claude: "unreachable" };
+  | { claude: "unreachable"; status?: number };
 
 /**
- * Whether Anthropic accepts the key, by listing one model: a free call that spends no
- * tokens. The reason is Anthropic's own error message, which never contains the key.
+ * Statuses that say this key (or its workspace, or its access to the model) is wrong, so
+ * waiting will not fix it. A 429 or a 5xx says Anthropic is busy or down, not that the key
+ * is bad, and is reported as unreachable.
+ */
+const REFUSED = new Set([400, 401, 403, 404]);
+
+/**
+ * Whether Anthropic lets this key use the model the shop asks for, by counting the tokens
+ * of a one-word message: a free call that writes nothing and spends nothing. The reason is
+ * Anthropic's own error message, which never contains the key.
  */
 export async function checkClaudeKey(): Promise<ClaudeKeyCheck> {
   const apiKey = key();
   if (!apiKey) return { claude: "missing" };
   try {
-    await client(apiKey).models.list({ limit: 1 }, { timeout: 10_000 });
-    return { claude: "ok" };
+    await client(apiKey).messages.countTokens(
+      { model: CLAUDE_MODEL, messages: [{ role: "user", content: "hi" }] },
+      { timeout: 10_000, maxRetries: 0 },
+    );
+    return { claude: "ok", model: CLAUDE_MODEL };
   } catch (error) {
     if (error instanceof Anthropic.APIError && typeof error.status === "number") {
+      if (!REFUSED.has(error.status)) return { claude: "unreachable", status: error.status };
       const body = error.error as { error?: { message?: unknown } } | undefined;
       const message = typeof body?.error?.message === "string" ? body.error.message : error.message;
       return { claude: "rejected", status: error.status, reason: message.slice(0, 300) };

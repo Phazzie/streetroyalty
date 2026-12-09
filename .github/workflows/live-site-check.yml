@@ -57,9 +57,10 @@ jobs:
       - name: The site answers
         run: curl --fail --silent --show-error --max-time 30 --retry 5 --retry-delay 10 --retry-all-errors -o /dev/null "$E2E_BASE_URL/"
       - name: The Claude key works
-        # A free call (it lists one model). Fails only when Anthropic refuses the key; no key at all is a choice.
+        # A free call (it counts the tokens of one word on the shop's model). Fails only when
+        # Anthropic refuses the key; no key is a choice, and Anthropic being busy or down is not the key's fault.
         run: |
-          answer=$(curl --fail --silent --show-error --max-time 30 "$E2E_BASE_URL/api/health/claude")
+          answer=$(curl --fail --silent --show-error --max-time 30 --retry 5 --retry-delay 10 --retry-all-errors "$E2E_BASE_URL/api/health/claude")
           echo "$answer"
           if echo "$answer" | grep -q '"claude":"rejected"'; then exit 1; fi
       - name: Walk the live site, on a phone and a laptop
