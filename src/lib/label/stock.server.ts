@@ -34,7 +34,8 @@ function pickVariant(product: CatalogProduct, piece: LaunchPiece): CatalogVarian
   const ofColor = product.variants.filter(
     (variant) =>
       variant.retailCents != null &&
-      (variant.colorCode === piece.color || variant.color.toLowerCase() === colorName.toLowerCase()),
+      (variant.colorCode === piece.color ||
+        variant.color.toLowerCase() === colorName.toLowerCase()),
   );
   const variant =
     ofColor.find((item) => item.size === "M") ??
@@ -59,8 +60,11 @@ async function ensureMaker(key: MakerKey) {
     on conflict do nothing
   `;
   // The handle has to be the label's own. If someone else holds it, stock nothing under it.
-  const owner = await sql<{ user_id: string }>`select user_id from profiles where handle = ${maker.handle}`;
-  if (owner[0]?.user_id !== maker.id) throw new Error(`The handle ${maker.handle} belongs to someone else.`);
+  const owner = await sql<{
+    user_id: string;
+  }>`select user_id from profiles where handle = ${maker.handle}`;
+  if (owner[0]?.user_id !== maker.id)
+    throw new Error(`The handle ${maker.handle} belongs to someone else.`);
 }
 
 /** Makes and publishes one launch piece, through the same save and publish a maker uses. */
@@ -132,10 +136,11 @@ export async function stockLabel(
   pieces: readonly LaunchPiece[] = ALL_LAUNCH_PIECES,
 ): Promise<{ made: string[]; failed: string[] }> {
   const sql = await getSql();
-  // A claim with no design after 10 minutes is from a server that stopped mid-piece. Free it.
+  // A claim with no design after 30 minutes is from a server that stopped mid-piece. Free it.
+  // If that server was only slow, it checks its claim before keeping what it made (below).
   await sql`
     delete from label_stock
-    where design_id is null and created_at < now() - interval '10 minutes'
+    where design_id is null and created_at < now() - interval '30 minutes'
   `;
   const done = await sql<{ piece_key: string }>`select piece_key from label_stock`;
   const have = new Set(done.map((row) => row.piece_key));
@@ -165,7 +170,16 @@ export async function stockLabel(
     if (!claimed[0]) continue;
     try {
       const id = await makeLaunchPiece(piece);
-      await sql`update label_stock set design_id = ${id} where piece_key = ${piece.key}`;
+      const kept = await sql<{ piece_key: string }>`
+        update label_stock set design_id = ${id}
+        where piece_key = ${piece.key} and design_id is null
+        returning piece_key
+      `;
+      if (!kept[0]) {
+        // Our claim went stale and another server made this piece. Take ours back off the rack.
+        await sql`delete from designs where id = ${id} and user_id = ${pieceMaker(piece).id}`;
+        continue;
+      }
       made.push(piece.key);
     } catch (error) {
       await sql`delete from label_stock where piece_key = ${piece.key}`;
@@ -177,17 +191,39 @@ export async function stockLabel(
 }
 
 let stocking: Promise<unknown> | null = null;
+let retryAfter = 0;
+/** A piece that failed is tried again after this long, not on every page view. */
+const RETRY_MS = 5 * 60 * 1000;
+/** A page waits at most this long for stocking, then shows what is already there. */
+const WAIT_MS = 8000;
 
 /** Once per server: stock the rack, and never let a failure here break the page asking. */
 export function ensureLabelStock(): Promise<unknown> {
   // Tests empty the tables before each one and count what they put there themselves.
   if (process.env.VITEST && process.env.SR_LABEL_STOCK !== "1") return Promise.resolve();
-  stocking ??= stockLabel().catch((error) => {
-    console.warn("[label] stocking the rack failed:", error);
+  if (stocking && retryAfter && Date.now() > retryAfter) stocking = null;
+  if (!stocking) {
+    retryAfter = 0;
+    stocking = stockLabel().then(
+      (result) => {
+        if (result.failed.length > 0) retryAfter = Date.now() + RETRY_MS;
+      },
+      (error) => {
+        retryAfter = Date.now() + RETRY_MS;
+        console.warn("[label] stocking the rack failed:", error);
+      },
+    );
+  }
+  const run = stocking;
+  // Stocking keeps going in the background; the page only waits a short while for it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise((resolve) => {
+    timer = setTimeout(resolve, WAIT_MS);
   });
-  return stocking;
+  return Promise.race([run, wait]).finally(() => clearTimeout(timer));
 }
 
 export function resetLabelStockForTests() {
   stocking = null;
+  retryAfter = 0;
 }

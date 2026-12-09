@@ -108,7 +108,7 @@ describe("the label's launch pieces", () => {
 
   it("frees a claim left behind by a server that stopped mid-piece", async () => {
     const sql = await getSql();
-    await sql`insert into label_stock (piece_key, created_at) values (${CHEY_PIECES[1]!.key}, now() - interval '11 minutes')`;
+    await sql`insert into label_stock (piece_key, created_at) values (${CHEY_PIECES[1]!.key}, now() - interval '31 minutes')`;
     await sql`insert into label_stock (piece_key) values (${CHEY_PIECES[2]!.key})`;
     const result = await stockLabel([CHEY_PIECES[1]!, CHEY_PIECES[2]!]);
     expect(result.made).toEqual([CHEY_PIECES[1]!.key]);

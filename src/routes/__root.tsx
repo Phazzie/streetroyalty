@@ -12,7 +12,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: APP_NAME },
       { name: "theme-color", content: "#0b0614" },
-      { name: "apple-mobile-web-app-title", content: "Royalty" },
+      { name: "apple-mobile-web-app-title", content: "Chey" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

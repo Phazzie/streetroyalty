@@ -89,30 +89,17 @@
   inset: 0;
   background:
     linear-gradient(180deg, transparent 55%, var(--chey-night) 100%),
-    radial-gradient(120% 80% at 100% 30%, color-mix(in srgb, var(--chey-red) 45%, transparent), transparent 60%);
+    radial-gradient(
+      120% 80% at 100% 30%,
+      color-mix(in srgb, var(--chey-red) 45%, transparent),
+      transparent 60%
+    );
   mix-blend-mode: normal;
   animation: chey-breathe 6s ease-in-out infinite;
 }
 @keyframes chey-breathe {
   50% {
     opacity: 0.7;
-  }
-}
-
-/* The eye blinks now and then. */
-.chey-lid {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: chey-blink 7s infinite;
-}
-@keyframes chey-blink {
-  0%,
-  94%,
-  100% {
-    transform: scaleY(1);
-  }
-  96% {
-    transform: scaleY(0.08);
   }
 }
 
@@ -186,7 +173,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chey-lid,
   .chey-photo::after,
   .chey-window,
   .chey-window.flicker,
