@@ -184,8 +184,13 @@ export async function stockLabel(
       `;
       if (!kept[0]) {
         // Our claim went stale and another server made this piece. Take ours back off the rack.
+        // Only a copy nobody recorded: another run may have adopted this very design.
         if (!earlier[0])
-          await sql`delete from designs where id = ${id} and user_id = ${pieceMaker(piece).id}`;
+          await sql`
+            delete from designs
+            where id = ${id} and user_id = ${pieceMaker(piece).id}
+              and not exists (select 1 from label_stock where design_id = ${id})
+          `;
         continue;
       }
       made.push(piece.key);
