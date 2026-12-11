@@ -474,7 +474,8 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     store: {
       kind: storeKindFor(row.user_id),
       houseBps: readStoreSettings().houseBps,
-      brand: await brandForMaker(row.user_id).catch(() => null),
+      // No catch: a tag that falls back to the site's name would misbrand a designer's piece.
+      brand: await brandForMaker(row.user_id),
     },
   };
 }
