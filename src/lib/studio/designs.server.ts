@@ -34,6 +34,7 @@ import type { DesignSpot } from "./models.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
+import { brandForMaker } from "../brand/brand.server.ts";
 import {
   assertMayOpenStore,
   ensureStore,
@@ -470,7 +471,12 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     variantId: madeIn,
     placements: designSpots(row).map((spot) => spot.placement),
     sizes,
-    store: { kind: storeKindFor(row.user_id), houseBps: readStoreSettings().houseBps },
+    store: {
+      kind: storeKindFor(row.user_id),
+      houseBps: readStoreSettings().houseBps,
+      // No catch: a tag that falls back to the site's name would misbrand a designer's piece.
+      brand: await brandForMaker(row.user_id),
+    },
   };
 }
 

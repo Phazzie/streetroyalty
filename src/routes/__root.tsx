@@ -2,17 +2,16 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
-
-const APP_NAME = "Chey Society";
+import { PLATFORM } from "@/lib/brand/platform";
 
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: APP_NAME },
-      { name: "theme-color", content: "#0b0614" },
-      { name: "apple-mobile-web-app-title", content: "Chey" },
+      { title: PLATFORM.name },
+      { name: "theme-color", content: PLATFORM.themeColor },
+      { name: "apple-mobile-web-app-title", content: PLATFORM.shortName },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

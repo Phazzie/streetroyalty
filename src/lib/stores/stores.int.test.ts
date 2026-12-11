@@ -30,6 +30,26 @@ afterEach(() => {
 });
 
 describe("a designer's store", () => {
+  it("puts the designer's own name and logo on the piece, not the site's", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const sql = await getSql();
+    const logo = "data:image/png;base64,iVBORw0KGgo=";
+    await sql`
+      update stores set look_json = ${JSON.stringify({ accent: "#ffb020", logo })}
+      where id = ${storeIdFor("ada")}
+    `;
+    await sql`
+      insert into profiles (user_id, handle, display_name) values ('ada', 'ada', 'Moth & Rust')
+      on conflict (user_id) do update set display_name = excluded.display_name
+    `;
+    const shown = await getShopDesign(piece.slug);
+    expect(shown.store.brand).toEqual({ name: "Moth & Rust", mark: logo, accent: "#ffb020" });
+
+    // A rename after the store opened shows on the next tag, as it does on the store page.
+    await sql`update profiles set display_name = 'Moth and Rust' where user_id = 'ada'`;
+    expect((await getShopDesign(piece.slug)).store.brand?.name).toBe("Moth and Rust");
+  });
+
   it("opens the first time they publish, and the piece belongs to it", async () => {
     const piece = await seedDesign("ada", { published: true });
     const sql = await getSql();

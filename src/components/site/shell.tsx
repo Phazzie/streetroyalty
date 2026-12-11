@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Menu, ShoppingBag, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { PLATFORM } from "@/lib/brand/platform";
 
 /** The big doors. The phone menu shows them large. */
 const NAV = [
@@ -34,7 +35,7 @@ export function Wordmark({ className }: { className?: string }) {
     <Link
       to="/"
       className={cn("flex items-center gap-2.5 text-fg", className)}
-      aria-label="Chey Society, home"
+      aria-label={`${PLATFORM.name}, home`}
     >
       <CheyWordmark className="text-[1.7rem]" />
     </Link>
@@ -193,7 +194,7 @@ export function SiteFooter() {
       <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
         <div>
           <Wordmark />
-          <p className="mt-4 max-w-xs text-muted">Black. Red. Made when you order it.</p>
+          <p className="mt-4 max-w-xs text-muted">{PLATFORM.tagline}</p>
         </div>
         <FooterColumn
           title="Wear"
@@ -232,7 +233,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-line">
         <p className="mx-auto w-full max-w-7xl px-4 py-5 text-sm text-subtle sm:px-6">
-          Chey Society. Previews are generated. Pieces are made to order.
+          {PLATFORM.name}. Previews are generated. Pieces are made to order.
         </p>
       </div>
     </footer>

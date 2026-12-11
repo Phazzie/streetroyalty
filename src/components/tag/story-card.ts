@@ -1,9 +1,13 @@
 import { encodeQr, loadImage, qrSvg, svgDataUrl } from "@/lib/qr";
+import type { PieceBrand } from "@/lib/brand/brand";
+import { PLATFORM } from "@/lib/brand/platform";
+import { contrastRatio } from "@/lib/contrast";
 import { CROWN_PATH } from "@/lib/qr/mark";
 
 /**
  * The story card: a 1080 by 1920 picture for posting, drawn on a canvas in the browser.
- * The piece's mockup, its name, who made it, and the crown tag hanging off the frame.
+ * The piece's mockup, its name, who made it, and the tag hanging off the frame. The
+ * masthead carries the piece's own brand: its mark, its name and its accent colour.
  */
 
 export const STORY = { width: 1080, height: 1920 } as const;
@@ -14,12 +18,14 @@ export type StoryInput = {
   detail: string;
   mockupUrl: string | null;
   url: string;
+  /** Left out, the card carries the site's own name and mark. */
+  brand?: PieceBrand | null;
 };
 
 const NIGHT = "#0a0a0b";
 const CREAM = "#f5ebdd";
 const INK = "#17101f";
-const PINK = "#e0182d";
+const RED = "#e0182d";
 const MUTED = "#d8d2ca";
 const DISPLAY = '"Archivo", "Arial Narrow", sans-serif';
 const LABEL = '"Archivo Black", "Arial Black", sans-serif';
@@ -110,6 +116,16 @@ function trueSize(picture: HTMLImageElement, url: string): { width: number; heig
   return { width: picture.naturalWidth, height: picture.naturalHeight };
 }
 
+/** The brand's mark, or null when it has none or it won't load. Same-site paths and data URLs only. */
+async function brandMark(url: string | null): Promise<HTMLImageElement | null> {
+  if (!url || !(url.startsWith("/") || url.startsWith("data:image/"))) return null;
+  try {
+    return await loadImage(url);
+  } catch {
+    return null;
+  }
+}
+
 async function mockup(url: string | null): Promise<HTMLImageElement | null> {
   if (!url) return null;
   try {
@@ -134,11 +150,16 @@ export async function drawStoryCard(
   if (!context) throw new Error("This browser cannot draw the card.");
 
   const matrix = encodeQr(input.url);
-  const [picture, code] = await Promise.all([
+  const brandName = input.brand?.name ?? PLATFORM.name;
+  const accent = input.brand?.accent ?? RED;
+  // Type printed on the accent: night or cream, whichever reads better on it.
+  const onAccent = contrastRatio(NIGHT, accent) >= contrastRatio(CREAM, accent) ? NIGHT : CREAM;
+  const [picture, code, mark] = await Promise.all([
     mockup(input.mockupUrl),
     loadImage(
       svgDataUrl(qrSvg(matrix, { style: "stitched", dark: INK, light: "#fffaf2", pixels: 720 })),
     ),
+    brandMark(input.brand ? input.brand.mark : PLATFORM.mark),
     fonts(),
   ]);
 
@@ -151,20 +172,36 @@ export async function drawStoryCard(
   }
 
   // Masthead.
-  crown(context, 80, 92, 104, CREAM);
+  let nameLeft = 80;
+  if (mark && mark.naturalWidth > 0 && mark.naturalHeight > 0) {
+    const scale = Math.min(112 / mark.naturalWidth, 96 / mark.naturalHeight);
+    const width = mark.naturalWidth * scale;
+    const height = mark.naturalHeight * scale;
+    context.drawImage(mark, 80, 132 - height / 2, width, height);
+    nameLeft = 80 + width + 28;
+  }
   context.fillStyle = CREAM;
   context.textBaseline = "alphabetic";
-  context.font = `italic 900 96px ${DISPLAY}`;
-  context.fillText("CHEY SOCIETY", 212, 168);
+  const mastheadWidth = 760 - nameLeft;
+  // Shrink to fit; a name still too long at the smallest size is squeezed, never cut.
+  fit(
+    context,
+    brandName.toUpperCase(),
+    (size) => `italic 900 ${size}px ${DISPLAY}`,
+    { width: mastheadWidth, lines: 1 },
+    96,
+    44,
+  );
+  context.fillText(brandName.toUpperCase(), nameLeft, 168, mastheadWidth);
   context.font = `26px ${LABEL}`;
   context.fillStyle = MUTED;
   context.textAlign = "right";
   context.fillText("THE RACK", 1000, 164);
   context.textAlign = "left";
 
-  // The piece, in a frame with the hard pink shadow.
+  // The piece, in a frame with the brand's hard shadow.
   const frame = { x: 80, y: 232, width: 920, height: 1000 };
-  context.fillStyle = PINK;
+  context.fillStyle = accent;
   context.fillRect(frame.x + 20, frame.y + 20, frame.width, frame.height);
   context.fillStyle = "#161618";
   context.fillRect(frame.x, frame.y, frame.width, frame.height);
@@ -188,7 +225,16 @@ export async function drawStoryCard(
     context.restore();
     drewMockup = true;
   } else {
-    crown(context, frame.x + 210, frame.y + 300, 500, "#2a2a2e");
+    if (mark && mark.naturalWidth > 0 && mark.naturalHeight > 0) {
+      const scale = Math.min(560 / mark.naturalWidth, 420 / mark.naturalHeight);
+      const width = mark.naturalWidth * scale;
+      const height = mark.naturalHeight * scale;
+      context.globalAlpha = 0.25;
+      context.drawImage(mark, frame.x + (frame.width - width) / 2, frame.y + (frame.height - height) / 2, width, height);
+      context.globalAlpha = 1;
+    } else {
+      crown(context, frame.x + 210, frame.y + 300, 500, "#2a2a2e");
+    }
   }
   context.lineWidth = 8;
   context.strokeStyle = CREAM;
@@ -225,9 +271,9 @@ export async function drawStoryCard(
   context.save();
   context.translate(STORY.width / 2, 1716);
   context.rotate(-0.17);
-  context.fillStyle = PINK;
+  context.fillStyle = accent;
   context.fillRect(-900, -52, 1800, 104);
-  context.fillStyle = "#0a0a0b";
+  context.fillStyle = onAccent;
   context.fillRect(-900, -52, 1800, 6);
   context.fillRect(-900, 46, 1800, 6);
   context.font = `italic 900 68px ${DISPLAY}`;
@@ -266,7 +312,7 @@ export async function drawStoryCard(
   context.save();
   context.translate(16, 16);
   outline(0);
-  context.fillStyle = PINK;
+  context.fillStyle = accent;
   context.fill();
   context.restore();
   outline(0);
@@ -283,7 +329,7 @@ export async function drawStoryCard(
   // Hole and eyelet.
   context.beginPath();
   context.arc(tag.hole.x, tag.hole.y, 20, 0, Math.PI * 2);
-  context.fillStyle = PINK;
+  context.fillStyle = accent;
   context.fill();
   context.lineWidth = 4;
   context.stroke();

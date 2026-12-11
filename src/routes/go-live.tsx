@@ -4,6 +4,7 @@ import { GoLivePanel, type PanelView } from "@/components/golive/panel";
 import { StudioShell } from "@/components/studio/shell";
 import { getBearerToken } from "@/lib/auth/client";
 import { goLiveBoard } from "@/lib/golive/api";
+import { pageTitle } from "@/lib/brand/platform";
 
 /** Shown when the server cannot be read: the checklist alone, with nothing claimed. */
 const UNREAD: PanelView = { view: "public", signedIn: false, podMode: null, paymentsMode: null };
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/go-live")({
     }
   },
   head: () => ({
-    meta: [{ title: "Go live · Chey Society" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: pageTitle("Go live") }, { name: "robots", content: "noindex" }],
   }),
   component: GoLivePage,
 });

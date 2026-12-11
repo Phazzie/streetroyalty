@@ -1,3 +1,4 @@
+import { PLATFORM } from "../brand/platform.ts";
 import { formatMoney } from "../pod/money.ts";
 
 /** What an order email needs to say. */
@@ -46,7 +47,7 @@ export function emailPage(lines: {
     : "";
   return `<!doctype html><html><body style="margin:0;background:#0a0a0b;color:#f2ece4;font-family:Helvetica,Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto;padding:32px 22px">
-<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">Chey Society</p>
+<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">${escapeHtml(PLATFORM.name)}</p>
 <h1 style="margin:0 0 18px;font-size:30px;line-height:1.05;font-style:italic;text-transform:uppercase">${escapeHtml(lines.heading)}</h1>
 ${body}${button}
 <p style="margin:28px 0 0;font-size:13px;color:#8d8d94">Reply to this email if something's wrong. A person reads it.</p>
@@ -82,7 +83,7 @@ export function placedEmail(mail: OrderMail): Rendered {
         ? `We'll email again when it ships. Your orders: ${ordersUrl}`
         : "We'll email again when it ships.",
       "",
-      "Chey Society",
+      PLATFORM.name,
     ].join("\n"),
     html: emailPage({
       heading: "Your order is in.",
@@ -113,7 +114,7 @@ export function shippedEmail(mail: OrderMail): Rendered {
       ...(number ? ["", number] : []),
       ...(track ? [`Track it: ${track}`] : []),
       "",
-      "Chey Society",
+      PLATFORM.name,
     ].join("\n"),
     html: emailPage({
       heading: "It shipped.",

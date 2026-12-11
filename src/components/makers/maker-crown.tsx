@@ -1,6 +1,6 @@
 import { CROWN_INK, crownCut } from "@/components/makers/crown-cut";
 import { cn } from "@/lib/cn";
-import { CHEY_MAKER } from "@/lib/label/launch";
+import { houseBrandByHandle } from "@/lib/brand/brand";
 
 /** The crown on its card. Decorative: the maker's name is always written beside it. */
 export function MakerCrown({
@@ -12,15 +12,16 @@ export function MakerCrown({
   size?: number;
   className?: string;
 }) {
-  if (handle.toLowerCase() === CHEY_MAKER.handle) {
-    // Chey Society wears her eye, not a crown.
+  const house = houseBrandByHandle(handle);
+  if (house) {
+    // A house brand wears its own mark, not a crown.
     return (
       <span
         aria-hidden="true"
-        className={cn("inline-grid shrink-0 place-items-center border-2 border-ink bg-[#4a0d1a]", className)}
-        style={{ width: size, height: size }}
+        className={cn("inline-grid shrink-0 place-items-center border-2 border-ink", className)}
+        style={{ width: size, height: size, background: house.markGround }}
       >
-        <img src="/chey/chy-eye.svg" alt="" width={size * 0.82} height={size * 0.55} />
+        <img src={house.mark} alt="" width={size * 0.82} height={size * 0.55} />
       </span>
     );
   }
