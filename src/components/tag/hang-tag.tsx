@@ -179,9 +179,11 @@ const CSS = `
   background: var(--srt-through, #121214);
   box-shadow: 0 0 0 calc(0.035 * var(--in)) #e0182d, 0 0 0 calc(0.05 * var(--in)) #0a0a0b;
 }
+/* A fixed box: any uploaded logo, tall or wide, fits inside it and leaves room for the words. */
 .srt-crown {
   width: calc(0.74 * var(--in));
-  height: auto;
+  height: calc(0.5 * var(--in));
+  object-fit: contain;
   color: #f5ebdd;
   filter: none;
 }
