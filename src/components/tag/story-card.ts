@@ -1,6 +1,7 @@
 import { encodeQr, loadImage, qrSvg, svgDataUrl } from "@/lib/qr";
 import type { PieceBrand } from "@/lib/brand/brand";
 import { PLATFORM } from "@/lib/brand/platform";
+import { contrastRatio } from "@/lib/contrast";
 import { CROWN_PATH } from "@/lib/qr/mark";
 
 /**
@@ -151,6 +152,8 @@ export async function drawStoryCard(
   const matrix = encodeQr(input.url);
   const brandName = input.brand?.name ?? PLATFORM.name;
   const accent = input.brand?.accent ?? RED;
+  // Type printed on the accent: night or cream, whichever reads better on it.
+  const onAccent = contrastRatio(NIGHT, accent) >= contrastRatio(CREAM, accent) ? NIGHT : CREAM;
   const [picture, code, mark] = await Promise.all([
     mockup(input.mockupUrl),
     loadImage(
@@ -179,15 +182,17 @@ export async function drawStoryCard(
   }
   context.fillStyle = CREAM;
   context.textBaseline = "alphabetic";
-  const masthead = fit(
+  const mastheadWidth = 760 - nameLeft;
+  // Shrink to fit; a name still too long at the smallest size is squeezed, never cut.
+  fit(
     context,
     brandName.toUpperCase(),
     (size) => `italic 900 ${size}px ${DISPLAY}`,
-    { width: 760 - nameLeft, lines: 1 },
+    { width: mastheadWidth, lines: 1 },
     96,
     44,
   );
-  context.fillText(masthead.lines[0] ?? "", nameLeft, 168);
+  context.fillText(brandName.toUpperCase(), nameLeft, 168, mastheadWidth);
   context.font = `26px ${LABEL}`;
   context.fillStyle = MUTED;
   context.textAlign = "right";
@@ -268,7 +273,7 @@ export async function drawStoryCard(
   context.rotate(-0.17);
   context.fillStyle = accent;
   context.fillRect(-900, -52, 1800, 104);
-  context.fillStyle = "#0a0a0b";
+  context.fillStyle = onAccent;
   context.fillRect(-900, -52, 1800, 6);
   context.fillRect(-900, 46, 1800, 6);
   context.font = `italic 900 68px ${DISPLAY}`;
