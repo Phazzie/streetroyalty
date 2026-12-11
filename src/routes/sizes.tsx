@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FineSection, HelpPage } from "@/components/help/help-page";
 import { SizeChart } from "@/components/help/size-chart";
 import { getSizeGuides } from "@/lib/help/sizes";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/sizes")({
-  head: () => ({ meta: [{ title: "Size guide · Chey Society" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Size guide") }] }),
   loader: () => getSizeGuides(),
   component: SizesPage,
 });

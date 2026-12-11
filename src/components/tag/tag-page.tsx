@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { encodeQr, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
+import { PLATFORM } from "@/lib/brand/platform";
 import { shopPiece } from "@/lib/studio/api";
 import { HangTag, TagStyles, type TagFacts } from "./hang-tag";
 import { atRest, step } from "./pendulum";
@@ -101,7 +102,7 @@ function PrintSheet({ facts }: { facts: TagFacts }) {
       </div>
       <p className="srt-sheet-fold">fold here, between the two faces</p>
       <p className="srt-sheet-how">
-        Chey Society tag for {facts.title}. Print at 100 percent, not fit to page. Each face
+        {facts.brand?.name ?? PLATFORM.name} tag for {facts.title}. Print at 100 percent, not fit to page. Each face
         is 2 by 3.5 inches. Cut around the outside, fold down the middle, glue the halves back to
         back and punch the hole.
       </p>
@@ -126,6 +127,7 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
       detail: facts.detail,
       mockupUrl: piece.mockupUrl,
       url: facts.url,
+      brand: facts.brand ?? null,
     })
       .then((result) => {
         if (!live) return;
@@ -138,7 +140,7 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
     return () => {
       live = false;
     };
-  }, [facts.title, facts.handle, facts.detail, facts.url, piece.mockupUrl]);
+  }, [facts.title, facts.handle, facts.detail, facts.url, piece.mockupUrl, facts.brand]);
 
   return (
     <section aria-labelledby="srt-story" className="border-2 border-ink bg-surface p-4">
@@ -297,6 +299,7 @@ export function TagPage({ slug, makerHandle }: { slug: string; makerHandle?: str
           detail: [piece.productType, piece.colorName].filter(Boolean).join(" · "),
           colorHex: piece.colorHex,
           url: tagUrl(origin, piece.slug),
+          brand: piece.store.brand ?? null,
         }
       : null;
 

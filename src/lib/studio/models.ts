@@ -1,3 +1,4 @@
+import type { PieceBrand } from "../brand/brand.ts";
 import type { DesignLayer } from "../pod/types.ts";
 
 export type StudioConfig = {
@@ -43,8 +44,11 @@ export type ShopPiece = DesignSummary & {
   placements: string[];
   /** makingCents is what the printer charges for that size, when it is known. */
   sizes: { variantId: string; label: string; retailCents: number; makingCents: number | null }[];
-  /** Whose store it sells in, and the site's cut today, for "where the money goes". */
-  store: { kind: "house" | "designer"; houseBps: number };
+  /**
+   * Whose store it sells in, the site's cut today (for "where the money goes"), and the
+   * brand its tag and story card carry. No brand means the site's own name stands in.
+   */
+  store: { kind: "house" | "designer"; houseBps: number; brand?: PieceBrand | null };
 };
 
 /** One printed spot of a regular piece: its own art and its own print file. */

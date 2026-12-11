@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe("a designer's store", () => {
+  it("puts the designer's own name and logo on the piece, not the site's", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const sql = await getSql();
+    const logo = "data:image/png;base64,iVBORw0KGgo=";
+    await sql`
+      update stores set name = 'Moth & Rust', look_json = ${JSON.stringify({ accent: "#ffb020", logo })}
+      where id = ${storeIdFor("ada")}
+    `;
+    const shown = await getShopDesign(piece.slug);
+    expect(shown.store.brand).toEqual({ name: "Moth & Rust", mark: logo, accent: "#ffb020" });
+  });
+
   it("opens the first time they publish, and the piece belongs to it", async () => {
     const piece = await seedDesign("ada", { published: true });
     const sql = await getSql();

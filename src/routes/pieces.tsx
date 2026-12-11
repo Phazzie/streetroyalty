@@ -6,6 +6,7 @@ import type { PieceCard, PieceShelf } from "@/lib/pod/piece-cards";
 import { allPieces, catalogReport, refreshCatalog } from "@/lib/studio/pieces-api";
 import { formatMoney } from "@/lib/pod/money";
 import { studioAccess } from "@/lib/studio/api";
+import { pageTitle } from "@/lib/brand/platform";
 
 type Loaded = { shelves: PieceShelf[]; count: number };
 
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/pieces")({
   },
   head: () => ({
     meta: [
-      { title: "All pieces · Chey Society" },
+      { title: pageTitle("All pieces") },
       { name: "description", content: "Every piece the studio prints, with the spots you can design on, colours, sizes and price." },
     ],
   }),

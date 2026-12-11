@@ -10,6 +10,7 @@ import {
   type ServiceSpec,
 } from "@/lib/golive/services";
 import type { Lamp, ServiceReport } from "@/lib/golive/switchboard";
+import { PLATFORM } from "@/lib/brand/platform";
 
 /** What the page hands the panel. Null modes mean the server could not be read. */
 export type PanelView =
@@ -718,7 +719,7 @@ export function GoLivePanel({ view }: { view: PanelView }) {
 
       <section className="gl-box mt-6" aria-label="Switches">
         <div className="gl-plate flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <p className="eyebrow">Chey Society main panel</p>
+          <p className="eyebrow">{PLATFORM.name} main panel</p>
           <p className="eyebrow text-muted">I is on. O is off. Halfway is partly.</p>
         </div>
         <ol>

@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FineSection, HelpPage } from "@/components/help/help-page";
 import { getShopContact } from "@/lib/help/contact";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/contact")({
-  head: () => ({ meta: [{ title: "Contact · Chey Society" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Contact") }] }),
   loader: () => getShopContact(),
   component: ContactPage,
 });

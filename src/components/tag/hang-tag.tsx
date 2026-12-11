@@ -1,4 +1,6 @@
 import { Eye, Repeat2, ScanLine } from "lucide-react";
+import { PLATFORM } from "@/lib/brand/platform";
+import type { PieceBrand } from "@/lib/brand/brand";
 import { plainLink } from "@/lib/qr/handle";
 import { QrFigure } from "./qr-figure";
 import { titleSize } from "./title-size";
@@ -19,6 +21,8 @@ export type TagFacts = {
   colorHex?: string;
   /** Where the code sends people. */
   url: string;
+  /** The brand the piece sells under. Left out, the tag carries the site's name. */
+  brand?: PieceBrand | null;
 };
 
 /** The colour, only if it really is one. It goes straight into a style. */
@@ -49,15 +53,17 @@ function Stitching({ color }: { color: string }) {
 }
 
 export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFacts }) {
+  // A brand with no mark yet shows its name alone; a piece with no brand shows the site's.
+  const mark = facts.brand ? facts.brand.mark : PLATFORM.mark;
   if (face === "front") {
     return (
       <div className="srt-tag srt-front" data-face="front">
         <div className="srt-face">
           <div className="srt-in">
-            <Stitching color="#e0182d" />
+            <Stitching color={facts.brand?.accent ?? "#e0182d"} />
             <span className="srt-hole" aria-hidden="true" />
-            <img src="/chey/chy-eye.svg" alt="" className="srt-crown" />
-            <p className="srt-label">Chey Society</p>
+            {mark ? <img src={mark} alt="" className="srt-crown" /> : null}
+            <p className="srt-label">{facts.brand?.name ?? PLATFORM.name}</p>
             <p
               className="srt-title display"
               style={{ fontSize: `calc(${titleSize(facts.title)} * var(--in))` }}

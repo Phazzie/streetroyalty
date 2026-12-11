@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FineSection, HelpPage } from "@/components/help/help-page";
+import { pageTitle, PLATFORM } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({ meta: [{ title: "Terms · Chey Society" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Terms") }] }),
   component: TermsPage,
 });
 
@@ -12,7 +13,7 @@ function TermsPage() {
       current="/terms"
       eyebrow="Terms"
       title="The deal, in plain words."
-      lede="Using Chey Society means you agree to this. It's short on purpose."
+      lede={`Using ${PLATFORM.name} means you agree to this. It's short on purpose.`}
       updated="2026-11-26"
     >
       <FineSection n={1} title="Everything is made to order">
