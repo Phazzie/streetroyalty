@@ -153,3 +153,8 @@
   background: var(--pf-raised);
   box-shadow: inset 6px 0 0 var(--pf-accent);
 }
+
+/* A store's piece titles can run to two lines; give them room. Chey's are one line. */
+article.pf-card h3 {
+  line-height: 0.92;
+}
