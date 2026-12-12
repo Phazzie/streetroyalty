@@ -42,21 +42,6 @@
       "rgb(0 0 0 / 72%)": 2
     }
   },
-  "src/components/stores/store-editor.tsx": {
-    "clearedBy": "1.6",
-    "old": {
-      "cream": 3
-    },
-    "hex": {
-      "#9aa3ad": 1,
-      "#a3b06a": 1,
-      "#b0101f": 1,
-      "#c9a227": 1,
-      "#e0182d": 2,
-      "#f2ead9": 1,
-      "#ff3b4e": 1
-    }
-  },
   "src/components/studio/clean-up-card.tsx": {
     "clearedBy": "3.1b / 3.2",
     "old": {

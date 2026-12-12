@@ -15,13 +15,16 @@ import {
 } from "@/lib/social/handles";
 import type { MakerProfile } from "@/lib/social/types";
 
-/** Edit your name, handle and bio, under the mark your pieces carry. */
+/** Edit your name, handle and bio, under the mark your pieces carry. `bare`: just the fields. */
 export function ProfileForm({
   profile,
   onSaved,
+  bare = false,
 }: {
   profile: MakerProfile;
   onSaved: (next: MakerProfile) => void;
+  /** For the brand sheet, which shows the mark and the page its own way. */
+  bare?: boolean;
 }) {
   const [name, setName] = useState(profile.name);
   const [handle, setHandle] = useState(profile.handle);
@@ -67,7 +70,7 @@ export function ProfileForm({
           .finally(() => setSaving(false));
       }}
     >
-      <div className="paper flex items-center gap-4 border-2 border-ink p-4">
+      <div className="paper flex items-center gap-4 border-2 border-ink p-4" hidden={bare}>
         <MakerCrown handle={profile.handle} size={72} />
         <div className="min-w-0">
           <p className="display text-3xl break-words">{nameCheck.ok ? nameCheck.value : name}</p>
@@ -122,7 +125,7 @@ export function ProfileForm({
         </span>
         <span id="me-handle-help" className="text-sm break-words text-muted">
           {handleCheck.ok
-            ? `Your page lives at /m/${typed}. Old links stop working if you change it.`
+            ? `Your page lives at /m/${typed}. You can change it once a day; the old link sends people to the new one for 90 days, then stops.`
             : handleCheck.error}
         </span>
       </label>
@@ -163,7 +166,7 @@ export function ProfileForm({
         <Button type="submit" disabled={!ready}>
           {saving ? "Saving" : "Save"}
         </Button>
-        <Button asChild variant="ghost">
+        <Button asChild variant="ghost" hidden={bare}>
           <Link to="/m/$handle" params={{ handle: profile.handle }}>
             See your page
           </Link>
