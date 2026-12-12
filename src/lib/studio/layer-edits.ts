@@ -1,6 +1,7 @@
 import type { DesignLayer } from "@/lib/pod/types";
 import { ink } from "@/lib/studio/inks";
-import { clampOpacity, type LayerLook } from "@/lib/studio/layers";
+import { clampOpacity, shownLayers, type LayerLook } from "@/lib/studio/layers";
+import type { ShapeKind } from "@/lib/studio/shapes";
 import type { ImageFacts } from "@/lib/studio/preflight";
 import { layerReach } from "@/lib/studio/preflight";
 import type { PrintArea } from "@/lib/pod/types";
@@ -49,6 +50,18 @@ export function newTextLayer(id: string, ink: string, existing: number): DesignL
     scale: 0.8,
     rotation: 0,
   };
+}
+
+/** A new shape takes the house pink, or lime when the top shown layer is already pink, so it stands apart. */
+export function nextShapeInk(layers: DesignLayer[]): string {
+  const pink = ink("Hot pink");
+  const top = shownLayers(layers).at(-1);
+  return top && top.type !== "image" && top.color.toLowerCase() === pink ? ink("Lime") : pink;
+}
+
+/** A shape in the middle of the spot, at its own size. */
+export function newShapeLayer(id: string, shape: ShapeKind, color: string): DesignLayer {
+  return { id, type: "shape", shape, color, x: 0.5, y: 0.5, scale: 1, rotation: 0 };
 }
 
 /** A picture layer, a little above the middle of the spot. */

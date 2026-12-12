@@ -6,7 +6,9 @@ import {
   insertAfter,
   newId,
   newImageLayer,
+  newShapeLayer,
   newTextLayer,
+  nextShapeInk,
   nextTextInk,
   nudgePatch,
   opacityPatch,
@@ -49,6 +51,27 @@ describe("layer edits", () => {
     expect(newTextLayer("t", "#ff2d95", 0)).toMatchObject({ text: "NEW", y: 0.3, scale: 0.8 });
     expect(newTextLayer("t", "#ff2d95", 2).y).toBe(0.62);
     expect(newImageLayer("i", "data:x")).toEqual({ id: "i", type: "image", src: "data:x", x: 0.5, y: 0.45, scale: 1, rotation: 0 });
+  });
+
+  it("lands a new shape in the middle in pink, or lime when the top shown layer is already pink", () => {
+    expect(newShapeLayer("s", "star", "#ff2d95")).toEqual({
+      id: "s",
+      type: "shape",
+      shape: "star",
+      color: "#ff2d95",
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+    });
+    const pinkStar = newShapeLayer("p", "star", "#ff2d95");
+    expect(nextShapeInk([])).toBe("#ff2d95");
+    expect(nextShapeInk([pinkStar])).toBe("#d6ff3c");
+    expect(nextShapeInk([text("a", { color: "#ff2d95" })])).toBe("#d6ff3c");
+    // Only the top one counts, and a hidden one does not print, so it does not count.
+    expect(nextShapeInk([pinkStar, text("a")])).toBe("#ff2d95");
+    expect(nextShapeInk([pinkStar, text("h", { color: "#ff2d95", hidden: true })])).toBe("#d6ff3c");
+    expect(nextShapeInk([newImageLayer("i", "data:x")])).toBe("#ff2d95");
   });
 
   it("makes ids that carry their kind", () => {

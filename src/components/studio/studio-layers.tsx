@@ -4,7 +4,7 @@ import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
 import { CleanUpCard } from "@/components/studio/clean-up-card";
 import { LayerInspector } from "@/components/studio/layer-inspector";
 import { LookIcon } from "@/components/studio/look-icons";
-import { ShapeGlyph } from "@/components/studio/shape-tools";
+import { ShapeGlyph, ShapeInspector, ShapeSheet } from "@/components/studio/shape-tools";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,12 @@ import { Input } from "@/components/ui/input";
 import { suggestLines } from "@/lib/ai/api";
 import { copy } from "@/lib/copy";
 import { fontShorthand } from "@/lib/studio/fonts";
-import { restackFromKey, togglePatch } from "@/lib/studio/layer-edits";
+import { nextShapeInk, restackFromKey, togglePatch } from "@/lib/studio/layer-edits";
 import { studioErrorText } from "@/lib/studio/notes";
 import { layerName } from "@/lib/studio/shapes";
 
 /**
- * The layers of the spot on screen: add words or art, the stack, the picked layer's
+ * The layers of the spot on screen: add words, shapes or art, the stack, the picked layer's
  * inspector, and AI art.
  */
 export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typeof useAiPrompt> }) {
@@ -26,7 +26,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
   const { area, placementTitle } = blank;
   const { setNote, busy } = status;
   const { softIds, activeDpi, sharpUpTo } = check;
-  const { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align } = actions;
+  const { textRef, atLayerLimit, patchLayer, addText, addShape, addArt, onUpload, duplicate, drop, restack, align } = actions;
   const [lines, setLines] = useState<string[]>([]);
   const signedOut = ai.signedOut;
   const listRef = useRef<HTMLUListElement>(null);
@@ -66,9 +66,10 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
           />
         </label>
       </div>
+      <ShapeSheet ink={nextShapeInk(layers)} disabled={atLayerLimit} onAdd={addShape} />
       {layers.length === 0 ? (
         <p className="mb-3 text-sm text-muted">
-          Nothing on the {placementTitle.toLowerCase()} yet. Add text or art, or leave it bare.
+          Nothing on the {placementTitle.toLowerCase()} yet. Add text, a shape or art, or leave it bare.
         </p>
       ) : (
         <ul ref={listRef} className="mb-3 flex flex-col gap-1.5" aria-label="Layers, top first">
@@ -230,6 +231,11 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                     </div>
                   ) : null}
                 </div>
+              ) : undefined
+            }
+            shapeTools={
+              active.type === "shape" ? (
+                <ShapeInspector layer={active} onPatch={(patch) => patchLayer(active.id, patch)} />
               ) : undefined
             }
             imageTools={

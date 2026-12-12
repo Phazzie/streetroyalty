@@ -4,6 +4,7 @@
  * No canvas or DOM here: the outline is a list of path commands, replayed by
  * `traceShape` on a canvas and written out by `toSvgPath` for SVG.
  */
+import { ink } from "./inks.ts";
 import type { DesignLayer } from "./layers.ts";
 
 export const SHAPE_KINDS = ["rect", "circle", "line", "star", "badge"] as const;
@@ -26,7 +27,7 @@ export const SHAPE_SHARE = 0.4;
 export const SHAPE_STRETCH: Partial<Record<ShapeKind, { min: number; max: number; fallback: number }>> = {
   rect: { min: 0.25, max: 4, fallback: 1.6 },
   circle: { min: 0.25, max: 4, fallback: 1 },
-  // Long enough for a thin rule across a chest; the print check guards the thin end.
+  // Long enough for a thin rule across a chest; the print check's thin-line rule guards the thin end.
   line: { min: 4, max: 120, fallback: 12 },
 };
 
@@ -45,7 +46,7 @@ export const SHAPE_BORDER = 0.1;
 /** A border never runs wider than half the short side, so a long line stays a line. */
 const BORDER_MAX = 0.5;
 
-const HOT_PINK = "#ff2d95";
+const HOT_PINK = ink("Hot pink");
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Bezier handle length for a quarter circle, as a share of its radius. */
@@ -118,7 +119,7 @@ export function shapeOutlineWidth(w: number, h: number): number {
 }
 
 /** The border a layer really prints: none with an outline, none without a valid colour. */
-function borderInk(layer: Pick<ShapeLayer, "outline" | "stroke" | "shape">): string | null {
+export function shapeBorderInk(layer: Pick<ShapeLayer, "outline" | "stroke" | "shape">): string | null {
   if (layer.outline === true && layer.shape !== "line") return null;
   return shapeHex(layer.stroke);
 }
@@ -129,7 +130,7 @@ export function shapeExtent(
   areaWidth: number,
 ): { w: number; h: number } {
   const box = shapeBox(layer, areaWidth);
-  const border = borderInk(layer) ? shapeBorderWidth(box.w, box.h) : 0;
+  const border = shapeBorderInk(layer) ? shapeBorderWidth(box.w, box.h) : 0;
   return { w: box.w + border, h: box.h + border };
 }
 
@@ -281,7 +282,7 @@ export function shapePaint(
     const width = shapeOutlineWidth(w, h);
     return { commands: shapeCommands(kind, w - width, h - width), fill: null, line: { color, width } };
   }
-  const border = borderInk(layer);
+  const border = shapeBorderInk(layer);
   return {
     commands: shapeCommands(kind, w, h),
     fill: color,
@@ -296,7 +297,7 @@ export function shapePaint(
  */
 export function shapeSvg(layer: ShapeLayer, cx: number, cy: number, areaWidth: number, transform: string): string {
   if (!isShapeKind(layer.shape)) return "";
-  if (![cx, cy, areaWidth].every(Number.isFinite) || transform.includes("NaN")) return "";
+  if (![cx, cy, areaWidth].every(Number.isFinite) || typeof transform !== "string" || transform.includes("NaN")) return "";
   const box = shapeBox(layer, areaWidth);
   const paint = shapePaint(layer, box.w, box.h);
   const d = toSvgPath(paint.commands, cx, cy);
