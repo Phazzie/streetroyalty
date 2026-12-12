@@ -17,7 +17,7 @@ import {
 } from "@/lib/studio/ideas";
 import { ideaCards } from "@/lib/studio/ideas-api";
 import { studioErrorText } from "@/lib/studio/notes";
-import { allPieces } from "@/lib/studio/pieces-api";
+import { loadAllPieces } from "@/lib/studio/pieces-cache";
 
 type Deck = { mode: "ideas"; words: string; seed: number } | { mode: "logo"; src: string };
 
@@ -122,7 +122,7 @@ export function StartScreen({
 
   // Every piece the shop prints, once. The looks wait on it.
   useEffect(() => {
-    const load = allPieces()
+    const load = loadAllPieces()
       .then((result) => {
         setShelves(result.shelves);
         return result.shelves.flatMap((shelf) => shelf.pieces);
