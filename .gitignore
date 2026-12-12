@@ -9,3 +9,9 @@ coverage/
 playwright-report/
 test-results/
 .grok/preview.pid
+
+# Picture check output
+screenshots/visual-diff/
+
+# Agent worktrees
+.claude/worktrees/

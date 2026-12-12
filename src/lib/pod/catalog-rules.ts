@@ -350,7 +350,8 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
         id,
         size: str(item.size) || "One size",
         color: str(item.color) || "Default",
-        hex: str(item.color_code) || "#111111",
+        // Empty when Printful gives no colour code, so a house piece can leave the colour out.
+        hex: str(item.color_code),
         ...(image ? { imageUrl: image } : {}),
         cents,
         areas,
@@ -401,7 +402,7 @@ export function pricedSummary(summary: CatalogSummary, prices: CatalogPrices, va
   });
   const cents = variants.map((variant) => variant.cents);
   // Colours and sizes as Printful actually sells them, in its order.
-  const colors = [...new Map(variants.map((variant) => [variant.color, { name: variant.color, hex: variant.hex }])).values()];
+  const colors = [...new Map(variants.map((variant) => [variant.color, { name: variant.color, hex: variant.hex || "#111111" }])).values()];
   const sizes = [...new Set(variants.map((variant) => variant.size))];
   return {
     ...summary,
@@ -417,9 +418,40 @@ export function retailFromCents(summary: Pick<CatalogSummary, "fromCents">, mark
   return summary.fromCents == null ? null : applyMarkup(summary.fromCents, markup);
 }
 
+const GARMENT_SIZES = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL"];
+const SIZE_ALIASES: Record<string, string> = { XXL: "2XL", XXXL: "3XL", XXXXL: "4XL", XXXXXL: "5XL", "2XS": "XXS" };
+
+/** Where a size sits from small to big, or null for a label that isn't a garment size ("One size", "11oz"). */
+function sizeRank(size: string): number | null {
+  const key = size.trim().toUpperCase();
+  const rank = GARMENT_SIZES.indexOf(SIZE_ALIASES[key] ?? key);
+  return rank < 0 ? null : rank;
+}
+
+/**
+ * Sizes from small to big. Printful lists them in its own order (a tee came back "4XL" before
+ * "XL"). Labels that aren't garment sizes keep their order, after the garment sizes.
+ */
+export function sortSizes<T extends string>(sizes: readonly T[]): T[] {
+  return [...sizes].sort(compareSizes);
+}
+
+/** The same size, even under two names ("XXL" and "2XL"). */
+export function sameSize(a: string, b: string): boolean {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  const rank = sizeRank(a);
+  return rank != null && rank === sizeRank(b);
+}
+
+/** Small before big, for sorting anything by its size. Stable sorts keep other labels in order. */
+export function compareSizes(a: string, b: string): number {
+  return (sizeRank(a) ?? GARMENT_SIZES.length) - (sizeRank(b) ?? GARMENT_SIZES.length);
+}
+
 /** "S to 3XL", "One size". */
 export function sizeRange(sizes: readonly string[]): string {
   if (sizes.length === 0) return "";
   if (sizes.length === 1) return sizes[0]!;
-  return `${sizes[0]} to ${sizes.at(-1)}`;
+  const sorted = sortSizes(sizes);
+  return `${sorted[0]} to ${sorted.at(-1)}`;
 }

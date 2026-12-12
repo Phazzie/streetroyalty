@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorCodeFor, pieceProduct } from "./catalog-product.ts";
+import { colorCodeFor, pieceProduct, pieceVariants } from "./catalog-product.ts";
 import type { CatalogPiece } from "./catalog-rules.ts";
 
 const piece: CatalogPiece = {
@@ -47,7 +47,9 @@ describe("a synced piece as a studio product", () => {
   });
 
   it("keeps Printful's variant ids, prices, photos and print areas, with stable codes", () => {
-    const [big, small] = pieceProduct(piece, 2.2).variants;
+    const variants = pieceProduct(piece, 2.2).variants;
+    const big = variants.find((item) => item.id === "38001");
+    const small = variants.find((item) => item.id === "38002");
     expect(big).toMatchObject({
       id: "38001",
       sizeCode: "2xl",
@@ -69,5 +71,25 @@ describe("a synced piece as a studio product", () => {
   it("codes a colour by its name, and never as an empty code", () => {
     expect(colorCodeFor(" Heather / Black ")).toBe("heather-black");
     expect(colorCodeFor("—")).toBe("color");
+  });
+
+  it("lists each colour's sizes small to big, colours in Printful's order", () => {
+    const row = (id: string, color: string, size: string) => ({ id, size, color, hex: "#c49c9c", cents: 1250, areas: [] });
+    const rows = [
+      row("1", "Mauve", "4XL"),
+      row("2", "Mauve", "XL"),
+      row("3", "Sand", "M"),
+      row("4", "Mauve", "S"),
+      row("5", "Sand", "XS"),
+    ];
+    const order = (list: { color: string; size: string }[]) => list.map((item) => `${item.color} ${item.size}`);
+    const expected = ["Mauve S", "Mauve XL", "Mauve 4XL", "Sand XS", "Sand M"];
+    expect(order(pieceVariants({ ...piece, variants: rows }, 2.2))).toEqual(expected);
+    expect(order(pieceProduct({ ...piece, variants: rows }, 2.2).variants)).toEqual(expected);
+  });
+
+  it("draws a colour Printful gave no hex for in near-black, never as an empty swatch", () => {
+    const [variant] = pieceVariants({ ...piece, variants: [{ ...piece.variants[1]!, hex: "" }] }, 2.2);
+    expect(variant?.colorHex).toBe("#111111");
   });
 });

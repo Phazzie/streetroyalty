@@ -3,7 +3,7 @@
  * with its surcharge, and only the variants Printful priced. Sandbox and live both build
  * a non-house piece from this, so the studio shows the same piece either way.
  */
-import type { CatalogPiece } from "./catalog-rules.ts";
+import { compareSizes, sortSizes, type CatalogPiece } from "./catalog-rules.ts";
 import { sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { PRINT_DPI, type CatalogProduct, type CatalogVariant } from "./types.ts";
@@ -19,9 +19,19 @@ export function colorCodeFor(color: string): string {
   return color.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "color";
 }
 
+/** Each colour's sizes small to big, the colours in the order they first appear. */
+export function bySize(variants: readonly CatalogVariant[]): CatalogVariant[] {
+  const colours = new Map<string, CatalogVariant[]>();
+  for (const variant of variants) {
+    const key = variant.colorCode ?? variant.color;
+    colours.set(key, [...(colours.get(key) ?? []), variant]);
+  }
+  return [...colours.values()].flatMap((sizes) => sizes.sort((a, b) => compareSizes(a.size, b.size)));
+}
+
 export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVariant[] {
   const { summary } = piece;
-  return piece.variants.map((variant) => ({
+  return bySize(piece.variants.map((variant) => ({
     id: variant.id,
     productId: summary.id,
     name: `${summary.name} / ${variant.color} / ${variant.size}`,
@@ -29,7 +39,7 @@ export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVaria
     sizeCode: sizeCode(variant.size),
     color: variant.color,
     colorCode: colorCodeFor(variant.color),
-    colorHex: variant.hex,
+    colorHex: variant.hex || "#111111",
     wholesaleCents: variant.cents,
     retailCents: applyMarkup(variant.cents, markup),
     currency: "USD",
@@ -37,7 +47,7 @@ export function pieceVariants(piece: CatalogPiece, markup: number): CatalogVaria
     ...(variant.imageUrl ? { imageUrl: variant.imageUrl } : {}),
     // The sync keeps only variants Printful has in stock for the USA.
     inStock: true,
-  }));
+  })));
 }
 
 export function pieceProduct(piece: CatalogPiece, markup: number): CatalogProduct {
@@ -60,7 +70,7 @@ export function pieceProduct(piece: CatalogPiece, markup: number): CatalogProduc
         : {}),
     })),
     colors: summary.colors.map((color) => ({ ...color, code: colorCodeFor(color.name) })),
-    sizes: summary.sizes,
+    sizes: sortSizes(summary.sizes),
     variants: pieceVariants(piece, markup),
   };
 }
