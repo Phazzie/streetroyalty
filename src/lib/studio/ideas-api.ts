@@ -22,12 +22,13 @@ export const ideaCards = createServerFn({ method: "POST" })
     seed: Math.min(20, Math.max(0, Math.round(Number(input?.seed ?? 0)) || 0)),
   }))
   .handler(async ({ data, context }): Promise<IdeaCardsResult> => {
-    const [{ admit, remaining }, { listPieces }, { shelves }, { readMarkup }, ideas] = await Promise.all([
+    const [{ admit, remaining }, { listPieces }, { shelves }, { readMarkup }, ideas, { studioKitFor }] = await Promise.all([
       import("../ai/guard.server.ts"),
       import("../pod/catalog.server.ts"),
       import("../pod/piece-cards.ts"),
       import("../pod/index.ts"),
       import("./ideas.ts"),
+      import("./studio-kit.server.ts"),
     ]);
     const verdict = await admit("text", context.userId);
     if (verdict !== "ok") return { ok: false, kind: verdict };
@@ -44,10 +45,12 @@ export const ideaCards = createServerFn({ method: "POST" })
     );
     if (pieces.length === 0) return { ok: false, kind: "missed" };
     const { thinkChat } = await import("../ai/brain.server.ts");
-    const thought = await thinkChat(ideas.ideaSystemPrompt(), [
+    // The designer's own stamps, looked up here, never taken from the browser.
+    const kit = await studioKitFor(context.userId);
+    const thought = await thinkChat(ideas.ideaSystemPrompt(kit), [
       { role: "user", content: ideas.ideaPrompt(pieces, data.idea, data.seed) },
     ], context.userId);
-    const cards = thought ? ideas.parseIdeas(thought.raw, pieces) : [];
+    const cards = thought ? ideas.parseIdeas(thought.raw, pieces, kit) : [];
     if (cards.length === 0) return { ok: false, kind: "missed" };
     return { ok: true, cards, textLeft: await remaining("text", context.userId) };
   });

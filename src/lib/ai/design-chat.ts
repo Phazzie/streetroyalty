@@ -33,12 +33,17 @@ export const designChat = createServerFn({ method: "POST" })
     const { admit, remaining } = await import("./guard.server.ts");
     const verdict = await admit("text", context.userId);
     if (verdict !== "ok") return { ok: false, kind: verdict };
-    const { thinkChat } = await import("./brain.server.ts");
-    const thought = await thinkChat(systemPrompt(), [
+    const [{ thinkChat }, { studioKitFor }] = await Promise.all([
+      import("./brain.server.ts"),
+      import("../studio/studio-kit.server.ts"),
+    ]);
+    // The designer's own stamps, looked up here, never taken from the browser.
+    const kit = await studioKitFor(context.userId);
+    const thought = await thinkChat(systemPrompt(kit), [
       ...data.history.map((line) => ({ role: line.role, content: line.text })),
       { role: "user" as const, content: turnPrompt(data.context, data.message) },
     ], context.userId);
-    const answer = thought ? parseAnswer(thought.raw) : null;
+    const answer = thought ? parseAnswer(thought.raw, kit) : null;
     if (!answer) return { ok: false, kind: "missed" };
     return { ok: true, ...answer, textLeft: await remaining("text", context.userId) };
   });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { LookDeck, type DeckCard } from "@/components/studio/look-deck";
+import { useStudioKit } from "@/components/studio/use-studio-kit";
 import { Button } from "@/components/ui/button";
 import { fitPng, loadPixels } from "@/lib/gfx/canvas";
 import { logoFacts } from "@/lib/gfx/logo-facts";
@@ -99,6 +100,7 @@ export function StartScreen({
   onSkip: () => void;
 }) {
   const ai = useAiPrompt();
+  const kit = useStudioKit();
   const [shelves, setShelves] = useState<PieceShelf[]>([]);
   const pieces = useRef<Promise<IdeaPiece[]> | null>(null);
   const [lock, setLock] = useState(lastDeck?.lock ?? "");
@@ -151,7 +153,7 @@ export function StartScreen({
     const fallback = (why: string) => {
       if (id !== ask.current) return;
       setCards(
-        houseIdeas(list, next.words, next.seed, lock).map((card) => ({ kind: "idea", card })),
+        houseIdeas(list, next.words, next.seed, lock, kit).map((card) => ({ kind: "idea", card })),
       );
       setNote(why);
     };
