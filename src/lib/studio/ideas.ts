@@ -6,6 +6,7 @@
  * designer's yes. Pure: the prompt, the parser, and the free cards the studio offers
  * with no model behind it.
  */
+import { areaSeams } from "../gfx/garments/seams.ts";
 import type { PieceCard } from "../pod/piece-cards.ts";
 import { isStitched } from "../pod/embroidery.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
@@ -538,6 +539,20 @@ function housePieces(pieces: readonly IdeaPiece[], pieceId: string): IdeaPiece[]
  * a longer idea becomes the card's picture to draw. Looks built on stamps come words-only
  * unless the designer's kit offers those stamps.
  */
+/** Where a house look lands: the piece's first spot, unless a zip runs down it; then the first clear one. */
+function lookSpot(piece: IdeaPiece): string {
+  const clear = piece.spots.find((item) => {
+    const printArea =
+      item.widthIn && item.heightIn
+        ? { widthIn: item.widthIn, heightIn: item.heightIn }
+        : undefined;
+    return !areaSeams({ shape: piece.shape, placement: item.placement, printArea }).some(
+      (seam) => seam.kind === "over",
+    );
+  });
+  return (clear ?? piece.spots[0]!).placement;
+}
+
 export function houseIdeas(
   pieces: readonly IdeaPiece[],
   idea = "",
@@ -558,7 +573,7 @@ export function houseIdeas(
       house.plain && !(house.stamps ?? []).every((id) => offered.has(id)) ? house.plain : house;
     const piece = shelf[turn % shelf.length]!;
     const color = pickColor(piece, Math.floor(turn / shelf.length) + index);
-    const spot = piece.spots[0]!.placement;
+    const spot = lookSpot(piece);
     const { area } = spotArea(piece, spot);
     const words = own || look.words;
     // With a picture to draw, the words move down to make room for it.
