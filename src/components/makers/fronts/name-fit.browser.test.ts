@@ -2,11 +2,13 @@ import "@fontsource/big-shoulders-display/latin-900";
 import "@fontsource/big-shoulders-display/latin-700";
 import "@fontsource/instrument-serif/latin-400-italic";
 import "./poster.css";
+import { act, createElement, type CSSProperties } from "react";
+import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_KIT } from "@/lib/brand/kit";
 import { nameFit, posterVars, splitName, storeFace } from "@/lib/social/store-face";
 import type { Font } from "@/lib/stores/look";
-import { fitName } from "./name-fit.ts";
+import { fitName, useNameFit } from "./name-fit.ts";
 
 /**
  * A store's name in real fonts, in a real browser: no word may be wider than its line or
@@ -93,5 +95,43 @@ describe("a store's name on the poster", () => {
       expect(after, face).toEqual(before);
       h1.remove();
     }
+  });
+
+  it("fits again when the name changes but its size guess does not", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    // Both are past twelve letters, so the server's guess is the same for each.
+    const short = "Thunderclaps";
+    const long = "MMMMWWWWMMWWWWMM";
+    const size = nameFit([short, ""], "loud", "loud").first;
+    expect(nameFit([long, ""], "loud", "loud").first).toBe(size);
+    const vars = posterVars({ ...storeFace(DEFAULT_KIT), display: "loud", body: "loud" });
+
+    function Name({ text }: { text: string }) {
+      const ref = useNameFit(size, "", text);
+      return createElement(
+        "h1",
+        { ref, className: "pf pf-fit", style: { ...vars, width: LINES.phone } as CSSProperties },
+        createElement(
+          "span",
+          {
+            className: "pf-shout",
+            style: { display: "block", fontSize: size },
+            "data-name-size": size,
+          },
+          createElement("span", { "data-name-word": "" }, text),
+        ),
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(Name, { text: short })));
+    await act(async () => root.render(createElement(Name, { text: long })));
+    const word = host.querySelector<HTMLElement>("[data-name-word]");
+    expect(word?.textContent).toBe(long);
+    expect(word?.getBoundingClientRect().width).toBeLessThanOrEqual(LINES.phone + 0.5);
+    await act(async () => root.unmount());
+    host.remove();
   });
 });

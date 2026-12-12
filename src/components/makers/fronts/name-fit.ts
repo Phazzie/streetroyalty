@@ -25,10 +25,12 @@ export function fitName(h1: HTMLElement): void {
 }
 
 /**
- * Runs fitName on mount, when the line changes width, and when web fonts arrive. Off when
- * there are no sizes to fit (Chey's page sets her own).
+ * Runs fitName on mount, when the name or its sizes change, when the line changes width,
+ * and when web fonts arrive. The name itself is a dependency: a longer name can get the
+ * same size guess (the guess stops shrinking at twelve letters) and still need a refit.
+ * Off when there are no sizes to fit (Chey's page sets her own).
  */
-export function useNameFit(first: string | undefined, last: string | undefined) {
+export function useNameFit(first: string | undefined, last: string | undefined, name: string) {
   const ref = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     const h1 = ref.current;
@@ -57,6 +59,6 @@ export function useNameFit(first: string | undefined, last: string | undefined) 
       fonts?.removeEventListener?.("loadingdone", again);
       cancelAnimationFrame(frame);
     };
-  }, [first, last]);
+  }, [first, last, name]);
   return ref;
 }

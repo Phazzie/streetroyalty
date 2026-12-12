@@ -75,7 +75,7 @@ export function PosterHero({
   const hero = HERO[size];
   // The editor's preview shows the page as it settles, without the entrance.
   const rise = size === "compact" ? "" : "pf-rise ";
-  const nameRef = useNameFit(fit?.first, fit?.last);
+  const nameRef = useNameFit(fit?.first, fit?.last, name.join(" "));
   return (
     <section className={hero.section}>
       <div
