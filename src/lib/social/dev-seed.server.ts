@@ -47,7 +47,7 @@ const MAKERS = [
 
 /**
  * The seed makers' stores, so every store front can be seen: Ada's poster in red, Bo's corner
- * store, Cy's poster on bone with a serif body, Eve's pale accent on night. Dee opens no
+ * store, Cy's wheatpaste on bone with a serif body, Eve's pale accent on night. Dee opens no
  * store and shows the bare default.
  */
 const STORES = [
@@ -64,7 +64,7 @@ const STORES = [
   {
     owner: "seed-cy",
     look: { ground: "bone" },
-    kit: { front: "poster", typeBody: "serif", tagline: "Clash on purpose." },
+    kit: { front: "wheatpaste", typeBody: "serif", tagline: "Clash on purpose." },
   },
   {
     owner: "seed-eve",
