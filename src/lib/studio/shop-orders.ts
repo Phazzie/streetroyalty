@@ -7,6 +7,8 @@ export function buyerOrderNote(order: {
   paymentStatus: string;
   onHold: boolean;
   refundedInFull: boolean;
+  /** The buyer disputed the charge and it isn't settled for the shop: no refund is promised on top. */
+  disputed?: boolean;
 }): string | null {
   if (order.status === "failed") {
     return "This one hit a snag at the printer. The shop has been told and will sort it out: it either goes to print again or you get your money back. You don't need to do anything.";
@@ -16,6 +18,9 @@ export function buyerOrderNote(order: {
   }
   if (order.onHold) {
     return "Printful paused this one to check something before making it. The shop is on it, and you don't need to do anything.";
+  }
+  if (order.status === "canceled" && order.paymentStatus === "paid" && !order.refundedInFull && order.disputed) {
+    return "The printer canceled this one, so it won't ship. The payment is being sorted out with your bank, and the shop is on it.";
   }
   if (order.status === "canceled" && order.paymentStatus === "paid" && !order.refundedInFull) {
     return "The printer canceled this one, so it won't ship. The shop has been told and will refund you.";
