@@ -1,5 +1,29 @@
-import { describe, expect, it } from "vitest";
-import { KIT_SAVE_MAX_CHARS, kitSaveInput } from "./api.ts";
+import { describe, expect, it, vi } from "vitest";
+
+// TanStack's server-function builder, stood in for: the signed-in user arrives in `context`
+// the way authMiddleware puts it there, and whatever the browser sent arrives as `data`.
+type Call = { data?: unknown; userId: string };
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn: () => {
+    let check = (input: unknown) => input;
+    const builder = {
+      middleware: () => builder,
+      validator: (fn: typeof check) => {
+        check = fn;
+        return builder;
+      },
+      handler:
+        (fn: (args: { data: unknown; context: { userId: string } }) => unknown) => (call: Call) =>
+          fn({ data: check(call.data), context: { userId: call.userId } }),
+    };
+    return builder;
+  },
+}));
+vi.mock("../auth/middleware.ts", () => ({ authMiddleware: {} }));
+const saveKit = vi.hoisted(() => vi.fn(async () => "saved"));
+vi.mock("./my-store.server.ts", () => ({ saveKit }));
+
+const { KIT_SAVE_MAX_CHARS, kitSaveInput, saveMyKit } = await import("./api.ts");
 
 describe("what saveMyKit takes", () => {
   it("passes the look on and keeps only the kit fields that were sent", () => {
@@ -23,5 +47,18 @@ describe("what saveMyKit takes", () => {
     expect(() => kitSaveInput(huge)).toThrow(
       "That's too much to save at once. Try a smaller logo.",
     );
+  });
+});
+
+describe("whose brand saveMyKit saves", () => {
+  it("is always the signed-in owner's, whatever owner the browser names", async () => {
+    const look = { ground: "bone" };
+    const forged = { look, kit: { tagline: "Mine now." }, ownerId: "bo", userId: "bo" };
+    const call = saveMyKit as unknown as (call: Call) => Promise<unknown>;
+
+    await expect(call({ data: forged, userId: "ada" })).resolves.toBe("saved");
+
+    expect(saveKit).toHaveBeenCalledTimes(1);
+    expect(saveKit).toHaveBeenCalledWith("ada", { look, kit: { tagline: "Mine now." } });
   });
 });
