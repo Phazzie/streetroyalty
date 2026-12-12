@@ -127,7 +127,8 @@ export function useLayerActions({
   }
 
   function align(kind: AlignKind) {
-    if (!active) return;
+    // A locked layer stays put.
+    if (!active || active.locked) return;
     patchLayer(active.id, alignPatch(kind, active, area, factsFor(active.id)));
   }
 
@@ -141,7 +142,8 @@ export type ArtLanding = "here" | "away" | "moved" | "full";
 
 /**
  * The studio's keyboard: undo and redo, copy and drop the picked layer, Escape to let go
- * of it, arrows to nudge it. Ignored while the designer is typing in a field.
+ * of it, arrows to nudge it. Arrows and Delete leave a locked layer alone. Ignored while
+ * the designer is typing in a field.
  */
 export function useStudioKeys({ design, actions }: { design: DesignState; actions: LayerActions }) {
   const { undo, redo, active, arm, setSelected } = design;
@@ -151,6 +153,8 @@ export function useStudioKeys({ design, actions }: { design: DesignState; action
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // Already handled, such as Alt with an arrow in the layer list.
+      if (event.defaultPrevented) return;
       const target = event.target;
       if (
         target instanceof HTMLElement &&
@@ -183,7 +187,8 @@ export function useStudioKeys({ design, actions }: { design: DesignState; action
       }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
-        k.drop(layer.id);
+        // A locked layer is deleted from its inspector, never by a stray key.
+        if (!layer.locked) k.drop(layer.id);
         return;
       }
       if (event.key === "Escape") {
@@ -193,7 +198,7 @@ export function useStudioKeys({ design, actions }: { design: DesignState; action
       const move = nudgePatch(event.key, event.shiftKey, layer);
       if (!move) return;
       event.preventDefault();
-      k.patchLayer(layer.id, move);
+      if (!layer.locked) k.patchLayer(layer.id, move);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -60,6 +60,12 @@ export function isShown(layer: LayerLook): boolean {
   return layer.hidden !== true;
 }
 
+/** The layers that print, from a spot or a plain list. Hidden ones count nowhere a layer means "this prints". */
+export function shownLayers<T extends LayerLook>(from: { layers: readonly T[] } | readonly T[]): T[] {
+  const list: readonly T[] = "layers" in from ? from.layers : from;
+  return list.filter(isShown);
+}
+
 /** The scale that mirrors a layer about its own centre: -1 on a flipped axis. */
 export function flipScale(layer: LayerLook): { x: number; y: number } {
   return { x: layer.flipX === true ? -1 : 1, y: layer.flipY === true ? -1 : 1 };

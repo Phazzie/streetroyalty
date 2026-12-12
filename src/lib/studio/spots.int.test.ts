@@ -65,6 +65,34 @@ describe("a regular piece with art on more than one spot", () => {
     expect(order?.files?.[2]?.area).toMatchObject({ placement: "sleeve_left", widthIn: 4, heightIn: 3.5 });
   });
 
+  it("keeps a back whose layers are all hidden, with no price and no print file", async () => {
+    // Even a print file sent with it is dropped: a spot that prints nothing has none.
+    const back = await storePrintFile("ada", pngDataUrl(1800, 2400));
+    const hidden = word("BACK").map((layer) => ({ ...layer, hidden: true }));
+    const saved = await saveDesign("ada", tee([{ placement: "back", layers: hidden, printFileId: back }]));
+    // Reopened, the back's art is still there and still hidden.
+    const again = await getDesign("ada", saved.id);
+    expect(again.placement).toBe("front");
+    expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back"]);
+    expect(again.spots[1]).toMatchObject({ printFileId: null, layers: [{ text: "BACK", hidden: true }] });
+    // No surcharge, and the order prints the front alone.
+    const base = applyMarkup(1560, 2.2);
+    expect(again.retailCents).toBe(base);
+    await publishDesign("ada", saved.id);
+    await addToCart("bo", saved.id, "tee-heavy-black-m");
+    const priced = await priceCart("bo");
+    expect(priced.lines[0]?.unitCents).toBe(base);
+    expect(priced.lines[0]?.files).toBeUndefined();
+  });
+
+  it("refuses a save where nothing would print, or the main spot shows nothing", async () => {
+    const hidden = word("FRONT").map((layer) => ({ ...layer, hidden: true }));
+    await expect(saveDesign("ada", { ...tee(), layers: hidden })).rejects.toThrow(/Show at least one layer/);
+    await expect(
+      saveDesign("ada", { ...tee([{ placement: "back", layers: word("BACK") }]), layers: hidden }),
+    ).rejects.toThrow(/Show at least one layer/);
+  });
+
   it("refuses a spot the blank does not print, and a print file that is not the maker's", async () => {
     const theirs = await storePrintFile("bo", pngDataUrl(1800, 2400));
     await expect(
@@ -171,6 +199,20 @@ describe("the neck labels", () => {
         ]),
       ),
     ).rejects.toThrow("Printful prints the Inside label or the Outside label, not both. Clear one.");
+  });
+
+  it("lets a hidden back sit with the outside label, since only shown spots print", async () => {
+    const label = await storePrintFile("ada", pngDataUrl(450, 450));
+    const hiddenBack = word("BACK").map((layer) => ({ ...layer, hidden: true }));
+    const saved = await saveDesign(
+      "ada",
+      hoodie([
+        { placement: "back", layers: hiddenBack },
+        { placement: "label_outside", layers: word("SR"), printFileId: label },
+      ]),
+    );
+    const again = await getDesign("ada", saved.id);
+    expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back", "label_outside"]);
   });
 
   it("saves the back with the inside label, and charges the label's surcharge marked up", async () => {

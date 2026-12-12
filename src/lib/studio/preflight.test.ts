@@ -134,6 +134,31 @@ describe("the print check", () => {
     assert.equal(unread.find((check) => check.key === "dpi")?.level, "warn");
   });
 
+  it("ignores hidden art: no spill, no soft warning, nothing that blocks", () => {
+    const tiny: DesignLayer = {
+      id: "tiny",
+      type: "image",
+      src: "data:image/png;base64,AAAA",
+      x: 0.98,
+      y: 0.5,
+      scale: 2,
+      rotation: 0,
+      hidden: true,
+    };
+    const checks = runPrintChecks({
+      layers: [WORD, tiny],
+      area: AREA,
+      garmentHex: "#141414",
+      images: [{ layerId: "tiny", widthPx: 40, heightPx: 40 }],
+    });
+    assert.equal(checks.find((check) => check.key === "bounds")?.level, "pass");
+    assert.equal(checks.find((check) => check.key === "dpi"), undefined);
+    assert.equal(preflightVerdict(checks), "pass");
+    // Nothing shown is nothing to print.
+    const empty = runPrintChecks({ layers: [{ ...WORD, hidden: true }], area: AREA, garmentHex: "#141414" });
+    assert.equal(empty.find((check) => check.key === "empty")?.level, "fail");
+  });
+
   it("fails an empty piece", () => {
     const checks = runPrintChecks({ layers: [], area: AREA, garmentHex: "#141414" });
     assert.equal(checks.find((check) => check.key === "empty")?.level, "fail");

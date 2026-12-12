@@ -560,6 +560,22 @@ export function applyOps(start: Canvas, ops: ChatOp[], options: ApplyOptions): A
         }
         const list = [...spotList(hit.spot)];
         const layer = list[hit.index]!;
+        // A locked layer stays put: nothing here moves, resizes or turns it, whether the ask
+        // came from chat or from a print-check fix. Its look can still change.
+        const moves =
+          op.op === "nudge" ||
+          (op.op === "edit" && (op.x !== undefined || op.y !== undefined || op.scale !== undefined || op.rotation !== undefined));
+        if (layer.locked && moves) {
+          skipped.push("That layer is locked, so I left it where it is. Unlock it to move it.");
+          if (op.op !== "edit") break;
+          const { op: _op, layer: _ref, x: _x, y: _y, scale: _scale, rotation: _rotation, ...look } = op;
+          if (Object.keys(look).length === 0) break;
+          list[hit.index] = patchText(layer, look);
+          canvas.selected = layer.id;
+          setSpot(hit.spot, list);
+          changed++;
+          break;
+        }
         if (op.op === "remove") {
           list.splice(hit.index, 1);
           if (canvas.selected === layer.id) canvas.selected = "";

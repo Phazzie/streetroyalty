@@ -32,6 +32,7 @@ import {
   type DesignRow,
 } from "./shared.server.ts";
 import type { DesignSpot } from "./models.ts";
+import { shownLayers } from "./layers.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
@@ -149,11 +150,11 @@ async function parseExtraSpots(
     if (!placement) throw new Error("That product does not print there.");
     if (seen.has(key)) continue;
     seen.add(key);
-    // A spot with no art is not printed.
+    // A spot with no art is not kept. One with only hidden art is kept, with no print file.
     if (!Array.isArray(item.layers) || item.layers.length === 0) continue;
     const layers = parseLayers(item.layers);
     let printFileId: string | null = null;
-    if (item.printFileId) {
+    if (item.printFileId && shownLayers(layers).length > 0) {
       const id = String(item.printFileId);
       const owned = await sql<{ id: string }>`
         select id from print_files where id = ${id} and user_id = ${userId} and mime like 'image/%'
@@ -173,6 +174,8 @@ export async function saveDesign(
   const title = input.title.trim().slice(0, 80);
   if (title.length < 2) throw new Error("Name the piece.");
   const layers = parseLayers(input.layers);
+  // The row's own spot is the one that always prints, so a save with nothing shown there is refused.
+  if (shownLayers(layers).length === 0) throw new Error("Show at least one layer. Nothing on the main spot would print.");
   const print = parsePrintFile(input.printFile);
   const { printer, templateId, catalogId, product } = await openCatalog(input.productId);
   const variant = product.variants.find((item) => item.id === input.variantId);
@@ -181,13 +184,15 @@ export async function saveDesign(
   const placement = product.placements.find((item) => item.placement === input.placement);
   if (!placement) throw new Error("That product does not print there.");
   const extraSpots = await parseExtraSpots(userId, input.spots, product, placement.placement);
-  const [clash] = spotClashes(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+  // A spot whose layers are all hidden doesn't print, so it can't clash or need a print area.
+  const printingSpots = extraSpots.filter((spot) => shownLayers(spot).length > 0);
+  const [clash] = spotClashes(product, [placement.placement, ...printingSpots.map((spot) => spot.placement)]);
   if (clash) {
     const [earlier, later] = clash.map((key) => product.placements.find((item) => item.placement === key)?.title ?? key);
     throw new Error(`Printful prints the ${earlier} or the ${later}, not both. Clear one.`);
   }
   // Every printed spot needs its own print area on this size and colour, or its file would be cut to another spot's.
-  const unsized = [placement, ...extraSpots].find((spot) => !variant.printAreas.some((area) => area.placement === spot.placement));
+  const unsized = [placement, ...printingSpots].find((spot) => !variant.printAreas.some((area) => area.placement === spot.placement));
   if (unsized) {
     const name = product.placements.find((item) => item.placement === unsized.placement)?.title ?? unsized.placement;
     throw new Error(`Printful can't print the ${name} on that size and colour. Pick another, or clear the ${name}.`);
@@ -258,7 +263,7 @@ export async function saveDesign(
   const retailCents =
     priced?.unitCents ??
     variant.retailCents +
-      spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+      spotExtraCents(product, [placement.placement, ...extraSpots.filter((spot) => shownLayers(spot).length > 0).map((spot) => spot.placement)]);
   const storeId = storeIdFor(userId);
   if (existing) {
     await sql`
