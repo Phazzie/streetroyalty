@@ -53,6 +53,7 @@ import { Route as ApiMarksHandleRouteImport } from './routes/api/marks/$handle'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
+import { Route as ApiPiecesIdPictureRouteImport } from './routes/api/pieces/$id.picture'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -274,6 +275,11 @@ const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
   path: '/api/webhooks/stripe',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPiecesIdPictureRoute = ApiPiecesIdPictureRouteImport.update({
+  id: '/api/pieces/$id/picture',
+  path: '/api/pieces/$id/picture',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -320,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
+  '/api/pieces/$id/picture': typeof ApiPiecesIdPictureRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -365,6 +372,7 @@ export interface FileRoutesByTo {
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
+  '/api/pieces/$id/picture': typeof ApiPiecesIdPictureRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -412,6 +420,7 @@ export interface FileRoutesById {
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
+  '/api/pieces/$id/picture': typeof ApiPiecesIdPictureRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -460,6 +469,7 @@ export interface FileRouteTypes {
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
+    | '/api/pieces/$id/picture'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -505,6 +515,7 @@ export interface FileRouteTypes {
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
+    | '/api/pieces/$id/picture'
   id:
     | '__root__'
     | '/'
@@ -551,6 +562,7 @@ export interface FileRouteTypes {
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
+    | '/api/pieces/$id/picture'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -595,6 +607,7 @@ export interface RootRouteChildren {
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
+  ApiPiecesIdPictureRoute: typeof ApiPiecesIdPictureRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -907,6 +920,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksStripeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pieces/$id/picture': {
+      id: '/api/pieces/$id/picture'
+      path: '/api/pieces/$id/picture'
+      fullPath: '/api/pieces/$id/picture'
+      preLoaderRoute: typeof ApiPiecesIdPictureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -976,6 +996,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
+  ApiPiecesIdPictureRoute: ApiPiecesIdPictureRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

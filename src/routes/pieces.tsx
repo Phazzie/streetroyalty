@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { StudioShell } from "@/components/studio/shell";
 import { garmentFlatSvg } from "@/lib/gfx/garments";
 import type { PieceCard, PieceShelf } from "@/lib/pod/piece-cards";
+import { filterShelves } from "@/lib/studio/piece-filter";
 import { allPieces, catalogReport, refreshCatalog } from "@/lib/studio/pieces-api";
 import { formatMoney } from "@/lib/pod/money";
 import { studioAccess } from "@/lib/studio/api";
@@ -34,19 +35,8 @@ function PiecesPage() {
   const [group, setGroup] = useState<string>("all");
   const [query, setQuery] = useState("");
 
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return shelves
-      .filter((shelf) => group === "all" || shelf.key === group)
-      .map((shelf) => ({
-        ...shelf,
-        pieces: shelf.pieces.filter((piece) => {
-          const text = `${piece.name} ${piece.maker}`.toLowerCase();
-          return words.every((word) => text.includes(word));
-        }),
-      }))
-      .filter((shelf) => shelf.pieces.length > 0);
-  }, [shelves, group, query]);
+  // The studio's own filter, so a word can match the shelf too: "hoodie" finds the Hoodies shelf.
+  const shown = useMemo(() => filterShelves(shelves, { query, group }), [shelves, group, query]);
 
   const showing = shown.reduce((sum, shelf) => sum + shelf.pieces.length, 0);
 

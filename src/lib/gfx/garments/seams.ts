@@ -136,7 +136,7 @@ function findSeams(input: {
   if (/^label_/.test(input.placement)) return [];
   const view = resolveView(shape, input.placement);
   const drawing = drawGarment(shape, view, input.placement);
-  const window = fitWindow(drawing.window, input.printArea);
+  const window = fitWindow(drawing.window, input.printArea, drawing.windowInches);
   const lines = [
     ...drawing.under.flatMap((part) => (part.kind === "seam" ? [{ kind: "seam" as const, d: part.d }] : [])),
     // A zip blocks the print. A cord only hangs over it, so it is left out.
