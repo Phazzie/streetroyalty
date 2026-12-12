@@ -4,9 +4,11 @@ import { AllColoursChip } from "@/components/studio/my-colours";
 import { useMyColours } from "@/components/studio/use-my-colours";
 import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
+import { StitchFee } from "@/components/studio/stitch-fee";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isStitched } from "@/lib/pod/embroidery";
 import { formatMoney } from "@/lib/pod/money";
 import { garmentRow } from "@/lib/studio/my-colours";
 import { studioErrorText } from "@/lib/studio/notes";
@@ -109,7 +111,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
         {variant?.retailCents != null ? formatMoney(variant.retailCents + spotExtra) : "—"}
       </p>
       {spotExtra > 0 ? (
-        <p className="text-sm text-muted">Includes {formatMoney(spotExtra)} for the extra print spots.</p>
+        <p className="text-sm text-muted">
+          Includes {formatMoney(spotExtra)} for the {spots.some(isStitched) ? "stitched and extra" : "extra print"} spots.
+        </p>
       ) : null}
       <p className="text-sm text-muted">
         {variant?.wholesaleCents != null
@@ -171,6 +175,8 @@ export function KeepPanel({ studio }: { studio: Studio }) {
         <Button disabled={busy || photoBusy} onClick={() => void onPhotos()}>
           {photoReady ? "Real photo" : "Mockup"}
         </Button>
+        {/* On every size: the save bar's Publish brings it into view on a phone. */}
+        <StitchFee studio={studio} />
         {/* On a phone these three live in the save bar at the bottom of the screen. */}
         <div className="hidden gap-2 lg:grid">
           <Button variant="ghost" disabled={busy} onClick={() => void onSave()}>

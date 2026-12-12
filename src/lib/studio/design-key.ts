@@ -9,8 +9,13 @@ export function designVisualKey(input: {
     productId: input.productId,
     variantId: input.variantId,
     placement: input.placement,
-    layers: Array.isArray(input.layers) ? input.layers.map(withoutLock) : input.layers,
+    layers: visualLayers(input.layers),
   });
+}
+
+/** The layers as the picture sees them: the same list with each layer's lock taken off. */
+export function visualLayers(layers: unknown): unknown {
+  return Array.isArray(layers) ? layers.map(withoutLock) : layers;
 }
 
 /** A lock changes nothing in the picture. Old layers have none, so their keys stay the same. */

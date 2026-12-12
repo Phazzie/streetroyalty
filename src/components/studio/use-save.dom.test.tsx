@@ -35,7 +35,7 @@ const CLASH: DesignIssue = {
 const WORDS = { id: "w1", type: "text" as const, text: "NO SLEEP", font: "Archivo Black", color: "#ffffff", x: 0.5, y: 0.5, scale: 1, rotation: 0 };
 
 /** useSave with just enough of the studio around it to publish. */
-function saveHook(issues: DesignIssue[]) {
+function saveHook(issues: DesignIssue[], spots: { placement: string; layers: unknown[] }[] = [{ placement: "front", layers: [WORDS] }]) {
   const setNote = vi.fn();
   const area = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
   const args = {
@@ -57,13 +57,16 @@ function saveHook(issues: DesignIssue[]) {
       shootPhotos: vi.fn(),
       drawMockup: vi.fn(async () => "data:image/svg+xml,drawn"),
     },
-    spots: [{ placement: "front", layers: [WORDS] }],
+    spots,
     verdict: "fail" as const,
     printOverride: true,
     issues,
     goTo: vi.fn(),
   } as unknown as SaveArgs;
-  return { ...renderHook(() => useSave(args)), setNote };
+  const hook = renderHook((props: { spots: typeof spots }) => useSave({ ...args, spots: props.spots } as SaveArgs), {
+    initialProps: { spots },
+  });
+  return { ...hook, setNote };
 }
 
 describe("publishing with the tick on", () => {
@@ -85,5 +88,42 @@ describe("publishing with the tick on", () => {
     await act(async () => result.current.onPublish());
     expect(api.savePiece).toHaveBeenCalledTimes(1);
     expect(api.publishPiece).toHaveBeenCalledWith({ data: { designId: "design-1" } });
+  });
+});
+
+describe("publishing a stitched piece", () => {
+  const FRONT = { placement: "embroidery_front", layers: [WORDS] };
+  const BACK = { placement: "embroidery_back", layers: [WORDS] };
+
+  beforeEach(() => {
+    api.savePiece.mockClear();
+    api.publishPiece.mockClear();
+  });
+
+  it("quotes $6.50 a stitched spot, and nothing on a printed piece", () => {
+    expect(saveHook([]).result.current.stitchFeeCents).toBe(0);
+    expect(saveHook([], [FRONT, BACK]).result.current.stitchFeeCents).toBe(1300);
+  });
+
+  it("stops before saving until the fee is ticked, and says why", async () => {
+    const { result, setNote } = saveHook([], [FRONT]);
+    await act(async () => result.current.onPublish());
+    expect(api.savePiece).not.toHaveBeenCalled();
+    expect(setNote).toHaveBeenLastCalledWith(
+      "This piece is stitched. Printful charges $6.50 for each stitched spot's file, once per file. Tick the box to agree it comes out of what this piece earns, then publish.",
+    );
+  });
+
+  it("sends the amount ticked, and asks again once a stitched spot is added", async () => {
+    const { result, rerender, setNote } = saveHook([], [FRONT]);
+    act(() => result.current.setAgreedFeeCents(650));
+    await act(async () => result.current.onPublish());
+    expect(api.publishPiece).toHaveBeenCalledWith({ data: { designId: "design-1", stitchFeeCents: 650 } });
+
+    rerender({ spots: [FRONT, BACK] });
+    api.savePiece.mockClear();
+    await act(async () => result.current.onPublish());
+    expect(api.savePiece).not.toHaveBeenCalled();
+    expect(setNote).toHaveBeenLastCalledWith(expect.stringContaining("Tick the box"));
   });
 });

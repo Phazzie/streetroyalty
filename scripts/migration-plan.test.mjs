@@ -86,6 +86,7 @@ test("app migrations are applied from the top-level directory and the auth sourc
     { name: "0029_app_secrets.sql", path: "0029_app_secrets.sql" },
     { name: "0030_delete_dec4_test_data.sql", path: "0030_delete_dec4_test_data.sql" },
     { name: "0031_store_kit.sql", path: "0031_store_kit.sql" },
+    { name: "0032_stitch_fees.sql", path: "0032_stitch_fees.sql" },
     { name: "0034_refunds_and_expiry.sql", path: "0034_refunds_and_expiry.sql" },
     { name: "0035_printer_holds.sql", path: "0035_printer_holds.sql" },
     { name: "0036_handle_holds.sql", path: "0036_handle_holds.sql" },

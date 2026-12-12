@@ -4,6 +4,7 @@ import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
 import { verdictLine } from "@/lib/studio/design-check";
+import { StitchFee } from "@/components/studio/stitch-fee";
 import type { Studio } from "@/components/studio/use-studio";
 import type { StudioStart } from "@/lib/studio/ideas";
 import { savePendingLook } from "@/lib/studio/pending-look";
@@ -121,6 +122,7 @@ export function LandedBar({
           )
         ) : null}
         <LookOverButton studio={studio} />
+        {ai.signedOut ? null : <StitchFee studio={studio} />}
         {ai.signedOut ? (
           <Button asChild>
             <Link
