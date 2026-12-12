@@ -374,6 +374,9 @@ export async function generateMockup(input: {
   return { mockupUrl: mockup.mockupUrl, status: mockup.status };
 }
 
+const NOT_YOURS = "That piece isn't one of yours.";
+const UNDER_REPORT = "The shop is looking at a report on this piece. Try again once it's settled.";
+
 export async function publishDesign(userId: string, designId: string): Promise<DesignRecord> {
   const sql = await getSql();
   const row = await ownedDesign(sql, userId, designId);
@@ -387,11 +390,17 @@ export async function publishDesign(userId: string, designId: string): Promise<D
     throw new Error("Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.");
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
-  const held = await sql<{ id: string }>`
-    select id from reports where kind = 'piece' and target_id = ${row.id} and status = 'removed' limit 1
+  // While a report is still open, it waits for the shop's call.
+  const held = await sql<{ status: string }>`
+    select status from reports
+    where kind = 'piece' and target_id = ${row.id} and status in ('removed', 'open')
+    order by status = 'removed' desc
+    limit 1
   `;
-  if (held[0])
+  if (held[0]?.status === "removed")
     throw new Error("The shop took this piece off the rack after a report. Ask the shop.");
+  // A piece already live can still be saved and published again: only a piece coming back up waits.
+  if (held[0] && row.status !== "published") throw new Error(UNDER_REPORT);
   // Publishing opens the maker's store the first time, if the shop lets new stores open.
   await assertMayOpenStore(userId);
   const store = await ensureStore(userId);
@@ -432,6 +441,103 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   const saved = await ownedDesign(sql, userId, row.id);
   if (!saved) throw new Error("Publish did not land.");
   return record(saved);
+}
+
+/**
+ * The designer takes their own piece off the rack: back to draft, as the shop's report
+ * takedown does. Nothing is deleted and no Printful call is made, so publishing again
+ * reuses the same product. Orders already placed still print. A second tap is safe. An open
+ * report doesn't stop it: the row and picture stay for the shop to judge.
+ */
+export async function unpublishDesign(userId: string, designId: string): Promise<DesignRecord> {
+  const sql = await getSql();
+  await sql`
+    update designs set status = 'draft', updated_at = now()
+    where id = ${designId} and user_id = ${userId} and status = 'published'
+  `;
+  const row = await ownedDesign(sql, userId, designId);
+  if (!row) throw new Error(NOT_YOURS);
+  return record(row);
+}
+
+/**
+ * Deletes the owner's draft, in one statement that refuses when anything still points at
+ * it: an order (its split, or an older order's items), a remix, a battle vote, label stock
+ * or an open report. A sale or remix that lands after deleteDraft's checks wins. Its print
+ * files stay. True when the draft was deleted.
+ */
+export async function deleteDraftRow(userId: string, designId: string): Promise<boolean> {
+  const sql = await getSql();
+  const gone = await sql<{ id: string }>`
+    delete from designs d
+    where d.id = ${designId} and d.user_id = ${userId} and d.status = 'draft'
+      and not exists (select 1 from sale_splits s where s.design_id = d.id)
+      and not exists (
+        select 1 from orders o
+        where strpos(o.items_json, '"designId":"' || d.id || '"') > 0
+          or strpos(o.items_json, '"designId": "' || d.id || '"') > 0
+      )
+      and not exists (select 1 from design_lineage l where l.parent_id = d.id or l.root_id = d.id)
+      and not exists (select 1 from battle_votes b where b.winner_id = d.id or b.loser_id = d.id)
+      and not exists (select 1 from label_stock k where k.design_id = d.id)
+      and not exists (
+        select 1 from reports r where r.kind = 'piece' and r.target_id = d.id and r.status = 'open'
+      )
+    returning d.id
+  `;
+  return gone.length > 0;
+}
+
+/** Why a draft can't be deleted, in the order the designer should hear it. Null when it can. */
+async function deleteRefusal(userId: string, designId: string): Promise<string | null> {
+  const sql = await getSql();
+  const rows = await sql<{
+    status: string;
+    ordered: boolean;
+    remixed: boolean;
+    voted: boolean;
+    label: boolean;
+    reported: boolean;
+  }>`
+    select d.status,
+      (exists (select 1 from sale_splits s where s.design_id = d.id)
+        or exists (
+          select 1 from orders o
+          where strpos(o.items_json, '"designId":"' || d.id || '"') > 0
+            or strpos(o.items_json, '"designId": "' || d.id || '"') > 0
+        )) as ordered,
+      exists (select 1 from design_lineage l where l.parent_id = d.id or l.root_id = d.id) as remixed,
+      exists (select 1 from battle_votes b where b.winner_id = d.id or b.loser_id = d.id) as voted,
+      exists (select 1 from label_stock k where k.design_id = d.id) as label,
+      exists (
+        select 1 from reports r where r.kind = 'piece' and r.target_id = d.id and r.status = 'open'
+      ) as reported
+    from designs d
+    where d.id = ${designId} and d.user_id = ${userId}
+  `;
+  const row = rows[0];
+  if (!row) return NOT_YOURS;
+  if (row.status === "published") return "Take it off the rack first, then delete it.";
+  if (row.ordered)
+    return "Someone has ordered this piece, so it stays with your saved pieces. It's off the rack.";
+  if (row.remixed)
+    return "Other people remixed this piece, so it stays, to keep their credit. It's off the rack.";
+  if (row.voted)
+    return "People voted on this piece in a battle, so it stays with your saved pieces. It's off the rack.";
+  if (row.label) return NOT_YOURS;
+  if (row.reported) return UNDER_REPORT;
+  return null;
+}
+
+/** Deletes a draft nobody ordered, remixed or voted on. Anything else stays as a private draft. */
+export async function deleteDraft(userId: string, designId: string): Promise<{ deleted: true }> {
+  const refusal = await deleteRefusal(userId, designId);
+  if (refusal) throw new Error(refusal);
+  if (await deleteDraftRow(userId, designId)) return { deleted: true };
+  // Something landed between the checks and the delete. Say what, if it can be said.
+  throw new Error(
+    (await deleteRefusal(userId, designId)) ?? "That piece changed just now. Try again.",
+  );
 }
 
 export async function listShop(): Promise<DesignSummary[]> {

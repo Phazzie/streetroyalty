@@ -39,6 +39,8 @@ const guarded: Record<string, Door> = {
     expect: "refused",
   },
   publishDesign: { attempt: (ids) => repo.publishDesign(BO, ids.designId), expect: "refused" },
+  unpublishDesign: { attempt: (ids) => repo.unpublishDesign(BO, ids.designId), expect: "refused" },
+  deleteDraft: { attempt: (ids) => repo.deleteDraft(BO, ids.designId), expect: "refused" },
   // Keeps a file under Bo's own name. Ada's spots cannot name it (spots.int.test.ts).
   storePrintFile: { attempt: () => repo.storePrintFile(BO, pngDataUrl(40, 40)), expect: "ignored" },
   listDesigns: { attempt: () => repo.listDesigns(BO), expect: "empty" },
