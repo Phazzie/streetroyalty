@@ -1,24 +1,9 @@
 import type { ReactNode } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
+import { INKS } from "@/lib/studio/inks";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
 import type { AlignKind } from "@/lib/studio/layer-edits";
-
-/** Inks that read on cloth and that DTG prints true. */
-export const INK_SWATCHES = [
-  { name: "Lime", hex: "#d6ff3c" },
-  { name: "Hot pink", hex: "#ff2d95" },
-  { name: "White", hex: "#ffffff" },
-  { name: "Black", hex: "#111111" },
-  { name: "Cream", hex: "#f5ebdd" },
-  { name: "Lilac", hex: "#b9a3ee" },
-  { name: "Mint", hex: "#a5dccb" },
-  { name: "Cyan", hex: "#3df0ff" },
-  { name: "Orange", hex: "#ff6a00" },
-  { name: "Red", hex: "#e3262f" },
-  { name: "Gold", hex: "#d4a017" },
-  { name: "Royal", hex: "#2b3fd6" },
-] as const;
 
 export type { AlignKind };
 
@@ -41,7 +26,7 @@ function Swatches({
   label: string;
   none?: boolean;
 }) {
-  const custom = value && !INK_SWATCHES.some((item) => item.hex === value.toLowerCase());
+  const custom = value && !INKS.some((item) => item.hex === value.toLowerCase());
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
       {none ? (
@@ -55,7 +40,7 @@ function Swatches({
           <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-pink" />
         </button>
       ) : null}
-      {INK_SWATCHES.map((item) => (
+      {INKS.map((item) => (
         <button
           key={item.hex}
           type="button"
