@@ -93,12 +93,16 @@ export const photoMockupStatus = createServerFn({ method: "POST" })
     });
   });
 
+/** `stitchFeeCents` is the stitch file fee the designer ticked to agree to, for a stitched piece. */
 export const publishPiece = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { designId?: string }) => ({ designId: String(input?.designId ?? "") }))
+  .validator((input: { designId?: string; stitchFeeCents?: number }) => ({
+    designId: String(input?.designId ?? ""),
+    stitchFeeCents: Number.isSafeInteger(input?.stitchFeeCents) ? Number(input?.stitchFeeCents) : undefined,
+  }))
   .handler(async ({ data, context }) => {
     const { publishDesign } = await import("./repo.server.ts");
-    return publishDesign(context.userId, data.designId);
+    return publishDesign(context.userId, data.designId, data.stitchFeeCents);
   });
 
 /** The designer takes their own piece off the rack. It goes back to their drafts. */

@@ -1,5 +1,6 @@
 import { getSql } from "../db.ts";
-import { isStitched, STITCHED } from "../pod/embroidery.ts";
+import { isHouseMaker } from "../brand/house.ts";
+import { isStitched, STITCHED, stitchesIn } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
@@ -214,9 +215,20 @@ export async function priceCart(userId: string) {
   const lines = [];
   for (const row of rows) {
     if (!row.print_file_id) throw new PublicError(`${row.title} is missing a print file.`);
-    // Live orders of a stitched piece wait for the stitch file fee step, so the shop is never
-    // billed a fee nobody pays back. Refused before Printful is asked anything.
-    if (readPodMode(process.env) === "live" && designSpots(row).some(isStitched)) throw new PublicError("Stitched pieces aren't on sale yet.");
+    // Live, a designer's stitched piece sells only once its maker agreed to every stitched
+    // file's fee when publishing, so the shop is never billed a fee nobody pays back.
+    // Refused before Printful is asked anything. A house store pays its own.
+    if (readPodMode(process.env) === "live" && !isHouseMaker(row.user_id)) {
+      const files = designSpots(row).filter(isStitched).map((spot) => spot.printFileId ?? "");
+      if (files.length > 0) {
+        const sql = await getSql();
+        const agreed = await sql<{ print_file_id: string }>`
+          select print_file_id from stitch_fees where design_id = ${row.id} and ended_at is null
+        `;
+        if (files.some((file) => !agreed.some((item) => item.print_file_id === file)))
+          throw new PublicError(`Publish ${row.title} first. That is where you agree to the stitch file fee.`);
+      }
+    }
     const templateId = rowTemplate(row);
     const catalogId = catalogIdFor(printer, templateId, row.provider_catalog_id ?? row.product_id);
     if (!catalogId) throw new PublicError(`${row.title} is not bound to this printer yet.`);
@@ -239,15 +251,16 @@ export async function priceCart(userId: string) {
     // at today's stitched price.
     const stitched = spots.filter(isStitched);
     const unmade = stitched.find(
-      (spot) =>
-        !product.placements.some((item) => item.placement === spot.placement && item.technique === STITCHED) ||
-        !variant.printAreas.some((area) => area.placement === spot.placement),
+      (spot) => !product.placements.some((item) => item.placement === spot.placement && item.technique === STITCHED),
     );
     // One technique per piece: a stitched spot beside a printed one can't be made either.
     // The order line takes the row's technique, so it must match its spots.
     const techniqueOff = (stitched.length > 0) !== (row.technique === STITCHED);
     if (unmade || techniqueOff || (stitched.length > 0 && stitched.length < spots.length))
       throw new PublicError(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
+    // Printful stitches the piece, just not in this size (no embroidery price for it today).
+    if (!stitchesIn(variant, stitched))
+      throw new PublicError(`${row.title} can't be stitched in that size right now. Pick another size.`);
     // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
     // size prints today. Refuse it here, before pricing, rather than at Printful. The main
     // spot keeps its old fallback unless it is a label.
@@ -287,6 +300,8 @@ export async function priceCart(userId: string) {
       unitCents: price.unitCents,
       makingCents: price.makingCents,
       makerId: row.user_id,
+      // Every file this line sends the printer, so a stitch file fee matches what was ordered.
+      printFileIds: [...new Set(spots.map((spot) => spot.printFileId ?? "").filter(Boolean))],
       files,
       placement: row.placement,
       technique: row.technique,
