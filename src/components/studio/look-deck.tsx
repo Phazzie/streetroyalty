@@ -98,7 +98,7 @@ export function LookDeck({
           ))}
         </div>
         {onMore ? (
-          <Button variant="ghost" className="h-10 px-3 text-sm" onClick={onMore}>
+          <Button variant="ghost" className="h-11 px-3 text-sm sm:h-10" onClick={onMore}>
             {moreLabel ?? "Show me more"}
           </Button>
         ) : null}
