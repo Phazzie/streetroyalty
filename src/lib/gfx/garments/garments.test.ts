@@ -10,6 +10,7 @@ import {
   resolveView,
 } from "./index.ts";
 import { drawGarment, type Part } from "./shapes.ts";
+import { textWidthEm } from "../../text/layout.ts";
 
 const WORD: DesignLayer = {
   id: "t",
@@ -301,8 +302,8 @@ describe("what somebody typed never becomes markup", () => {
     });
     expect(() => parseXml(svg)).not.toThrow();
     expect(svg).toContain(">ABCDE F</text>");
-    expect(svg).toContain(`>${"&amp;".repeat(120)}</text>`);
-    expect(svg).toContain(`>${"\u{1F451}".repeat(120)}</text>`);
+    expect(svg).toContain(`>${"&amp;".repeat(200)}</text>`);
+    expect(svg).toContain(`>${"\u{1F451}".repeat(200)}</text>`);
     // The caption, and three layers. The blank one is not drawn.
     expect(svg.match(/<text /g)).toHaveLength(4);
     expect(() =>
@@ -495,8 +496,10 @@ describe("the art sits where it prints", () => {
       );
     expect(Number(text?.[1])).toBeCloseTo(area.x + area.w * 0.25, 1);
     expect(Number(text?.[2])).toBeCloseTo(area.y + area.h * 0.75, 1);
-    // 14% of the area's height at scale 1, like the file.
-    expect(Number(text?.[3])).toBeCloseTo(area.h * 0.14 * 2, 1);
+    // 14% of the area's height at scale 1, like the file, shrunk to fit the width.
+    const fitted = Math.min(area.h * 0.14 * 2, (area.w * 0.92) / textWidthEm("CROWN", "Archivo Black"));
+    expect(fitted).toBeLessThan(area.h * 0.14 * 2);
+    expect(Number(text?.[3])).toBeCloseTo(fitted, 1);
     // Never wider than 92% of the area, like the file.
     expect(Number(text?.[4])).toBeLessThanOrEqual(area.w * 0.92 + 0.05);
     const image = /<image [^>]*width="([\d.]+)"/.exec(svg);

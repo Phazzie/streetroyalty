@@ -1,5 +1,5 @@
 import type { DesignLayer, Recipient } from "../pod/types.ts";
-import { clampFx } from "./textfx.ts";
+import { clampFx, clampLeading, cleanWords, DEFAULT_LEADING } from "./textfx.ts";
 import { clampOpacity, type LayerLook } from "./layers.ts";
 import { isShapeKind, shapeHex, shapeInk, SHAPE_STRETCH, shapeStretch, type ShapeKind } from "./shapes.ts";
 
@@ -54,11 +54,18 @@ export function parseLayers(input: unknown): DesignLayer[] {
     const color = /^#[0-9a-fA-F]{6}$/.test(String(layer.color ?? ""))
       ? String(layer.color)
       : "#d6ff3c";
-    const text = String(layer.text ?? "")
-      .trim()
-      .slice(0, 80);
+    const text = cleanWords(layer.text);
     if (!text) throw new Error("Text layers need words.");
-    return { ...shared, type: "text" as const, text, font, color, ...textExtras(layer), ...lookExtras(layer) };
+    return {
+      ...shared,
+      type: "text" as const,
+      text,
+      font,
+      color,
+      ...textExtras(layer),
+      ...lineExtras(layer),
+      ...lookExtras(layer),
+    };
   });
   // All hidden is kept, so a spot comes back as it was left. The save decides what prints.
   return layers;
@@ -91,6 +98,13 @@ function shapeExtras(
     ...(outline ? { outline: true } : {}),
     ...(stroke && !outline ? { stroke } : {}),
   };
+}
+
+/** Align and line spacing, written only off their defaults (centred, DEFAULT_LEADING). */
+function lineExtras(layer: Record<string, unknown>): { align?: "left" | "right"; leading?: number } {
+  const align = layer.align === "left" || layer.align === "right" ? layer.align : undefined;
+  const leading = typeof layer.leading === "number" ? clampLeading(layer.leading) : DEFAULT_LEADING;
+  return { ...(align ? { align } : {}), ...(leading !== DEFAULT_LEADING ? { leading } : {}) };
 }
 
 function textExtras(layer: Record<string, unknown>): {

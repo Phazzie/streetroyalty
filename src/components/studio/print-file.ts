@@ -4,7 +4,9 @@ import { flipScale, isShown, layerOpacity } from "@/lib/studio/layers";
 import { shapeBox, shapeExtent, shapePaint, traceShape, type ShapeLayer } from "@/lib/studio/shapes";
 import {
   arcLayout,
-  clampFx,
+  blockFontSize,
+  blockLineOffsets,
+  clampLeading,
   fitFontSize,
   isFlatText,
   LINE_FIT,
@@ -12,6 +14,8 @@ import {
   lineSpanEm,
   OUTLINE_EM,
   TEXT_EM,
+  textFx,
+  textLines,
   type TextFx,
 } from "@/lib/studio/textfx";
 import { MAX_PRINT } from "@/lib/studio/validate";
@@ -190,24 +194,12 @@ function paintLayer(
   if (layer.type === "text") {
     const px = Math.max(4, height * TEXT_EM * layer.scale);
     const maxWidth = width * LINE_FIT;
-    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+    const fx = textFx(layer);
     const stroke = fx.outline ? undefined : layer.stroke;
-    if (isFlatText(fx)) {
-      ctx.font = fontShorthand(layer.font, px);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      if (stroke) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = px * STROKE_EM;
-        ctx.lineJoin = "round";
-        ctx.strokeText(layer.text, 0, 0, maxWidth);
-      }
-      ctx.fillStyle = layer.color;
-      ctx.fillText(layer.text, 0, 0, maxWidth);
-    } else if (Math.abs(fx.arc) < 0.001) {
-      drawStraightText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+    if (Math.abs(fx.arc) < 0.001) {
+      drawStraightText(ctx, setBlock(ctx, layer, fx, px, maxWidth), fx, layer.color, stroke);
     } else {
-      drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+      drawCurvedText(ctx, textLines(layer.text)[0] ?? "", fx, layer.color, layer.font, px, maxWidth, stroke);
     }
   } else if (layer.type === "shape") {
     paintShape(ctx, width, layer);
@@ -239,23 +231,16 @@ export function measureLayer(
   if (layer.type === "shape") return shapeExtent(layer, width);
   const px = Math.max(4, height * TEXT_EM * layer.scale);
   const maxWidth = width * LINE_FIT;
-  const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-  const pad = !fx.outline && layer.stroke ? px * STROKE_EM : 0;
-  if (isFlatText(fx) || Math.abs(fx.arc) < 0.001) {
-    ctx.font = fontShorthand(layer.font, px);
-    const chars = [...layer.text];
-    let w = isFlatText(fx)
-      ? ctx.measureText(layer.text).width
-      : chars.reduce((sum, char) => sum + ctx.measureText(char).width, 0) +
-        fx.tracking * px * Math.max(0, chars.length - 1);
-    let size = px;
-    if (w > maxWidth) {
-      size = isFlatText(fx) ? px : (px * maxWidth) / w;
-      w = maxWidth;
-    }
-    return { w: w + pad, h: size * 0.95 + pad };
+  const fx = textFx(layer);
+  if (Math.abs(fx.arc) < 0.001) {
+    const block = setBlock(ctx, layer, fx, px, maxWidth);
+    // An outline or a sticker outline reaches half its width past the letters, all round.
+    const pad = fx.outline ? Math.max(1, block.size * OUTLINE_EM) : layer.stroke ? block.size * STROKE_EM : 0;
+    const gaps = Math.max(0, block.lines.length - 1) * block.leading;
+    return { w: block.width + pad, h: (gaps + 0.95) * block.size + pad };
   }
-  const cells = arcLayout(layer.text, fx);
+  const pad = !fx.outline && layer.stroke ? px * STROKE_EM : 0;
+  const cells = arcLayout(textLines(layer.text)[0] ?? "", fx);
   const size = fitFontSize(px, lineSpanEm(cells), maxWidth);
   return { w: lineSpanEm(cells) * size + pad, h: (lineRiseEm(cells) - 0.25) * size + pad };
 }
@@ -312,53 +297,98 @@ function paintChar(
   ctx.fillText(char, x, y);
 }
 
+type SetLine = { text: string; chars: string[]; widths: number[]; width: number };
+type SetBlock = {
+  lines: SetLine[];
+  font: string;
+  size: number;
+  /** The widest line, never past `room`. */
+  width: number;
+  room: number;
+  leading: number;
+  align: "left" | "right" | undefined;
+};
+
 /**
- * A straight line with letter spacing or an outline. Letters keep the font's own widths,
- * the way the studio preview spaces them, and the whole line shrinks to fit the width.
+ * A straight block set in the real font: one size for every line, from the widest one,
+ * the way the print check and the mockup work it out. Letters keep the font's own widths,
+ * and a block the real font sets wider than that shrinks again, every line together.
+ */
+function setBlock(
+  ctx: CanvasRenderingContext2D,
+  layer: Extract<DesignLayer, { type: "text" }>,
+  fx: TextFx,
+  px: number,
+  maxWidth: number,
+): SetBlock {
+  const texts = textLines(layer.text);
+  const flat = isFlatText(fx);
+  const measure = (size: number): SetLine[] => {
+    ctx.font = fontShorthand(layer.font, size);
+    return texts.map((text) => {
+      const chars = [...text];
+      if (flat) return { text, chars, widths: [], width: ctx.measureText(text).width };
+      const widths = chars.map((char) => ctx.measureText(char).width);
+      const gaps = fx.tracking * size * Math.max(0, chars.length - 1);
+      return { text, chars, widths, width: widths.reduce((sum, value) => sum + value, 0) + gaps };
+    });
+  };
+  let size = blockFontSize(texts, layer.font, fx.tracking, px, maxWidth);
+  let lines = measure(size);
+  const widest = Math.max(0, ...lines.map((line) => line.width));
+  if (widest > maxWidth) {
+    size = (size * maxWidth) / widest;
+    lines = measure(size);
+  }
+  const width = Math.min(maxWidth, Math.max(0, ...lines.map((line) => line.width)));
+  return { lines, font: layer.font, size, width, room: maxWidth, leading: clampLeading(layer.leading), align: layer.align };
+}
+
+/**
+ * A straight block, line by line from the top, each line placed by the block's align.
+ * Letter spacing and an outline go letter by letter; a plain line in one call.
  */
 function drawStraightText(
   ctx: CanvasRenderingContext2D,
-  text: string,
+  block: SetBlock,
   fx: TextFx,
   color: string,
-  font: string,
-  px: number,
-  maxWidth: number,
   stroke: string | undefined,
 ) {
-  const chars = [...text];
-  const measure = (size: number) => {
-    ctx.font = fontShorthand(font, size);
-    const widths = chars.map((char) => ctx.measureText(char).width);
-    const gaps = fx.tracking * size * Math.max(0, chars.length - 1);
-    return { widths, total: widths.reduce((sum, value) => sum + value, 0) + gaps };
-  };
-  let size = px;
-  let line = measure(size);
-  if (line.total > maxWidth && line.total > 0) {
-    size = (size * maxWidth) / line.total;
-    line = measure(size);
-  }
-  ctx.textAlign = "left";
+  const { lines, size, width, align, room } = block;
+  const flat = isFlatText(fx);
+  const offsets = blockLineOffsets(lines.length, block.leading);
+  ctx.font = fontShorthand(block.font, size);
+  // A plain line draws from its anchor in one call; spaced letters run left to right from theirs.
+  ctx.textAlign = flat ? (align ?? "center") : "left";
   ctx.textBaseline = "middle";
-  setPaint(ctx, fx, color, size);
-  // Every outline goes down before any fill, so a fat outline never bites the next letter.
-  const place = (draw: (char: string, x: number) => void) => {
-    let x = -line.total / 2;
-    chars.forEach((char, index) => {
-      draw(char, x);
-      x += (line.widths[index] ?? 0) + fx.tracking * size;
+  const start = (line: SetLine) => {
+    if (flat) return align === "left" ? -width / 2 : align === "right" ? width / 2 : 0;
+    return align === "left" ? -width / 2 : align === "right" ? width / 2 - line.width : -line.width / 2;
+  };
+  const place = (draw: (text: string, x: number, y: number) => void) => {
+    lines.forEach((line, index) => {
+      const y = (offsets[index] ?? 0) * size;
+      if (flat) return draw(line.text, start(line), y);
+      let x = start(line);
+      line.chars.forEach((char, at) => {
+        draw(char, x, y);
+        x += (line.widths[at] ?? 0) + fx.tracking * size;
+      });
     });
   };
-  if (stroke && !fx.outline) {
+  // Every outline goes down before any fill, so a fat outline never bites the next letter or line.
+  if (stroke) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = size * STROKE_EM;
     ctx.lineJoin = "round";
-    place((char, x) => ctx.strokeText(char, x, 0));
-    place((char, x) => ctx.fillText(char, x, 0));
+    place((text, x, y) => (flat ? ctx.strokeText(text, x, y, room) : ctx.strokeText(text, x, y)));
+    ctx.fillStyle = color;
+    place((text, x, y) => (flat ? ctx.fillText(text, x, y, room) : ctx.fillText(text, x, y)));
     return;
   }
-  place((char, x) => paintChar(ctx, fx, char, x, 0, undefined, size));
+  setPaint(ctx, fx, color, size);
+  place((text, x, y) => (flat ? ctx.fillText(text, x, y, room) : paintChar(ctx, fx, text, x, y, undefined, size)));
 }
 
 /**

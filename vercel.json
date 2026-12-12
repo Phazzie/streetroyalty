@@ -1,6 +1,12 @@
 {
   "installCommand": "npm install --include=dev --no-audit --no-fund",
   "buildCommand": "npm run ci",
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false,
+      "dependabot/**": false
+    }
+  },
   "schedules": {
     "catalog-sync": {
       "schedule": "0 9 * * *",

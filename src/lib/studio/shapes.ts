@@ -6,6 +6,7 @@
  */
 import { ink } from "./inks.ts";
 import type { DesignLayer } from "./layers.ts";
+import { oneLine } from "../text/layout.ts";
 
 export const SHAPE_KINDS = ["rect", "circle", "line", "star", "badge"] as const;
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
@@ -311,7 +312,7 @@ export function shapeSvg(layer: ShapeLayer, cx: number, cy: number, areaWidth: n
 
 /** What the studio calls a layer: its words, "Artwork" for a picture, or the shape's name. */
 export function layerName(layer: DesignLayer): string {
-  if (layer.type === "text") return layer.text;
+  if (layer.type === "text") return oneLine(layer.text);
   if (layer.type === "shape") return isShapeKind(layer.shape) ? SHAPE_NAMES[layer.shape] : "Shape";
   return "Artwork";
 }

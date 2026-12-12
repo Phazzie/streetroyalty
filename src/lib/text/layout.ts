@@ -67,6 +67,75 @@ export function clampFx(input: Partial<TextFx> | undefined): TextFx {
   };
 }
 
+/** The most lines a text layer holds, and the most letters across all of them (line breaks not counted). */
+export const MAX_LINES = 6;
+export const MAX_TEXT_LETTERS = 200;
+
+/** Cuts lines to the limits: the first six, then the letters past 200 dropped. */
+function capLines(lines: string[]): string[] {
+  let left = MAX_TEXT_LETTERS;
+  return lines.slice(0, MAX_LINES).map((line) => {
+    const chars = [...line].slice(0, Math.max(0, left));
+    left -= chars.length;
+    return chars.join("");
+  });
+}
+
+function rawLines(value: unknown): string[] {
+  if (value == null || typeof value === "symbol") return [];
+  return String(value).split(/\r\n|\r|\n/);
+}
+
+/**
+ * The lines a text layer prints: tabs become a space, each line trimmed, empty lines
+ * dropped, at most six lines and 200 letters. Takes anything and never throws.
+ */
+export function textLines(value: unknown): string[] {
+  const lines = rawLines(value)
+    .map((line) => line.replace(/[\t\v\f]/g, " ").trim())
+    .filter(Boolean);
+  return capLines(lines).filter(Boolean);
+}
+
+/** What gets stored: the lines joined by line breaks. */
+export function cleanWords(value: unknown): string {
+  return textLines(value).join("\n");
+}
+
+/** What the words field keeps while typing: spaces and empty lines as typed, within the limits. */
+export function typedWords(value: string): string {
+  return capLines(rawLines(value)).join("\n");
+}
+
+/** Several lines said as one, for anywhere words are quoted on one line. */
+export function oneLine(text: unknown): string {
+  return textLines(text).join(" / ");
+}
+
+/** Line spacing, as a share of the letter size, from one line's middle to the next. */
+export const DEFAULT_LEADING = 1.05;
+export const MIN_LEADING = 0.8;
+export const MAX_LEADING = 1.6;
+
+export function clampLeading(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_LEADING;
+  return Math.min(MAX_LEADING, Math.max(MIN_LEADING, value));
+}
+
+/** Where each line's middle sits, in letter sizes from the block's middle. */
+export function blockLineOffsets(count: number, leading: number): number[] {
+  return Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * leading);
+}
+
+/**
+ * The bend, spacing and outline a text layer draws with. A bend works on one line only:
+ * with two or more lines it is ignored, and kept, so going back to one line brings it back.
+ */
+export function textFx(layer: { text: unknown; arc?: number; outline?: boolean; tracking?: number }): TextFx {
+  const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+  return textLines(layer.text).length > 1 ? { ...fx, arc: 0 } : fx;
+}
+
 export function isFlatText(fx: TextFx): boolean {
   return fx.arc === 0 && !fx.outline && fx.tracking === 0;
 }
@@ -155,6 +224,16 @@ export function lineRiseEm(cells: CharCell[]): number {
 export function fitFontSize(size: number, spanEm: number, maxWidth: number): number {
   if (!(spanEm > 0) || !(size > 0)) return size;
   return Math.min(size, maxWidth / spanEm);
+}
+
+/** How wide a straight line sets, in ems: its letters plus the gaps letter spacing adds. */
+export function lineEm(line: string, font: string, tracking: number): number {
+  return textWidthEm(line, font) + tracking * Math.max(0, [...line].length - 1);
+}
+
+/** One letter size for a straight block, from its widest line: never squeezed, never bigger than asked. */
+export function blockFontSize(lines: string[], font: string, tracking: number, size: number, room: number): number {
+  return fitFontSize(size, Math.max(0, ...lines.map((line) => lineEm(line, font, tracking))), room);
 }
 
 /** CSS for an outlined text layer (fill knocked out, stroke carries it). */
