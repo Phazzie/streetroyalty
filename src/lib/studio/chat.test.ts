@@ -105,6 +105,25 @@ describe("applying edits", () => {
     expect(start.spots.front?.[0]?.id).toBe("a");
   });
 
+  it("never moves, resizes or turns a locked layer, but still changes its look", () => {
+    const start = canvas({ front: [text("a", { locked: true }), text("b")] }, "front", "a");
+    const { canvas: out, changed, skipped } = applyOps(
+      start,
+      [
+        { op: "nudge", layer: "a", dx: 0.2, grow: 2 },
+        { op: "edit", layer: "a", x: 0.5, y: 0.5 },
+        { op: "edit", layer: "a", scale: 2, color: "#e0182d" },
+        { op: "nudge", layer: "b", dx: 0.1 },
+      ],
+      options(),
+    );
+    expect(out.spots.front?.[0]).toMatchObject({ x: start.spots.front?.[0]?.x, y: start.spots.front?.[0]?.y, scale: 1, color: "#e0182d" });
+    expect(out.spots.front?.[1]?.x).not.toBe(start.spots.front?.[1]?.x);
+    expect(changed).toBe(2);
+    expect(skipped).toHaveLength(3);
+    expect(skipped[0]).toMatch(/locked/);
+  });
+
   it("turns outline-only type and a sticker outline into one or the other, never both", () => {
     const start = canvas({ front: [text("a", { stroke: "#ffffff" })] });
     const out = applyOps(start, [{ op: "edit", layer: "a", outline: true }], options()).canvas;
