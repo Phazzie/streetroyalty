@@ -65,6 +65,14 @@ describe("the pieces Claude chooses from", () => {
     expect(list.filter((piece) => piece.group === "bags")).toHaveLength(3);
     expect(list).toHaveLength(30);
   });
+
+  it("leaves stitched spots out until looks can stitch, and a piece with only stitched spots", () => {
+    const stitched = { placement: "embroidery_chest_left", title: "Left chest (stitched)", extraCents: 785 };
+    const beanie = { ...cap, id: "beanie-cuffed", spots: [{ ...stitched, placement: "embroidery_front", title: "Front" }] };
+    const list = promptPieces([{ ...hoodie, spots: [...hoodie.spots, stitched] }, beanie]);
+    expect(list.map((piece) => piece.id)).toEqual(["hoodie"]);
+    expect(list[0]?.spots.map((spot) => spot.placement)).toEqual(["front", "back"]);
+  });
 });
 
 describe("the prompt", () => {

@@ -71,9 +71,14 @@ const clip = (value: unknown, max: number) =>
     .trim()
     .slice(0, max);
 
-/** Pieces the studio can design on: at least one print spot and one colour. */
+/**
+ * Pieces the studio can design on: at least one print spot and one colour. Stitched spots
+ * are left out until looks know how to stitch.
+ */
 export function designable(pieces: readonly IdeaPiece[]): IdeaPiece[] {
-  return pieces.filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
+  return pieces
+    .map((piece) => ({ ...piece, spots: piece.spots.filter((spot) => !spot.placement.startsWith("embroidery_")) }))
+    .filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
 }
 
 /**

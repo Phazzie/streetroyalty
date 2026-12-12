@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { isStitched } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { centsToDecimal } from "../pod/money.ts";
 import type { CatalogProduct } from "../pod/types.ts";
@@ -372,6 +373,9 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   const spots = designSpots(row);
   if (spots.some((spot) => !spot.printFileId))
     throw new Error("Save the piece again so every spot has its print file.");
+  // Printful charges a one-time stitch file fee, and the step that shows it isn't in yet.
+  if (spots.some(isStitched))
+    throw new Error("Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.");
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
   const held = await sql<{ id: string }>`
