@@ -1,6 +1,7 @@
-import type { Ref } from "react";
+import { useState, type Ref } from "react";
 import type { DesignLayer } from "@/lib/pod/types";
 import { Label, Slider } from "@/components/studio/layer-inspector";
+import { SHELVES, fontShorthand, shelfFonts, studioFont, type FontShelf } from "@/lib/studio/fonts";
 import {
   DEFAULT_LEADING,
   MAX_LEADING,
@@ -170,6 +171,72 @@ export function BendTools({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
         />
         Outline only (no fill)
       </label>
+    </div>
+  );
+}
+
+/**
+ * The type shelf: four shelves of specimen cards pinned to the night sheet the Shapes row
+ * uses. Each card sets the designer's own first line in its face. Only the open shelf's
+ * cards are drawn, so a face downloads when its shelf is opened, not all of them at once.
+ */
+export function TypeShelf({ layer, onPatch }: { layer: TextLayer; onPatch: Patch }) {
+  const current = studioFont(layer.font);
+  const [shelf, setShelf] = useState<FontShelf>(current.shelf);
+  const words = [...(textLines(layer.text)[0] ?? "")].slice(0, 32).join("");
+  return (
+    <div className="type-shelf relative border-2 border-line bg-night px-1.5 pt-2 pb-1.5">
+      {/* The backing's corner, peeled up off the panel, as on the Shapes sheet. */}
+      <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-4 bg-surface [clip-path:polygon(0_0,100%_0,100%_100%)]" />
+      <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-4 bg-paper [clip-path:polygon(0_0,100%_100%,0_100%)]" />
+      <div className="flex items-baseline justify-between gap-2 px-1 pr-4">
+        <Label>Font</Label>
+        <span className="truncate text-[0.65rem] text-subtle">{current.name}</span>
+      </div>
+      <div className="mt-1.5 grid grid-cols-4 gap-1" role="group" aria-label="Font shelf">
+        {SHELVES.map((name) => {
+          const on = name === shelf;
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setShelf(name)}
+              className={`min-h-11 border-2 px-0.5 font-display text-xs leading-tight tracking-[0.04em] uppercase ${on ? "border-accent bg-surface text-paper" : "border-night-line text-quiet hover:border-line hover:text-paper"}`}
+            >
+              {name}
+              {name === current.shelf ? <span aria-hidden="true" className="ml-1 inline-block size-1.5 rounded-full bg-accent-deco align-middle" /> : null}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-2.5 px-0.5 pb-1" role="group" aria-label={`${shelf} fonts`}>
+        {shelfFonts(shelf).map((font, index) => {
+          const on = font.name === current.name;
+          return (
+            <button
+              key={font.name}
+              type="button"
+              aria-pressed={on}
+              aria-label={`Font: ${font.name}, ${font.vibe}`}
+              onClick={() => onPatch({ font: font.name })}
+              className={`group flex min-h-14 min-w-0 flex-col justify-between gap-1 border-2 bg-paper px-2 pt-1.5 pb-1 text-left text-night transition-[translate,box-shadow] duration-150 ease-out motion-reduce:transition-none ${on ? "-translate-x-px -translate-y-px border-accent shadow-[3px_3px_0_var(--color-accent)]" : "border-paper hover:-translate-y-px"}`}
+            >
+              <span
+                className="block overflow-hidden py-0.5 whitespace-nowrap [mask-image:linear-gradient(to_right,black_78%,transparent)]"
+                // Room above and below for tall scripts, so a swash never runs into the vibe word.
+                style={{ font: fontShorthand(font.name, 21), lineHeight: 1.35 }}
+              >
+                {words || font.name}
+              </span>
+              <span className="flex items-baseline justify-between gap-1 text-[0.62rem] text-tag-quiet">
+                <span className="truncate">{font.vibe}</span>
+                <span aria-hidden="true" className="tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
