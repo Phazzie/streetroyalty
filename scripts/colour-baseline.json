@@ -86,15 +86,10 @@
       "#ff3b4e": 1
     }
   },
-  "src/components/studio/art-tools.tsx": {
-    "clearedBy": "3.1b / 3.2",
+  "src/components/studio/blank-picker.tsx": {
+    "clearedBy": "follow-up: shared garment-flat colour constant",
     "hex": {
-      "#141018": 1,
-      "#a5dccb": 1,
-      "#b9a3ee": 1,
-      "#d6ff3c": 1,
-      "#f6f1ff": 1,
-      "#ff2d95": 1
+      "#f4f4f4": 1
     }
   },
   "src/components/studio/clean-up-card.tsx": {
@@ -153,20 +148,12 @@
       "pink": 2
     },
     "hex": {
-      "#111111": 1,
-      "#2b3fd6": 1,
-      "#3df0ff": 2,
+      "#3df0ff": 1,
       "#7c5cff": 1,
-      "#a5dccb": 1,
-      "#b9a3ee": 1,
-      "#d4a017": 1,
-      "#d6ff3c": 2,
-      "#e3262f": 1,
-      "#f5ebdd": 1,
-      "#ff2d95": 3,
-      "#ff6a00": 1,
+      "#d6ff3c": 1,
+      "#ff2d95": 2,
       "#ffb020": 1,
-      "#ffffff": 2
+      "#ffffff": 1
     }
   },
   "src/components/studio/look-deck.tsx": {
