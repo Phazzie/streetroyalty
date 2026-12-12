@@ -10,6 +10,12 @@ import {
   updateProfile,
 } from "./makers.server.ts";
 import { toggleCrown } from "./rack.server.ts";
+import { storeFace } from "./store-face.ts";
+import { DEFAULT_KIT, kitFromLook } from "../brand/kit.ts";
+import { CHEY_KIT } from "../brand/kits/chey.ts";
+import { CHEY_MAKER } from "../label/launch.ts";
+import { DEFAULT_LOOK } from "../stores/look.ts";
+import { ensureStore, storeIdFor } from "../stores/stores.server.ts";
 
 async function namedUser(id: string, name: string): Promise<void> {
   const sql = await getSql();
@@ -233,5 +239,61 @@ describe("a maker's page", () => {
   it("has a clear answer for a handle nobody has", async () => {
     await expect(makerPage(null, "nope")).rejects.toThrow("No maker goes by that handle.");
     await expect(makerPage(null, "")).rejects.toThrow("No maker goes by that handle.");
+  });
+});
+
+describe("a maker's store face", () => {
+  async function storeRow(ownerId: string, look: object, kit: object | null) {
+    await ensureStore(ownerId);
+    const sql = await getSql();
+    await sql`
+      update stores set look_json = ${JSON.stringify(look)},
+        kit_json = ${kit ? JSON.stringify(kit) : null}
+      where id = ${storeIdFor(ownerId)}
+    `;
+  }
+
+  it("wears the front its kit names, in the look's colours", async () => {
+    await seedUser("ada", "a1@example.com");
+    await ensureProfile("ada");
+    const look = { ...DEFAULT_LOOK, ground: "bone", accent: "#b0101f", banner: "Hi." };
+    const kit = { ...kitFromLook(look as typeof DEFAULT_LOOK, { name: "", handle: "" }) };
+    await storeRow("ada", look, {
+      ...kit,
+      front: "corner",
+      voice: { tagline: "Hey.", avoidWords: ["x"] },
+    });
+    const page = await makerPage(null, "ada");
+    expect(page.face).toMatchObject({
+      front: "corner",
+      ground: "#efe6d8",
+      accent: "#b0101f",
+      tagline: "Hey.",
+    });
+    expect(page.look).toMatchObject({ ground: "bone", banner: "Hi." });
+  });
+
+  it("is the default face for a maker with no store", async () => {
+    await seedUser("bo", "b1@example.com");
+    const { handle } = await ensureProfile("bo");
+    const page = await makerPage(null, handle);
+    expect(page.face).toStrictEqual(storeFace(DEFAULT_KIT));
+    expect(page.look).toStrictEqual(DEFAULT_LOOK);
+  });
+
+  it("is Chey Society's kit on her shop, whatever her row holds", async () => {
+    await seedUser(CHEY_MAKER.id);
+    const sql = await getSql();
+    await sql`
+      insert into profiles (user_id, handle, display_name, bio)
+      values (${CHEY_MAKER.id}, ${CHEY_MAKER.handle}, ${CHEY_MAKER.name}, '')
+    `;
+    expect((await makerPage(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
+    await storeRow(
+      CHEY_MAKER.id,
+      { ...DEFAULT_LOOK, ground: "bone", font: "mono" },
+      { ...DEFAULT_KIT, front: "corner" },
+    );
+    expect((await makerPage(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
   });
 });
