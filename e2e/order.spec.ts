@@ -28,14 +28,14 @@ test.describe("from nothing to a placed order", () => {
     }
     await page.getByRole("button", { name: "Shipping rates" }).click();
     await expect(page.getByText("Standard (sandbox)")).toBeVisible();
-    await page.getByRole("button", { name: "Place order" }).click();
+    await page.getByRole("button", { name: "Place test order" }).click();
 
     await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
-    await expect(page.getByText(/is a draft for \$96\.45/)).toBeVisible();
+    await expect(page.getByText(/for \$96\.45 is waiting/)).toBeVisible();
     await page.getByRole("button", { name: "Confirm test payment" }).click();
 
     await page.waitForURL("**/orders");
-    await expect(page.getByText("submitted", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("At the printer", { exact: false }).first()).toBeVisible();
     await expect(page.getByText("$96.45")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("orders.png"), fullPage: true });
 

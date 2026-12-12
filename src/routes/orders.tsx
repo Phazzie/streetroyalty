@@ -8,7 +8,8 @@ import { formatMoney } from "@/lib/pod/money";
 import { confirmStripeReturn, linkWebhooks, myOrders, shopOrders, studioAccess } from "@/lib/studio/api";
 import type { OrderSummary } from "@/lib/studio/models";
 import { returnNote } from "@/lib/studio/return-note";
-import { buyerOrderNote, webLink } from "@/lib/studio/shop-orders";
+import { orderDate, shippingWord, statusWords } from "@/lib/studio/order-words";
+import { buyerOrderNote, shortOrderId, webLink } from "@/lib/studio/shop-orders";
 import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/orders")({
@@ -126,45 +127,98 @@ function OrdersPage() {
       {orders && orders.length === 0 ? (
         <p className="empty-state">No orders yet. The rack is waiting.</p>
       ) : null}
-      <ul className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-4">
         {(orders ?? []).map((order) => (
-          <li key={order.id} className="border-2 border-ink bg-surface p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-display uppercase">{order.status.replaceAll("_", " ")}</p>
-              <p>
-                {formatMoney(order.totalCents + order.taxCents)}
-                {order.taxCents > 0 ? (
-                  <span className="text-sm text-muted"> incl. {formatMoney(order.taxCents)} tax</span>
-                ) : null}
-                {order.refundedCents > 0 ? <span className="block text-sm">Refunded {formatMoney(order.refundedCents)}</span> : null}
-              </p>
-            </div>
-            <p className="text-sm text-muted">
-              {order.sandbox ? "Sandbox" : "Live"} · payment {order.paymentStatus}
-            </p>
-            {buyerOrderNote(order) ? <p className="mt-2 text-sm">{buyerOrderNote(order)}</p> : null}
-            <ul className="mt-2 text-sm">
-              {order.items.map((item, index) => (
-                <li key={`${order.id}-${index}`}>
-                  {item.quantity} × {item.title} ({item.variantLabel})
-                </li>
-              ))}
-            </ul>
-            {order.trackingNumber ? (
-              <p className="mt-2 text-sm">
-                Tracking{" "}
-                {webLink(order.trackingUrl) ? (
-                  <a className="underline" href={webLink(order.trackingUrl) ?? undefined}>
-                    {order.trackingNumber}
-                  </a>
-                ) : (
-                  order.trackingNumber
-                )}
-              </p>
-            ) : null}
-          </li>
+          <OrderCard key={order.id} order={order} />
         ))}
       </ul>
     </StudioShell>
+  );
+}
+
+/** The card's edge says where it stands at a glance: held, stopped or waiting, or on its way. */
+function edge(order: OrderSummary): string {
+  const words = statusWords(order);
+  if (words === "On hold") return "shadow-[inset_6px_0_0_var(--color-warn)]";
+  if (words.startsWith("Canceled") || words === "Waiting for payment") return "shadow-[inset_6px_0_0_var(--color-steel)]";
+  return "shadow-[inset_6px_0_0_var(--color-accent-deco)]";
+}
+
+function OrderCard({ order }: { order: OrderSummary }) {
+  const note = buyerOrderNote(order);
+  const tracking = webLink(order.trackingUrl);
+  return (
+    <li className={`border-2 border-ink bg-surface ${edge(order)}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-line py-2 pr-4 pl-6 text-sm">
+        <p className="font-display tracking-[0.12em] uppercase">Order {shortOrderId(order.id)}</p>
+        <time dateTime={order.createdAt} className="text-muted">
+          {orderDate(order.createdAt)}
+        </time>
+      </div>
+      <div className="py-3 pr-4 pl-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <h2 className="font-display text-3xl leading-none uppercase">{statusWords(order)}</h2>
+          {order.sandbox ? (
+            <p className="-rotate-2 border-2 border-dashed border-steel px-2 py-0.5 font-display text-xs tracking-[0.12em] text-steel uppercase">
+              Practice order: not charged, not printed
+            </p>
+          ) : null}
+        </div>
+        {note ? (
+          <p className="mt-2 max-w-xl text-sm">
+            {note} Questions?{" "}
+            <Link to="/contact" className="underline underline-offset-4">
+              Write to the shop
+            </Link>
+            .
+          </p>
+        ) : null}
+        <ul className="mt-3 text-sm">
+          {order.items.map((item, index) => (
+            <li key={`${order.id}-${index}`} className="flex justify-between gap-3 py-0.5">
+              <span>
+                {item.quantity} × {item.title} ({item.variantLabel})
+              </span>
+              <span className="tabular-nums">{formatMoney(item.unitCents * item.quantity, order.currency)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-2 border-t-2 border-dashed border-line pt-2 text-sm tabular-nums">
+          <div className="flex justify-between gap-3">
+            <dt>Shipping {shippingWord(order.shippingMethod)}</dt>
+            <dd>{formatMoney(order.shippingCents, order.currency)}</dd>
+          </div>
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
+            <dt className="font-display text-lg uppercase">Total</dt>
+            <dd className="text-right">
+              <span className="font-display text-2xl">{formatMoney(order.totalCents + order.taxCents, order.currency)}</span>
+              {order.taxCents > 0 ? (
+                <span className="block text-muted">incl. {formatMoney(order.taxCents, order.currency)} tax</span>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+        {order.refundedCents > 0 ? (
+          <p className="text-right text-sm tabular-nums">Refunded {formatMoney(order.refundedCents, order.currency)}</p>
+        ) : null}
+        {order.shipTo ? (
+          <p className="mt-3 text-sm text-muted">
+            Ships to {[order.shipTo.name, order.shipTo.line].filter(Boolean).join(", ")}
+          </p>
+        ) : null}
+        {order.trackingNumber ? (
+          <p className="mt-2 text-sm">
+            Tracking{" "}
+            {tracking ? (
+              <a className="underline" href={tracking}>
+                {order.trackingNumber}
+              </a>
+            ) : (
+              order.trackingNumber
+            )}
+          </p>
+        ) : null}
+      </div>
+    </li>
   );
 }

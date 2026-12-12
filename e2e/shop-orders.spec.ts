@@ -32,10 +32,10 @@ async function buyTee(page: Page, who: string, name: string): Promise<{ orderId:
   }
   await page.getByRole("button", { name: "Shipping rates" }).click();
   await expect(page.getByText("Standard (sandbox)")).toBeVisible();
-  await page.getByRole("button", { name: "Place order" }).click();
-  const draft = page.getByText(/is a draft for/);
+  await page.getByRole("button", { name: "Place test order" }).click();
+  const draft = page.getByText(/is waiting\. Confirm/);
   await expect(draft).toBeVisible();
-  const prefix = /Order ([0-9a-f]{8})/.exec((await draft.textContent()) ?? "")?.[1] ?? "";
+  const prefix = (/Order ([0-9A-F]{8})/.exec((await draft.textContent()) ?? "")?.[1] ?? "").toLowerCase();
   await page.getByRole("button", { name: "Confirm test payment" }).click();
   await page.waitForURL("**/orders");
   const orderId = answers
