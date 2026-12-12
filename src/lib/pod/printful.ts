@@ -24,10 +24,14 @@ export type PrintfulClientOptions = {
   catalog?: readonly string[];
   /** Synced Printful pieces beyond the house blanks, read from the shop's own copy of the catalog. */
   pieces?: PiecesSource;
-  /** A read's time limit, in ms (15 s). */
+  /** One try's time limit, in ms (15 s). Placing, confirming and mockup tasks get 25 s. */
   timeoutMs?: number;
-  /** Pause before repeating a read after a 5xx, network error or timeout, plus up to half again. Tests pass 0. */
+  /** The slower calls' limit, in ms. Defaults to 25 s, or 5/3 of `timeoutMs` when that is set. */
+  slowTimeoutMs?: number;
+  /** Pause before retrying a 5xx, network error or timeout, plus up to half again. Tests pass 0. */
   retryDelayMs?: number;
+  /** The longest a 429's Retry-After is waited out, in ms, across one call. Longer gives up at once. */
+  maxRetryAfterMs?: number;
 };
 
 /** The products the studio sells on Printful. */
@@ -123,6 +127,48 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Which calls may be sent twice after a 5xx, a network error or a timeout. A 429 means Printful
+ * did no work, so any call waits out its Retry-After. Everything else is repeated only where a
+ * repeat can't make a second order, task, sync product or webhook signing key. Reads not listed
+ * are safe; writes not listed are not.
+ * - "safe": a quote, the same file for the same URL, an update, or a cancel (a 404 on the
+ *   repeat means the first one landed).
+ * - "draft" / "confirm": `createDraftOrder` and `confirmOrder` ask Printful what happened first.
+ * - "never": a mockup task (its poll copes), a webhook registration (each makes a new signing
+ *   key), a new sync product.
+ */
+type RetryRule = { method: string; path: RegExp; retry: "safe" | "draft" | "confirm" | "never"; slow?: boolean; goneIsDone?: boolean };
+
+const RETRY_RULES: readonly RetryRule[] = [
+  { method: "POST", path: /^\/v2\/orders$/, retry: "draft", slow: true },
+  { method: "POST", path: /^\/v2\/orders\/[^/]+\/confirmation$/, retry: "confirm", slow: true },
+  { method: "DELETE", path: /^\/v2\/orders\/[^/]+$/, retry: "safe", goneIsDone: true },
+  { method: "POST", path: /^\/v2\/shipping-rates$/, retry: "safe" },
+  { method: "POST", path: /^\/v2\/files$/, retry: "safe" },
+  { method: "PUT", path: /^\/store\/products\/[^/]+$/, retry: "safe" },
+  { method: "POST", path: /^\/v2\/mockup-tasks$/, retry: "never", slow: true },
+  { method: "POST", path: /^\/v2\/webhooks$/, retry: "never" },
+  { method: "POST", path: /^\/store\/products$/, retry: "never" },
+];
+
+function retryRule(method: string, path: string): RetryRule {
+  const bare = path.split("?")[0] ?? path;
+  const listed = RETRY_RULES.find((rule) => rule.method === method && rule.path.test(bare));
+  if (listed) return listed;
+  return { method, path: /.*/, retry: method === "GET" ? "safe" : "never" };
+}
+
+/** A failure a repeat might get past: a 5xx, or no answer at all (our 502 and 504). */
+function transient(error: unknown): boolean {
+  return error instanceof PodError && error.status >= 500;
+}
+
+/** Printful's status rule for an order it has taken: never a draft, a failed or a canceled one. */
+function confirmedStatus(status: string): boolean {
+  return status !== "draft" && status !== "failed" && status !== "canceled";
+}
+
 /** One printed spot sent for a photo mockup. */
 export type PhotoSpot = { placement: string; url: string; area?: PrintArea };
 
@@ -151,9 +197,17 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   const fetchImpl = options.fetchImpl ?? fetch;
   const markup = options.markup ?? 2.2;
   const poll = options.mockupPoll ?? DEFAULT_POLL;
-  const timeoutMs = options.timeoutMs ?? 15_000;
-  const retryDelayMs = options.retryDelayMs ?? 750;
 
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const slowTimeoutMs = options.slowTimeoutMs ?? (options.timeoutMs ? Math.round((options.timeoutMs * 5) / 3) : 25_000);
+  const retryDelayMs = options.retryDelayMs ?? 750;
+  const maxRetryAfterMs = options.maxRetryAfterMs ?? 10_000;
+
+  /**
+   * One Printful call, with a time limit and the retry its rule allows (see RETRY_RULES). A read
+   * may wait out two 429s, as a product page fires a burst of reads; anything else one. A 5xx,
+   * network error or timeout is repeated once where the rule says "safe".
+   */
   async function request(path: string, init?: { method?: string; body?: unknown }): Promise<Envelope> {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${options.apiKey}`,
@@ -166,61 +220,92 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       body = JSON.stringify(init.body);
     }
     const method = init?.method ?? "GET";
-    const read = method === "GET";
-    let response: Response;
-    let json: Envelope = {};
-    // A read Printful asks to slow down is tried twice more, honouring Retry-After, within 3s
-    // in all: a product page fires a burst of reads, and one 429 would leave it unbuyable.
-    // A read that times out, can't connect or meets a 5xx is tried once more.
-    for (let attempt = 0, waited = 0, repeated = false; ; attempt += 1) {
-      let failure: PodError | null = null;
+    const rule = retryRule(method, path);
+    const limit = rule.slow ? slowTimeoutMs : timeoutMs;
+    const tries = method === "GET" ? 3 : 2;
+    let waited = 0;
+    let repeated = false;
+    for (let attempt = 1; ; attempt += 1) {
+      let failure: PodError;
       try {
-        response = await fetchImpl(`${baseUrl}${path}`, {
-          method,
-          headers,
-          body,
-          signal: read ? AbortSignal.timeout(timeoutMs) : undefined,
-        });
+        const response = await fetchImpl(`${baseUrl}${path}`, { method, headers, body, signal: AbortSignal.timeout(limit) });
+        if (response.status === 429) {
+          const header = response.headers.get("retry-after");
+          const seconds = header === null ? Number.NaN : Number(header);
+          const wait = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 2000;
+          await response.text().catch(() => "");
+          if (attempt < tries && waited + wait <= maxRetryAfterMs) {
+            waited += wait;
+            await sleep(wait);
+            continue;
+          }
+          // Shoppers never wait out a long lockout: give up now and say the printer is busy.
+          throw new PodError("Printful asked to slow down", 429);
+        }
+        const raw = await response.text();
+        let json: Envelope = {};
+        let parsed = true;
+        if (raw) {
+          try {
+            json = JSON.parse(raw) as Envelope;
+          } catch {
+            parsed = false;
+          }
+        }
+        if (response.ok && parsed) return json;
+        // The repeat of a cancel found nothing to cancel: the first one landed.
+        if (response.status === 404 && repeated && rule.goneIsDone) return {};
+        if (!parsed) {
+          failure = new PodError(`Printful returned a non-JSON response (${response.status})`, response.status);
+        } else {
+          const record = asRecord(json.error) ?? asRecord(json);
+          const message =
+            text(record?.message) ||
+            text(record?.reason) ||
+            text(record?.error) ||
+            `Printful error ${response.status}`;
+          failure = new PodError(message, response.status);
+        }
       } catch (error) {
+        if (error instanceof PodError) throw error;
         const name = (error as { name?: unknown } | null)?.name;
         failure =
           name === "TimeoutError" || name === "AbortError"
             ? new PodError("Printful did not answer in time", 504)
             : new PodError(`Printful request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
       }
-      if (!failure) {
-        const seconds = Number(response!.headers.get("retry-after"));
-        const wait = Number.isFinite(seconds) && seconds >= 0 && response!.headers.has("retry-after") ? seconds * 1000 : 1000;
-        if (response!.status === 429 && read && attempt < 2 && waited + wait <= 3000) {
-          waited += wait;
-          await response!.text().catch(() => "");
-          await sleep(wait);
-          continue;
-        }
-        const raw = await response!.text().catch(() => null);
-        json = {};
-        if (raw === null) failure = new PodError("Printful did not answer in time", 504);
-        else if (raw) {
-          try {
-            json = JSON.parse(raw) as Envelope;
-          } catch {
-            failure = new PodError(`Printful returned a non-JSON response (${response!.status})`, response!.status);
-          }
-        }
-        if (!failure && response!.status >= 500) failure = new PodError(errorText(json, response!.status), response!.status);
-      }
-      if (!failure) break;
-      if (!read || repeated || attempt >= 2 || failure.status < 500) throw failure;
+      if (rule.retry !== "safe" || repeated || attempt >= tries || !transient(failure)) throw failure;
       repeated = true;
       await sleep(retryDelayMs * (1 + Math.random() * 0.5));
     }
-    if (!response!.ok) throw new PodError(errorText(json, response!.status), response!.status);
-    return json;
   }
 
-  function errorText(json: Envelope, status: number): string {
-    const record = asRecord(json.error) ?? asRecord(json);
-    return text(record?.message) || text(record?.reason) || text(record?.error) || `Printful error ${status}`;
+  /** Printful's order for one of ours, by the external id we sent; null when it has none. */
+  async function orderByExternalId(externalId: string): Promise<unknown | null> {
+    try {
+      return payloadOf(await request(`/v2/orders/@${encodeURIComponent(externalId)}`));
+    } catch (error) {
+      if (error instanceof PodError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * After a confirmation that got no clear answer, what Printful's own record says: confirmed
+   * (by the same rule as getOrder), still a draft (null: send it again), or neither, which
+   * throws `original`. A record that can't be read throws `original` too.
+   */
+  async function confirmedSince(orderId: string, original: unknown): Promise<ProviderOrder | null> {
+    let raw: unknown;
+    try {
+      raw = payloadOf(await request(`/v2/orders/${encodeURIComponent(orderId)}`));
+    } catch {
+      throw original;
+    }
+    const status = text(asRecord(raw)?.status);
+    if (status === "draft") return null;
+    if (!confirmedStatus(status)) throw original;
+    return mapOrder(raw, true);
   }
 
   function payloadOf(envelope: Envelope): unknown {
@@ -915,31 +1000,67 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       });
     },
     async createDraftOrder(input) {
-      const envelope = await request("/v2/orders", {
-        method: "POST",
-        body: {
-          external_id: input.externalId,
-          shipping: input.shippingMethod,
-          recipient: {
-            name: input.recipient.name,
-            address1: input.recipient.address1,
-            address2: input.recipient.address2,
-            city: input.recipient.city,
-            state_code: input.recipient.stateCode,
-            country_code: input.recipient.countryCode,
-            zip: input.recipient.zip,
-            phone: input.recipient.phone,
-            email: input.recipient.email,
-          },
-          order_items: input.items.map(orderItem),
+      const body = {
+        external_id: input.externalId,
+        shipping: input.shippingMethod,
+        recipient: {
+          name: input.recipient.name,
+          address1: input.recipient.address1,
+          address2: input.recipient.address2,
+          city: input.recipient.city,
+          state_code: input.recipient.stateCode,
+          country_code: input.recipient.countryCode,
+          zip: input.recipient.zip,
+          phone: input.recipient.phone,
+          email: input.recipient.email,
         },
-      });
+        order_items: input.items.map(orderItem),
+      };
       // v2 creates drafts. Confirmation is a separate call so unpaid orders never ship.
-      return mapOrder(payloadOf(envelope), false);
+      const place = async () => mapOrder(payloadOf(await request("/v2/orders", { method: "POST", body })), false);
+      try {
+        return await place();
+      } catch (error) {
+        // Printful has no idempotency key. After no clear answer, ask by our own id whether the
+        // draft was made before sending it again, so one checkout never makes two drafts.
+        if (!transient(error) || !input.externalId) throw error;
+        let found: unknown | null;
+        try {
+          found = await orderByExternalId(input.externalId);
+        } catch {
+          throw error;
+        }
+        if (found) return mapOrder(found, false);
+        try {
+          return await place();
+        } catch (second) {
+          // A 400 may be Printful refusing an external id the first try already used.
+          if (!(second instanceof PodError && second.status === 400)) throw second;
+          const late = await orderByExternalId(input.externalId).catch(() => null);
+          if (late) return mapOrder(late, false);
+          throw second;
+        }
+      }
     },
     async confirmOrder(orderId) {
-      const envelope = await request(`/v2/orders/${encodeURIComponent(orderId)}/confirmation`, { method: "POST" });
-      return mapOrder(payloadOf(envelope), true);
+      const path = `/v2/orders/${encodeURIComponent(orderId)}/confirmation`;
+      const confirm = async () => mapOrder(payloadOf(await request(path, { method: "POST" })), true);
+      try {
+        return await confirm();
+      } catch (error) {
+        // Confirming bills the wallet: ask Printful whether it took the order before asking again.
+        if (!transient(error)) throw error;
+        const already = await confirmedSince(orderId, error);
+        if (already) return already;
+        try {
+          return await confirm();
+        } catch (second) {
+          if (!(second instanceof PodError && second.status === 409)) throw second;
+          const after = await confirmedSince(orderId, second);
+          if (after) return after;
+          throw second;
+        }
+      }
     },
     async cancelOrder(orderId) {
       await request(`/v2/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
@@ -947,8 +1068,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     async getOrder(orderId) {
       const envelope = await request(`/v2/orders/${encodeURIComponent(orderId)}`);
       const order = mapOrder(payloadOf(envelope), false);
-      const confirmed = order.status !== "draft" && order.status !== "failed" && order.status !== "canceled";
-      return { ...order, confirmed };
+      return { ...order, confirmed: confirmedStatus(order.status) };
     },
     async syncProduct(input: SyncProductInput): Promise<SyncedProduct> {
       // Store sync products are still v1. v2 catalog/orders do not manage them yet.

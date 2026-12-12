@@ -1623,7 +1623,7 @@ describe("signing up for Printful's webhooks", () => {
   });
 });
 
-describe("printful read time limits", () => {
+describe("printful time limits and retries", () => {
   type Sent = { url: string; method: string; body?: unknown; signal?: AbortSignal | null };
   type Answer = { status?: number; json?: unknown; headers?: Record<string, string> } | Error | "hang";
 
@@ -1650,8 +1650,30 @@ describe("printful read time limits", () => {
   }
 
   const recipient = { name: "Ada", address1: "1 Main St", city: "Chicago", stateCode: "IL", countryCode: "US", zip: "60601", email: "a@example.com" };
+  const draftInput = {
+    externalId: "6f1c2a9e-0b7d-4d0e-9a51-1c2d3e4f5a6b",
+    recipient,
+    shippingMethod: "STANDARD",
+    currency: "USD",
+    items: [
+      {
+        externalId: "x:1",
+        variantId: "4011",
+        quantity: 1,
+        retailCents: 3000,
+        name: "Tee",
+        placement: "front",
+        technique: "dtg",
+        fileUrl: "https://shop.example/f.png",
+        printArea: { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 },
+      },
+    ],
+  };
+  const DRAFT = { data: { id: 77, external_id: draftInput.externalId, status: "draft" } };
+  const BY_EXTERNAL = `/v2/orders/@${draftInput.externalId}`;
+  const rates = { data: [{ shipping: "STANDARD", shipping_method_name: "Flat", rate: "4.75", currency: "USD" }] };
 
-  it("gives up on a read that hangs with a 504 inside its limit, after one more try", async () => {
+  it("gives up on a call that hangs with a 504 inside its limit, and sends a limit with every call", async () => {
     const { provider, calls } = printful({ "GET /v2/mockup-tasks": ["hang", "hang"] });
     const started = Date.now();
     await expect(provider.getMockup("t1")).rejects.toMatchObject({ name: "PodError", status: 504 });
@@ -1660,14 +1682,143 @@ describe("printful read time limits", () => {
     expect(calls.every((call) => call.signal instanceof AbortSignal)).toBe(true);
   });
 
+  it("waits out a short Retry-After once, and gives up at once on a long one", async () => {
+    const short = printful({ "POST /v2/shipping-rates": [{ status: 429, headers: { "retry-after": "0.01" } }, { json: rates }] });
+    const quote = await short.provider.shippingRates({ recipient, items: [], currency: "USD" });
+    expect(quote.map((rate) => rate.rateCents)).toEqual([475]);
+    expect(short.calls).toHaveLength(2);
 
-  it("repeats a read once after a 503, and never a write", async () => {
+    const long = printful({ "POST /v2/shipping-rates": [{ status: 429, headers: { "retry-after": "60" } }] });
+    const started = Date.now();
+    await expect(long.provider.shippingRates({ recipient, items: [], currency: "USD" })).rejects.toMatchObject({ status: 429 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(long.calls).toHaveLength(1);
+  });
+
+  it("repeats a read and a quote once after a 503", async () => {
     const read = printful({ "GET /v2/mockup-tasks": [{ status: 503 }, { json: { data: [{ id: "t1", status: "pending" }] } }] });
     expect((await read.provider.getMockup("t1")).status).toBe("pending");
     expect(read.calls).toHaveLength(2);
-    const quote = printful({ "POST /v2/shipping-rates": [{ status: 503 }] });
-    await expect(quote.provider.shippingRates({ recipient, items: [], currency: "USD" })).rejects.toMatchObject({ status: 503 });
-    expect(quote.calls).toHaveLength(1);
+    const quote = printful({ "POST /v2/shipping-rates": [{ status: 503 }, { json: rates }] });
+    expect(await quote.provider.shippingRates({ recipient, items: [], currency: "USD" })).toHaveLength(1);
+    expect(quote.calls).toHaveLength(2);
+  });
+
+  it("asks for a draft by our id after a lost answer, and never places it twice", async () => {
+    const found = printful({ "POST /v2/orders": ["hang"], [`GET ${BY_EXTERNAL}`]: [{ json: DRAFT }] });
+    const order = await found.provider.createDraftOrder(draftInput);
+    expect(order).toMatchObject({ id: "77", status: "draft", confirmed: false });
+    expect(found.sent("POST", "/v2/orders")).toHaveLength(1);
+
+    const missing = printful({
+      "POST /v2/orders": ["hang", { json: DRAFT }],
+      [`GET ${BY_EXTERNAL}`]: [{ status: 404, json: { error: { message: "Not found" } } }],
+    });
+    expect((await missing.provider.createDraftOrder(draftInput)).id).toBe("77");
+    const posts = missing.sent("POST", "/v2/orders");
+    expect(posts).toHaveLength(2);
+    expect(posts[1]?.body).toEqual(posts[0]?.body);
+  });
+
+  it("asks again when the second draft is refused, in case the first one landed late", async () => {
+    const { provider, sent } = printful({
+      "POST /v2/orders": [{ status: 502 }, { status: 400, json: { error: { message: "External ID already exists" } } }],
+      [`GET ${BY_EXTERNAL}`]: [{ status: 404 }, { json: DRAFT }],
+    });
+    expect((await provider.createDraftOrder(draftInput)).id).toBe("77");
+    expect(sent("POST", "/v2/orders")).toHaveLength(2);
+  });
+
+  it("throws the first failure when Printful can't say whether the draft was made", async () => {
+    const { provider, sent } = printful({
+      "POST /v2/orders": [{ status: 500, json: { error: { message: "first" } } }],
+      [`GET ${BY_EXTERNAL}`]: [{ status: 401, json: { error: { message: "nope" } } }],
+    });
+    await expect(provider.createDraftOrder(draftInput)).rejects.toMatchObject({ message: "first", status: 500 });
+    expect(sent("POST", "/v2/orders")).toHaveLength(1);
+  });
+
+  describe("a confirmation with no clear answer", () => {
+    const CONFIRM = "/v2/orders/77/confirmation";
+    const record = (status: string) => ({ json: { data: { id: 77, status } } });
+
+    it.each(["pending", "inprocess", "onhold", "fulfilled"])("counts the order as confirmed when Printful shows it %s", async (status) => {
+      const { provider, sent } = printful({ [`POST ${CONFIRM}`]: [{ status: 502 }], "GET /v2/orders/77": [record(status)] });
+      expect(await provider.confirmOrder("77")).toMatchObject({ id: "77", status, confirmed: true });
+      expect(sent("POST", CONFIRM)).toHaveLength(1);
+    });
+
+    it.each(["failed", "canceled"])("never counts a %s order as confirmed", async (status) => {
+      const { provider, sent } = printful({
+        [`POST ${CONFIRM}`]: [{ status: 502, json: { error: { message: "bad gateway" } } }],
+        "GET /v2/orders/77": [record(status)],
+      });
+      await expect(provider.confirmOrder("77")).rejects.toMatchObject({ status: 502 });
+      expect(sent("POST", CONFIRM)).toHaveLength(1);
+    });
+
+    it("sends it once more while the order is still a draft", async () => {
+      const { provider, sent } = printful({
+        [`POST ${CONFIRM}`]: [{ status: 502 }, record("pending")],
+        "GET /v2/orders/77": [record("draft")],
+      });
+      expect(await provider.confirmOrder("77")).toMatchObject({ confirmed: true, status: "pending" });
+      expect(sent("POST", CONFIRM)).toHaveLength(2);
+    });
+
+    it("reads the order again when the second send says it conflicts", async () => {
+      const { provider, sent } = printful({
+        [`POST ${CONFIRM}`]: ["hang", { status: 409, json: { error: { message: "Order already confirmed" } } }],
+        "GET /v2/orders/77": [record("draft"), record("pending")],
+      });
+      expect(await provider.confirmOrder("77")).toMatchObject({ confirmed: true });
+      expect(sent("POST", CONFIRM)).toHaveLength(2);
+    });
+  });
+
+  it("counts a cancel whose repeat finds nothing as done", async () => {
+    const { provider, calls } = printful({ "DELETE /v2/orders/77": [{ status: 503 }, { status: 404, json: { error: { message: "Not found" } } }] });
+    await expect(provider.cancelOrder("77")).resolves.toBeUndefined();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("never repeats a mockup task, a webhook registration or a new sync product after a 503", async () => {
+    const mockup = printful({ "POST /v2/mockup-tasks": [{ status: 503 }] });
+    await expect(
+      mockup.provider.createMockup({
+        productId: "71",
+        variantId: "4011",
+        placement: "front",
+        technique: "dtg",
+        fileUrl: "https://shop.example/f.png",
+        colorHex: "#111111",
+        productType: "T-Shirt",
+        layers: [],
+        printArea: { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 },
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(mockup.calls).toHaveLength(1);
+
+    const hooks = printful({ "POST /v2/webhooks": [{ status: 503 }] });
+    await expect(hooks.provider.registerWebhooks("https://shop.example/hook")).rejects.toMatchObject({ status: 503 });
+    expect(hooks.calls).toHaveLength(1);
+
+    const sync = printful({ "POST /store/products": [{ status: 503 }] });
+    await expect(
+      sync.provider.syncProduct({ externalId: "d1", name: "Tee", thumbnailUrl: "https://shop.example/t.png", variants: [] }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(sync.calls).toHaveLength(1);
+  });
+
+  it("gives each call 15 seconds, and placing, confirming and mockup tasks 25", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    const fetchImpl: typeof fetch = async () => new Response(JSON.stringify(DRAFT), { status: 200 });
+    const provider = createPrintfulProvider({ apiKey: "pk", fetchImpl });
+    await provider.getOrder("77");
+    await provider.createDraftOrder(draftInput);
+    await provider.confirmOrder("77");
+    expect(limits.mock.calls.map(([ms]) => ms)).toEqual([15_000, 25_000, 25_000]);
+    limits.mockRestore();
   });
 
   it("says 'Put art on a spot first.' to the designer in its own words", async () => {
