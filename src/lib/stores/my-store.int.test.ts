@@ -61,6 +61,24 @@ describe("the Your store page", () => {
     expect(store.earnings).toMatchObject({ owedCents: 0, piecesSold: 0 });
   });
 
+  it("hands the price box the card fee in use and the floor it makes", async () => {
+    expect((await myStore("ada")).rules.fees).toEqual({
+      cardFeeBps: 290,
+      cardFeeFixedCents: 30,
+      shippingAllowanceCents: 2500,
+    });
+    await seedDesign("ada", { published: true });
+    vi.stubEnv("MONEY_CARD_FEE_PERCENT", "10");
+    vi.stubEnv("MONEY_SHIPPING_ALLOWANCE_CENTS", "5000");
+    const store = await myStore("ada");
+    expect(store.rules.fees).toEqual({
+      cardFeeBps: 1000,
+      cardFeeFixedCents: 30,
+      shippingAllowanceCents: 5000,
+    });
+    expect(store.pieces[0]?.floorCents).toBeGreaterThan(1800);
+  });
+
   it("saves a look, keeping only the owner's own pieces in the window", async () => {
     const mine = await seedDesign("ada", { published: true });
     const theirs = await seedDesign("bo", { published: true });

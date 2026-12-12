@@ -4,6 +4,7 @@
  * server imports, so the page can show it to anyone. It holds names and
  * instructions only. No setting's value is ever in here.
  */
+import { FEE_SETTINGS } from "../stores/pricing.ts";
 
 export type ServiceId =
   "admins" | "database" | "signin" | "payments" | "printing" | "pictures";
@@ -244,6 +245,62 @@ export const SERVICES: ServiceSpec[] = [
       "In Vercel add it as XAI_API_KEY and redeploy.",
       "Each picture and video costs money. The daily caps keep a busy day from running up the bill. Zero turns a kind off.",
     ],
+  },
+];
+
+export type MoneyVariableSpec = {
+  name: string;
+  /** What it changes, for someone who has never seen one. */
+  what: string;
+};
+
+const fee = FEE_SETTINGS;
+
+/**
+ * Money numbers, all optional fine tuning. Left out, each one is today's number. Like the
+ * daily caps, the board shows the number the site is using. The fee lines quote the same
+ * defaults and limits the server reads with.
+ */
+export const MONEY_VARIABLES: MoneyVariableSpec[] = [
+  {
+    name: fee.cardFeePercent.name,
+    what: `The card fee's percent, counted in every price and split. ${fee.cardFeePercent.fallback} when left out, at most ${fee.cardFeePercent.high}.`,
+  },
+  {
+    name: fee.cardFeeFixedCents.name,
+    what: `The card fee's fixed part, in cents. ${fee.cardFeeFixedCents.fallback} when left out, at most ${fee.cardFeeFixedCents.high}.`,
+  },
+  {
+    name: fee.shippingAllowanceCents.name,
+    what: `The shipping a piece's lowest price allows the card fee on, in cents. ${fee.shippingAllowanceCents.fallback} when left out, at most ${fee.shippingAllowanceCents.high}.`,
+  },
+  {
+    name: "CLAUDE_PRICE_INPUT_USD_PER_MTOK",
+    what: "What Claude charges for input, in dollars per million tokens. Never below the list price.",
+  },
+  {
+    name: "CLAUDE_PRICE_OUTPUT_USD_PER_MTOK",
+    what: "What Claude charges for output and thinking, in dollars per million tokens.",
+  },
+  {
+    name: "CLAUDE_PRICE_CACHE_WRITE_USD_PER_MTOK",
+    what: "What Claude charges to write its cache, in dollars per million tokens.",
+  },
+  {
+    name: "CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK",
+    what: "What Claude charges to read its cache, in dollars per million tokens.",
+  },
+  {
+    name: "GROK_PRICE_INPUT_USD_PER_MTOK",
+    what: "What Grok charges for input, in dollars per million tokens. Never below the list price.",
+  },
+  {
+    name: "GROK_PRICE_CACHED_INPUT_USD_PER_MTOK",
+    what: "What Grok charges for input it has cached, in dollars per million tokens.",
+  },
+  {
+    name: "GROK_PRICE_OUTPUT_USD_PER_MTOK",
+    what: "What Grok charges for output and thinking, in dollars per million tokens.",
   },
 ];
 

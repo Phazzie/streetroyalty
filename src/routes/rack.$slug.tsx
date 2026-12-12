@@ -15,6 +15,7 @@ import { ReportLink } from "@/components/rack/report-link";
 import { ScanStrip } from "@/components/rack/scan-strip";
 import { TryOn } from "@/components/rack/try-on";
 import { Note, StudioShell } from "@/components/studio/shell";
+import { getCardFee } from "@/lib/made/money-api";
 import { formatMoney } from "@/lib/pod/money";
 import { houseBlank, houseBlankByPrintfulId } from "@/lib/pod/house-blanks";
 import { SignInCall } from "@/components/ai/sign-in-call";
@@ -27,13 +28,25 @@ import { makerPage, rackPiece } from "@/lib/social/api";
 import { cartAdd } from "@/lib/studio/api";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 
-export const Route = createFileRoute("/rack/$slug")({ component: ProductPage });
+export const Route = createFileRoute("/rack/$slug")({
+  component: ProductPage,
+  // The card fee in use. Without it the money bar falls back to today's default rate.
+  loader: () =>
+    getCardFee().catch((error: unknown) => {
+      // Said in the server log only, so a broken fee read isn't invisible.
+      if (typeof window === "undefined") {
+        console.warn("[money] card fee did not load; the piece page shows the default", error);
+      }
+      return null;
+    }),
+});
 
 type Piece = Awaited<ReturnType<typeof rackPiece>>;
 type Shop = Awaited<ReturnType<typeof makerPage>>;
 
 function ProductPage() {
   const { slug } = Route.useParams();
+  const cardFee = Route.useLoaderData();
   const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const ai = useAiPrompt();
@@ -257,6 +270,7 @@ function ProductPage() {
                   makingCents={size?.makingCents ?? null}
                   storeKind={piece.store.kind}
                   houseBps={piece.store.houseBps}
+                  cardFee={cardFee ?? undefined}
                 />
               </div>
             </div>

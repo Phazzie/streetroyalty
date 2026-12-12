@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { SeamBar } from "@/components/made/seam-bar";
-import { bpsToPercent, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS, splitRetail } from "@/lib/made/math";
+import { bpsToPercent, DEFAULT_CARD_FEE, splitRetail, type CardFee } from "@/lib/made/math";
 import { formatMoney } from "@/lib/pod/money";
 import { pieceSplit } from "@/lib/stores/pricing";
 import { getStudioConfig } from "@/lib/studio/api";
@@ -18,6 +18,7 @@ export function MoneySplit({
   makingCents = null,
   storeKind = "house",
   houseBps = 0,
+  cardFee = DEFAULT_CARD_FEE,
 }: {
   retailCents: number;
   productType: string;
@@ -27,6 +28,8 @@ export function MoneySplit({
   storeKind?: "house" | "designer";
   /** The site's cut, in basis points. */
   houseBps?: number;
+  /** The card fee in use, from the page's loader (the server reads it from settings). */
+  cardFee?: CardFee;
 }) {
   const titleId = useId();
   const [config, setConfig] = useState<Config | null>(null);
@@ -47,12 +50,12 @@ export function MoneySplit({
 
   if (!config || !(retailCents > 0)) return null;
 
-  const estimate = splitRetail(retailCents, config.markup);
+  const estimate = splitRetail(retailCents, config.markup, cardFee);
   const exact = makingCents != null && makingCents > 0;
   const making = exact ? Math.min(retailCents, makingCents) : estimate.makingCents;
   const designer = storeKind === "designer";
   // The same split a sale records (lib/stores/pricing.ts), for one piece before shipping.
-  const line = pieceSplit(retailCents, making, designer ? houseBps : 0);
+  const line = pieceSplit(retailCents, making, designer ? houseBps : 0, cardFee);
   const fee = line.cardFeeCents;
   const house = Math.max(0, line.houseCents);
   const left = line.makerCents;
@@ -111,7 +114,7 @@ export function MoneySplit({
               The card fee, about {formatMoney(split.cardFeeCents, config.currency)}
             </dt>
             <dd>
-              {bpsToPercent(CARD_FEE_BPS)} percent plus {CARD_FEE_FIXED_CENTS} cents, a common rate
+              {bpsToPercent(cardFee.cardFeeBps)} percent plus {cardFee.cardFeeFixedCents} cents, a common rate
               for taking a card. The real fee can differ.
             </dd>
           </div>

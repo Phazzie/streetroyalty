@@ -50,6 +50,24 @@ describe("where the money goes", () => {
     expect(screen.getByText(/owed, not paid/)).toBeTruthy();
   });
 
+  it("counts and names the card fee it is handed by the page", async () => {
+    config.mockResolvedValue({ markup: 2.2, currency: "USD", podMode: "sandbox" });
+    render(
+      <MoneySplit
+        retailCents={4000}
+        productType="Tee"
+        makingCents={1800}
+        cardFee={{ cardFeeBps: 350, cardFeeFixedCents: 40 }}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("Where the money goes")).toBeTruthy());
+    // 3.5% of $40 is 140 cents, plus 40: $1.80.
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
+      "Making it $18, The card fee $1.80, The label $20.20",
+    );
+    expect(screen.getByText(/3\.5 percent plus 40 cents/)).toBeTruthy();
+  });
+
   it("shows nothing when the markup can not be read", async () => {
     config.mockRejectedValue(new Error("offline"));
     const view = render(<MoneySplit retailCents={4800} productType="Hoodie" />);

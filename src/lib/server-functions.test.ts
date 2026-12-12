@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 const OPEN: Record<string, string> = {
   // Studio catalog and config: the same for everyone, nothing personal.
   getStudioConfig: "public config",
+  getCardFee: "the card fee rate printed on every public piece page; the same for everyone",
   getShopContact: "the shop email shown on the public contact page",
   getSizeGuides: "Printful size tables shown on the public size guide",
   listOAuthProviders: "login page asks which sign-in buttons this host may show; no user data",

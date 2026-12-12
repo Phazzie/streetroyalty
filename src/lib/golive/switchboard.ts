@@ -1,4 +1,5 @@
 import { readLimits, type AiKind, type AiLimits } from "../ai/limits.ts";
+import { readMoneyReport, type MoneyReport } from "../made/money-settings.ts";
 import { assertLivePaymentHasPrinter } from "../pod/order-flow.ts";
 import { readPaymentsMode, readPodMode, stripeKeyMismatch } from "../pod/index.ts";
 import { printSigningSecret } from "../pod/print-access.ts";
@@ -15,9 +16,9 @@ import { SERVICES, serviceSpec, type ServiceId } from "./services.ts";
  * sandbox.
  *
  * It reports the NAMES of settings and whether each one is present. It never
- * returns a setting's value, its length or any part of it. The daily caps are
- * the one exception: they are plain numbers, not secrets, and are reported as
- * the app parsed them.
+ * returns a setting's value, its length or any part of it. The daily caps and
+ * the money settings are the exception: they are plain numbers, not secrets,
+ * and are reported as the app parsed them.
  */
 
 export type Lamp = "on" | "partly" | "off";
@@ -30,6 +31,8 @@ export type VariableReport = {
   /** Present and not blank. Nothing else about it is known to the caller. */
   set: boolean;
 };
+
+export type { MoneyReport };
 
 export type ServiceReport = {
   id: ServiceId;
@@ -58,6 +61,7 @@ export type Switchboard = {
   podMode: PodMode | "unset";
   paymentsMode: PaymentsMode;
   caps: AiLimits;
+  money: MoneyReport[];
 };
 
 function has(env: Env, name: string): boolean {
@@ -349,5 +353,6 @@ export function switchboard(env: Env): Switchboard {
     podMode,
     paymentsMode,
     caps,
+    money: readMoneyReport(env),
   };
 }
