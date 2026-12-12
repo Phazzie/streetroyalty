@@ -1,0 +1,41 @@
+name: Checks
+
+# Lint, types, the auth rule check and the unit and integration tests on every pull
+# request and every push to main. Vercel runs the same steps (npm run ci) when it builds
+# a preview, but a preview can fail to start for reasons outside the code (for example
+# the database plan running out of preview copies), and then nothing runs them. This job
+# does not depend on Vercel.
+#
+# Tests use the in-memory database and no keys: nothing is spent and no secrets are needed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "true"
+      NODE_ENV: test
+      DATABASE_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run check:auth
+      - run: npm test
