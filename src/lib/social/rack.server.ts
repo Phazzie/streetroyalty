@@ -24,7 +24,11 @@ export type PiecesPage = { pieces: RackPiece[]; more: boolean; next: string | nu
 
 type PageKey = { crowns: string; micros: string; id: string };
 
-const KEY = /^(\d{1,12})\.(-?\d{1,20})\.([A-Za-z0-9_-]{1,64})$/;
+/**
+ * crowns.microseconds.id. Each number is short enough to always fit a bigint (and the
+ * microseconds a timestamp), so a forged key is refused here, never by Postgres.
+ */
+const KEY = /^(\d{1,12})\.(-?\d{1,16})\.([A-Za-z0-9_-]{1,64})$/;
 
 function keyOf(row: PieceRow, sort: RackSort): string {
   return `${sort === "crowned" ? Number(row.crown_count) : 0}.${row.page_micros}.${row.id}`;

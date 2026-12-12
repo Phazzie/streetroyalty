@@ -41,6 +41,45 @@ async function manyPieces(count: number): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/**
+ * `count` pieces by ada `step` apart, all on one whole second plus 123456 microseconds when
+ * the step is zero, so the page key has to split them by id.
+ */
+async function tiedPieces(count: number, step: string): Promise<string[]> {
+  const first = await seedDesign("ada", { published: true });
+  const sql = await getSql();
+  await sql`
+    insert into designs
+    select (jsonb_populate_record(null::designs, to_jsonb(d) || jsonb_build_object(
+      'id', d.id || '-' || lpad(n::text, 3, '0'), 'slug', d.slug || '-' || n,
+      'updated_at', d.updated_at - (n * ${step}::interval)))).*
+    from designs d, generate_series(1, ${count - 1}::int) n where d.id = ${first.id}
+  `;
+  if (step === "0 seconds") {
+    await sql`
+      update designs
+      set updated_at = date_trunc('second', updated_at) + interval '123456 microseconds'
+    `;
+  }
+  return (await sql<{ id: string }>`select id from designs`).map((row) => row.id);
+}
+
+/** Every page of the rack, read with the key each page hands back. */
+async function walkPieces(sort: "fresh" | "crowned") {
+  const all: Awaited<ReturnType<typeof rackList>>["pieces"] = [];
+  let after: string | null = null;
+  for (let index = 0; index < 10; index += 1) {
+    const page: Awaited<ReturnType<typeof rackList>> = await rackList(null, sort, { after });
+    all.push(...page.pieces);
+    if (!page.more) break;
+    after = page.next;
+  }
+  return all;
+}
+
+const walk = async (sort: "fresh" | "crowned") =>
+  (await walkPieces(sort)).map((piece) => piece.id);
+
 beforeEach(async () => {
   await truncateAll();
   // Their own emails, so the name is not the mailbox: a mailbox never becomes a handle.
@@ -240,10 +279,53 @@ describe("the rack", () => {
     }
   });
 
-  it("refuses a page key it did not hand out", async () => {
-    await expect(rackList(null, "fresh", { after: "drop table" })).rejects.toThrow(
-      "That page of pieces did not load.",
-    );
+  it("refuses a page key it did not hand out, never with a database error", async () => {
+    await manyPieces(3);
+    for (const key of [
+      "drop table",
+      "0.99999999999999999999.abc",
+      "0.9000000000000000000.abc",
+      "9999999999999.1.abc",
+      "0.1.a'b",
+    ]) {
+      await expect(rackList(null, "fresh", { after: key })).rejects.toThrow(
+        "That page of pieces did not load.",
+      );
+    }
+    // The longest numbers a key may carry still read, and land past every piece.
+    for (const key of ["999999999999.9999999999999999.abc", "0.-9999999999999999.abc"]) {
+      const page = await rackList(null, "crowned", { after: key });
+      expect(page.more).toBe(false);
+    }
+  });
+
+  it("walks every page with no piece skipped or twice when pieces share a time", async () => {
+    // Real rows share updated_at to the microsecond (one publish batch): only the id splits them.
+    for (const step of ["0 seconds", "1 microsecond", "7 microseconds"]) {
+      await truncateAll();
+      await seedUser("ada", "a1@example.com");
+      await seedUser("bo", "b1@example.com");
+      await seedUser("cy", "c1@example.com");
+      const ids = await tiedPieces(130, step);
+      for (const sort of ["fresh", "crowned"] as const) {
+        const seen = await walk(sort);
+        expect(seen).toHaveLength(130);
+        expect(new Set(seen)).toEqual(new Set(ids));
+      }
+    }
+  });
+
+  it("walks the crowned rack across mixed crown counts that tie, all at one time", async () => {
+    const ids = await tiedPieces(100, "0 seconds");
+    for (const id of ids.slice(0, 60)) await toggleCrown("bo", id);
+    for (const id of ids.slice(30, 50)) await toggleCrown("cy", id);
+    const seen = await walk("crowned");
+    expect(seen).toHaveLength(100);
+    expect(new Set(seen).size).toBe(100);
+    // Two crowns first, then one, then none.
+    const counts = new Map((await walkPieces("crowned")).map((piece) => [piece.id, piece.crowns]));
+    const order = seen.map((id) => counts.get(id) ?? -1);
+    expect(order).toEqual([...order].sort((left, right) => right - left));
   });
 
   it("links each picture by its own address and never reads the picture itself", async () => {

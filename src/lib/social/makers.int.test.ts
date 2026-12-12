@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { seedDesign, seedUser } from "../../test/seed.ts";
@@ -276,6 +276,22 @@ describe("a maker's page", () => {
     expect(rest.more).toBe(false);
     const all = new Set([...page.pieces, ...rest.pieces].map((piece) => piece.id));
     expect(all.size).toBe(50);
+  });
+
+  it("checks the label's stock for a label shop on its first page only", async () => {
+    const stock = await import("../label/stock.server.ts");
+    const spy = vi.spyOn(stock, "ensureLabelStock").mockResolvedValue(undefined as never);
+    const quiet = (page: Promise<unknown>) => page.catch(() => undefined);
+    try {
+      // With the stock check stubbed the shop has no profile yet; only the check counts here.
+      await quiet(makerPage(null, CHEY_MAKER.handle, { after: "0.1.abc" }));
+      await quiet(makerPage(null, CHEY_MAKER.handle, { offset: 48 }));
+      expect(spy).not.toHaveBeenCalled();
+      await quiet(makerPage(null, CHEY_MAKER.handle, { limit: 4 }));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("has a clear answer for a handle nobody has", async () => {

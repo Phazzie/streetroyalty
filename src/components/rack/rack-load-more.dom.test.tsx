@@ -123,6 +123,26 @@ describe("Load more on the rack", () => {
     expect(loadMore()).toBeNull();
   });
 
+  it("drops a Load more page that lands after the sort changed", async () => {
+    let land: (value: unknown) => void = () => undefined;
+    mocks.rackList
+      .mockResolvedValueOnce({ pieces: [piece("One")], more: true, next: "0.1.One" })
+      .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+      .mockResolvedValueOnce({ pieces: [piece("Top")], more: true, next: "1.1.Top" });
+    const { rerender } = render(<RackPage />);
+    await waitFor(() => expect(cards()).toEqual(["One"]));
+    fireEvent.click(loadMore()!);
+    await screen.findByRole("button", { name: /Loading/ });
+    mocks.search = { sort: "crowned" };
+    rerender(<RackPage />);
+    await waitFor(() => expect(cards()).toEqual(["Top"]));
+    // The fresh rack's second page arrives late: it must not land on the crowned rack.
+    await act(async () => land({ pieces: [piece("Stale")], more: false, next: null }));
+    expect(cards()).toEqual(["Top"]);
+    const button = screen.getByRole("button", { name: /Load more/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+  });
+
   it("says so and keeps the button when a page fails", async () => {
     mocks.rackList
       .mockResolvedValueOnce({ pieces: [piece("One")], more: true, next: "0.1.One" })

@@ -51,6 +51,21 @@ describe("makerShopUpTo", () => {
     expect(shop.more).toBe(false);
   });
 
+  it("keeps what it read and warns when the handle moves between pages", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.makerPage
+      .mockResolvedValueOnce(page(ids(0, 48), true, "k1"))
+      .mockResolvedValueOnce({ moved: "ada_k" });
+    const shop = await makerShopUpTo("ada", 200);
+    if ("moved" in shop) throw new Error("moved");
+    expect(shop.pieces).toHaveLength(48);
+    expect(warn).toHaveBeenCalledWith("maker pages: handle moved mid-read", {
+      handle: "ada",
+      moved: "ada_k",
+    });
+    warn.mockRestore();
+  });
+
   it("answers a moved handle as the page does", async () => {
     mocks.makerPage.mockResolvedValue({ moved: "ada_k" });
     expect(await makerShopUpTo("ada", 60)).toEqual({ moved: "ada_k" });

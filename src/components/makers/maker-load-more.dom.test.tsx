@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,14 +7,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * keeps the maker and their look from the first page, and goes once everything is showing.
  */
 
-const mocks = vi.hoisted(() => ({ makerPage: vi.fn(), navigate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  makerPage: vi.fn(),
+  navigate: vi.fn(),
+  params: { handle: "ada" },
+}));
 
 vi.mock("@tanstack/react-router", async () => {
   const { createElement } = await import("react");
   return {
     createFileRoute: () => (options: Record<string, unknown>) => ({
       options,
-      useParams: () => ({ handle: "ada" }),
+      useParams: () => mocks.params,
     }),
     Link: ({ children, to }: { children?: unknown; to: string }) =>
       createElement("a", { href: to }, children as never),
@@ -70,7 +74,10 @@ const shop = (pieces: string[], more: boolean, next: string | null, name = "Ada 
 });
 const cards = () => screen.queryAllByRole("article").map((card) => card.textContent);
 
-beforeEach(() => mocks.makerPage.mockReset());
+beforeEach(() => {
+  mocks.makerPage.mockReset();
+  mocks.params = { handle: "ada" };
+});
 
 describe("Load more on a maker's page", () => {
   it("is not there when the first page is everything", async () => {
@@ -93,5 +100,24 @@ describe("Load more on a maker's page", () => {
     // The maker stays as the first page had them.
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Ada Royal");
     expect(screen.queryByRole("button", { name: /Load more/ })).toBeNull();
+  });
+
+  it("drops a Load more page that lands after the handle changed", async () => {
+    let land: (value: unknown) => void = () => undefined;
+    mocks.makerPage
+      .mockResolvedValueOnce(shop(["One"], true, "0.1.One"))
+      .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+      .mockResolvedValueOnce(shop(["Bo One"], false, null, "Bo"));
+    const { rerender } = render(<MakerPage />);
+    await waitFor(() => expect(cards()).toEqual(["One"]));
+    fireEvent.click(screen.getByRole("button", { name: /Load more/ }));
+    await screen.findByRole("button", { name: /Loading/ });
+    mocks.params = { handle: "bo" };
+    rerender(<MakerPage />);
+    await waitFor(() => expect(cards()).toEqual(["Bo One"]));
+    // Ada's second page arrives late: it must not land on Bo's page.
+    await act(async () => land(shop(["Ada Two"], false, null)));
+    expect(cards()).toEqual(["Bo One"]);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bo");
   });
 });
