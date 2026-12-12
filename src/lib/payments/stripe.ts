@@ -105,7 +105,7 @@ export const STRIPE_TIMEOUT_MS = 20_000;
 type StripeOptions = {
   secretKey: string;
   fetchImpl?: FetchLike;
-  /** One read's time limit. Tests pass a small one. */
+  /** One try's time limit. Tests pass a small one. */
   timeoutMs?: number;
   /** Pause before the one retry. Tests pass 0. */
   retryDelayMs?: number;
@@ -113,7 +113,7 @@ type StripeOptions = {
 
 type StripeCall = {
   method?: "GET" | "POST";
-  /** A form body. */
+  /** A form body. It is turned into bytes once, so a retry sends exactly what the first try did. */
   form?: URLSearchParams | string;
   idempotencyKey?: string;
   /** Names the call in the message when Stripe gives none, as in "Stripe customer failed (500)". */
@@ -132,8 +132,13 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * Every call to Stripe: a safely read body, and for a read a time limit and at most one retry,
- * on a network error, a timeout, a 429 or a 5xx. Never once Stripe says `Stripe-Should-Retry: false`.
+ * Every call to Stripe: a time limit, a safely read body, and at most one retry where a repeat
+ * cannot charge or make anything twice. A GET is retried on a network error, a timeout, a 429
+ * or a 5xx. A POST only when it carries an idempotency key (Stripe answers a repeat with the
+ * first answer): on a network error, a timeout, a 429, a 409 (the first try is still running
+ * under that key, waited out once more even after the retry) or `Stripe-Should-Retry: true`.
+ * Never once Stripe says `Stripe-Should-Retry: false`.
+ * A keyed POST's plain 5xx is not repeated: Stripe would only hand back the saved 500.
  */
 async function stripeRequest<T>(path: string, call: StripeCall, options: StripeOptions): Promise<T> {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -142,7 +147,7 @@ async function stripeRequest<T>(path: string, call: StripeCall, options: StripeO
   if (call.form !== undefined) headers["Content-Type"] = "application/x-www-form-urlencoded";
   if (call.idempotencyKey) headers["Idempotency-Key"] = call.idempotencyKey;
   const body = call.form === undefined ? undefined : String(call.form);
-  const repeatable = method === "GET";
+  const repeatable = method === "GET" || Boolean(call.idempotencyKey);
   const timeoutMs = options.timeoutMs ?? STRIPE_TIMEOUT_MS;
   for (let attempt = 0; ; attempt += 1) {
     let failure: StripeError;
@@ -152,7 +157,7 @@ async function stripeRequest<T>(path: string, call: StripeCall, options: StripeO
         method,
         headers,
         body,
-        signal: repeatable ? AbortSignal.timeout(timeoutMs) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
       });
       const raw = await response.text();
       let json: unknown = {};
@@ -178,14 +183,19 @@ async function stripeRequest<T>(path: string, call: StripeCall, options: StripeO
       retry =
         should === "false"
           ? false
-          : should === "true" || response.status === 429 || response.status >= 500;
+          : should === "true" ||
+            response.status === 429 ||
+            (method === "GET" && response.status >= 500) ||
+            (method === "POST" && response.status === 409);
     } catch (error) {
       failure = aborted(error)
         ? new StripeError("Stripe did not answer in time", 504)
         : new StripeError(`Stripe request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
       retry = true;
     }
-    if (!retry || !repeatable || attempt >= 1) throw failure;
+    // A keyed POST whose first try is still running answers 409; that one is waited out even after the retry.
+    const inFlight = method === "POST" && failure.status === 409;
+    if (!retry || !repeatable || attempt >= (inFlight ? 2 : 1)) throw failure;
     await wait(options.retryDelayMs ?? 500);
   }
 }
@@ -285,9 +295,10 @@ export async function createCheckoutSession(
   });
   // Stripe substitutes this token only when the braces are left unencoded.
   const encoded = body.toString().replaceAll("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
+  // The order id is new for every checkout that owns its claim, so one key never carries two carts.
   const json = await stripeRequest<{ id?: string; url?: string }>(
     "/v1/checkout/sessions",
-    { form: encoded, failed: "checkout failed" },
+    { form: encoded, idempotencyKey: `checkout-session-${input.orderId}`, failed: "checkout failed" },
     options,
   );
   if (!json.id || !json.url) throw new StripeError("Stripe checkout failed (no session)", 502);
@@ -363,6 +374,7 @@ export async function expireCheckoutSession(
   if (keyMode && sessionMode && keyMode !== sessionMode) return "expired";
   const path = `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
   try {
+    // No idempotency key: a saved 500 would be replayed for a day. So this POST is never repeated.
     await stripeRequest(`${path}/expire`, { method: "POST", failed: "could not close the checkout" }, options);
     return "expired";
   } catch (error) {

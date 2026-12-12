@@ -1,10 +1,12 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { addToCart, listCart } from "./cart.server.ts";
 import { generateMockup, publishDesign } from "./designs.server.ts";
 import { FALLBACK, withPublicErrors } from "../errors.ts";
 import {
+  CHECKOUT_LATE_MESSAGE,
+  TAX_UNKNOWN_MESSAGE,
   collectsTax,
   connectWebhooks,
   listOrders,
@@ -206,7 +208,8 @@ describe("live checkout", () => {
 });
 
 describe("what the shopper reads when checkout fails", () => {
-  const begin = () => withPublicErrors("checkout", FALLBACK.checkout, () => startCheckout("ada", STANDARD));
+  const begin = (deadlineMs?: number) =>
+    withPublicErrors("checkout", FALLBACK.checkout, () => startCheckout("ada", STANDARD, { deadlineMs }));
 
   it("says checkout didn't start when Stripe answers an HTML error page, and undoes the draft and order", async () => {
     await cartWithTee();
@@ -221,6 +224,28 @@ describe("what the shopper reads when checkout fails", () => {
     expect(await sql`select status from orders`).toEqual([{ status: "canceled" }]);
   });
 
+  it("logs a draft that won't cancel, with the order id, and still tells the shopper in plain words", async () => {
+    await cartWithTee();
+    server.use(
+      http.post(STRIPE, () => HttpResponse.json({ error: { message: "Invalid API Key" } }, { status: 401 })),
+      http.delete("https://api.printful.com/v2/orders/:id", () => HttpResponse.json({ error: { message: "nope" } }, { status: 500 })),
+    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const thrown = await begin().catch((error: unknown) => error);
+
+    expect(thrown).toMatchObject({ name: "PublicError", message: FALLBACK.checkout });
+    const sql = await getSql();
+    const [row] = await sql<{ id: string; status: string }>`select id, status from orders`;
+    expect(row?.status).toBe("canceled");
+    expect(logged).toHaveBeenCalledWith(
+      "[checkout] draft cancel failed",
+      expect.objectContaining({ orderId: row?.id, message: "nope" }),
+    );
+    // The reason the start failed is what was logged for the shopper's answer, not the cancel's.
+    expect(logged).toHaveBeenCalledWith("[checkout]", expect.objectContaining({ name: "StripeError", reason: "Invalid API Key" }));
+  });
+
   it("never names a setting to the shopper when the public address is missing", async () => {
     await cartWithTee();
     process.env.APP_PUBLIC_URL = "http://192.168.1.20:8080";
@@ -230,6 +255,76 @@ describe("what the shopper reads when checkout fails", () => {
 
     expect(thrown).toMatchObject({ message: FALLBACK.checkout });
     expect(String((thrown as Error).message)).not.toMatch(/APP_PUBLIC_URL/);
+  });
+
+  it("stops a start whose draft came back past the deadline before any order or page", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    server.use(
+      http.post("https://api.printful.com/v2/orders", async () => {
+        await delay(250);
+        return HttpResponse.json({ data: { id: 999, status: "draft" } });
+      }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(begin(100)).rejects.toMatchObject({ message: CHECKOUT_LATE_MESSAGE });
+
+    await vi.waitFor(() =>
+      expect(seenTo("api.printful.com").some((call) => call.method === "DELETE" && call.url.endsWith("/v2/orders/999"))).toBe(true),
+    );
+    const sql = await getSql();
+    expect(await sql`select id from orders`).toEqual([]);
+    expect(seenTo("api.stripe.com").filter((call) => call.url === STRIPE)).toEqual([]);
+  });
+
+  it("answers within its deadline, and the start it gave up on closes its own page and draft", async () => {
+    await cartWithTee();
+    server.use(
+      http.post(STRIPE, async () => {
+        await delay(250);
+        return HttpResponse.json({ id: "cs_live_slow", url: "https://checkout.stripe.com/c/pay/cs_live_slow" });
+      }),
+      http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({ id: "cs_live_slow", status: "expired" })),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const started = Date.now();
+
+    await expect(begin(100)).rejects.toMatchObject({ name: "PublicError", message: CHECKOUT_LATE_MESSAGE });
+    expect(Date.now() - started).toBeLessThan(250);
+
+    const sql = await getSql();
+    await vi.waitFor(async () => {
+      expect(await sql`select status, checkout_url from orders`).toEqual([{ status: "canceled", checkout_url: null }]);
+      expect([...printful.orders.values()][0]?.status).toBe("canceled");
+    });
+    expect(seenTo("api.stripe.com").some((entry) => entry.url.endsWith("/cs_live_slow/expire"))).toBe(true);
+  });
+  it("closes its own page and draft when the deadline passes while it publishes the page", async () => {
+    await cartWithTee();
+    server.use(
+      http.post(STRIPE, () => HttpResponse.json({ id: "cs_live_late", url: "https://checkout.stripe.com/c/pay/cs_live_late" })),
+      http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({ id: "cs_live_late", status: "expired" })),
+    );
+    const sql = await getSql();
+    // Publishing the page is the last write; make it outlast the deadline.
+    await sql.query(`create or replace function slow_publish() returns trigger as $$
+      begin perform pg_sleep(0.4); return new; end $$ language plpgsql`);
+    await sql.query(`create trigger slow_publish before update of checkout_url on orders
+      for each row when (new.checkout_url is not null) execute function slow_publish()`);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    try {
+      await expect(begin(200)).rejects.toMatchObject({ name: "PublicError", message: CHECKOUT_LATE_MESSAGE });
+      await vi.waitFor(async () => {
+        expect(await sql`select status, checkout_url from orders`).toEqual([{ status: "canceled", checkout_url: null }]);
+        expect([...printful.orders.values()][0]?.status).toBe("canceled");
+      });
+      expect(seenTo("api.stripe.com").some((entry) => entry.url.endsWith("/cs_live_late/expire"))).toBe(true);
+    } finally {
+      await sql.query("drop trigger if exists slow_publish on orders");
+      await sql.query("drop function if exists slow_publish()");
+    }
   });
 });
 
@@ -1212,17 +1307,64 @@ describe("sales tax with Stripe Tax", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("sells without tax when Stripe cannot say whether tax is on", async () => {
+  it("refuses checkout before any draft when Stripe can't say whether tax is on", async () => {
     await cartWithTee();
     stripeCheckout();
     taxSettings(null);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const thrown = await startCheckout("ada", STANDARD).catch((error: unknown) => error);
+
+    expect(thrown).toMatchObject({ name: "PublicError", message: TAX_UNKNOWN_MESSAGE, status: 503 });
+    const sql = await getSql();
+    expect(await sql`select id from orders`).toEqual([]);
+    expect(printful.orders.size).toBe(0);
+    expect(seenTo("api.stripe.com").filter((entry) => entry.url === STRIPE)).toEqual([]);
+    expect(logged).toHaveBeenCalledWith("[stripe-tax] lookup failed; checkout refused", expect.objectContaining({ status: 500 }));
+  });
+
+  it("sells without tax when the key may not read Stripe's tax setting, and says why in the log", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    server.use(
+      http.get("https://api.stripe.com/v1/tax/settings", () =>
+        HttpResponse.json(
+          { error: { type: "invalid_request_error", message: "The provided key does not have the required permissions" } },
+          { status: 403 },
+        ),
+      ),
+    );
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const started = await startCheckout("ada", STANDARD);
 
     expect(started.mode).toBe("stripe");
     expect(sessionBody().get("automatic_tax[enabled]")).toBeNull();
-    expect(logged).toHaveBeenCalledWith("stripe tax check failed", "Stripe is down");
+    expect(logged).toHaveBeenCalledWith(
+      "[stripe-tax] tax settings unreadable: key lacks permission; checkout runs without tax",
+      expect.objectContaining({ status: 403 }),
+    );
+  });
+
+  it("fails the checkout in plain words when Stripe can't place the address for tax", async () => {
+    await cartWithTee();
+    taxSettings("active");
+    server.use(
+      http.post(STRIPE, () =>
+        HttpResponse.json(
+          { error: { type: "invalid_request_error", code: "customer_tax_location_invalid", message: "Unrecognized location" } },
+          { status: 400 },
+        ),
+      ),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(startCheckout("ada", STANDARD)).rejects.toMatchObject({
+      name: "PublicError",
+      message: "We couldn't work out tax for that address. Check the street, city, state and ZIP.",
+    });
+    const [draft] = [...printful.orders.values()];
+    expect(draft?.status).toBe("canceled");
   });
 
   it("never asks Stripe about tax when STRIPE_TAX is off", async () => {
@@ -1234,5 +1376,87 @@ describe("sales tax with Stripe Tax", () => {
 
     expect(seenTo("api.stripe.com").some((entry) => entry.url.includes("/tax/"))).toBe(false);
     expect(sessionBody().get("automatic_tax[enabled]")).toBeNull();
+  });
+});
+
+describe("whether checkout adds tax", () => {
+  const MINUTE = 60_000;
+  const answer = (status: number, body: unknown) => {
+    const calls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      calls.push(String(input));
+      return Response.json(body, { status });
+    }) as typeof fetch;
+    return { calls, fetchImpl };
+  };
+  const remember = (active: boolean, ageMs: number) => {
+    (globalThis as Record<string, unknown>).__srStripeTax = { key: "live_key".slice(-8), at: Date.now() - ageMs, active };
+  };
+
+  beforeEach(() => {
+    delete process.env.STRIPE_TAX;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("never asks with STRIPE_TAX=off", async () => {
+    process.env.STRIPE_TAX = "off";
+    const stripe = answer(200, { status: "active" });
+    expect(await collectsTax("sk_live_key", { fetchImpl: stripe.fetchImpl })).toBe(false);
+    expect(stripe.calls).toEqual([]);
+  });
+
+  it("taxes once Stripe Tax is active", async () => {
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(200, { status: "active" }).fetchImpl })).toBe(true);
+  });
+
+  it("sells without tax while Stripe Tax is pending, warning once a period in live mode", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const stripe = answer(200, { status: "pending" });
+    expect(await collectsTax("sk_live_key", { fetchImpl: stripe.fetchImpl })).toBe(false);
+    expect(await collectsTax("sk_live_key", { fetchImpl: stripe.fetchImpl })).toBe(false);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(warned).toHaveBeenCalledWith("[stripe-tax] Stripe Tax is not active; live checkout runs without tax");
+    warned.mockClear();
+    expect(await collectsTax("sk_test_key", { live: false, fetchImpl: stripe.fetchImpl })).toBe(false);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it("uses a reading from the last hour when Stripe can't be asked", async () => {
+    remember(true, 10 * MINUTE);
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(500, {}).fetchImpl })).toBe(true);
+  });
+
+  it("refuses with no reading, or one over an hour old", async () => {
+    await expect(collectsTax("sk_live_key", { fetchImpl: answer(503, {}).fetchImpl })).rejects.toMatchObject({
+      name: "PublicError",
+      message: TAX_UNKNOWN_MESSAGE,
+      status: 503,
+    });
+    remember(true, 120 * MINUTE);
+    await expect(collectsTax("sk_live_key", { fetchImpl: answer(500, {}).fetchImpl })).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("refuses when a 401 or 403 is someone else's page, not Stripe's", async () => {
+    for (const status of [401, 403]) {
+      const page = (async () => new Response("<html>Access denied</html>", { status })) as typeof fetch;
+      await expect(collectsTax("sk_live_key", { fetchImpl: page })).rejects.toMatchObject({ status: 503 });
+    }
+  });
+
+  it("refuses when Stripe still says slow down after the retry", async () => {
+    const stripe = answer(429, { error: { message: "Too many requests" } });
+    await expect(collectsTax("sk_live_key", { fetchImpl: stripe.fetchImpl })).rejects.toMatchObject({ status: 503 });
+    expect(stripe.calls).toHaveLength(2);
+  });
+
+  it("sells without tax, and logs it, when Stripe refuses the read as a bad request", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(400, { error: { type: "invalid_request_error", message: "Bad request" } }).fetchImpl })).toBe(false);
+    expect(logged).toHaveBeenCalledWith("[stripe-tax] lookup refused; checkout runs without tax", expect.objectContaining({ status: 400 }));
+  });
+
+  it("sells without tax when the key may not read the setting", async () => {
+    remember(true, 120 * MINUTE);
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(401, { error: { type: "invalid_request_error", message: "Invalid API Key" } }).fetchImpl })).toBe(false);
   });
 });

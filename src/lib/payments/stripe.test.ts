@@ -413,6 +413,26 @@ describe("calling Stripe", () => {
     expect(thrown).toMatchObject({ status: 502, message: "Stripe returned a non-JSON response" });
   });
 
+  it("keys the session to the order, and repeats a lost answer once with the same key and bytes", async () => {
+    const { calls, fetchImpl } = stripe(new TypeError("fetch failed"), { body: SESSION });
+    const session = await createCheckoutSession(input, { ...fast, fetchImpl });
+    expect(session.id).toBe("cs_1");
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.headers.get("idempotency-key"))).toEqual([
+      "checkout-session-ord-9",
+      "checkout-session-ord-9",
+    ]);
+    expect(calls[1]?.body).toBe(calls[0]?.body);
+  });
+
+  it("waits out a key Stripe is still working on", async () => {
+    const busy = { status: 409, body: { error: { type: "idempotency_error", message: "another request is in progress" } } };
+    const { calls, fetchImpl } = stripe("hang", busy, { body: SESSION });
+    const session = await createCheckoutSession(input, { ...fast, timeoutMs: 20, fetchImpl });
+    expect(session.id).toBe("cs_1");
+    expect(calls).toHaveLength(3);
+  });
+
   it("stops when Stripe says not to retry, and never repeats an unkeyed POST", async () => {
     const refused = stripe({ status: 500, headers: { "stripe-should-retry": "false" }, body: { error: { message: "no" } } });
     await expect(retrieveCheckoutSession("cs_1", { ...fast, fetchImpl: refused.fetchImpl })).rejects.toMatchObject({ status: 500 });
@@ -420,6 +440,15 @@ describe("calling Stripe", () => {
     const unkeyed = stripe(new TypeError("fetch failed"));
     await expect(expireCheckoutSession("cs_1", { ...fast, fetchImpl: unkeyed.fetchImpl })).rejects.toMatchObject({ status: 502 });
     expect(unkeyed.calls).toHaveLength(1);
+  });
+
+  it("repeats a keyed POST Stripe asks to repeat, but not its plain 500", async () => {
+    const asked = stripe({ status: 500, headers: { "stripe-should-retry": "true" }, body: {} }, { body: SESSION });
+    expect((await createCheckoutSession(input, { ...fast, fetchImpl: asked.fetchImpl })).id).toBe("cs_1");
+    expect(asked.calls).toHaveLength(2);
+    const saved = stripe({ status: 500, body: { error: { message: "saved" } } });
+    await expect(createCheckoutSession(input, { ...fast, fetchImpl: saved.fetchImpl })).rejects.toMatchObject({ status: 500 });
+    expect(saved.calls).toHaveLength(1);
   });
 
   it("repeats a read after a 500 or a 429", async () => {
