@@ -13,7 +13,7 @@ import { inksFor, type ChatOp } from "./chat.ts";
 import { shownLayers } from "./layers.ts";
 import { layerName, shapeBorderInk, shapeBorderWidth, shapeBox, shapeOutlineWidth } from "./shapes.ts";
 import { clashPairs } from "./print-spots.ts";
-import { MAX_LAYERS } from "./validate.ts";
+import { oneLine, textFx, textLines } from "./textfx.ts";
 import {
   effectiveDpi,
   FAIL_CONTRAST,
@@ -77,8 +77,6 @@ export type CheckInput = {
 export const SMALL_LETTER_IN = 0.3;
 /** Letters shorter than this fill in and blur on the press. */
 export const TINY_LETTER_IN = 0.15;
-/** A plain line squeezed past this is letters too thin to read. */
-const THIN_SQUEEZE = 0.5;
 /** Letters a fix aims for. */
 const GOOD_LETTER_IN = 0.45;
 /**
@@ -99,7 +97,10 @@ const inches = (value: number) => {
   const tenth = Math.round(value * 10) / 10;
   return `${tenth} inch${tenth === 1 ? "" : "es"}`;
 };
-const quote = (text: string) => `"${text.length > 24 ? `${text.slice(0, 23)}…` : text}"`;
+const quote = (text: string) => {
+  const line = oneLine(text);
+  return `"${line.length > 24 ? `${line.slice(0, 23)}…` : line}"`;
+};
 
 function describe(layer: DesignLayer): string {
   if (layer.type === "shape") return `The ${layerName(layer).toLowerCase()}`;
@@ -117,7 +118,7 @@ function boxOf(layer: DesignLayer, area: PrintArea, image?: ImageFacts): Box {
 function fitInto(layer: DesignLayer, area: PrintArea, room: Box, image?: ImageFacts) {
   const roomW = Math.max(0.01, room.right - room.left);
   const roomH = Math.max(0.01, room.bottom - room.top);
-  // Words squeezed to the area's width don't shrink in step with their scale, so measure
+  // Words shrunk to the area's width don't shrink in step with their scale, so measure
   // again at each smaller size until the box really fits.
   let scale = layer.scale;
   let reach = layerReach(layer, area, image);
@@ -175,34 +176,32 @@ function splitWords(text: string): [string, string] | null {
 }
 
 /**
- * Where two lines go: each at the size that fits without squeezing (never bigger than
- * it was), a line and a quarter apart, moved together so both stay inside the area.
- * Null when the pair can't fit.
+ * The two-line block: as big as it gets (up to scale 3) with both lines at full size, then
+ * smaller if it must be to stand inside the area, moved up or down to fit. Null when it
+ * can't fit at the smallest size.
  */
 function splitPlan(
   layer: Extract<DesignLayer, { type: "text" }>,
-  halves: [string, string],
+  text: string,
   area: PrintArea,
-): { scale: number; y1: number; y2: number } | null {
-  let scale = layer.scale;
-  for (const half of halves) scale = Math.min(scale, layer.scale * textFit({ ...layer, text: half }, area).squeeze);
-  scale = Math.max(0.15, round(scale));
-  const lineIn = Math.max(...halves.map((half) => textFit({ ...layer, text: half, scale }, area).heightIn));
-  const tall = Math.max(0.01, area.heightIn);
-  const step = (lineIn * 1.25) / tall;
-  // From the pair's middle to the far edge of either line's ink, plus a little room.
-  const reach = step / 2 + lineIn / 2 / tall + CLEAR;
-  if (reach * 2 > 1) return null;
-  const middle = clamp(layer.y, reach, 1 - reach);
-  return { scale, y1: round(middle - step / 2), y2: round(middle + step / 2) };
+): { scale: number; y: number; letterIn: number } | null {
+  // Past the scale where the widest line meets the width, letters stop growing.
+  let scale = Math.floor(3 * textFit({ ...layer, text, scale: 3 }, area).shrink * 100) / 100;
+  // At full size the block grows in step with its scale, so one ratio fits it inside.
+  const reach = layerReach({ ...layer, text, scale }, area);
+  const ratio = Math.min(1, (0.5 - CLEAR) / Math.max(0.001, reach.x), (0.5 - CLEAR) / Math.max(0.001, reach.y));
+  scale = Math.floor(scale * ratio * 100) / 100;
+  if (scale < 0.15) return null;
+  const block = { ...layer, text, scale };
+  const ry = layerReach(block, area).y;
+  return { scale, y: round(clamp(layer.y, ry + CLEAR, 1 - ry - CLEAR)), letterIn: textFit(block, area).letterIn };
 }
 
 function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | null {
   if (layer.type !== "text") return null;
   const { area } = spot;
   const fit = textFit(layer, area);
-  const thin = fit.squeeze < THIN_SQUEEZE;
-  if (fit.letterIn >= SMALL_LETTER_IN && !thin) return null;
+  if (fit.letterIn >= SMALL_LETTER_IN) return null;
   const base = {
     id: `tiny-words:${spot.placement}:${layer.id}`,
     kind: "tiny-words" as const,
@@ -210,48 +209,32 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
     spot: spot.placement,
     layer: layer.id,
     by: "rules" as const,
+    title: "Words too small",
+    say: `${quote(layer.text)} prints only ${inches(fit.letterIn)} tall. Nobody reads that from more than a step away.`,
   };
-  const halves = splitWords(layer.text);
-  const squeezedSay = `${quote(layer.text)} is squeezed to ${Math.round(fit.squeeze * 100)}% of its width to fit, so the letters print thin and crowded.`;
-  const smallSay = `${quote(layer.text)} prints only ${inches(fit.letterIn)} tall. Nobody reads that from more than a step away.`;
-  // Too many words for one line: two lines get far bigger letters than one squeezed line.
-  // The second line is a new layer, so it needs room under the layer limit.
-  // A turned line would need its second line moved across the turn, so turned words get the plain fixes.
-  const upright = Math.abs(((((layer.rotation ?? 0) % 180) + 270) % 180) - 90) <= 10;
-  const split = halves && upright && spot.layers.length < MAX_LAYERS ? splitPlan(layer, halves, area) : null;
-  if (halves && split && (thin || fit.widthIn >= area.widthIn * 0.85)) {
-    const [first, second] = halves;
-    const { scale, y1, y2 } = split;
-    const { id: _id, type: _type, text: _text, x, rotation, ...look } = layer;
+  // One line of words held small by the width: two lines get far bigger letters. Lines
+  // the designer broke are theirs, so those only get the bigger size.
+  // A curved line is left whole: two lines would lose the bend.
+  const wide = fit.lines === 1 && textFx(layer).arc === 0 && fit.widthIn >= area.widthIn * 0.85;
+  const halves = wide ? splitWords(textLines(layer.text)[0] ?? "") : null;
+  const split = halves ? splitPlan(layer, halves.join("\n"), area) : null;
+  if (halves && split && split.letterIn >= fit.letterIn * 1.15) {
     return {
       ...base,
-      title: thin ? "Words squeezed thin" : "Words too small",
-      say: thin ? squeezedSay : smallSay,
       fix: {
         label: "Break it onto two lines",
-        ops: [
-          { op: "edit", layer: layer.id, text: first, y: y1, scale },
-          { op: "add_text", spot: spot.placement, text: second, ...look, x, y: y2, scale, rotation },
-        ],
+        ops: [{ op: "edit", layer: layer.id, text: halves.join("\n"), scale: split.scale, y: split.y }],
       },
     };
   }
-  // One word squeezed thin: smaller, so it fits at its own shape.
-  if (thin) {
-    const scale = Math.max(0.15, round(layer.scale * fit.squeeze));
-    return {
-      ...base,
-      title: "Words squeezed thin",
-      say: squeezedSay,
-      fix: { label: "Unsqueeze it", ops: [{ op: "edit", layer: layer.id, scale }] },
-    };
-  }
-  // Otherwise, bigger: as big as it gets toward the size that reads, still fitting the area.
+  // Otherwise, bigger: toward the size that reads, until the line meets the width.
   let scale = layer.scale;
+  let tallest = fit.letterIn;
   for (let next = layer.scale; next <= 3 + 1e-9; next = Math.round((next + 0.05) * 100) / 100) {
     const tried = textFit({ ...layer, scale: next }, area);
-    if (tried.squeeze < Math.max(THIN_SQUEEZE, fit.squeeze)) break;
+    if (next > layer.scale && tried.letterIn <= tallest + 1e-9) break;
     scale = next;
+    tallest = tried.letterIn;
     if (tried.letterIn >= GOOD_LETTER_IN) break;
   }
   const grown = { ...layer, scale };
@@ -260,8 +243,6 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   const grownIn = textFit(grown, area).letterIn;
   return {
     ...base,
-    title: "Words too small",
-    say: smallSay,
     fix:
       grownIn > fit.letterIn * 1.15
         ? { label: `Make it ${inches(grownIn)} tall`, ops: [{ op: "edit", layer: layer.id, scale: round(scale), y }] }

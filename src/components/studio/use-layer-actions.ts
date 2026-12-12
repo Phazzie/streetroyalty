@@ -44,7 +44,7 @@ export function useLayerActions({
 }) {
   const { layers, setLayers, setSelected, active, originals, arm } = design;
   // The words field of the picked layer, so a new line of words opens ready to type.
-  const textRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const atLayerLimit = layers.length >= MAX_LAYERS;
 
   function patchLayer(id: string, patch: Partial<DesignLayer>) {
