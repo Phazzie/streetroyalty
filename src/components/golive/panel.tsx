@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import type { BoardView } from "@/lib/golive/board.server";
 import {
+  MONEY_VARIABLES,
   SERVICES,
   TEST_ORDER_STEPS,
   VARIABLE_IN_ONE_LINE,
@@ -9,8 +10,9 @@ import {
   type ServiceId,
   type ServiceSpec,
 } from "@/lib/golive/services";
-import type { Lamp, ServiceReport } from "@/lib/golive/switchboard";
+import type { Lamp, MoneyReport, ServiceReport } from "@/lib/golive/switchboard";
 import { PLATFORM } from "@/lib/brand/platform";
+import { formatMoney } from "@/lib/pod/money";
 
 /** What the page hands the panel. Null modes mean the server could not be read. */
 export type PanelView =
@@ -25,6 +27,21 @@ const STATE_WORD: Record<Face, string> = {
   off: "Off",
   covered: "Cover on",
 };
+
+/** A money setting's number, the way a person reads it. */
+function moneyValue(report: MoneyReport): string {
+  if (report.unit === "percent") return `${report.value}%`;
+  if (report.unit === "cents") return formatMoney(report.value);
+  return `$${report.value} per million tokens`;
+}
+
+/** Where a money setting's number came from. A typo or a clamp is never "your setting". */
+function moneySource(report: MoneyReport): string {
+  if (report.status === "used") return "Your setting";
+  if (report.status === "unreadable") return "Unreadable, using the default";
+  if (report.status === "held") return `Held to ${moneyValue(report)}`;
+  return "Default";
+}
 
 /** Short enough for a tile the size of a thumb. */
 const TILE_WORD: Record<Face, string> = { on: "On", partly: "Part", off: "Off", covered: "" };
@@ -821,6 +838,40 @@ export function GoLivePanel({ view }: { view: PanelView }) {
                 </tbody>
               </table>
             </div>
+          </div>
+        ) : null}
+        {board ? (
+          <div className="border-t-2 border-ink p-4 sm:p-6">
+            <h2 className="font-display text-sm tracking-wide uppercase">Money settings</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted">
+              The card fee, the shipping allowance and what the AI meters charge. Each one is
+              optional: left out, it is the default shown. Add one in Vercel by its name to change
+              it.
+            </p>
+            <dl className="mt-3 grid max-w-3xl text-sm" aria-label="Money settings in use">
+              {board.money.map((report) => (
+                <div
+                  key={report.name}
+                  className="grid gap-1 border-t-2 border-line py-2 sm:grid-cols-[1fr_auto] sm:gap-4"
+                >
+                  <dt>
+                    <code className="break-all">{report.name}</code>
+                    <span className="block text-muted">
+                      {MONEY_VARIABLES.find((item) => item.name === report.name)?.what}
+                    </span>
+                  </dt>
+                  <dd className="sm:text-right">
+                    {moneyValue(report)}
+                    <span className="block text-muted">{moneySource(report)}</span>
+                    {report.warning ? (
+                      <span className="mt-1 block border-2 border-amber bg-bg px-3 py-2 text-left">
+                        {report.warning}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
         ) : null}
         <span className="gl-rivet bottom-1.5 left-1.5" aria-hidden="true" />
