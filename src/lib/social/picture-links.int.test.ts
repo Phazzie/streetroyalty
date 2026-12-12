@@ -51,12 +51,17 @@ async function watched<T>(run: () => Promise<T>): Promise<{ result: T; queries: 
 const MARKER = /case when left\((?:d\.)?mockup_url, 5\) = \$\d+ then \$\d+ else (?:d\.)?mockup_url end\s+as mockup_url/g;
 
 /** No query selects a whole picture: every mockup_url is inside the marker, and nothing selects `*`. */
-function expectNoPictureSelected(queries: string[]) {
+/**
+ * No whole picture, and no `select *`. Lists other than the cart (which prices from the
+ * layers and spots) also leave out the big JSON columns, where layers can hold artwork.
+ */
+function expectNoPictureSelected(queries: string[], { pricing = false } = {}) {
   const designReads = queries.filter((text) => /from designs|join designs/i.test(text));
   expect(designReads.length).toBeGreaterThan(0);
   for (const text of designReads) {
     expect(text.replace(MARKER, "")).not.toMatch(/mockup_url/);
     expect(text).not.toMatch(/select\s+\*|\bd\.\*/i);
+    if (!pricing) expect(text).not.toMatch(/layers_json|spots_json|garment_json/);
   }
 }
 
@@ -147,7 +152,7 @@ describe("the cart (listCart)", () => {
     const answer = JSON.stringify(result);
     expect(answer).not.toContain("data:");
     expect(answer.length).toBeLessThan(50_000);
-    expectNoPictureSelected(queries);
+    expectNoPictureSelected(queries, { pricing: true });
   });
 
   it("shows no picture for a piece taken down since it was bagged", async () => {

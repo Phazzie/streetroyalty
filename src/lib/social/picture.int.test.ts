@@ -108,7 +108,8 @@ describe("GET /api/pieces/<id>/picture", () => {
 
   it("answers a published picture publicly without reading the session, even with a cookie", async () => {
     const piece = await seedDesign("ada", { published: true });
-    for (const headers of [{}, as("ada"), as("bo"), { authorization: "Bearer ada" }]) {
+    const cases: Record<string, string>[] = [{}, as("ada"), as("bo"), { authorization: "Bearer ada" }];
+    for (const headers of cases) {
       const answer = await get(piece.id, headers);
       expect(answer.status).toBe(200);
       expect(answer.headers.get("cache-control")).toBe("public, max-age=300, s-maxage=3600");
