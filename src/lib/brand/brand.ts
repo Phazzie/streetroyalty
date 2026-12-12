@@ -4,7 +4,8 @@
  * buyers see the designer's name.
  */
 import { readLook } from "../stores/look.ts";
-import { CHEY_MAKER, LABEL_MAKER } from "../label/launch.ts";
+import { LABEL_MAKER } from "../label/launch.ts";
+import { CHEY_KIT } from "./kits/chey.ts";
 
 export type PieceBrand = {
   name: string;
@@ -14,23 +15,21 @@ export type PieceBrand = {
   accent: string;
 };
 
-/** House brands whose marks ship with the site rather than being uploaded. */
+/** House brands whose marks ship with the site rather than being uploaded. Read from their kits. */
 export const HOUSE_BRANDS: readonly (PieceBrand & {
   makerId: string;
   handle: string;
   mark: string;
   /** The card the mark sits on where a maker's mark is shown. */
   markGround: string;
-})[] = [
-  {
-    makerId: CHEY_MAKER.id,
-    handle: CHEY_MAKER.handle,
-    name: CHEY_MAKER.name,
-    mark: "/chey/chy-eye.svg",
-    markGround: "#4a0d1a",
-    accent: "#e0182d",
-  },
-];
+})[] = [CHEY_KIT].map((kit) => ({
+  makerId: kit.house.makerId,
+  handle: kit.handle,
+  name: kit.name,
+  mark: kit.marks.primary,
+  markGround: kit.house.markGround,
+  accent: kit.palette.accent,
+}));
 
 export function houseBrandByHandle(handle: string) {
   const wanted = handle.trim().toLowerCase();

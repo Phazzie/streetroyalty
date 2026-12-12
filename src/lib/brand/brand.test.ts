@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { brandOf, houseBrandByHandle } from "./brand.ts";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { brandOf, HOUSE_BRANDS, houseBrandByHandle } from "./brand.ts";
 import { CHEY_MAKER, LABEL_MAKER } from "../label/launch.ts";
 import { pageTitle, PLATFORM } from "./platform.ts";
 
@@ -45,5 +45,39 @@ describe("houseBrandByHandle", () => {
 describe("pageTitle", () => {
   it("names the page and then the site", () => {
     expect(pageTitle("Returns")).toBe(`Returns · ${PLATFORM.name}`);
+  });
+});
+
+describe("the house brands and the site, now read from their kits", () => {
+  it("keep every value they had before the kits", () => {
+    expect(HOUSE_BRANDS).toStrictEqual([
+      {
+        makerId: "label-chey-society",
+        handle: "cheysociety",
+        name: "Chey Society",
+        mark: "/chey/chy-eye.svg",
+        markGround: "#4a0d1a",
+        accent: "#e0182d",
+      },
+    ]);
+    expect(PLATFORM).toStrictEqual({
+      name: "Chey Society",
+      shortName: "Chey",
+      tagline: "Black. Red. Made when you order it.",
+      themeColor: "#0a0a0b",
+      mark: "/chey/chy-eye.svg",
+      contactEmail: "chey@cheysociety.com",
+    });
+  });
+
+  it("keep the site's literal types", () => {
+    expectTypeOf(PLATFORM).toEqualTypeOf<{
+      readonly name: "Chey Society";
+      readonly shortName: "Chey";
+      readonly tagline: "Black. Red. Made when you order it.";
+      readonly themeColor: "#0a0a0b";
+      readonly mark: "/chey/chy-eye.svg";
+      readonly contactEmail: "chey@cheysociety.com";
+    }>();
   });
 });

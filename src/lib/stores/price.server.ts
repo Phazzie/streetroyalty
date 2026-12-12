@@ -6,8 +6,15 @@ import {
   spotExtraWholesaleCents,
   type DesignRow,
 } from "../studio/shared.server.ts";
-import { floorCents, makingCentsOf, unitCents } from "./pricing.ts";
+import { readMoneyFees } from "../made/money-settings.ts";
+import { floorCents, makingCentsOf, unitCents, type PriceRules } from "./pricing.ts";
 import { readStoreSettings } from "./settings.ts";
+
+/** The store rules and the card fee in use now, read from settings. */
+export function livePriceRules(): Required<PriceRules> {
+  const { houseBps, minKeepCents } = readStoreSettings();
+  return { houseBps, minKeepCents, fees: readMoneyFees() };
+}
 
 export type PiecePrice = {
   /** The site price for this size: the printer's price times the markup, plus spots. */
@@ -38,7 +45,7 @@ export function pricePiece(
     siteCents,
     markup: readMarkup(process.env),
   });
-  const rules = readStoreSettings();
+  const rules = livePriceRules();
   return {
     siteCents,
     makingCents,

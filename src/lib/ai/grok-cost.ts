@@ -1,4 +1,5 @@
-import { readDollars } from "./claude-cost.ts";
+import { readNumberSetting, type NumberSetting } from "../made/math.ts";
+import { listPriceSetting, readDollars } from "./claude-cost.ts";
 
 /**
  * What a Grok call costs, and how much the shop lets Grok spend in a day. Grok is the
@@ -19,6 +20,24 @@ export const GROK_PRICES = {
   output: 6,
 } as const;
 
+export type GrokPrices = { input: number; cachedInput: number; output: number };
+
+/** Settings that raise the Grok prices, never below the list price (see listPriceSetting). */
+export const GROK_PRICE_SETTINGS = {
+  input: listPriceSetting("GROK_PRICE_INPUT_USD_PER_MTOK", GROK_PRICES.input),
+  cachedInput: listPriceSetting("GROK_PRICE_CACHED_INPUT_USD_PER_MTOK", GROK_PRICES.cachedInput),
+  output: listPriceSetting("GROK_PRICE_OUTPUT_USD_PER_MTOK", GROK_PRICES.output),
+} satisfies Record<keyof GrokPrices, NumberSetting>;
+
+/** The Grok prices in use: the list prices unless a setting raises one. Server only. */
+export function grokPrices(env: Record<string, string | undefined> = process.env): GrokPrices {
+  return {
+    input: readNumberSetting(env, GROK_PRICE_SETTINGS.input),
+    cachedInput: readNumberSetting(env, GROK_PRICE_SETTINGS.cachedInput),
+    output: readNumberSetting(env, GROK_PRICE_SETTINGS.output),
+  };
+}
+
 /** The usage block xAI returns on a chat completion. */
 export type GrokUsage = {
   prompt_tokens?: number | null;
@@ -33,13 +52,16 @@ const count = (value: number | null | undefined) => (Number.isFinite(value) && (
  * The cost of one call in millionths of a dollar, rounded up. Thinking tokens are billed
  * as output; they are added on top of the answer, which can only make the meter read high.
  */
-export function grokCostMicroUsd(usage: GrokUsage | null | undefined): number {
+export function grokCostMicroUsd(
+  usage: GrokUsage | null | undefined,
+  prices: GrokPrices = grokPrices(),
+): number {
   if (!usage) return 0;
   const prompt = count(usage.prompt_tokens);
   const cached = Math.min(prompt, count(usage.prompt_tokens_details?.cached_tokens));
   const output = count(usage.completion_tokens) + count(usage.completion_tokens_details?.reasoning_tokens);
   return Math.ceil(
-    (prompt - cached) * GROK_PRICES.input + cached * GROK_PRICES.cachedInput + output * GROK_PRICES.output,
+    (prompt - cached) * prices.input + cached * prices.cachedInput + output * prices.output,
   );
 }
 
@@ -48,9 +70,15 @@ export function grokCostMicroUsd(usage: GrokUsage | null | undefined): number {
  * three characters, and output at the full max_tokens allowance, plus the same again for
  * thinking.
  */
-export function grokMaxCostMicroUsd(inputChars: number, maxTokens: number): number {
+export function grokMaxCostMicroUsd(
+  inputChars: number,
+  maxTokens: number,
+  prices: GrokPrices = grokPrices(),
+): number {
   const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
-  return Math.ceil(inputTokens * GROK_PRICES.input + Math.max(0, maxTokens) * 2 * GROK_PRICES.output);
+  // A setting can raise cached input above fresh input, so hold at the dearer one.
+  const inputRate = Math.max(prices.input, prices.cachedInput);
+  return Math.ceil(inputTokens * inputRate + Math.max(0, maxTokens) * 2 * prices.output);
 }
 
 /** Default monthly Grok budget for the studio's text jobs. */

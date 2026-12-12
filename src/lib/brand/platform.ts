@@ -4,19 +4,18 @@
  * renamed in one place. Today the site carries Chey Society's name.
  *
  * The drawn logo in the header and footer is artwork (src/components/chey/wordmark.tsx),
- * so a new name here also needs new artwork there. The brand kit moves it here.
+ * so a new name here also needs new artwork there. The values live in the site's kit
+ * (./kits/platform.ts); this keeps the names every reader already uses.
  */
+import { PLATFORM_KIT } from "./kits/platform.ts";
+
 export const PLATFORM = {
-  name: "Chey Society",
-  /** Under an app icon on a phone. */
-  shortName: "Chey",
-  tagline: "Black. Red. Made when you order it.",
-  /** The phone's browser bar. */
-  themeColor: "#0a0a0b",
-  /** The mark shown when a piece has no brand of its own. */
-  mark: "/chey/chy-eye.svg",
-  /** The shop's inbox, chosen by the owner on 2026-11-26. SHOP_EMAIL overrides it. */
-  contactEmail: "chey@cheysociety.com",
+  name: PLATFORM_KIT.name,
+  shortName: PLATFORM_KIT.site.shortName,
+  tagline: PLATFORM_KIT.voice.tagline,
+  themeColor: PLATFORM_KIT.site.themeColor,
+  mark: PLATFORM_KIT.marks.primary,
+  contactEmail: PLATFORM_KIT.site.contactEmail,
 } as const;
 
 /** "Contact · Chey Society". */

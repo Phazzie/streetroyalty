@@ -12,7 +12,8 @@ import {
   readLook,
   type StoreLook,
 } from "./look.ts";
-import { readStoreSettings } from "./settings.ts";
+import { livePriceRules } from "./price.server.ts";
+import type { PriceRules } from "./pricing.ts";
 import {
   basePrice,
   earningsFor,
@@ -43,7 +44,8 @@ export type MyStore = {
   look: StoreLook;
   pieces: StorePiece[];
   earnings: Earnings;
-  rules: { houseBps: number; minKeepCents: number };
+  /** The store rules and the card fee in use, so the price box counts what the server does. */
+  rules: Required<PriceRules>;
 };
 
 async function myPieces(ownerId: string): Promise<StorePiece[]> {
@@ -76,7 +78,6 @@ async function myPieces(ownerId: string): Promise<StorePiece[]> {
 export async function myStore(ownerId: string): Promise<MyStore> {
   const profile = await ensureProfile(ownerId);
   const store = await ensureStore(ownerId);
-  const settings = readStoreSettings();
   const [pieces, earnings] = await Promise.all([myPieces(ownerId), earningsFor(ownerId)]);
   return {
     handle: profile.handle,
@@ -85,7 +86,7 @@ export async function myStore(ownerId: string): Promise<MyStore> {
     look: readLook(store.look_json),
     pieces,
     earnings,
-    rules: { houseBps: settings.houseBps, minKeepCents: settings.minKeepCents },
+    rules: livePriceRules(),
   };
 }
 

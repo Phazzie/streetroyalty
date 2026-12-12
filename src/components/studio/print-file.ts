@@ -1,5 +1,6 @@
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { fontShorthand } from "@/lib/studio/fonts";
+import { flipScale, isShown, layerOpacity } from "@/lib/studio/layers";
 import {
   arcLayout,
   clampFx,
@@ -29,6 +30,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * The pictures to draw, kept by position, not by id: two layers can carry the same id and
+ * must not share a picture. A hidden layer is never loaded, so a broken link it holds
+ * cannot stop the export; it keeps a null so positions still line up.
+ */
+async function loadLayerImages(layers: DesignLayer[]): Promise<(HTMLImageElement | null)[]> {
+  const images: (HTMLImageElement | null)[] = [];
+  for (const layer of layers) {
+    images.push(layer.type === "image" && isShown(layer) ? await loadImage(layer.src) : null);
+  }
+  return images;
+}
+
 /** Waits for every face the layers use, so the print file never falls back to a system font. */
 export async function loadLayerFonts(layers: DesignLayer[]): Promise<void> {
   if (typeof document === "undefined" || !document.fonts?.load) return;
@@ -55,11 +69,7 @@ export async function renderPrintFile(area: PrintArea, layers: DesignLayer[]): P
   const fullWidth = area.widthIn * dpi;
   const fullHeight = area.heightIn * dpi;
   await loadLayerFonts(layers);
-  // Kept by position, not by id: two layers can carry the same id and must not share a picture.
-  const images: (HTMLImageElement | null)[] = [];
-  for (const layer of layers) {
-    images.push(layer.type === "image" ? await loadImage(layer.src) : null);
-  }
+  const images = await loadLayerImages(layers);
   let file = "";
   for (const step of SIZE_STEPS) {
     file = draw(Math.round(fullWidth * step), Math.round(fullHeight * step), layers, images);
@@ -74,10 +84,7 @@ export async function renderPrintFile(area: PrintArea, layers: DesignLayer[]): P
 /** A small PNG of the print area for drawn mockups: the same paint, at screen size. */
 export async function renderPreview(area: PrintArea, layers: DesignLayer[], maxEdge = 520): Promise<string> {
   await loadLayerFonts(layers);
-  const images: (HTMLImageElement | null)[] = [];
-  for (const layer of layers) {
-    images.push(layer.type === "image" ? await loadImage(layer.src) : null);
-  }
+  const images = await loadLayerImages(layers);
   const ratio = area.widthIn / Math.max(0.1, area.heightIn);
   const width = ratio >= 1 ? maxEdge : Math.round(maxEdge * ratio);
   const height = ratio >= 1 ? Math.round(maxEdge / ratio) : maxEdge;
@@ -114,42 +121,96 @@ export function paintLayers(
   images: (HTMLImageElement | null | undefined)[],
 ): void {
   ctx.clearRect(0, 0, width, height);
+  let scratch: CanvasRenderingContext2D | null | undefined;
   layers.forEach((layer, index) => {
+    if (!isShown(layer)) return;
+    const alpha = layerOpacity(layer);
+    if (alpha >= 1) {
+      paintLayer(ctx, width, height, layer, images[index]);
+      return;
+    }
+    // A see-through layer is drawn whole first, then laid down at its opacity, so its
+    // outline and overlapping letters fade as one piece instead of showing through each other.
+    if (scratch === undefined) scratch = scratchContext(width, height);
     ctx.save();
-    ctx.translate(layer.x * width, layer.y * height);
-    ctx.rotate((layer.rotation * Math.PI) / 180);
-    if (layer.type === "text") {
-      const px = Math.max(4, height * TEXT_EM * layer.scale);
-      const maxWidth = width * LINE_FIT;
-      const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-      const stroke = fx.outline ? undefined : layer.stroke;
-      if (isFlatText(fx)) {
-        ctx.font = fontShorthand(layer.font, px);
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        if (stroke) {
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = px * STROKE_EM;
-          ctx.lineJoin = "round";
-          ctx.strokeText(layer.text, 0, 0, maxWidth);
-        }
-        ctx.fillStyle = layer.color;
-        ctx.fillText(layer.text, 0, 0, maxWidth);
-      } else if (Math.abs(fx.arc) < 0.001) {
-        drawStraightText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
-      } else {
-        drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
-      }
+    ctx.globalAlpha = alpha;
+    if (scratch) {
+      scratch.clearRect(0, 0, width, height);
+      paintLayer(scratch, width, height, layer, images[index]);
+      ctx.drawImage(scratch.canvas, 0, 0);
     } else {
-      const image = images[index];
-      if (image) {
-        const dw = width * IMAGE_SHARE * layer.scale;
-        const dh = dw * (image.height / Math.max(1, image.width));
-        ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
-      }
+      paintLayer(ctx, width, height, layer, images[index]);
     }
     ctx.restore();
   });
+}
+
+/**
+ * Scratch canvases for see-through layers, kept by size: the stage repaints every frame
+ * while a layer is dragged. Two sizes cover the stage and a print file made while it is open.
+ */
+const scratches = new Map<string, CanvasRenderingContext2D>();
+const SCRATCH_SIZES = 2;
+
+function scratchContext(width: number, height: number): CanvasRenderingContext2D | null {
+  const key = `${width}x${height}`;
+  let ctx = scratches.get(key);
+  if (!ctx) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const made = canvas.getContext("2d");
+    if (!made) return null;
+    ctx = made;
+    if (scratches.size >= SCRATCH_SIZES) scratches.delete(scratches.keys().next().value!);
+    scratches.set(key, ctx);
+  }
+  // Cleared before each layer by the caller.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  return ctx;
+}
+
+function paintLayer(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  layer: DesignLayer,
+  image: HTMLImageElement | null | undefined,
+): void {
+  ctx.save();
+  ctx.translate(layer.x * width, layer.y * height);
+  ctx.rotate((layer.rotation * Math.PI) / 180);
+  const flip = flipScale(layer);
+  if (flip.x !== 1 || flip.y !== 1) ctx.scale(flip.x, flip.y);
+  if (layer.type === "text") {
+    const px = Math.max(4, height * TEXT_EM * layer.scale);
+    const maxWidth = width * LINE_FIT;
+    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+    const stroke = fx.outline ? undefined : layer.stroke;
+    if (isFlatText(fx)) {
+      ctx.font = fontShorthand(layer.font, px);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = px * STROKE_EM;
+        ctx.lineJoin = "round";
+        ctx.strokeText(layer.text, 0, 0, maxWidth);
+      }
+      ctx.fillStyle = layer.color;
+      ctx.fillText(layer.text, 0, 0, maxWidth);
+    } else if (Math.abs(fx.arc) < 0.001) {
+      drawStraightText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+    } else {
+      drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+    }
+  } else if (image) {
+    const dw = width * IMAGE_SHARE * layer.scale;
+    const dh = dw * (image.height / Math.max(1, image.width));
+    ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
 }
 
 /**

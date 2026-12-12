@@ -5,6 +5,7 @@ import { formatMoney } from "../pod/money.ts";
 import { runsShop } from "../studio/admin.server.ts";
 import { activePrinter, catalogLookupId, findVariant } from "../studio/garment-bridge.ts";
 import { ownedDesign, type DesignRow } from "../studio/shared.server.ts";
+import { readMoneyFees } from "../made/money-settings.ts";
 import { pricePiece, type PiecePrice } from "./price.server.ts";
 import { splitOrder } from "./pricing.ts";
 import { readStoreSettings } from "./settings.ts";
@@ -96,7 +97,7 @@ export async function recordSaleSplits(
 ) {
   const settings = readStoreSettings();
   const keyed = lines.map((line) => ({ ...line, key: saleLineKey(line) }));
-  const splits = splitOrder(keyed, settings.houseBps, shippingCents);
+  const splits = splitOrder(keyed, settings.houseBps, shippingCents, readMoneyFees());
   for (const [index, split] of splits.entries()) {
     const line = keyed[index];
     if (!line) continue;

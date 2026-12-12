@@ -1,5 +1,6 @@
 import { garmentMockupSvg } from "../gfx/garments/index.ts";
 import { luminance } from "../color.ts";
+import { flipScale, isShown, layerOpacity } from "../studio/layers.ts";
 import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
 import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { shapeForGroup } from "./catalog-rules.ts";
@@ -211,6 +212,47 @@ function printWindow(
   return { x: 160, y: 128, w: 120, h: 150 };
 }
 
+/** One layer of the practice mockup, before its opacity. Flips mirror it about its own centre. */
+function practiceInk(layer: DesignLayer, window: { x: number; y: number; w: number; h: number }): string {
+  const cx = window.x + layer.x * window.w;
+  const cy = window.y + layer.y * window.h;
+  const flip = flipScale(layer);
+  const mirror =
+    flip.x !== 1 || flip.y !== 1
+      ? ` translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${flip.x} ${flip.y}) translate(-${cx.toFixed(1)} -${cy.toFixed(1)})`
+      : "";
+  if (layer.type === "text") {
+    const byWidth = (window.w * 0.88) / Math.max(layer.text.length * 0.62, 1);
+    const byHeight = window.h * 0.42 * layer.scale;
+    const size = Math.max(8, Math.min(byWidth, byHeight));
+    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+    const paint = fx.outline
+      ? `fill="none" stroke="${escapeXml(layer.color)}" stroke-width="${Math.max(1, size * 0.07).toFixed(1)}"`
+      : `fill="${escapeXml(layer.color)}"`;
+    const spacing = fx.tracking ? ` letter-spacing="${(fx.tracking * size).toFixed(1)}"` : "";
+    if (isFlatText(fx) || Math.abs(fx.arc) < 0.001) {
+      return `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" ${paint}${spacing} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${layer.rotation.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})${mirror}">${escapeXml(layer.text).slice(0, 80)}</text>`;
+    }
+    return arcLayout(layer.text, fx)
+      .map((cell) => {
+        // Mirrored like the print file: letters swap sides, turn the other way, and each glyph flips.
+        const x = cx + flip.x * cell.along * size;
+        const y = cy + flip.y * cell.lift * size;
+        const rotate = layer.rotation + flip.x * flip.y * cell.rotate;
+        const own = mirror
+          ? ` translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${flip.x} ${flip.y}) translate(-${x.toFixed(1)} -${y.toFixed(1)})`
+          : "";
+        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${paint} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rotate.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})${own}">${escapeXml(cell.char)}</text>`;
+      })
+      .join("");
+  }
+  const href = safeHref(layer.src);
+  if (!href) return "";
+  const width = window.w * 0.62 * layer.scale;
+  const height = width * 0.75;
+  return `<image href="${href}" x="${(cx - width / 2).toFixed(1)}" y="${(cy - height / 2).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" transform="rotate(${layer.rotation.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})${mirror}" />`;
+}
+
 export function buildMockupSvg(input: {
   shape: Blank["shape"];
   colorHex: string;
@@ -220,35 +262,11 @@ export function buildMockupSvg(input: {
   const window = printWindow(input.shape, input.placement);
   const ink = luminance(input.colorHex) > 0.6 ? "#141018" : "#f6f1ff";
   const layers = input.layers
+    .filter(isShown)
     .map((layer) => {
-      const cx = window.x + layer.x * window.w;
-      const cy = window.y + layer.y * window.h;
-      if (layer.type === "text") {
-        const byWidth = (window.w * 0.88) / Math.max(layer.text.length * 0.62, 1);
-        const byHeight = window.h * 0.42 * layer.scale;
-        const size = Math.max(8, Math.min(byWidth, byHeight));
-        const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-        const paint = fx.outline
-          ? `fill="none" stroke="${escapeXml(layer.color)}" stroke-width="${Math.max(1, size * 0.07).toFixed(1)}"`
-          : `fill="${escapeXml(layer.color)}"`;
-        const spacing = fx.tracking ? ` letter-spacing="${(fx.tracking * size).toFixed(1)}"` : "";
-        if (isFlatText(fx) || Math.abs(fx.arc) < 0.001) {
-          return `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" ${paint}${spacing} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${layer.rotation.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})">${escapeXml(layer.text).slice(0, 80)}</text>`;
-        }
-        return arcLayout(layer.text, fx)
-          .map((cell) => {
-            const x = cx + cell.along * size;
-            const y = cy + cell.lift * size;
-            const rotate = layer.rotation + cell.rotate;
-            return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${paint} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rotate.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${escapeXml(cell.char)}</text>`;
-          })
-          .join("");
-      }
-      const href = safeHref(layer.src);
-      if (!href) return "";
-      const width = window.w * 0.62 * layer.scale;
-      const height = width * 0.75;
-      return `<image href="${href}" x="${(cx - width / 2).toFixed(1)}" y="${(cy - height / 2).toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" transform="rotate(${layer.rotation.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})" />`;
+      const alpha = layerOpacity(layer);
+      const art = practiceInk(layer, window);
+      return art && alpha < 1 ? `<g opacity="${Math.round(alpha * 100) / 100}">${art}</g>` : art;
     })
     .join("");
   const svg = `<?xml version="1.0" encoding="UTF-8"?>

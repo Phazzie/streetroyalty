@@ -17,6 +17,7 @@ vi.mock("@/lib/studio/api", () => {
     getCatalogProduct: async ({ data }: { data: { productId: string } }) => sandbox.getProduct(data.productId),
   };
 });
+vi.mock("@/lib/studio/pieces-api", () => ({ allPieces: async () => ({ shelves: [], count: 0 }) }));
 
 function useAgentStudio(onApplied: () => void) {
   const design = useDesign();

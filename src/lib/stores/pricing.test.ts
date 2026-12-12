@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cardFee } from "../made/math.ts";
 import { floorCents, keepFor, makingCentsOf, pieceSplit, splitOrder, unitCents } from "./pricing.ts";
 
 const OPEN = { houseBps: 0, minKeepCents: 0 };
@@ -148,5 +149,57 @@ describe("the piece page's split", () => {
       475,
     );
     expect(page.makerCents - recorded!.makerCents).toBe(13);
+  });
+});
+
+describe("the card fee shared across an order's lines", () => {
+  const feeTotal = (lines: ReturnType<typeof splitOrder>) =>
+    lines.reduce((sum, line) => sum + line.cardFeeCents, 0);
+
+  it("takes back a cent when rounding each line's percent comes to more than the real fee", () => {
+    // 2.9% of $35 is 101.5, so each line rounds to 102, but 2.9% of $70 is 203.
+    const lines = splitOrder(
+      [
+        { key: "a", quantity: 1, unitCents: 3500, makingCents: 1560 },
+        { key: "b", quantity: 1, unitCents: 3500, makingCents: 1560 },
+      ],
+      0,
+      0,
+      { cardFeeBps: 290, cardFeeFixedCents: 0 },
+    );
+    expect(feeTotal(lines)).toBe(cardFee(7000, 290, 0));
+    expect(feeTotal(lines)).toBe(203);
+    for (const line of lines) expect(line.grossCents).toBe(line.makingCents + line.cardFeeCents + line.houseCents + line.makerCents);
+  });
+
+  it("always adds up to the fee on the whole charge", () => {
+    // A seeded walk through many orders, so a failure can be replayed.
+    let seed = 7;
+    const next = (top: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % top;
+    };
+    for (const fixed of [0, 30, 99]) {
+      for (let run = 0; run < 400; run += 1) {
+        const bps = next(1001);
+        const count = 1 + next(5);
+        const order = Array.from({ length: count }, (_, index) => ({
+          key: String(index),
+          quantity: 1 + next(3),
+          unitCents: 100 + next(20_000),
+          makingCents: next(3000),
+        }));
+        const shipping = next(2) === 0 ? 0 : next(3000);
+        const lines = splitOrder(order, next(3000), shipping, {
+          cardFeeBps: bps,
+          cardFeeFixedCents: fixed,
+        });
+        const subtotal = lines.reduce((sum, line) => sum + line.grossCents, 0);
+        expect(feeTotal(lines), `fixed ${fixed}, run ${run}`).toBe(
+          cardFee(subtotal + shipping, bps, fixed),
+        );
+        for (const line of lines) expect(line.cardFeeCents).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 });

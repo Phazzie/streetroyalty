@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SERVICES, TEST_ORDER_STEPS, VARIABLE_IN_ONE_LINE, VERCEL_STEPS } from "./services.ts";
+import { FEE_SETTINGS, MONEY_SETTINGS } from "../made/money-settings.ts";
+import {
+  MONEY_VARIABLES,
+  SERVICES,
+  TEST_ORDER_STEPS,
+  VARIABLE_IN_ONE_LINE,
+  VERCEL_STEPS,
+} from "./services.ts";
 import { switchboard, type Env, type ServiceReport, type Switchboard } from "./switchboard.ts";
 
 /** Every value is a string that could not turn up in the board by accident. */
@@ -88,9 +95,10 @@ describe("switchboard", () => {
           expect(printed, `${name} leaked in part`).not.toContain(value.slice(at, at + 8));
         }
       }
-      // No lengths and no counts: outside the daily caps the board holds no number at all.
+      // No lengths and no counts: outside the daily caps and the money settings the board
+      // holds no number at all.
       const board = switchboard(env);
-      expect(JSON.stringify({ ...board, caps: null })).not.toMatch(/[0-9]/);
+      expect(JSON.stringify({ ...board, caps: null, money: null })).not.toMatch(/[0-9]/);
       expect(printed).not.toContain("qzowner");
       expect(printed).not.toContain("zkfriend");
     }
@@ -247,6 +255,51 @@ describe("switchboard", () => {
     expect(service(zeroed, "pictures").now).toMatch(/video is capped at zero/);
   });
 
+  it("lists every money setting with the number in use, like the daily caps", () => {
+    const defaults = switchboard({});
+    expect(defaults.money.map((item) => item.name)).toEqual([
+      "MONEY_CARD_FEE_PERCENT",
+      "MONEY_CARD_FEE_FIXED_CENTS",
+      "MONEY_SHIPPING_ALLOWANCE_CENTS",
+      "CLAUDE_PRICE_INPUT_USD_PER_MTOK",
+      "CLAUDE_PRICE_OUTPUT_USD_PER_MTOK",
+      "CLAUDE_PRICE_CACHE_WRITE_USD_PER_MTOK",
+      "CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK",
+      "GROK_PRICE_INPUT_USD_PER_MTOK",
+      "GROK_PRICE_CACHED_INPUT_USD_PER_MTOK",
+      "GROK_PRICE_OUTPUT_USD_PER_MTOK",
+    ]);
+    expect(defaults.money.every((item) => item.status === "default")).toBe(true);
+    expect(Object.fromEntries(defaults.money.map((item) => [item.name, item.value]))).toEqual({
+      MONEY_CARD_FEE_PERCENT: 2.9,
+      MONEY_CARD_FEE_FIXED_CENTS: 30,
+      MONEY_SHIPPING_ALLOWANCE_CENTS: 2500,
+      CLAUDE_PRICE_INPUT_USD_PER_MTOK: 4,
+      CLAUDE_PRICE_OUTPUT_USD_PER_MTOK: 20,
+      CLAUDE_PRICE_CACHE_WRITE_USD_PER_MTOK: 5,
+      CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK: 0.2,
+      GROK_PRICE_INPUT_USD_PER_MTOK: 2,
+      GROK_PRICE_CACHED_INPUT_USD_PER_MTOK: 0.3,
+      GROK_PRICE_OUTPUT_USD_PER_MTOK: 6,
+    });
+    const tuned = switchboard({
+      MONEY_CARD_FEE_PERCENT: "3.5",
+      MONEY_CARD_FEE_FIXED_CENTS: "abc",
+      CLAUDE_PRICE_INPUT_USD_PER_MTOK: "1",
+    });
+    const read = (name: string) => tuned.money.find((item) => item.name === name);
+    expect(read("MONEY_CARD_FEE_PERCENT")).toEqual({
+      name: "MONEY_CARD_FEE_PERCENT",
+      unit: "percent",
+      status: "used",
+      value: 3.5,
+    });
+    // A typo is not "your setting": the board says it could not be read and uses the default.
+    expect(read("MONEY_CARD_FEE_FIXED_CENTS")).toMatchObject({ status: "unreadable", value: 30 });
+    // Below the list price is held to it.
+    expect(read("CLAUDE_PRICE_INPUT_USD_PER_MTOK")).toMatchObject({ status: "held", value: 4 });
+  });
+
 });
 
 describe("the checklist", () => {
@@ -267,8 +320,25 @@ describe("the checklist", () => {
     for (const name of names) expect(name).toMatch(/^[A-Z][A-Z0-9_]+$/);
   });
 
+  it("states each fee setting's own default and limit, from the reader's numbers", () => {
+    for (const setting of Object.values(FEE_SETTINGS)) {
+      const what = MONEY_VARIABLES.find((item) => item.name === setting.name)?.what ?? "";
+      expect(what).toContain(`${setting.fallback} when left out`);
+      expect(what).toContain(`at most ${setting.high}`);
+    }
+  });
+
+  it("explains every money setting the app reads, once each", () => {
+    expect(MONEY_VARIABLES.map((item) => item.name)).toEqual(
+      MONEY_SETTINGS.map((item) => item.name),
+    );
+    const service = new Set(SERVICES.flatMap((item) => item.variables.map((variable) => variable.name)));
+    for (const item of MONEY_VARIABLES) expect(service.has(item.name)).toBe(false);
+  });
+
   it("keeps the house voice: no exclamation marks, every line ends", () => {
     const lines = [
+      ...MONEY_VARIABLES.map((item) => item.what),
       VARIABLE_IN_ONE_LINE,
       ...VERCEL_STEPS,
       ...TEST_ORDER_STEPS,

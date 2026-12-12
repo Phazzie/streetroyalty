@@ -1,4 +1,5 @@
 import type { DesignLayer } from "../../pod/types.ts";
+import { flipScale, isShown, layerOpacity } from "../../studio/layers.ts";
 import {
   arcLayout,
   clampFx,
@@ -206,11 +207,24 @@ function textEms(text: string, body: boolean): number {
 
 function layerMarkup(layer: DesignLayer, window: PrintWindow, fallbackInk: string): string {
   // A stored row is not always what the type promises: skip anything that is not a layer.
-  if (!layer || typeof layer !== "object") return "";
+  if (!layer || typeof layer !== "object" || !isShown(layer)) return "";
+  const ink = layerInk(layer, window, fallbackInk);
+  const alpha = layerOpacity(layer);
+  // Group opacity, so a sticker outline fades with its letters instead of showing through them.
+  return ink && alpha < 1 ? `<g opacity="${Math.round(alpha * 100) / 100}">${ink}</g>` : ink;
+}
+
+function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string): string {
   const cx = window.x + num(layer.x, 0.5, -1, 2) * window.w;
   const cy = window.y + num(layer.y, 0.5, -1, 2) * window.h;
   const scale = num(layer.scale, 1, 0.02, 12);
-  const turn = `rotate(${f(num(layer.rotation, 0, -3600, 3600))} ${f(cx)} ${f(cy)})`;
+  const flip = flipScale(layer);
+  // A flip mirrors the art about its own centre, inside the turn, as the print file does.
+  const mirror =
+    flip.x !== 1 || flip.y !== 1
+      ? ` translate(${f(cx)} ${f(cy)}) scale(${flip.x} ${flip.y}) translate(-${f(cx)} -${f(cy)})`
+      : "";
+  const turn = `rotate(${f(num(layer.rotation, 0, -3600, 3600))} ${f(cx)} ${f(cy)})${mirror}`;
   if (layer.type === "text") {
     const text = cleanText(layer.text);
     if (!text.trim()) return "";

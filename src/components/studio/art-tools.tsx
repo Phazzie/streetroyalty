@@ -18,6 +18,7 @@ import { generateLook } from "@/lib/lab-api";
 import { tryOnFaces } from "@/lib/tryon/faces";
 import { placementWords } from "@/lib/tryon/garment";
 import { createSingleFlight } from "@/lib/ui/single-flight";
+import { ART_INKS } from "@/lib/studio/inks";
 import { makePrintArt } from "@/lib/studio/print-art";
 
 function failText(kind: string): string {
@@ -126,15 +127,6 @@ export function ArtMaker({
   );
 }
 
-const INKS = [
-  { name: "Lime", hex: "#d6ff3c" },
-  { name: "Pink", hex: "#ff2d95" },
-  { name: "Cream", hex: "#f6f1ff" },
-  { name: "Night", hex: "#141018" },
-  { name: "Lilac", hex: "#b9a3ee" },
-  { name: "Mint", hex: "#a5dccb" },
-] as const;
-
 type Effect = "cut" | "ink" | "dots";
 
 /** Print treatments for one picture layer. Every button starts again from the untouched picture. */
@@ -147,7 +139,7 @@ export function ArtEffects({
   onResult: (src: string) => void;
   onNote: (text: string) => void;
 }) {
-  const [ink, setInk] = useState<string>(INKS[0].hex);
+  const [ink, setInk] = useState<string>(ART_INKS[0].hex);
   const [last, setLast] = useState<Effect | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -206,7 +198,7 @@ export function ArtEffects({
         </Button>
       </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Ink colour">
-        {INKS.map((item) => (
+        {ART_INKS.map((item) => (
           <button
             key={item.hex}
             type="button"

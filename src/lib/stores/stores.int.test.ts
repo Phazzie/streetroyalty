@@ -6,6 +6,7 @@ import { getShopDesign } from "../studio/designs.server.ts";
 import { completeSandboxPayment, startCheckout } from "../studio/orders.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { RECIPIENT, TEE, seedDesign, seedUser } from "../../test/seed.ts";
+import { floorCents } from "./pricing.ts";
 import { earningsFor, ensureStore, setPiecePrice, storeIdFor } from "./stores.server.ts";
 
 const TEE_PRICE = 3500; // the site price: wholesale 1560 at the 2.2 markup, rounded up
@@ -146,6 +147,37 @@ describe("the designer's own price", () => {
     });
     expect(saved.retailCents).toBe(4200);
   });
+
+  it("is refused below a floor raised by a higher card fee setting", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    vi.stubEnv("MONEY_CARD_FEE_PERCENT", "10");
+    const raised = floorCents(TEE_MAKING, {
+      houseBps: 0,
+      minKeepCents: 0,
+      fees: { cardFeeBps: 1000, cardFeeFixedCents: 30, shippingAllowanceCents: 2500 },
+    });
+    expect(raised).toBeGreaterThan(1800);
+    await expect(setPiecePrice("ada", piece.id, 1800)).rejects.toThrow(
+      `lowest price for this piece is $${raised / 100}.`,
+    );
+    await expect(setPiecePrice("ada", piece.id, raised)).resolves.toMatchObject({
+      unitCents: raised,
+    });
+  });
+
+  it("keeps a saved price when the fee goes up, and checkout charges the new floor", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await setPiecePrice("ada", piece.id, 1800);
+    vi.stubEnv("MONEY_CARD_FEE_PERCENT", "10");
+    const sql = await getSql();
+    const [row] = await sql<{ retail_cents: number }>`
+      select retail_cents from designs where id = ${piece.id}
+    `;
+    expect(Number(row?.retail_cents)).toBe(1800);
+    await addToCart("bo", piece.id, TEE.variantId);
+    const { lines } = await priceCart("bo");
+    expect(lines[0]?.unitCents).toBeGreaterThan(1800);
+  });
 });
 
 describe("the split of a sale", () => {
@@ -188,6 +220,22 @@ describe("the split of a sale", () => {
       payouts: "record",
     });
     expect(await earningsFor("bo")).toMatchObject({ owedCents: 0, piecesSold: 0 });
+  });
+
+  it("takes the card fee at the rate in the settings", async () => {
+    vi.stubEnv("MONEY_CARD_FEE_PERCENT", "3.5");
+    vi.stubEnv("MONEY_CARD_FEE_FIXED_CENTS", "40");
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const [line] = await splits(started.orderId);
+    // Two tees ship for 845 in sandbox standard, as in the test above.
+    const fee = Math.round((TEE_PRICE * 2 + 845) * 0.035) + 40;
+    expect(line).toMatchObject({
+      card_fee_cents: fee,
+      maker_cents: TEE_PRICE * 2 - TEE_MAKING * 2 - fee,
+    });
   });
 
   it("takes the site's cut when one is set", async () => {
