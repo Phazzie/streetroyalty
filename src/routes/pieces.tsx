@@ -136,7 +136,7 @@ function PieceTile({ piece }: { piece: PieceCard }) {
     const img = photo.current;
     if (img?.complete && img.naturalWidth === 0) setBroken(true);
   }, []);
-  const fallback = useMemo(() => garmentFlatSvg(piece.shape, piece.colors[0]?.hex ?? "#f4f4f4"), [piece.shape, piece.colors]);
+  const fallback = useMemo(() => garmentFlatSvg(piece.shape, piece.colors[0]?.hex), [piece.shape, piece.colors]);
   const src = piece.imageUrl && !broken ? piece.imageUrl : fallback;
   const extra = piece.colors.length - SWATCHES;
 

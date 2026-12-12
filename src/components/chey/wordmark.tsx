@@ -13,7 +13,7 @@ export function CheyWordmark({ className, stacked = false }: { className?: strin
       <img src="/chey/chy-logo.svg" alt="" width={660} height={260} className="h-[1.8em] w-auto" />
       <span
         className={`font-black uppercase text-fg/80 ${stacked ? "text-[0.42em] tracking-[0.32em]" : "text-[0.5em] tracking-[0.24em]"}`}
-        style={{ fontFamily: '"Big Shoulders Display", "Archivo Black", sans-serif' }}
+        style={{ fontFamily: "var(--font-display)" }}
       >
         Society
       </span>

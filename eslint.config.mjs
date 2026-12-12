@@ -63,9 +63,16 @@ export default tseslint.config(
     plugins: { colour },
     rules: { "colour/no-old-tokens": ["error", { baseline: colourBaseline }] },
   },
+  // Also the pictures and emails, whose colours come from src/lib/tokens.ts (1.3).
   {
-    files: ["src/components/**/*.tsx"],
-    ignores: ["src/**/*.test.tsx"],
+    files: [
+      "src/components/**/*.tsx",
+      "src/components/tag/story-card.ts",
+      "src/lib/email/*.ts",
+      "src/lib/gfx/garments/index.ts",
+      "src/routes/**/*.tsx",
+    ],
+    ignores: ["src/**/*.test.tsx", "src/**/*.test.ts"],
     plugins: { colour },
     rules: { "colour/no-raw-hex": ["error", { baseline: colourBaseline }] },
   },
