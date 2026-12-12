@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
-import { INKS } from "@/lib/studio/inks";
+import { shownInks } from "@/lib/studio/my-colours";
 import { textLines } from "@/lib/studio/textfx";
 import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
+import { AllColoursChip } from "@/components/studio/my-colours";
+import { useMyColours } from "@/components/studio/use-my-colours";
 import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
 import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 
@@ -17,7 +19,10 @@ export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: st
   );
 }
 
-/** The studio's inks as swatches, 40px so a thumb finds them. `free` adds the "Any colour" picker. */
+/**
+ * The studio's inks as swatches, 40px so a thumb finds them. `free` adds the "Any colour"
+ * picker. A brand with its own inks sees those first, with the All colours switch.
+ */
 export function Swatches({
   value,
   onPick,
@@ -33,7 +38,9 @@ export function Swatches({
   noneLabel?: string;
   free?: boolean;
 }) {
-  const custom = value && !INKS.some((item) => item.hex === value.toLowerCase());
+  const { inks, hasInks, showAll } = useMyColours();
+  const shown = shownInks({ inks, hasInks, showAll, value });
+  const custom = value && !shown.some((item) => item.hex === value.toLowerCase());
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
       {none ? (
@@ -47,7 +54,7 @@ export function Swatches({
           <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
       ) : null}
-      {INKS.map((item) => (
+      {shown.map((item) => (
         <button
           key={item.hex}
           type="button"
@@ -77,6 +84,7 @@ export function Swatches({
           />
         </label>
       ) : null}
+      {hasInks ? <AllColoursChip /> : null}
     </div>
   );
 }

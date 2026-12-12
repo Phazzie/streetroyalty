@@ -5,7 +5,22 @@ import { ensureStore } from "../stores/stores.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { houseDesigners, studioKitFor } from "./studio-kit.server.ts";
 
-const CHEY = { id: "chey-society", name: "Chey Society" };
+const CHEY_ID = { id: "chey-society", name: "Chey Society" };
+// Chey Society's palette, first in the studio's ink pickers (my-colours.ts).
+const CHEY = {
+  ...CHEY_ID,
+  colours: {
+    inks: [
+      { name: "Brand ground", hex: "#0a0a0b" },
+      { name: "Brand ink", hex: "#f2ece4" },
+      { name: "Brand accent", hex: "#e0182d" },
+      { name: "Fill red", hex: "#d01229" },
+      { name: "Red on paper", hex: "#c40f27" },
+      { name: "Wine", hex: "#4a0d1a" },
+    ],
+    garments: [],
+  },
+};
 
 async function person(id: string, opts: { email: string; verified: boolean; providers?: string[] }) {
   const sql = await getSql();
@@ -28,6 +43,11 @@ async function named(id: string, displayName: string) {
     insert into profiles (user_id, handle, display_name) values (${id}, ${id}, ${displayName})
     on conflict (user_id) do update set display_name = excluded.display_name
   `;
+}
+
+async function storeKitJson(id: string, kit: unknown) {
+  const sql = await getSql();
+  await sql`update stores set kit_json = ${JSON.stringify(kit)} where owner_id = ${id}`;
 }
 
 async function counts() {
@@ -91,7 +111,7 @@ describe("the studio kit for a signed-in designer", () => {
     expect(await studioKitFor("ada")).toEqual({ id: "", name: "Moth & Rust" });
     // The AI routes only need the id, so they skip the name.
     expect(await studioKitFor("ada", { name: false })).toEqual({ id: "", name: "" });
-    expect(await studioKitFor(CHEY_MAKER.id, { name: false })).toEqual(CHEY);
+    expect(await studioKitFor(CHEY_MAKER.id, { name: false })).toEqual(CHEY_ID);
   });
 
   it("has no name with no store, or a profile nobody named", async () => {
@@ -100,6 +120,43 @@ describe("the studio kit for a signed-in designer", () => {
     await named("bo", "Maker");
     expect(await studioKitFor("bo")).toEqual({ id: "", name: "" });
     expect(await studioKitFor("nobody")).toEqual({ id: "", name: "" });
+  });
+
+  it("adds the colours a designer's stored kit picked", async () => {
+    await person("ada", { email: "ada@example.com", verified: true });
+    await named("ada", "Moth & Rust");
+    await storeKitJson("ada", {
+      version: 1,
+      palette: { extra: [{ name: "Moss", hex: "#33361F" }, { name: "Rust", hex: "#b7410e" }] },
+      garmentColors: ["black", "ivory", "pepper"],
+    });
+    expect(await studioKitFor("ada")).toEqual({
+      id: "",
+      name: "Moth & Rust",
+      colours: {
+        // Ground and ink come from the store's look (night), the accent from its default.
+        inks: [
+          { name: "Night", hex: "#0b0b0d" },
+          { name: "Brand ink", hex: "#f2ead9" },
+          { name: "Brand accent", hex: "#e0182d" },
+          { name: "Moss", hex: "#33361f" },
+          { name: "Rust", hex: "#b7410e" },
+        ],
+        garments: ["black", "ivory", "pepper"],
+      },
+    });
+    // The AI routes get no colours.
+    expect(await studioKitFor("ada", { name: false })).toEqual({ id: "", name: "" });
+  });
+
+  it("adds no colours for a store with no kit, a kit it can't read, or a kit with no picks", async () => {
+    await person("ada", { email: "ada@example.com", verified: true });
+    await named("ada", "Moth & Rust");
+    expect(await studioKitFor("ada")).toEqual({ id: "", name: "Moth & Rust" });
+    await storeKitJson("ada", { version: 1, palette: { extra: [] }, garmentColors: [] });
+    expect(await studioKitFor("ada")).toEqual({ id: "", name: "Moth & Rust" });
+    await storeKitJson("ada", { version: 99, palette: { extra: [{ name: "Moss", hex: "#33361f" }] }, garmentColors: ["black"] });
+    expect(await studioKitFor("ada")).toEqual({ id: "", name: "Moth & Rust" });
   });
 
   it("writes nothing", async () => {
