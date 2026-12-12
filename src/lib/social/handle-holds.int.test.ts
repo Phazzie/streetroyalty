@@ -3,7 +3,13 @@ import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { seedDesign } from "../../test/seed.ts";
 import { handleSkeleton } from "./handles.ts";
-import { ensureProfile, makerPage, myProfile, updateProfile } from "./makers.server.ts";
+import {
+  ensureProfile,
+  makerPage,
+  myProfile,
+  saveProfileFrom,
+  updateProfile,
+} from "./makers.server.ts";
 
 const TOO_CLOSE = "That handle is too close to one that's taken. Try another.";
 const ONCE_A_DAY = "You can change your handle once a day. Try again tomorrow.";
@@ -275,5 +281,17 @@ describe("renaming", () => {
     );
     await sql`update profiles set handle_changed_at = now() - interval '25 hours'`;
     expect((await updateProfile("a", { name: "Ada K", handle: "ada_j" })).handle).toBe("ada_j");
+  });
+
+  it("a bio save that read the old handle never undoes a rename that landed first", async () => {
+    const stale = await ensureProfile("a");
+    await updateProfile("a", { name: "Ada", handle: "ada_k", bio: "" });
+    await expect(saveProfileFrom("a", stale, { bio: "Late." })).rejects.toThrow(
+      "Your profile changed in another window. Reload and try again.",
+    );
+    expect(await myProfile("a")).toMatchObject({ handle: "ada_k", bio: "" });
+    const sql = await getSql();
+    const holds = await sql<{ handle: string }>`select handle from handle_holds where user_id = 'a'`;
+    expect(holds.map((row) => row.handle)).toContain("ada");
   });
 });

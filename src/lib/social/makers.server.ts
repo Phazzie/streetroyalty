@@ -196,12 +196,22 @@ function isUniqueViolation(reason: unknown): boolean {
   return code === "23505" || /duplicate key|unique constraint/i.test(message);
 }
 
+type ProfileInput = { name?: unknown; handle?: unknown; bio?: unknown };
+
 /** Change your own name, handle and bio. The row is always the caller's. */
-export async function updateProfile(
+export async function updateProfile(userId: string, input: ProfileInput): Promise<MakerProfile> {
+  return saveProfileFrom(userId, await ensureProfile(userId), input);
+}
+
+/**
+ * The save itself, from the row as the caller read it. Exported for tests, which pass a stale
+ * read to stand in for two saves that overlap.
+ */
+export async function saveProfileFrom(
   userId: string,
-  input: { name?: unknown; handle?: unknown; bio?: unknown },
+  current: Awaited<ReturnType<typeof ensureProfile>>,
+  input: ProfileInput,
 ): Promise<MakerProfile> {
-  const current = await ensureProfile(userId);
   const name = checkDisplayName(String(input.name ?? current.display_name));
   if (!name.ok) throw new Error(name.error);
   const bio = checkBio(String(input.bio ?? current.bio));
@@ -232,6 +242,9 @@ export async function updateProfile(
       set handle = ${handle}, display_name = ${name.value}, bio = ${bio.value},
         handle_changed_at = case when ${renaming}::boolean then now() else handle_changed_at end
       where user_id = ${userId}
+        -- Only over the handle this save read, so an overlapping rename is never undone and
+        -- never skips its hold.
+        and handle = ${current.handle}
         and (not ${renaming}::boolean
           or handle_changed_at is null
           or handle_changed_at <= now() - interval '1 day')
@@ -241,8 +254,12 @@ export async function updateProfile(
     if (isUniqueViolation(reason)) throw new Error("That handle is taken. Try another.");
     throw reason;
   }
-  if (saved.length === 0)
+  if (saved.length === 0) {
+    const now = await sql<{ handle: string }>`select handle from profiles where user_id = ${userId}`;
+    if (now[0]?.handle !== current.handle)
+      throw new Error("Your profile changed in another window. Reload and try again.");
     throw new Error("You can change your handle once a day. Try again tomorrow.");
+  }
   if (renaming)
     await holdOldHandle(sql, userId, {
       old: current.handle,
