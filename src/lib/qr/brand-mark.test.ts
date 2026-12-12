@@ -110,13 +110,27 @@ describe("markTile", () => {
     expect(markTile({ name: CHEY.name, mark: CHEY.mark, accent: CHEY.accent })).toEqual({
       href: CHEY.mark,
       ground: CHEY.markGround,
+      inset: 0.1,
     });
-    expect(markTile(null)).toEqual({ href: PLATFORM.mark, ground: CHEY.markGround });
     expect(markTile({ name: "Moth", mark: LOGO, accent: WINE })).toEqual({
       href: LOGO,
       ground: null,
+      inset: 0.1,
     });
-    expect(markTile({ name: "Moth", mark: null, accent: WINE }).ground).toBeNull();
+    // A monogram is a whole tile already.
+    const monogram = markTile({ name: "Moth", mark: null, accent: WINE });
+    expect(monogram).toMatchObject({ ground: null, inset: 0 });
+    expect(decoded(monogram.href)).toContain(">M</text>");
+  });
+
+  it("never gives the label's pieces Chey's ground, though the site wears her eye", () => {
+    expect(PLATFORM.mark).toBe(CHEY.mark);
+    expect(markTile(null)).toEqual({ href: PLATFORM.mark, ground: null, inset: 0.1 });
+    expect(markTile(null).ground).not.toBe(CHEY.markGround);
+    // A name with no letters falls back to the site's mark, and so to its tile.
+    expect(markTile({ name: "!!!", mark: null, accent: WINE })).toEqual(markTile(null));
+    // Her mark under another name is not her brand.
+    expect(markTile({ name: "Not Chey", mark: CHEY.mark, accent: WINE }).ground).toBeNull();
   });
 });
 
@@ -126,8 +140,11 @@ describe("markTileForHandle", () => {
     expect(markTileForHandle(`@${CHEY_KIT.handle.toUpperCase()}`)).toEqual({
       href: chey.mark,
       ground: chey.markGround,
+      inset: 0.1,
     });
-    expect(markTileForHandle("Ada")).toEqual({ href: "/api/marks/ada", ground: null });
+    // The route may answer with a monogram, which must cover its tile; a logo or the
+    // site's mark on the code's paper needs no frame.
+    expect(markTileForHandle("Ada")).toEqual({ href: "/api/marks/ada", ground: null, inset: 0 });
   });
 
   it("falls back to the site's mark with no handle, or one that is not a handle", () => {

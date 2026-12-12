@@ -24,9 +24,10 @@ export function QrFigure({
   mark?: QrMark;
   className?: string;
 }) {
-  // Callers build the mark fresh each render; its two strings are what matter.
+  // Callers build the mark fresh each render; its values are what matter.
   const href = mark?.href;
   const ground = mark?.ground;
+  const inset = mark?.inset;
   const marked = Boolean(mark);
   const svg = useMemo(() => {
     try {
@@ -35,12 +36,12 @@ export function QrFigure({
         dark,
         light,
         title: label,
-        mark: marked ? { href, ground } : false,
+        mark: marked ? { href, ground, inset } : false,
       });
     } catch {
       return "";
     }
-  }, [url, label, stitched, dark, light, marked, href, ground]);
+  }, [url, label, stitched, dark, light, marked, href, ground, inset]);
 
   if (!svg)
     return <div className={className} role="img" aria-label="The link is too long for a tag" />;

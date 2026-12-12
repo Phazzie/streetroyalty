@@ -3,9 +3,9 @@ import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Note, StudioShell } from "@/components/studio/shell";
-import { encodeQr, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
+import { encodeQr, inlineMark, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
 import { PLATFORM } from "@/lib/brand/platform";
-import { isSafeMarkHref, markTile } from "@/lib/qr/brand-mark";
+import { markTile } from "@/lib/qr/brand-mark";
 import { shopPiece } from "@/lib/studio/api";
 import { COLOR } from "@/lib/tokens";
 import { HangTag, TagStyles, type TagFacts } from "./hang-tag";
@@ -22,28 +22,6 @@ function save(href: string, name: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-}
-
-/**
- * The mark as a data URL, so a saved svg stands on its own. A path on this site is fetched
- * and read in; if that fails the file keeps the plain tile.
- */
-async function inlined(href: string): Promise<string | undefined> {
-  if (!href.startsWith("/")) return href;
-  try {
-    const response = await fetch(href);
-    if (!response.ok) return undefined;
-    const blob = await response.blob();
-    const url = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("The mark did not read."));
-      reader.readAsDataURL(blob);
-    });
-    return isSafeMarkHref(url) ? url : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -213,6 +191,8 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
   );
 }
 
+const SAVE_FAILED = "The tag did not save in this browser. Try the other format.";
+
 function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
   const [stitched, setStitched] = useState(true);
   const [error, setError] = useState("");
@@ -262,15 +242,18 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
           <Button
             variant="ghost"
             onClick={() => {
-              void inlined(mark.href).then((href) => {
-                const svg = qrSvg(encodeQr(facts.url), {
-                  ...options,
-                  mark: { ...mark, href },
-                  title: facts.title,
-                  pixels: 1024,
-                });
-                save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
-              });
+              setError("");
+              void inlineMark(mark.href)
+                .then((href) => {
+                  const svg = qrSvg(encodeQr(facts.url), {
+                    ...options,
+                    mark: { ...mark, href },
+                    title: facts.title,
+                    pixels: 1024,
+                  });
+                  save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
+                })
+                .catch(() => setError(SAVE_FAILED));
             }}
           >
             Save as SVG
@@ -281,7 +264,7 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
               setError("");
               void qrPngDataUrl(encodeQr(facts.url), 1600, options)
                 .then((png) => save(png, `street-royalty-${slug}-tag.png`))
-                .catch(() => setError("The picture did not save in this browser. Try the SVG."));
+                .catch(() => setError(SAVE_FAILED));
             }}
           >
             Save as PNG

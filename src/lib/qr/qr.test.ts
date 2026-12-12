@@ -11,7 +11,7 @@ import {
 import jsQR from "jsqr";
 import { isCovered, markZone, MAX_MARK_SHARE } from "./mark.ts";
 import { markRect, qrSvg, QUIET_ZONE, svgDataUrl } from "./svg.ts";
-import { tagSvg, tagUrl } from "./index.ts";
+import { fitMark, tagSvg, tagUrl } from "./index.ts";
 
 const URL_SHORT = tagUrl("https://streetroyalty.example", "do-better-hoodie");
 
@@ -189,6 +189,21 @@ describe("the centre mark", () => {
   });
 });
 
+describe("fitMark", () => {
+  const box = { x: 10, y: 20, width: 100, height: 100 };
+
+  it("fits a picture whole and centred, as far in as asked", () => {
+    expect(fitMark(box, 0, { width: 50, height: 50 })).toEqual(box);
+    expect(fitMark(box, 0.1, { width: 300, height: 150 })).toEqual({ x: 20, y: 50, width: 80, height: 40 });
+    expect(fitMark(box, 0.1, { width: 1, height: 2 })).toEqual({ x: 40, y: 30, width: 40, height: 80 });
+  });
+
+  it("gives up on a picture with no size", () => {
+    expect(fitMark(box, 0, { width: 0, height: 10 })).toBeNull();
+    expect(fitMark(box, 0, { width: Number.NaN, height: 10 })).toBeNull();
+  });
+});
+
 describe("qrSvg", () => {
   it("keeps a four module quiet zone on every side", () => {
     const matrix = encodeQr(URL_SHORT);
@@ -235,12 +250,20 @@ describe("qrSvg", () => {
     const matrix = encodeQr(URL_SHORT);
     expect(qrSvg(matrix)).not.toContain("data-mark");
     expect(qrSvg(matrix, { mark: false })).not.toContain("data-mark");
-    const marked = qrSvg(matrix, { mark: { href: "/chey/chy-eye.svg", ground: "#4a0d1a" } });
+    const marked = qrSvg(matrix, {
+      mark: { href: "/chey/chy-eye.svg", ground: "#4a0d1a", inset: 0.1 },
+    });
     expect(marked.match(/data-mark="brand"/g)).toHaveLength(1);
     expect(marked.match(/<image /g)).toHaveLength(1);
     expect(marked).toContain('href="/chey/chy-eye.svg"');
     expect(marked).toContain('preserveAspectRatio="xMidYMid meet"');
     expect(marked).toMatch(/data-mark="brand"[^>]*fill="#4a0d1a"/);
+    // The picture sits as far in as the mark asks: a tenth here, none for a whole tile.
+    const tile = Number(/data-mark="brand" x="([\d.]+)"[^>]*width="([\d.]+)"/.exec(marked)![2]);
+    const image = Number(/<image [^>]*width="([\d.]+)"/.exec(marked)![1]);
+    expect(image).toBeCloseTo(tile * 0.8, 2);
+    const whole = qrSvg(matrix, { mark: { href: "/chey/chy-eye.svg", inset: 0 } });
+    expect(/<image [^>]*width="([\d.]+)"/.exec(whole)![1]).toBe(String(tile));
     // No ground given: the tile is the light colour of the code.
     expect(qrSvg(matrix, { light: "#fffaf2", mark: {} })).toMatch(/data-mark="brand"[^>]*fill="#fffaf2"/);
   });

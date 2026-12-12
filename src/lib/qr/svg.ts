@@ -27,16 +27,8 @@ export type QrSvgOptions = {
   title?: string;
 };
 
-export type QrMark = { href?: string; ground?: string | null };
-
-/**
- * How far in from the tile's edge the picture sits, as a share of the tile. A monogram
- * (the only svg data URL a brand can have) is a whole tile already; anything else gets
- * a margin so it never touches the code.
- */
-export function markInset(href: string): number {
-  return href.startsWith("data:image/svg+xml") ? 0 : 0.1;
-}
+/** A mark for the middle of the code: markTile's answer in ./brand-mark.ts fits as it is. */
+export type QrMark = { href?: string; ground?: string | null; inset?: number };
 
 /** The mark's tile in output pixels, for drawing the picture onto a canvas. Null with no room. */
 export function markRect(matrix: QrMatrix, pixels: number): Rect | null {
@@ -153,7 +145,7 @@ export function qrSvg(matrix: QrMatrix, options: QrSvgOptions = {}): string {
     );
     const href = options.mark.href;
     if (href && isSafeMarkHref(href)) {
-      const pad = tile.width * markInset(href);
+      const pad = tile.width * (options.mark.inset ?? 0);
       parts.push(
         `<image href="${escapeXml(href)}" ${at(tile.x + pad, tile.y + pad, tile.width - pad * 2)} preserveAspectRatio="xMidYMid meet"/>`,
       );

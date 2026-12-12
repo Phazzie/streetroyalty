@@ -1,4 +1,4 @@
-import { encodeQr, fitMark, loadImage, markInset, markRect, qrSvg, svgDataUrl } from "@/lib/qr";
+import { encodeQr, fitMark, loadImage, markRect, qrSvg, svgDataUrl } from "@/lib/qr";
 import type { PieceBrand } from "@/lib/brand/brand";
 import { PLATFORM } from "@/lib/brand/platform";
 import { contrastRatio } from "@/lib/contrast";
@@ -34,15 +34,15 @@ const DISPLAY = FONT.canvasPoster;
 const LABEL = FONT.canvasLabel;
 const BODY = FONT.canvasBody;
 
-/** A mark drawn whole and centred in `box`, as far in from the edge as its kind wants. */
+/** A mark drawn whole and centred in `box`, `inset` in from its edge. */
 function drawMark(
   context: CanvasRenderingContext2D,
   mark: HTMLImageElement | null,
-  href: string,
+  inset: number,
   box: Rect,
 ): void {
   if (!mark) return;
-  const spot = fitMark(box, markInset(href), { width: mark.naturalWidth, height: mark.naturalHeight });
+  const spot = fitMark(box, inset, { width: mark.naturalWidth, height: mark.naturalHeight });
   if (spot) context.drawImage(mark, spot.x, spot.y, spot.width, spot.height);
 }
 
@@ -250,7 +250,7 @@ export async function drawStoryCard(
     };
     context.fillStyle = tileGround;
     context.fillRect(box.x, box.y, side, side);
-    drawMark(context, tileMark, tile.href, box);
+    drawMark(context, tileMark, tile.inset, box);
   }
   context.lineWidth = 8;
   context.strokeStyle = CREAM;
@@ -359,7 +359,7 @@ export async function drawStoryCard(
   context.imageSmoothingEnabled = true;
   context.drawImage(code, left, 96, side, side);
   const spot = markRect(matrix, side);
-  if (spot) drawMark(context, tileMark, tile.href, { ...spot, x: left + spot.x, y: 96 + spot.y });
+  if (spot) drawMark(context, tileMark, tile.inset, { ...spot, x: left + spot.x, y: 96 + spot.y });
   context.lineWidth = 4;
   context.strokeRect(left, 96, side, side);
   context.fillStyle = INK;

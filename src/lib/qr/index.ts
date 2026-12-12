@@ -1,7 +1,7 @@
 import { isSafeMarkHref } from "./brand-mark.ts";
 import { encodeQr, type QrMatrix } from "./encode.ts";
 import type { Rect } from "./mark.ts";
-import { markInset, markRect, qrSvg, svgDataUrl, type QrSvgOptions } from "./svg.ts";
+import { markRect, qrSvg, svgDataUrl, type QrSvgOptions } from "./svg.ts";
 
 export { encodeQr, KIND, type QrMatrix } from "./encode.ts";
 export { markZone, isCovered, MAX_MARK_SHARE, type MarkZone } from "./mark.ts";
@@ -9,7 +9,6 @@ export {
   qrSvg,
   svgDataUrl,
   markRect,
-  markInset,
   QUIET_ZONE,
   type QrMark,
   type QrSvgOptions,
@@ -68,10 +67,38 @@ export async function qrPngDataUrl(
   const tile = markRect(matrix, pixels);
   const spot =
     mark && href && tile
-      ? fitMark(tile, markInset(href), { width: mark.naturalWidth, height: mark.naturalHeight })
+      ? fitMark(tile, options.mark ? (options.mark.inset ?? 0) : 0, {
+          width: mark.naturalWidth,
+          height: mark.naturalHeight,
+        })
       : null;
   if (mark && spot) context.drawImage(mark, spot.x, spot.y, spot.width, spot.height);
   return canvas.toDataURL("image/png");
+}
+
+/**
+ * A mark as a data URL, so a saved svg stands on its own. Browser only. A path on this site
+ * is fetched and read in; undefined when that fails or the answer is not a picture this site
+ * trusts, and the file keeps its plain tile.
+ */
+export async function inlineMark(href: string): Promise<string | undefined> {
+  if (!href.startsWith("/")) return isSafeMarkHref(href) ? href : undefined;
+  try {
+    const response = await fetch(href);
+    if (!response.ok) return undefined;
+    const blob = await response.blob();
+    const url = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("The mark did not read."));
+      reader.readAsDataURL(blob);
+    });
+    // "image/svg+xml; charset=utf-8" reads in with its parameters; the type alone is enough.
+    const plain = url.replace(/^data:([^;,]+)(?:;[^;,]*=[^;,]*)*;base64,/, "data:$1;base64,");
+    return isSafeMarkHref(plain) ? plain : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Load a picture, or fail with words a person can read. Browser only. */
