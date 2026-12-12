@@ -90,6 +90,10 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
 }));
 
+vi.mock("@/lib/studio/pieces-api", () => ({
+  allPieces: async () => ({ shelves: [], count: 0 }),
+}));
+
 vi.mock("@/lib/ai/api", () => ({
   suggestLines: async () => [],
 }));
