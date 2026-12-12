@@ -433,9 +433,9 @@ describe("orders", () => {
 
   it("says where each order ships, without the buyer's phone or email", async () => {
     await seedCart("ada");
-    await startCheckout("ada", { ...STANDARD, recipient: { ...RECIPIENT, phone: "555-0100" } });
+    await startCheckout("ada", { ...STANDARD, recipient: { ...RECIPIENT, address2: "Apt 4", phone: "555-0100" } });
     const [order] = await listOrders("ada");
-    expect(order?.shipTo).toEqual({ name: "Ada Royal", line: "1 Crown St, Brooklyn, NY 11201, US" });
+    expect(order?.shipTo).toEqual({ name: "Ada Royal", line: "1 Crown St, Apt 4, Brooklyn, NY 11201, US" });
     const said = JSON.stringify(order);
     expect(said).not.toContain("555-0100");
     expect(said).not.toContain("ada@example.com");

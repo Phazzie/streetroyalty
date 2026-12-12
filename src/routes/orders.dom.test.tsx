@@ -49,6 +49,7 @@ const order = (change: Partial<OrderSummary> = {}): OrderSummary => ({
   shippingMethod: "STANDARD",
   onHold: false,
   refundedInFull: false,
+  disputed: false,
   trackingNumber: null,
   trackingUrl: null,
   sandbox: false,
@@ -104,6 +105,14 @@ describe("an order card", () => {
     const li = await card();
     expect(within(li).getByRole("heading", { name: "On hold" })).toBeTruthy();
     expect(within(li).getByText(/Printful paused this one/)).toBeTruthy();
+    expect(within(li).getByRole("link", { name: "Write to the shop" }).getAttribute("href")).toBe("/contact");
+  });
+
+  it("promises no refund on a printer cancel the buyer disputed, and points to the shop", async () => {
+    mocks.myOrders.mockResolvedValue([order({ status: "canceled", disputed: true })]);
+    const li = await card();
+    expect(li.textContent).toContain("The payment is being sorted out with your bank");
+    expect(li.textContent).not.toMatch(/will refund/);
     expect(within(li).getByRole("link", { name: "Write to the shop" }).getAttribute("href")).toBe("/contact");
   });
 

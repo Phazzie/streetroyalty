@@ -104,6 +104,8 @@ export type OrderSummary = {
   onHold: boolean;
   /** Stripe refunded everything the buyer paid. */
   refundedInFull: boolean;
+  /** The buyer disputed the charge and it is open or lost. */
+  disputed: boolean;
   trackingNumber: string | null;
   trackingUrl: string | null;
   sandbox: boolean;

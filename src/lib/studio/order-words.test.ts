@@ -69,6 +69,10 @@ describe("the order card's small words", () => {
       name: "Bo",
       line: "2 High St, London, N1 9GU, GB",
     });
+    expect(shipToFrom(JSON.stringify({ name: "Cy", address1: "9 Low Rd", address2: "Apt 4", city: "Austin", stateCode: "TX", zip: "78701", countryCode: "US" }))).toEqual({
+      name: "Cy",
+      line: "9 Low Rd, Apt 4, Austin, TX 78701, US",
+    });
   });
 
   it("gives null for a broken or empty address", () => {

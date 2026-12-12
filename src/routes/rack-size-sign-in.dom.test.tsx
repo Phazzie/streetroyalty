@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   cartAdd: vi.fn(),
   navigate: vi.fn(),
   search: {} as { size?: string; add?: "1"; via?: string },
+  slug: "night-bus",
   user: null as { id: string } | null,
 }));
 
@@ -21,7 +22,7 @@ vi.mock("@tanstack/react-router", async () => {
   return {
     createFileRoute: () => (options: Record<string, unknown>) => ({
       options,
-      useParams: () => ({ slug: "night-bus" }),
+      useParams: () => ({ slug: mocks.slug }),
       useLoaderData: () => ({ cardFee: null, head: null }),
       useSearch: () => mocks.search,
     }),
@@ -110,6 +111,7 @@ beforeEach(() => {
   mocks.navigate.mockReset();
   mocks.search = {};
   mocks.user = null;
+  mocks.slug = "night-bus";
 });
 
 describe("the size through sign-in", () => {
@@ -126,6 +128,20 @@ describe("the size through sign-in", () => {
     await screen.findByRole("heading", { name: "Night Bus" });
     expect(pressed("L")).toBe(true);
     expect(pressed("M")).toBe(false);
+  });
+
+  it("drops the link's size when another piece opens without a remount", async () => {
+    mocks.search = { size: "v-l" };
+    const view = render(<ProductPage />);
+    await screen.findByRole("heading", { name: "Night Bus" });
+    expect(pressed("L")).toBe(true);
+    mocks.slug = "day-bus";
+    mocks.search = {};
+    mocks.rackPiece.mockResolvedValue({ ...PIECE, slug: "day-bus", title: "Day Bus" });
+    view.rerender(<ProductPage />);
+    await screen.findByRole("heading", { name: "Day Bus" });
+    expect(pressed("M")).toBe(true);
+    expect(pressed("L")).toBe(false);
   });
 
   it("ignores a size the piece doesn't have", async () => {

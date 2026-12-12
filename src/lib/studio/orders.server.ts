@@ -750,7 +750,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const sql = await getSql();
   const rows = await sql<Record<string, unknown>>`
     select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, tax_cents, shipping_method,
-      tracking_number, tracking_url, sandbox, created_at::text as created_at, items_json, refunded_cents, recipient_json,
+      tracking_number, tracking_url, sandbox, created_at::text as created_at, items_json, refunded_cents, recipient_json, dispute_status,
       (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held
     from orders where user_id = ${userId} order by created_at desc limit 40
   `;
@@ -768,6 +768,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     shippingMethod: String(row.shipping_method),
     onHold: heldNow(row.held, String(row.status)),
     refundedInFull: Number(row.refunded_cents ?? 0) >= Number(row.total_cents) + Number(row.tax_cents ?? 0),
+    disputed: row.dispute_status === "open" || row.dispute_status === "lost",
     trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
     trackingUrl: row.tracking_url ? String(row.tracking_url) : null,
     sandbox: row.sandbox === true || row.sandbox === "t" || row.sandbox === "true",

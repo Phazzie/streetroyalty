@@ -29,6 +29,14 @@ describe("the note a buyer reads on an order", () => {
     expect(buyerOrderNote(order({ status: "canceled", paymentStatus: "unpaid" }))).toBeNull();
   });
 
+  it("promises no refund on a printer-canceled order the buyer disputed", () => {
+    const note = buyerOrderNote(order({ status: "canceled", disputed: true })) ?? "";
+    expect(note).toBe(
+      "The printer canceled this one, so it won't ship. The payment is being sorted out with your bank, and the shop is on it.",
+    );
+    expect(note).not.toMatch(/refund/);
+  });
+
   it("says nothing about an order that is fine", () => {
     for (const status of ["submitted", "shipped", "delivered", "awaiting_payment"]) {
       expect(buyerOrderNote(order({ status }))).toBeNull();

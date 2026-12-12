@@ -52,6 +52,8 @@ const FIELDS: { key: Field; label: string; auto: string; span: string; type?: st
 
 /** A change to any of these makes the quote stale. Name, email and phone don't. */
 const ADDRESS_KEYS = new Set<Field>(["countryCode", "address1", "address2", "city", "stateCode", "zip"]);
+/** Two-letter codes, upper-cased on blur. */
+const CODE_KEYS = new Set<Field>(["countryCode", "stateCode"]);
 
 function CheckoutPage() {
   const canceled = Route.useSearch().canceled === "1";
@@ -73,6 +75,8 @@ function CheckoutPage() {
   const [payNote, setPayNote] = useState("");
   const [busy, setBusy] = useState(false);
   const flight = useRef(createSingleFlight());
+  /** Counts address edits, so a quote that comes back for an address since changed is dropped. */
+  const addressEdits = useRef(0);
 
   useEffect(() => {
     void cartList()
@@ -87,8 +91,13 @@ function CheckoutPage() {
   }, []);
 
   function setField(key: Field, value: string) {
+    if (recipient[key] === value) return;
     setRecipient((current) => ({ ...current, [key]: value }));
-    if (!ADDRESS_KEYS.has(key) || (rates.length === 0 && !orderId)) return;
+    // The server upper-cases codes, so a blur that only upper-cases "ny" keeps the rates.
+    const caseOnly = CODE_KEYS.has(key) && recipient[key].trim().toUpperCase() === value.trim().toUpperCase();
+    if (!ADDRESS_KEYS.has(key) || caseOnly) return;
+    addressEdits.current += 1;
+    if (rates.length === 0 && !orderId) return;
     // The quote was for the old address. The server quotes again anyway; this keeps the page honest.
     setRates([]);
     setMethod("");
@@ -162,10 +171,15 @@ function CheckoutPage() {
                 setFormNote(problem);
                 return;
               }
+              const asked = addressEdits.current;
               void flight.current(async () => {
                 setBusy(true);
                 try {
                   const quote = await shippingQuote({ data: { recipient } });
+                  if (addressEdits.current !== asked) {
+                    setFormNote("Address changed. Get shipping rates again.");
+                    return;
+                  }
                   setRates(quote.rates);
                   setSubtotal(quote.subtotalCents);
                   setMethod(quote.rates[0]?.id ?? "");
@@ -192,10 +206,11 @@ function CheckoutPage() {
                   value={recipient[field.key]}
                   type={field.type ?? "text"}
                   autoComplete={field.auto}
+                  maxLength={CODE_KEYS.has(field.key) ? 2 : undefined}
                   inputMode={field.key === "zip" && recipient.countryCode.trim().toUpperCase() === "US" ? "numeric" : undefined}
                   onChange={(event) => setField(field.key, event.target.value)}
                   onBlur={
-                    field.key === "countryCode" || field.key === "stateCode"
+                    CODE_KEYS.has(field.key)
                       ? (event) => setField(field.key, event.target.value.trim().toUpperCase())
                       : undefined
                   }

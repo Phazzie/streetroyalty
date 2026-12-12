@@ -49,7 +49,7 @@ export function shippingWord(method: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Who and where an order ships to, from its stored address. Never the phone or the email. */
+/** Who and where an order ships to, from its stored address, Apt included. Never the phone or the email. */
 export function shipToFrom(recipientJson: unknown): { name: string; line: string } | null {
   let raw: Record<string, unknown>;
   try {
@@ -61,6 +61,8 @@ export function shipToFrom(recipientJson: unknown): { name: string; line: string
   const text = (key: string) => (typeof raw[key] === "string" ? String(raw[key]).trim() : "");
   if (!text("address1")) return null;
   const place = [text("stateCode"), text("zip")].filter(Boolean).join(" ");
-  const line = [text("address1"), text("city"), place, text("countryCode")].filter(Boolean).join(", ");
+  const line = [text("address1"), text("address2"), text("city"), place, text("countryCode")]
+    .filter(Boolean)
+    .join(", ");
   return { name: text("name"), line };
 }

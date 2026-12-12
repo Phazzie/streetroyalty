@@ -119,7 +119,11 @@ type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 function ProductPage() {
   const { slug } = Route.useParams();
   const search = Route.useSearch();
+  // The size in the link right now: a piece opened without a remount must not keep the last one's.
   const linkSize = useRef(search.size);
+  useEffect(() => {
+    linkSize.current = search.size;
+  }, [search.size]);
   const { cardFee } = Route.useLoaderData();
   const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();

@@ -127,6 +127,42 @@ describe("checkout", () => {
     expect(screen.getByText("Address changed. Get shipping rates again.")).toBeTruthy();
   });
 
+  it("keeps the rates when a blur on Country or State changes nothing", async () => {
+    await quoted();
+    fireEvent.blur(screen.getByLabelText("State"));
+    fireEvent.blur(screen.getByLabelText("Country"));
+    fireEvent.click(screen.getByRole("radio", { name: /Express/ }));
+    expect(screen.getByText("Express · $17.45")).toBeTruthy();
+    expect(screen.queryByText("Address changed. Get shipping rates again.")).toBeNull();
+  });
+
+  it("keeps the rates when a blur only upper-cases a state typed in lower case", async () => {
+    render(<CheckoutPage />);
+    await screen.findByText("Night Bus");
+    for (const [label, value] of Object.entries(ADDRESS)) fill(label, value);
+    fill("State", "ny");
+    fireEvent.click(screen.getByRole("button", { name: "Shipping rates" }));
+    await screen.findByText("Standard · $8.45");
+    fireEvent.blur(screen.getByLabelText("State"));
+    expect((screen.getByLabelText("State") as HTMLInputElement).value).toBe("NY");
+    expect(screen.getByText("Standard · $8.45")).toBeTruthy();
+    expect(screen.queryByText("Address changed. Get shipping rates again.")).toBeNull();
+  });
+
+  it("drops a quote that comes back for an address changed while it loaded", async () => {
+    let answer: (value: typeof QUOTE) => void = () => undefined;
+    mocks.shippingQuote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<CheckoutPage />);
+    await screen.findByText("Night Bus");
+    for (const [label, value] of Object.entries(ADDRESS)) fill(label, value);
+    fireEvent.click(screen.getByRole("button", { name: "Shipping rates" }));
+    fill("Postal code", "11202");
+    answer(QUOTE);
+    expect(await screen.findByText("Address changed. Get shipping rates again.")).toBeTruthy();
+    expect(screen.queryByText("Standard · $8.45")).toBeNull();
+    expect(screen.queryByLabelText("What you pay")).toBeNull();
+  });
+
   it("names the pay button for a test order in sandbox, and for the payment page otherwise", async () => {
     await quoted();
     expect(screen.getByRole("button", { name: "Place test order" })).toBeTruthy();
@@ -167,6 +203,9 @@ describe("checkout", () => {
     expect(screen.getByLabelText("Phone").getAttribute("type")).toBe("tel");
     expect(screen.getByLabelText("Street").getAttribute("autocomplete")).toBe("address-line1");
     expect(screen.getByLabelText("Postal code").getAttribute("inputmode")).toBe("numeric");
+    // Two letters, so autofill offers codes, not "United States" or "New York".
+    expect(screen.getByLabelText("Country").getAttribute("maxlength")).toBe("2");
+    expect(screen.getByLabelText("State").getAttribute("maxlength")).toBe("2");
     fill("Country", "gb");
     fireEvent.blur(screen.getByLabelText("Country"));
     expect((screen.getByLabelText("Country") as HTMLInputElement).value).toBe("GB");
