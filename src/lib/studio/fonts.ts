@@ -5,7 +5,7 @@
  * every licence lets us print the letters on clothes we sell (we never sell the files).
  *
  * `width` is how wide a line sets against Archivo Black, measured in Chromium over a few
- * sample lines: the first 14 on 2026-11-26, the 11 after them on 2026-12-12. The print
+ * sample lines: the first 14 on 2026-11-26, the 8 after them on 2026-12-12. The print
  * check and the drawn mockups use it to guess a line's width without a browser; the print
  * file and the studio canvas measure the real thing.
  */
@@ -39,17 +39,14 @@ export const FONTS: readonly StudioFont[] = [
   { name: "Shrikhand", vibe: "Script", weight: 400, width: 0.96, shelf: "Hand", licence: "OFL-1.1" },
   { name: "Big Shoulders Display", vibe: "Chicago", weight: 900, width: 0.65, shelf: "Block", licence: "OFL-1.1" },
   { name: "Outfit", vibe: "Plain", weight: 400, width: 0.8, shelf: "Block", licence: "OFL-1.1" },
-  { name: "Graduate", vibe: "Varsity", weight: 400, width: 0.92, shelf: "Block", licence: "OFL-1.1" },
   { name: "Audiowide", vibe: "Racing", weight: 400, width: 1.05, shelf: "Block", licence: "OFL-1.1" },
+  { name: "Bowlby One SC", vibe: "Poster", weight: 400, width: 1, shelf: "Block", licence: "OFL-1.1" },
   { name: "Sedgwick Ave Display", vibe: "Graffiti", weight: 400, width: 0.75, shelf: "Hand", licence: "OFL-1.1" },
-  { name: "Mr Dafoe", vibe: "Brush", weight: 400, width: 0.69, shelf: "Hand", licence: "OFL-1.1" },
-  { name: "New Rocker", vibe: "Metal", weight: 400, width: 0.84, shelf: "Old school", licence: "OFL-1.1" },
-  { name: "Rye", vibe: "Western", weight: 400, width: 0.96, shelf: "Old school", licence: "OFL-1.1" },
-  { name: "Abril Fatface", vibe: "Editorial", weight: 400, width: 0.85, shelf: "Old school", licence: "OFL-1.1" },
-  { name: "Special Elite", vibe: "Typewriter", weight: 400, width: 0.84, shelf: "Old school", licence: "Apache-2.0" },
-  { name: "Rubik Wet Paint", vibe: "Drip", weight: 400, width: 0.93, shelf: "Loud", licence: "OFL-1.1" },
+  { name: "Knewave", vibe: "Brush", weight: 400, width: 0.79, shelf: "Hand", licence: "OFL-1.1" },
+  { name: "Holtwood One SC", vibe: "Western", weight: 400, width: 1.17, shelf: "Old school", licence: "OFL-1.1" },
   { name: "Press Start 2P", vibe: "Pixel", weight: 400, width: 1.51, shelf: "Loud", licence: "OFL-1.1" },
   { name: "Rubik Bubbles", vibe: "Bubble", weight: 400, width: 0.93, shelf: "Loud", licence: "OFL-1.1" },
+  { name: "Sigmar One", vibe: "Circus", weight: 400, width: 1.07, shelf: "Loud", licence: "OFL-1.1" },
 ];
 
 export const FONT_NAMES = FONTS.map((font) => font.name);

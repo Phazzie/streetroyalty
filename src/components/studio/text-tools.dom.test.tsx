@@ -44,7 +44,8 @@ vi.mock("@/lib/studio/api", () => {
 });
 
 import { Editor } from "./editor";
-import { BendTools, LineTools, WordsField } from "./text-tools";
+import { BendTools, LineTools, TypeShelf, WordsField } from "./text-tools";
+import { FONTS, SHELVES, shelfFonts } from "@/lib/studio/fonts";
 
 /** Every line of words the stage paints, in order, since the last clear. */
 let painted: string[] = [];
@@ -231,4 +232,55 @@ describe("the text tools on their own", () => {
     fireEvent.click(screen.getByRole("button", { name: "Marquee" }));
     expect(onPatch).toHaveBeenLastCalledWith({ outline: true, tracking: 0.22 });
   });
+});
+
+describe("the type shelf", () => {
+  const shelf = () => screen.getByRole("group", { name: "Font shelf" });
+  const tiles = () => screen.getAllByRole("button", { name: /^Font: / });
+
+  it("opens on the shelf that holds the layer's font, and shows only that shelf", () => {
+    render(<TypeShelf layer={word({ font: "Rock Salt", text: "NO DAYS\nOFF" })} onPatch={() => undefined} />);
+    expect(within(shelf()).getByRole("button", { name: "Hand" }).getAttribute("aria-pressed")).toBe("true");
+    expect(tiles().map((tile) => tile.getAttribute("aria-label"))).toEqual(
+      shelfFonts("Hand").map((font) => `Font: ${font.name}, ${font.vibe}`),
+    );
+    expect(screen.getByRole("button", { name: "Font: Rock Salt, Scrawl" }).getAttribute("aria-pressed")).toBe("true");
+    // No dropdown and no search: every choice is a tile.
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("sets the designer's first line in each tile's own face, or the face's name with no words", () => {
+    const { rerender } = render(<TypeShelf layer={word({ text: "NO DAYS\nOFF" })} onPatch={() => undefined} />);
+    for (const tile of tiles()) {
+      const sample = tile.firstElementChild as HTMLElement;
+      expect(sample.textContent).toBe("NO DAYS");
+      const name = tile.getAttribute("aria-label")!.replace(/^Font: (.*), .*$/, "$1");
+      expect(sample.getAttribute("style")).toContain(name);
+    }
+    rerender(<TypeShelf layer={word({ text: "" })} onPatch={() => undefined} />);
+    expect(tiles()[0]!.firstElementChild!.textContent).toBe("Archivo Black");
+  });
+
+  it("switches shelves, drawing only the open shelf's faces, and every face is on one shelf", () => {
+    render(<TypeShelf layer={word()} onPatch={() => undefined} />);
+    const seen: string[] = [];
+    for (const name of SHELVES) {
+      fireEvent.click(within(shelf()).getByRole("button", { name }));
+      expect(within(shelf()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+      expect(tiles()).toHaveLength(shelfFonts(name).length);
+      seen.push(...tiles().map((tile) => tile.getAttribute("aria-label")!));
+    }
+    expect(seen.sort()).toEqual(FONTS.map((font) => `Font: ${font.name}, ${font.vibe}`).sort());
+  });
+
+  it("sets the font from a tile in the studio and marks that tile pressed", async () => {
+    await withNewWords();
+    fireEvent.click(within(shelf()).getByRole("button", { name: "Loud" }));
+    fireEvent.click(screen.getByRole("button", { name: "Font: Press Start 2P, Pixel" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "Font: Press Start 2P, Pixel" }).getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(screen.getAllByRole("button", { name: /^Font: / }).filter((tile) => tile.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+  }, 15_000);
 });
