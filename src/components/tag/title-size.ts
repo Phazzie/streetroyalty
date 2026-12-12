@@ -3,7 +3,7 @@
  *
  * The face is 2 inches wide and the name has to fit whole, so this tries sizes from
  * big to small and takes the first where every word fits on a line and the lines fit
- * in the space between the crown and the maker.
+ * in the space between the mark and the maker.
  */
 
 /** Width of the text column on the tag, in inches. */

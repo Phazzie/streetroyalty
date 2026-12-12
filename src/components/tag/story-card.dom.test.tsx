@@ -18,6 +18,8 @@ vi.mock("@/lib/qr", async (original) => ({
 }));
 
 const { drawStoryCard } = await import("./story-card");
+const { HOUSE_BRANDS } = await import("@/lib/brand/brand");
+const { CHEY_KIT } = await import("@/lib/brand/kits/chey");
 
 type Entry = (string | number | boolean | null | object)[];
 
@@ -111,5 +113,40 @@ describe("story card golden log", () => {
       brand: { name: "Blue Hour", mark: null, accent: "#2266ff" },
     });
     expect({ result, loads: [...loads].sort(), log: compact(log) }).toMatchSnapshot();
+  });
+});
+
+describe("story card marks", () => {
+  /** The draws of a picture at a given size, as [x, y, width, height]. */
+  const draws = (log: Entry[], side: number) =>
+    log.filter((entry) => entry[0] === "drawImage" && entry[4] === side && entry[5] === side);
+
+  it("Chey's card shows her eye in the code and, with no picture, large on her wine tile", async () => {
+    const { log, canvas } = recorder();
+    const chey = HOUSE_BRANDS.find((house) => house.handle === CHEY_KIT.handle)!;
+    const result = await drawStoryCard(canvas, { ...base, mockupUrl: null, brand: chey });
+    expect(result.mockup).toBe(false);
+    expect(loads).toContain(chey.mark);
+    // The stand-in: a 480 tile in her ground, then her eye on it.
+    const tile = log.findIndex((entry) => entry[0] === "fillRect" && entry[3] === 480 && entry[4] === 480);
+    expect(log[tile - 1]).toEqual(["set", "fillStyle", chey.markGround]);
+    expect(log[tile + 1]?.[0]).toBe("drawImage");
+    // The code (336 across on the tag) and then the eye inside its tile.
+    const code = log.findIndex((entry) => entry[0] === "drawImage" && entry[4] === 336);
+    expect(log[code + 1]?.[0]).toBe("drawImage");
+    expect(JSON.stringify(log)).not.toContain('"path"');
+  });
+
+  it("a name-only brand's card carries its monogram in the code and as the stand-in", async () => {
+    const { log, canvas } = recorder();
+    await drawStoryCard(canvas, {
+      ...base,
+      mockupUrl: null,
+      brand: { name: "Blue Hour", mark: null, accent: "#2266ff" },
+    });
+    // Two pictures from data URLs: the code and the monogram. No masthead mark.
+    expect(loads.filter((load) => load.startsWith("data:"))).toHaveLength(2);
+    expect(draws(log, 480)).toHaveLength(1);
+    expect(JSON.stringify(log)).not.toContain('"path"');
   });
 });

@@ -5,12 +5,13 @@
  *
  * Pure, so the browser and the server answer the same way.
  */
-import { HOUSE_BRANDS, type PieceBrand } from "../brand/brand.ts";
+import { HOUSE_BRANDS, houseBrandByHandle, type PieceBrand } from "../brand/brand.ts";
 import { PLATFORM } from "../brand/platform.ts";
 import { contrastRatio } from "../contrast.ts";
 import { HEX } from "../stores/look.ts";
 import { COLOR, FONT } from "../tokens.ts";
-import { escapeXml } from "./svg.ts";
+import { cleanHandle } from "./handle.ts";
+import { escapeXml } from "./xml.ts";
 
 /** The first letter or number of the first two words that have one, in capitals. */
 export function initials(name: string): string {
@@ -63,12 +64,42 @@ export function pieceMark(brand: PieceBrand | null): string {
 }
 
 /**
- * The mark and the ground it sits on: a house mark on its own card, anything else on
- * whatever the surface gives it (a logo on the light of the code; a monogram is its own tile).
+ * A mark ready for a tile: the picture, the ground it sits on (null: whatever the surface
+ * gives it, the light of the code), and how far in from the tile's edge the picture sits,
+ * as a share of the tile.
  */
-export function markTile(brand: PieceBrand | null): { href: string; ground: string | null } {
+export type MarkTile = { href: string; ground: string | null; inset: number };
+
+/** A margin so a mark never touches the code. A monogram is a whole tile already. */
+const INSET = 0.1;
+
+/**
+ * The tile for a piece's brand. A house mark sits on its own card, matched by name and mark
+ * together: the site wears Chey's eye too, and the label's pieces must not pass for hers,
+ * so they get the eye on the code's paper. A logo sits on the paper; a monogram covers it.
+ */
+export function markTile(brand: PieceBrand | null): MarkTile {
   const href = pieceMark(brand);
-  return { href, ground: HOUSE_BRANDS.find((house) => house.mark === href)?.markGround ?? null };
+  if (!brand || (href === PLATFORM.mark && !brand.mark)) {
+    return { href: PLATFORM.mark, ground: null, inset: INSET };
+  }
+  const house = HOUSE_BRANDS.find((each) => each.mark === brand.mark && each.name === brand.name);
+  if (house) return { href, ground: house.markGround, inset: INSET };
+  return { href, ground: null, inset: brand.mark ? INSET : 0 };
+}
+
+/**
+ * markTile for a place that only knows the maker's handle: a house mark on its card with
+ * no request, anyone else's from /api/marks (which always answers with a picture). That
+ * answer may be a monogram, which must cover its tile; a logo or the site's mark on the
+ * code's paper needs no frame, so the route's picture fills the tile.
+ */
+export function markTileForHandle(raw: string | undefined): MarkTile {
+  const handle = cleanHandle(raw);
+  if (!handle) return markTile(null);
+  const house = houseBrandByHandle(handle);
+  if (house) return { href: house.mark, ground: house.markGround, inset: INSET };
+  return { href: `/api/marks/${encodeURIComponent(handle)}`, ground: null, inset: 0 };
 }
 
 const RASTER = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
