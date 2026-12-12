@@ -98,16 +98,18 @@ function draw(
 const withFront = (front: StoreFace["front"]) => ({ ...storeFace(DEFAULT_KIT), front });
 
 describe("the store fronts", () => {
-  it("draws the poster for the poster, and for wheatpaste until it has its own", () => {
+  it("draws each front by its own view: the poster, the wheatpaste wall", () => {
     for (const front of ["poster", "wheatpaste"] as const) {
       const { container, unmount } = draw({ face: withFront(front) });
-      expect(container.querySelector('[data-front="poster"]')).not.toBeNull();
+      expect(container.querySelector(`[data-front="${front}"]`)).not.toBeNull();
+      expect(container.querySelectorAll("[data-front]")).toHaveLength(1);
       expect(container.querySelector(".mkw-awning")).toBeNull();
       unmount();
     }
-    expect(drawnFront("wheatpaste")).toBe("poster");
+    expect(drawnFront("poster")).toBe("poster");
+    expect(drawnFront("wheatpaste")).toBe("wheatpaste");
     expect(drawnFront("corner")).toBe("corner");
-    expect(Object.keys(FRONT_VIEWS)).toEqual(["poster", "corner"]);
+    expect(Object.keys(FRONT_VIEWS)).toEqual(["poster", "wheatpaste", "corner"]);
   });
 
   it("draws the corner store as today's page: the awning and its section headings", () => {
@@ -167,8 +169,8 @@ describe("the store fronts", () => {
     expect(screen.getByText("Report this maker")).toBeTruthy();
   });
 
-  it("hangs Load more under the rack's own grid on both fronts", () => {
-    for (const front of ["poster", "corner"] as const) {
+  it("hangs Load more under the rack's own grid on every front", () => {
+    for (const front of ["poster", "wheatpaste", "corner"] as const) {
       const { unmount } = draw({
         face: withFront(front),
         look: { ...DEFAULT_LOOK, lead: ["p2"] },

@@ -9,6 +9,7 @@ import type { MakerProfile, RackPiece } from "@/lib/social/types";
 import type { StoreLook } from "@/lib/stores/look";
 import { CornerFront } from "./corner";
 import { PosterFront } from "./poster";
+import { WheatpasteFront } from "./wheatpaste";
 
 /** The fronts that are drawn, with what the editor calls them. */
 // eslint-disable-next-line react-refresh/only-export-components -- the editor (2.1b) lists fronts from here
@@ -16,6 +17,10 @@ export const FRONT_VIEWS: Partial<Record<StoreFrontId, { label: string; note: st
   poster: {
     label: "Night poster",
     note: "Your name as a poster headline, a tape of your words, your pieces on cards in your colours.",
+  },
+  wheatpaste: {
+    label: "Wheatpaste",
+    note: "Your pieces pasted up like bills on a wall, taped at the corners.",
   },
   corner: {
     label: "Corner store",
@@ -55,9 +60,8 @@ export function StoreFront(props: StoreFrontProps) {
   const lead = leadIds.flatMap((id) => props.pieces.find((piece) => piece.id === id) ?? []);
   const rest = props.pieces.filter((piece) => !leadIds.includes(piece.id));
   const view = { ...props, lead, rest };
-  return drawnFront(props.face.front) === "corner" ? (
-    <CornerFront {...view} />
-  ) : (
-    <PosterFront {...view} />
-  );
+  const front = drawnFront(props.face.front);
+  if (front === "corner") return <CornerFront {...view} />;
+  if (front === "wheatpaste") return <WheatpasteFront {...view} />;
+  return <PosterFront {...view} />;
 }
