@@ -102,6 +102,12 @@ vi.mock("@/lib/ai/api", () => ({
   suggestLines: async () => [],
 }));
 
+// Signed out, as the real client ends up here with no server. The real Better Auth
+// session store cleans up on a 1s timer that can fire after the test window is gone.
+vi.mock("@/lib/auth/use-current-user", () => ({
+  useCurrentUserState: () => ({ user: null, isPending: false }),
+}));
+
 vi.mock("@/lib/studio/api", () => {
   const sandbox = createSandboxProvider(new Map(), 2);
   const live = createPrintfulProvider({

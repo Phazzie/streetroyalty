@@ -204,10 +204,11 @@ export function MadePage() {
             </div>
             <ul className="mt-4 grid gap-2">
               <li>
-                Your art and your words on a tee, a hoodie, a crewneck, a long-sleeve, sweatpants
-                or a tote.
+                Your art and your words on a tee, a hoodie, a crewneck, a long-sleeve, sweatpants,
+                a tote, a dad hat or a beanie.
               </li>
               <li>Every spot the blank prints on can carry its own art: front, back, sleeves, legs.</li>
+              <li>A logo can be stitched on the chest, the wrist or a hat. Printful turns your art into thread.</li>
               <li>You pick the blank, its colour and its size. Only real sizes and colours show.</li>
               <li>Each piece is made after it is paid for. Printing goes through Printful.</li>
             </ul>
@@ -239,7 +240,7 @@ export function MadePage() {
             <ul className="mt-4 grid gap-2">
               <li>Colouring each panel: body, sleeves, hood, cuffs, pocket.</li>
               <li>All-over print, where a pattern runs edge to edge.</li>
-              <li>Stitched hats and sewn-in piping.</li>
+              <li>Sewn-in piping.</li>
             </ul>
             <p className="mt-4 text-sm text-muted">
               None of these can be ordered here, so the studio does not show them.

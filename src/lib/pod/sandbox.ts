@@ -46,8 +46,8 @@ type Blank = {
   brand: string;
   description: string;
   technique: string;
-  techniqueTitle: string;
-  placements: { placement: string; title: string; extraCents: number; conflicts?: string[] }[];
+  /** Each spot's own technique: a top's stitched spots are embroidery. */
+  placements: { placement: string; title: string; technique: string; extraCents: number; conflicts?: string[] }[];
   areas: PrintArea[];
   colors: {
     code: string;
@@ -58,8 +58,10 @@ type Blank = {
   }[];
   sizes: BlankSize[];
   wholesaleCents: number;
-  shape: "tee" | "hoodie" | "hat" | "crew" | "tote" | "joggers";
+  shape: "tee" | "hoodie" | "hat" | "beanie" | "crew" | "tote" | "joggers";
 };
+
+const TECHNIQUE_TITLES: Record<string, string> = { dtg: "DTG printing", embroidery: "Embroidery" };
 
 /** The regular pieces: the same Printful products, colours and sizes the live shop sells. */
 function houseBlanks(): Blank[] {
@@ -70,10 +72,10 @@ function houseBlanks(): Blank[] {
     brand: blank.model,
     description: `${blank.description} Printful ${blank.printfulId}, ${blank.model}.`,
     technique: blank.technique,
-    techniqueTitle: "DTG printing",
     placements: blank.placements.map((item) => ({
       placement: item.placement,
       title: item.title,
+      technique: item.technique ?? blank.technique,
       extraCents: item.extraCents,
       ...(item.conflicts?.length ? { conflicts: [...item.conflicts] } : {}),
     })),
@@ -138,10 +140,15 @@ function toProduct(blank: Blank, markup: number, withVariants: boolean): Catalog
     description: blank.description,
     imageUrl: blankImage(blank),
     discontinued: false,
-    techniques: [{ key: blank.technique, title: blank.techniqueTitle, isDefault: true }],
+    // The blank's own technique first, as the default, then any other its spots use.
+    techniques: [...new Set([blank.technique, ...blank.placements.map((item) => item.technique)])].map((key) => ({
+      key,
+      title: TECHNIQUE_TITLES[key] ?? key,
+      isDefault: key === blank.technique,
+    })),
     placements: blank.placements.map((placement) => ({
       placement: placement.placement,
-      technique: blank.technique,
+      technique: placement.technique,
       title: placement.title,
       ...(placement.extraCents > 0
         ? {

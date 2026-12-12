@@ -110,7 +110,7 @@ const PIECES: SeedPiece[] = [
   {
     maker: "seed-bo",
     title: "Paid In Full Hat",
-    blank: "hat",
+    blank: "tee",
     color: 0,
     lines: [{ text: "PAID", color: "#d6ff3c", y: 0.5, scale: 1, rotation: 0 }],
   },
