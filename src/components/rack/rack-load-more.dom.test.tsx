@@ -175,4 +175,21 @@ describe("Load more on the rack", () => {
     fireEvent.change(screen.getByLabelText("Search the rack"), { target: { value: "hoodie" } });
     expect(screen.queryByText(NOTE)).toBeNull();
   });
+
+  it("takes Load more away while a new sort's first page loads", async () => {
+    let land: (value: unknown) => void = () => undefined;
+    mocks.rackList
+      .mockResolvedValueOnce({ pieces: [piece("One")], more: true, next: "0.1.One" })
+      .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    const { rerender } = render(<RackPage />);
+    await waitFor(() => expect(cards()).toEqual(["One"]));
+    mocks.search = { sort: "crowned" };
+    rerender(<RackPage />);
+    // The fresh rack's cursor must never be sent for the crowned rack.
+    expect(loadMore()).toBeNull();
+    expect(cards()).toEqual([]);
+    await act(async () => land({ pieces: [piece("Top")], more: true, next: "1.1.Top" }));
+    fireEvent.click(loadMore()!);
+    expect(mocks.rackList).toHaveBeenLastCalledWith({ data: { sort: "crowned", after: "1.1.Top" } });
+  });
 });

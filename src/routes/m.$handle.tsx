@@ -26,12 +26,21 @@ function MakerPage() {
   const [moreError, setMoreError] = useState("");
   // Bumped on every fresh load, so a page that lands after the handle changed is dropped.
   const loadRun = useRef(0);
+  // The handle the shop showing was loaded for. Another maker's shop (and its cursor) never
+  // stays up under this handle.
+  const loadedFor = useRef<string | null>(null);
   const viewerId = user?.id ?? "";
 
   useEffect(() => {
     if (isPending) return;
     let live = true;
     const run = ++loadRun.current;
+    // A new maker: take the last one's page (and its Load more) away while this one loads.
+    // The same maker reloading for a new viewer keeps its page up.
+    if (loadedFor.current !== handle) {
+      loadedFor.current = null;
+      setShop(null);
+    }
     setMissing(false);
     setError("");
     setLoadingMore(false);
@@ -44,10 +53,12 @@ function MakerPage() {
           void navigate({ to: "/m/$handle", params: { handle: next.moved }, replace: true });
           return;
         }
+        loadedFor.current = handle;
         setShop(next);
       })
       .catch((reason: unknown) => {
         if (!live) return;
+        loadedFor.current = null;
         setShop(null);
         const message = reason instanceof Error ? reason.message : "";
         if (message === "No maker goes by that handle.") setMissing(true);
@@ -60,7 +71,7 @@ function MakerPage() {
 
   // The next 48, on the end. The maker, their look and face stay as the first page had them.
   const loadMore = async () => {
-    if (!shop?.more || !shop.next || loadingMore) return;
+    if (!shop?.more || !shop.next || loadingMore || loadedFor.current !== handle) return;
     const run = loadRun.current;
     setLoadingMore(true);
     setMoreError("");

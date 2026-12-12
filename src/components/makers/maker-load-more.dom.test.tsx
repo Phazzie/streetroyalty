@@ -120,4 +120,22 @@ describe("Load more on a maker's page", () => {
     expect(cards()).toEqual(["Bo One"]);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bo");
   });
+
+  it("takes the last maker's page and Load more away while the next maker's page loads", async () => {
+    let landBo: (value: unknown) => void = () => undefined;
+    mocks.makerPage
+      .mockResolvedValueOnce(shop(["One"], true, "0.1.One"))
+      .mockImplementationOnce(() => new Promise((resolve) => (landBo = resolve)));
+    const { rerender } = render(<MakerPage />);
+    await waitFor(() => expect(cards()).toEqual(["One"]));
+    mocks.params = { handle: "bo" };
+    rerender(<MakerPage />);
+    // Ada's cursor must never be sent with Bo's handle.
+    expect(screen.queryByRole("button", { name: /Load more/ })).toBeNull();
+    expect(cards()).toEqual([]);
+    await act(async () => landBo(shop(["Bo One"], true, "0.1.BoOne", "Bo")));
+    expect(cards()).toEqual(["Bo One"]);
+    fireEvent.click(screen.getByRole("button", { name: /Load more/ }));
+    expect(mocks.makerPage).toHaveBeenLastCalledWith({ data: { handle: "bo", after: "0.1.BoOne" } });
+  });
 });
