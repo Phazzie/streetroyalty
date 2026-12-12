@@ -141,7 +141,7 @@ export function useSave({
    * carries more than one picture. A spot that prints nothing sends none.
    */
   async function savePayload() {
-    const plan = spotsToSave(keptSpots(product, placement, layers, spotLayers), placement);
+    const plan = spotsToSave(keptSpots(product, placement, layers, spotLayers));
     const main = plan?.main ?? { placement, layers };
     const printFile = await renderPrintFile(areaFor(main.placement), main.layers);
     const extra = [];

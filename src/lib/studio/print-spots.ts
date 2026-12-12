@@ -29,16 +29,16 @@ export function printedSpots(
 }
 
 /**
- * How a save sends the kept spots. The main spot is the one on screen when it prints,
- * else the first that prints. Every other spot rides along; only those that print get a
- * print file. Null when no spot has layers.
+ * How a save sends the kept spots. The main spot is the first that prints, in the blank's
+ * order (as before, and as the drawn mockup does), so which spot is on screen at save time
+ * never changes it. Every other spot rides along; only those that print get a print file.
+ * Null when no spot has layers.
  */
 export function spotsToSave(
   kept: PrintedSpot[],
-  placement: string,
 ): { main: PrintedSpot; rest: (PrintedSpot & { prints: boolean })[] } | null {
   const prints = (spot: PrintedSpot) => shownLayers(spot).length > 0;
-  const main = kept.find((spot) => spot.placement === placement && prints(spot)) ?? kept.find(prints) ?? kept[0];
+  const main = kept.find(prints) ?? kept[0];
   if (!main) return null;
   return {
     main,

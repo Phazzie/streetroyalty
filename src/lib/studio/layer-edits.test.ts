@@ -155,26 +155,31 @@ describe("the spots that print", () => {
     expect(extraSpotCents(product, spots, "extraWholesaleCents")).toBe(990);
   });
 
-  it("saves every spot with layers, main spot first: the one on screen when it prints", () => {
+  it("saves every spot with layers, main spot first: the first that prints", () => {
     const hidden = (id: string) => text(id, { hidden: true });
     const kept = keptSpots(product, "back", [text("b")], { front: [hidden("f")], sleeve: [] });
     expect(kept.map((spot) => spot.placement)).toEqual(["front", "back"]);
-    const plan = spotsToSave(kept, "back")!;
+    const plan = spotsToSave(kept)!;
     expect(plan.main.placement).toBe("back");
     // The hidden front rides along, with no print file.
     expect(plan.rest).toMatchObject([{ placement: "front", prints: false }]);
   });
 
-  it("falls back to the first spot that prints when the one on screen does not", () => {
+  it("keeps the main spot in the blank's order whichever spot is on screen", () => {
+    const shown = keptSpots(product, "back", [text("b")], { front: [text("f")] });
+    expect(spotsToSave(shown)!.main.placement).toBe("front");
+  });
+
+  it("skips a hidden first spot for the main spot", () => {
     const hidden = (id: string) => text(id, { hidden: true });
     const kept = keptSpots(product, "front", [hidden("f")], { back: [text("b")], sleeve: [text("s")] });
-    const plan = spotsToSave(kept, "front")!;
+    const plan = spotsToSave(kept)!;
     expect(plan.main.placement).toBe("back");
     expect(plan.rest.map((spot) => [spot.placement, spot.prints])).toEqual([
       ["front", false],
       ["sleeve", true],
     ]);
     // Nothing on any spot: nothing to save from the list.
-    expect(spotsToSave([], "front")).toBeNull();
+    expect(spotsToSave([])).toBeNull();
   });
 });
