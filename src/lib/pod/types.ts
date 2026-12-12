@@ -57,6 +57,8 @@ export type CatalogPlacement = {
   extraRetailCents?: number;
   /** What the printer charges for this spot, in cents. */
   extraWholesaleCents?: number;
+  /** Spots of this product the printer prints only one of, with this one. Absent means none. */
+  conflicts?: string[];
 };
 
 export type CatalogProduct = {
@@ -153,9 +155,11 @@ export type DraftOrderItem = {
   /**
    * One file per placement. When present the printer gets these instead of the
    * single `placement` / `fileUrl` pair. A file with an `area` is placed in
-   * that print area; one without fills its placement.
+   * that print area; one without fills its placement. `pixels` is the file's own size: a
+   * file whose shape differs from its area (saved before a print size changed) is fitted
+   * inside the area and centred, never stretched.
    */
-  files?: { placement: string; url: string; area?: PrintArea }[];
+  files?: { placement: string; url: string; area?: PrintArea; pixels?: { width: number; height: number } }[];
 };
 
 export type DraftOrderRequest = {

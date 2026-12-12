@@ -804,3 +804,323 @@ describe("printful photo sets", () => {
     );
   });
 });
+
+describe("the neck labels in live mode", () => {
+  const hoodie = HOUSE_BLANKS.find((blank) => blank.printfulId === 380)!;
+  const handIds = houseVariantIds(hoodie).map(Number);
+  const file = [{ type: "file" }];
+  const nativeOption = [{ name: "inside_label_type", techniques: [], type: "string", values: ["native", "custom"] }];
+
+  /** Printful's 380 as its catalog listed it on 2026-12-12, cut to what matters here. */
+  function placements(change: (list: Record<string, unknown>[]) => Record<string, unknown>[] = (list) => list) {
+    return change([
+      { placement: "front", technique: "dtg", layers: file, conflicting_placements: ["front_dtf"] },
+      { placement: "back", technique: "dtg", layers: file, conflicting_placements: ["label_outside", "label_outside_dtf", "back_dtf"] },
+      // Printful's own list for the outside label leaves `back` out here on purpose: the
+      // studio makes the pairs symmetric.
+      { placement: "label_outside", technique: "dtg", layers: file, conflicting_placements: ["back_dtf", "label_inside", "label_inside_dtf"] },
+      { placement: "label_inside", technique: "dtg", layers: file, placement_options: nativeOption, conflicting_placements: ["label_outside", "label_inside_dtf"] },
+      { placement: "sleeve_left", technique: "dtg", layers: file, conflicting_placements: ["embroidery_wrist_left"] },
+      { placement: "sleeve_right", technique: "dtg", layers: file, conflicting_placements: ["embroidery_wrist_right"] },
+      { placement: "label_inside_dtf", technique: "dtfilm", layers: file, placement_options: nativeOption },
+      { placement: "embroidery_chest_left", technique: "embroidery", layers: file },
+    ]);
+  }
+
+  const DIMS = [
+    { placement: "back", width: 12, height: 16 },
+    { placement: "front", width: 12, height: 12 },
+    { placement: "sleeve_left", width: 3, height: 12 },
+    { placement: "sleeve_right", width: 3, height: 12 },
+    { placement: "label_inside", width: 2.5, height: 0.94 },
+    { placement: "label_inside", width: 2.5, height: 2.5 },
+    { placement: "label_outside", width: 3, height: 3 },
+    { placement: "label_inside", width: 2.5, height: 2.5 },
+  ];
+
+  function live(options: {
+    placements?: Record<string, unknown>[];
+    dims?: (id: number) => typeof DIMS;
+    inStock?: (id: number) => boolean;
+  } = {}) {
+    const { fetchImpl } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) {
+        return {
+          json: {
+            data: handIds.map((id) => ({
+              id,
+              size: "M",
+              color: "Black",
+              color_code: "#080808",
+              placement_dimensions: options.dims?.(id) ?? DIMS,
+              in_stock: options.inStock?.(id) ?? true,
+            })),
+            paging: { total: handIds.length },
+          },
+        };
+      }
+      if (call.url.includes("/prices")) return { json: { data: { currency: "USD", variants: [] } } };
+      if (call.url.includes("/availability")) return { json: { data: [], paging: { total: 0 } } };
+      return {
+        json: {
+          data: {
+            id: 380,
+            name: "Hoodie",
+            type: "Hoodie",
+            techniques: [{ key: "dtg", is_default: true }],
+            placements: options.placements ?? placements(),
+          },
+        },
+      };
+    });
+    return createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 });
+  }
+
+  const conflictsOf = (product: { placements: { placement: string; conflicts?: string[] }[] }) =>
+    Object.fromEntries(product.placements.map((item) => [item.placement, item.conflicts ?? []]));
+
+  it("offers both labels on the hoodie when Printful lists them, with Printful's conflicts made symmetric", async () => {
+    const product = await live().getProduct("380");
+    assert.deepEqual(
+      product.placements.map((item) => [item.placement, item.title, item.technique, item.extraWholesaleCents ?? 0]),
+      [
+        ["front", "Front", "dtg", 0],
+        ["back", "Back", "dtg", 595],
+        ["sleeve_left", "Left sleeve", "dtg", 595],
+        ["sleeve_right", "Right sleeve", "dtg", 595],
+        ["label_inside", "Inside label", "dtg", 99],
+        ["label_outside", "Outside label", "dtg", 249],
+      ],
+    );
+    assert.deepEqual(conflictsOf(product), {
+      front: [],
+      back: ["label_outside"],
+      sleeve_left: [],
+      sleeve_right: [],
+      label_inside: ["label_outside"],
+      label_outside: ["back", "label_inside"],
+    });
+    // A spot with nothing to clash with carries no list at all.
+    assert.equal("conflicts" in product.placements[0]!, false);
+  });
+
+  it("keeps the hand list's conflicts when Printful's live listing gives none", async () => {
+    const product = await live({
+      placements: placements((list) => list.map(({ conflicting_placements: _gone, ...item }) => item)),
+    }).getProduct("380");
+    assert.deepEqual(conflictsOf(product), {
+      front: [],
+      back: ["label_outside"],
+      sleeve_left: [],
+      sleeve_right: [],
+      label_inside: ["label_outside"],
+      label_outside: ["back", "label_inside"],
+    });
+  });
+
+  it("leaves out a label Printful's live list doesn't carry, and every conflict with it", async () => {
+    const product = await live({
+      placements: placements((list) => list.filter((item) => item.placement !== "label_inside")),
+    }).getProduct("380");
+    assert.equal(product.placements.some((item) => item.placement === "label_inside"), false);
+    assert.deepEqual(conflictsOf(product).label_outside, ["back"]);
+  });
+
+  it("leaves out a label Printful lists for another technique or without a file layer", async () => {
+    const product = await live({
+      placements: placements((list) =>
+        list.map((item) =>
+          item.placement === "label_outside"
+            ? { ...item, technique: "dtfilm" }
+            : item.placement === "label_inside"
+              ? { ...item, layers: [{ type: "text" }] }
+              : item,
+        ),
+      ),
+    }).getProduct("380");
+    assert.equal(product.placements.some((item) => /label/.test(item.placement)), false);
+    assert.equal(product.placements.some((item) => item.conflicts), false);
+  });
+
+  it("offers the inside label only when Printful's native label is the default it can fall back on", async () => {
+    for (const options of [[], [{ name: "inside_label_type", values: ["custom"] }], [{ name: "other", values: ["native"] }]]) {
+      const product = await live({
+        placements: placements((list) =>
+          list.map((item) => (item.placement === "label_inside" ? { ...item, placement_options: options } : item)),
+        ),
+      }).getProduct("380");
+      assert.equal(product.placements.some((item) => item.placement === "label_inside"), false, JSON.stringify(options));
+      assert.equal(product.placements.some((item) => item.placement === "label_outside"), true);
+    }
+  });
+
+  it("keeps one print area per placement: the smallest of a repeated one, in the place of its first entry", async () => {
+    for (const dims of [DIMS, [...DIMS.slice(0, 4), DIMS[5]!, DIMS[4]!, ...DIMS.slice(6)]]) {
+      const product = await live({ dims: () => dims }).getProduct("380");
+      for (const variant of product.variants) {
+        assert.deepEqual(
+          variant.printAreas.map((area) => [area.placement, area.widthIn, area.heightIn]),
+          [
+            ["back", 12, 16],
+            ["front", 12, 12],
+            ["sleeve_left", 3, 12],
+            ["sleeve_right", 3, 12],
+            ["label_inside", 2.5, 0.94],
+            ["label_outside", 3, 3],
+          ],
+        );
+      }
+    }
+  });
+
+  it("offers a label only when every in-stock variant has a print area for it", async () => {
+    const someLack = new Set(handIds.slice(0, 3));
+    const product = await live({
+      dims: (id) => (someLack.has(id) ? DIMS.filter((area) => area.placement !== "label_outside") : DIMS),
+    }).getProduct("380");
+    assert.equal(product.placements.some((item) => item.placement === "label_outside"), false);
+    assert.deepEqual(conflictsOf(product).back, []);
+    assert.deepEqual(conflictsOf(product).label_inside, []);
+    assert.equal(product.placements.some((item) => item.placement === "label_inside"), true);
+
+    // A variant that can't be bought anyway doesn't hold the label back.
+    const soldOut = await live({
+      dims: (id) => (someLack.has(id) ? DIMS.filter((area) => area.placement !== "label_outside") : DIMS),
+      inStock: (id) => !someLack.has(id),
+    }).getProduct("380");
+    assert.equal(soldOut.placements.some((item) => item.placement === "label_outside"), true);
+  });
+
+  it("offers no label on a house piece served from synced rows that carry no label area", async () => {
+    const { fetchImpl } = mockFetch(() => ({
+      json: { data: { id: 380, name: "Hoodie", techniques: [{ key: "dtg", is_default: true }], placements: placements() } },
+    }));
+    const rows = handIds.map((id) => ({
+      id: String(id),
+      size: "M",
+      color: "Black",
+      hex: "#080808",
+      cents: 2784,
+      areas: [
+        { placement: "front", widthIn: 12, heightIn: 12 },
+        { placement: "back", widthIn: 12, heightIn: 16 },
+      ],
+    }));
+    const provider = createPrintfulProvider({
+      apiKey: "pk_test",
+      fetchImpl,
+      pieces: {
+        piece: async () => ({
+          summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
+          variants: rows,
+        }),
+        productForVariant: async () => null,
+      },
+    });
+    const product = await provider.getProduct("380");
+    assert.deepEqual(
+      product.placements.map((item) => item.placement),
+      ["front", "back", "sleeve_left", "sleeve_right"],
+    );
+    assert.equal(product.placements.some((item) => item.conflicts), false);
+  });
+
+  it("orders a label like any spot: DTG, one file layer sized to its own area, and no label options", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { id: 57, status: "draft" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    await provider.createDraftOrder({
+      externalId: "ord-3",
+      shippingMethod: "STANDARD",
+      currency: "USD",
+      recipient: { name: "Ada", address1: "1 Main", city: "Austin", stateCode: "TX", countryCode: "US", zip: "78701" },
+      items: [
+        {
+          externalId: "item-3",
+          variantId: "10781",
+          quantity: 1,
+          retailCents: 9000,
+          name: "Hoodie",
+          placement: "back",
+          technique: "dtg",
+          fileUrl: "https://shop.example/api/print-files/back",
+          files: [
+            { placement: "back", url: "https://shop.example/api/print-files/back", area: { placement: "back", widthIn: 12, heightIn: 16, dpi: 150 } },
+            { placement: "label_inside", url: "https://shop.example/api/print-files/label", area: { placement: "label_inside", widthIn: 2.5, heightIn: 0.94, dpi: 150 } },
+          ],
+        },
+      ],
+    });
+    const item = (calls[0]?.body as { order_items: Record<string, unknown>[] }).order_items[0]!;
+    assert.deepEqual(item.placements, [
+      {
+        placement: "back",
+        technique: "dtg",
+        layers: [{ type: "file", url: "https://shop.example/api/print-files/back", position: { width: 12, height: 16, top: 0, left: 0 } }],
+      },
+      {
+        placement: "label_inside",
+        technique: "dtg",
+        layers: [{ type: "file", url: "https://shop.example/api/print-files/label", position: { width: 2.5, height: 0.94, top: 0, left: 0 } }],
+      },
+    ]);
+    assert.equal(JSON.stringify(calls[0]?.body).includes("placement_options"), false);
+    assert.equal(JSON.stringify(calls[0]?.body).includes("inside_label_type"), false);
+  });
+
+  it("fits a file saved at an older print size inside today's area, centred, never stretched", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { id: 58, status: "draft" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    const area = (placement: string, widthIn: number, heightIn: number) => ({ placement, widthIn, heightIn, dpi: 150 });
+    await provider.createDraftOrder({
+      externalId: "ord-4",
+      shippingMethod: "STANDARD",
+      currency: "USD",
+      recipient: { name: "Ada", address1: "1 Main", city: "Austin", stateCode: "TX", countryCode: "US", zip: "78701" },
+      items: [
+        {
+          externalId: "item-4",
+          variantId: "11256",
+          quantity: 1,
+          retailCents: 9000,
+          name: "Crew",
+          placement: "front",
+          technique: "dtg",
+          fileUrl: "https://shop.example/f",
+          files: [
+            // 12 x 14 inches, saved before the front became 12 x 16.
+            { placement: "front", url: "https://shop.example/f", area: area("front", 12, 16), pixels: { width: 1800, height: 2100 } },
+            // 3.5 x 12 inches, saved before the sleeve became 3 x 12.
+            { placement: "sleeve_left", url: "https://shop.example/s", area: area("sleeve_left", 3, 12), pixels: { width: 525, height: 1800 } },
+            // Already 12 x 16: fills the area as before.
+            { placement: "back", url: "https://shop.example/b", area: area("back", 12, 16), pixels: { width: 1800, height: 2400 } },
+          ],
+        },
+      ],
+    });
+    const item = (calls[0]?.body as { order_items: { placements: { layers: { position: unknown }[] }[] }[] }).order_items[0]!;
+    assert.deepEqual(
+      item.placements.map((entry) => entry.layers[0]?.position),
+      [
+        { width: 12, height: 14, top: 1, left: 0 },
+        { width: 3, height: 10.29, top: 0.86, left: 0 },
+        { width: 12, height: 16, top: 0, left: 0 },
+      ],
+    );
+  });
+
+  it("keeps a placement listed once exactly where Printful put it", async () => {
+    const { fetchImpl } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) return { json: { data: [{ ...variant, placement_dimensions: [{ placement: "back", width: 12, height: 16 }, { placement: "front", width: 10, height: 14 }] }] } };
+      if (call.url.includes("/prices")) return { json: { data: { currency: "USD", variants: [] } } };
+      return { json: { data: { id: 71, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } };
+    });
+    const product = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl }).getProduct("71");
+    assert.deepEqual(
+      product.variants[0]?.printAreas.map((area) => [area.placement, area.widthIn, area.heightIn]),
+      [
+        ["back", 12, 16],
+        ["front", 10, 14],
+      ],
+    );
+  });
+});

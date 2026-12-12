@@ -11,6 +11,7 @@ import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
 import { shownLayers } from "./layers.ts";
+import { clashPairs } from "./print-spots.ts";
 import { MAX_LAYERS } from "./validate.ts";
 import {
   effectiveDpi,
@@ -24,6 +25,7 @@ import {
 
 export type IssueKind =
   | "empty"
+  | "clash"
   | "contrast"
   | "tiny-words"
   | "blurry"
@@ -57,6 +59,8 @@ export type SpotToCheck = {
   area: PrintArea;
   /** Seams and zips inside this spot's print area. */
   seams: AreaSeam[];
+  /** Spots the printer prints only one of, with this one. Absent means none. */
+  conflicts?: readonly string[];
 };
 
 export type CheckInput = {
@@ -401,7 +405,7 @@ function offCentreIssue(spot: SpotToCheck, facts: Map<string, ImageFacts>): Desi
   };
 }
 
-const ORDER: IssueKind[] = ["empty", "contrast", "seam", "blurry", "tiny-words", "clip", "off-centre", "eye"];
+const ORDER: IssueKind[] = ["empty", "clash", "contrast", "seam", "blurry", "tiny-words", "clip", "off-centre", "eye"];
 
 /** Every problem the free checks find, worst first. */
 export function designIssues(input: CheckInput): DesignIssue[] {
@@ -419,6 +423,22 @@ export function designIssues(input: CheckInput): DesignIssue[] {
         by: "rules",
       },
     ];
+  }
+  // Printful prints only one spot of some pairs (the back or the outside label). The later
+  // spot of each pair gets the issue, and the fix clears it.
+  const printed = input.spots.filter((spot) => shownLayers(spot).length > 0).map((spot) => spot.placement);
+  for (const [earlier, later] of clashPairs(input.spots, printed)) {
+    const title = (key: string) => input.spots.find((spot) => spot.placement === key)?.title ?? key;
+    issues.push({
+      id: `clash:${earlier}:${later}`,
+      kind: "clash",
+      level: "fail",
+      spot: later,
+      title: "Can't print both",
+      say: `Printful prints the ${title(earlier)} or the ${title(later)}, not both on one piece.`,
+      fix: { label: `Clear ${title(later)}`, ops: [{ op: "clear", spot: later }] },
+      by: "rules",
+    });
   }
   for (const spot of input.spots) {
     for (const layer of shownLayers(spot)) {

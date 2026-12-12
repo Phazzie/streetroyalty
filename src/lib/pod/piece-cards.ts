@@ -33,7 +33,12 @@ function houseGroup(blank: HouseBlank): PieceGroup {
   return groupFor(blank.type, blank.name) ?? "tees";
 }
 
-export function houseCard(blank: HouseBlank, markup: number): PieceCard {
+/**
+ * `labels` shows the neck label spots. Practice mode always prints them; live mode offers
+ * them only after checking Printful's product (printful.ts), which a card never reads, so
+ * live cards leave them off.
+ */
+export function houseCard(blank: HouseBlank, markup: number, labels = false): PieceCard {
   const cents = blank.colors.flatMap((color) => Object.values(color.variants).map((variant) => variant.cents));
   return {
     id: blank.id,
@@ -42,7 +47,7 @@ export function houseCard(blank: HouseBlank, markup: number): PieceCard {
     maker: blank.model,
     group: houseGroup(blank),
     shape: blankDrawShape(blank),
-    spots: blank.placements.map((spot) => ({
+    spots: blank.placements.filter((spot) => labels || !/^label_/.test(spot.placement)).map((spot) => ({
       placement: spot.placement,
       title: spot.title,
       extraCents: spot.extraCents > 0 ? applyMarkup(spot.extraCents, markup) : 0,
@@ -82,10 +87,10 @@ export function catalogCard(summary: CatalogSummary, markup: number): PieceCard 
  * Every piece on its shelf, house pieces first on each. A synced Printful product that is
  * also a house piece shows once, as the house piece, so it opens the studio's own colours.
  */
-export function shelves(summaries: readonly CatalogSummary[], markup: number): PieceShelf[] {
+export function shelves(summaries: readonly CatalogSummary[], markup: number, options: { labels?: boolean } = {}): PieceShelf[] {
   const houseIds = new Set(HOUSE_BLANKS.map((blank) => String(blank.printfulId)));
   const cards = [
-    ...HOUSE_BLANKS.map((blank) => houseCard(blank, markup)),
+    ...HOUSE_BLANKS.map((blank) => houseCard(blank, markup, options.labels === true)),
     ...summaries.filter((summary) => !houseIds.has(summary.id)).flatMap((summary) => catalogCard(summary, markup) ?? []),
   ];
   return PIECE_GROUPS.map((group) => ({

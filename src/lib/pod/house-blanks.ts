@@ -8,8 +8,11 @@
  * in sandbox is the piece Printful makes once the shop goes live. Sandbox ids
  * (`tee-heavy`, …) stay as they were so saved designs and carts still open.
  *
- * Only DTG placements are listed. Embroidery, DTF and label placements need a
- * different kind of file from the one the studio exports, so they are left out.
+ * Only DTG placements are listed. Embroidery and DTF need a different kind of file
+ * from the one the studio exports, so they are left out. The neck labels are DTG
+ * from one flat file like any other spot, so the tops Printful prints them on list
+ * them. Print sizes are Printful's own, from `/v2/catalog-products/{id}/catalog-variants`
+ * (read 2026-12-12).
  */
 import { PRINT_DPI, type PrintArea } from "./types.ts";
 
@@ -27,11 +30,13 @@ export type HousePlacement = {
   /** Printful's wholesale surcharge for printing this spot, in cents. */
   extraCents: number;
   /**
-   * Print area the sandbox shows. Printful's own sizes need the API key, so in
-   * live mode the studio reads them from Printful instead of from here.
+   * Print area the sandbox shows, Printful's own size. In live mode the studio
+   * reads the sizes from Printful instead of from here.
    */
   widthIn: number;
   heightIn: number;
+  /** Spots Printful prints only one of, with this one. Absent means none. */
+  conflicts?: string[];
 };
 
 export type HouseBlank = {
@@ -71,9 +76,25 @@ function spot(
   extraDollars: number,
   widthIn: number,
   heightIn: number,
+  conflicts: string[] = [],
 ): HousePlacement {
-  return { placement, title, extraCents: Math.round(extraDollars * 100), widthIn, heightIn };
+  return {
+    placement,
+    title,
+    extraCents: Math.round(extraDollars * 100),
+    widthIn,
+    heightIn,
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+  };
 }
+
+// Printful prints the back or the outside label (it sits just under the back collar), and
+// the inside or the outside label, never both of a pair.
+// Each top gets its own copies, so no two pieces share a spot or its list.
+const backSpot = () => spot("back", "Back", 5.95, 12, 16, ["label_outside"]);
+const insideLabel = () => spot("label_inside", "Inside label", 0.99, 2.5, 0.94, ["label_outside"]);
+const outsideLabel = (withInside: boolean) =>
+  spot("label_outside", "Outside label", 2.49, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
 
 /** Prices by size, the same across a product's colours. */
 function sized(ids: number[], sizes: string[], prices: number[], stock: (0 | 1)[] = []): Row[] {
@@ -101,9 +122,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      spot("back", "Back", 5.95, 12, 16),
-      spot("sleeve_left", "Left sleeve", 2.49, 3.5, 3.5),
-      spot("sleeve_right", "Right sleeve", 2.49, 3.5, 3.5),
+      backSpot(),
+      spot("sleeve_left", "Left sleeve", 2.49, 4, 3.5),
+      spot("sleeve_right", "Right sleeve", 2.49, 4, 3.5),
+      outsideLabel(false),
     ],
     sizes: TEE_SIZES,
     colors: [
@@ -128,9 +150,11 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 12),
-      spot("back", "Back", 5.95, 12, 16),
-      spot("sleeve_left", "Left sleeve", 5.95, 3.5, 12),
-      spot("sleeve_right", "Right sleeve", 5.95, 3.5, 12),
+      backSpot(),
+      spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
+      spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
+      insideLabel(),
+      outsideLabel(true),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -154,10 +178,12 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       "Cotton-face 3-end fleece crew with ribbed cuffs. Prints on the front, the back and down both sleeves.",
     technique: "dtg",
     placements: [
-      spot("front", "Front", 0, 12, 14),
-      spot("back", "Back", 5.95, 12, 16),
-      spot("sleeve_left", "Left sleeve", 5.95, 3.5, 12),
-      spot("sleeve_right", "Right sleeve", 5.95, 3.5, 12),
+      spot("front", "Front", 0, 12, 16),
+      backSpot(),
+      spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
+      spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
+      insideLabel(),
+      outsideLabel(true),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -182,9 +208,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      spot("back", "Back", 5.95, 12, 16),
-      spot("sleeve_left", "Left sleeve", 5.95, 3.5, 12),
-      spot("sleeve_right", "Right sleeve", 5.95, 3.5, 12),
+      backSpot(),
+      spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
+      spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
+      outsideLabel(false),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -205,10 +232,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       "Cotton-face fleece sweatpants with cuffed legs and front pockets. Each leg prints front and back.",
     technique: "dtg",
     placements: [
-      spot("leg_front_left", "Left leg, front", 5.95, 4.5, 13),
-      spot("leg_front_right", "Right leg, front", 5.95, 4.5, 13),
-      spot("leg_back_left", "Left leg, back", 5.95, 4.5, 13),
-      spot("leg_back_right", "Right leg, back", 5.95, 4.5, 13),
+      spot("leg_front_left", "Left leg, front", 5.95, 3.5, 14.5),
+      spot("leg_front_right", "Right leg, front", 5.95, 3.5, 14.5),
+      spot("leg_back_left", "Left leg, back", 5.95, 3.5, 14.5),
+      spot("leg_back_right", "Right leg, back", 5.95, 3.5, 14.5),
     ],
     sizes: PANTS_SIZES,
     colors: [
@@ -230,7 +257,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     description:
       "Organic cotton twill tote, 16 by 14.5 inches with a 5-inch gusset. Prints on both sides.",
     technique: "dtg",
-    placements: [spot("front", "Front", 0, 12, 12), spot("back", "Back", 5.95, 12, 12)],
+    placements: [spot("front", "Front", 0, 10, 10), spot("back", "Back", 5.95, 10, 10)],
     sizes: ["One size"],
     colors: [
       color("black", "Black", "#101010", [["One size", 10457, 15.87]]),

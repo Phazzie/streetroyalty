@@ -134,7 +134,7 @@ const win = (x: number, y: number, w: number, h: number, rot = 0): PrintWindow =
 
 type TopKind = "tee" | "longsleeve" | "crew" | "hoodie" | "trackjacket";
 
-function top(kind: TopKind, view: GarmentView): Drawing {
+function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
   const back = view === "back";
   const long = kind !== "tee";
   const hood = kind === "hoodie";
@@ -713,7 +713,23 @@ function top(kind: TopKind, view: GarmentView): Drawing {
   let window: PrintWindow;
   let camera: Drawing["camera"] = null;
   let label = back ? "BACK" : "FRONT";
-  if (view === "sleeve_left" || view === "sleeve_right") {
+  if (placement === "label_inside" && !back) {
+    // The neck label, where only the wearer sees it: Printful's 2.5 by 0.94 inch strip.
+    // A hoodie's sits at the base of the open hood.
+    const cy = hood ? 174 : 167;
+    const w = 26.6;
+    const h = (w * 0.94) / 2.5;
+    if (hood) under.push({ kind: "fill", d: rect(CX - 9, cy - 4.5, 18, 9), tone: "label" });
+    window = win(CX - w / 2, cy - h / 2, w, h);
+    camera = { x: CX, y: cy + 6, zoom: 6, rot: 0 };
+    label = "INSIDE LABEL";
+  } else if (placement === "label_outside" && back) {
+    // Just under the back collar, 3 by 3 inches.
+    const y = hood ? 182 : 172;
+    window = win(CX - 16, y, 32, 32);
+    camera = { x: CX, y: y + 10, zoom: 4, rot: 0 };
+    label = "OUTSIDE LABEL";
+  } else if (view === "sleeve_left" || view === "sleeve_right") {
     // Wearer's left is the viewer's right when a garment lies face up.
     const sign = view === "sleeve_left" ? 1 : -1;
     const at: P = long ? [391, 298] : [394, 234];
@@ -1307,7 +1323,7 @@ export function resolveShape(shape: string): GarmentShape {
 /** Which way up the garment lies for a placement. Anything unknown is the front. */
 export function resolveView(shape: GarmentShape, placement: string): GarmentView {
   const name = String(placement ?? "").toLowerCase();
-  if (name.includes("back")) return "back";
+  if (name.includes("back") || name === "label_outside") return "back";
   const sleeved = shape !== "jogger" && shape !== "tote" && shape !== "hat";
   if (sleeved && name.includes("sleeve")) {
     return name.includes("right") ? "sleeve_right" : "sleeve_left";
@@ -1319,5 +1335,5 @@ export function drawGarment(shape: GarmentShape, view: GarmentView, placement = 
   if (shape === "hat") return hat(view);
   if (shape === "tote") return tote(view);
   if (shape === "jogger") return jogger(view, /right/i.test(placement));
-  return top(shape, view);
+  return top(shape, view, placement);
 }

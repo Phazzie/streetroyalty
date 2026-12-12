@@ -140,6 +140,32 @@ describe("prices and variants", () => {
     expect(variants[0]?.areas.map((area) => area.placement)).toEqual(["front", "back", "sleeve_left"]);
   });
 
+  it("keeps the neck label areas after the spots' areas, the smallest of a repeated one, and changes nothing else", () => {
+    // Printful sends the labels first on some products, and the inside label five times.
+    const data = catalogVariants(71).data.map((row) => ({
+      ...row,
+      placement_dimensions: [
+        { placement: "label_inside", width: 2.5, height: 2.5 },
+        { placement: "label_outside", width: 3, height: 3 },
+        { placement: "label_inside", width: 2.5, height: 0.94 },
+        ...row.placement_dimensions,
+        { placement: "label_inside", width: 2.5, height: 2.5 },
+        { placement: "label_inside_dtf", width: 2.5, height: 0.94 },
+      ],
+    }));
+    const read = readVariants(data, prices, summary.spots);
+    expect(read[0]?.areas).toEqual([
+      { placement: "front", widthIn: 12, heightIn: 16 },
+      { placement: "back", widthIn: 12, heightIn: 16 },
+      { placement: "sleeve_left", widthIn: 3.5, heightIn: 3.5 },
+      { placement: "label_inside", widthIn: 2.5, heightIn: 0.94 },
+      { placement: "label_outside", widthIn: 3, heightIn: 3 },
+    ]);
+    for (const [index, variant] of read.entries()) expect(variant.areas[0]).toEqual(variants[index]?.areas[0]);
+    // A label area never makes a spot, so the summary is the same as without it.
+    expect(pricedSummary(summary, prices, read)).toEqual(pricedSummary(summary, prices, variants));
+  });
+
   it("drops a variant Printful gives no DTG price for", () => {
     const partial = readPrices(catalogPrices(71, [12.5]).data);
     expect(readVariants(catalogVariants(71).data, partial, summary.spots).map((item) => item.id)).toEqual(["7101"]);
