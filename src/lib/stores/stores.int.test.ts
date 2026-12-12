@@ -379,4 +379,33 @@ describe("refunds and disputes on a designer's earnings", () => {
     await (await store()).recordRefund(started.orderId, { amountRefundedCents: 9000, chargeAmountCents: 9000 });
     expect(await earningsFor("ada")).toMatchObject({ waitingCents: 0, owedCents: 0, takenBackCents: 0 });
   });
+  it("applies refunds and disputes to a failed order's waiting share too", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed', payment_status = 'paid' where id = ${started.orderId}`;
+    const maker = Number((await splits(started.orderId))[0]?.maker_cents);
+    const orders = await store();
+    expect((await earningsFor("ada")).waitingCents).toBe(maker);
+
+    await orders.recordRefund(started.orderId, { amountRefundedCents: 1000, chargeAmountCents: 4000 });
+    expect(await earningsFor("ada")).toMatchObject({
+      waitingCents: Math.floor((maker * 3000) / 4000),
+      owedCents: 0,
+      takenBackCents: 0,
+    });
+
+    await orders.recordDispute(started.orderId, { status: "open", disputeId: "dp_1" });
+    expect(await earningsFor("ada")).toMatchObject({ waitingCents: 0, disputedCents: maker });
+
+    await orders.recordDispute(started.orderId, { status: "won", disputeId: "dp_1" });
+    expect(await earningsFor("ada")).toMatchObject({
+      waitingCents: Math.floor((maker * 3000) / 4000),
+      disputedCents: 0,
+    });
+
+    await orders.recordDispute(started.orderId, { status: "lost", disputeId: "dp_2" });
+    expect(await earningsFor("ada")).toMatchObject({ waitingCents: 0, disputedCents: 0, owedCents: 0 });
+  });
 });

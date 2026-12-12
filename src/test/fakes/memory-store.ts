@@ -29,10 +29,10 @@ export type OrderMoney = {
   chargedCents?: number;
   refundedCents: number;
   handled: boolean;
+  /** Derived from `disputes`: lost if any is lost, else open if any is open, else won. */
   disputeStatus?: DisputeStatus;
-  disputeId?: string;
-  /** The created time of the dispute on record, ms. */
-  disputedAt?: number;
+  /** One entry per Stripe dispute on the charge. */
+  disputes: Map<string, { status: DisputeStatus; createdAt?: number }>;
 };
 
 /**
@@ -47,7 +47,7 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
   const taxes = new Map<string, number>();
   const money = new Map<string, OrderMoney>();
   const moneyOf = (id: string): OrderMoney => {
-    const known = money.get(id) ?? { refundedCents: 0, handled: false };
+    const known = money.get(id) ?? { refundedCents: 0, handled: false, disputes: new Map() };
     money.set(id, known);
     return known;
   };
@@ -163,22 +163,21 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     async recordDispute(id, dispute) {
       if (!orders.has(id)) return;
       const known = moneyOf(id);
-      const at = dispute.createdAt;
-      const notOlder = at == null || known.disputedAt == null || at >= known.disputedAt;
-      const other = Boolean(dispute.disputeId) && known.disputeId !== dispute.disputeId;
-      if (dispute.status === "lost") {
-        known.disputedAt ??= at ?? Date.now();
-      } else if (dispute.status === "open") {
-        if (known.disputeStatus && !(known.disputeStatus !== "lost" && other && notOlder)) return;
-        known.disputedAt = at ?? Date.now();
+      const row = known.disputes.get(dispute.disputeId);
+      if (!row) {
+        known.disputes.set(dispute.disputeId, { status: dispute.status, createdAt: dispute.createdAt });
       } else {
-        if (known.disputeStatus === "lost") return;
-        const same = !known.disputeId || !dispute.disputeId || known.disputeId === dispute.disputeId;
-        if (!same && !(known.disputeStatus === "won" && notOlder)) return;
-        known.disputedAt = other && at != null ? at : (known.disputedAt ?? at ?? Date.now());
+        if (dispute.status !== "open" && row.status !== "lost") row.status = dispute.status;
+        row.createdAt ??= dispute.createdAt;
       }
-      known.disputeStatus = dispute.status;
-      known.disputeId = dispute.disputeId ?? known.disputeId;
+      const statuses = [...known.disputes.values()].map((entry) => entry.status);
+      known.disputeStatus = statuses.includes("lost")
+        ? "lost"
+        : statuses.includes("open")
+          ? "open"
+          : statuses.length > 0
+            ? "won"
+            : undefined;
     },
   };
 }

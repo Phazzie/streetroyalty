@@ -140,11 +140,12 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   // Owed: paid and on its way to the buyer. Waiting: not paid yet, or paid but held at the
   // printer for a retry. A canceled order, or one held for a refund, counts for nothing.
   // The per-order refund and dispute rule lives here once, in "ruled", so every reader of a
-  // line's owed maker cents (4.3b's stitch fee) gets the same numbers. sale_splits is never edited.
+  // line's owed maker cents (4.3b's stitch fee) gets the same numbers. It applies to waiting
+  // lines too: a refund shrinks them, a lost dispute or full refund empties them, an open
+  // dispute holds them. sale_splits is never edited.
   const rows = await sql<{
     bucket: string;
     cents: number | string;
-    gross: number | string;
     taken: number | string;
     disputed: number | string;
     pieces: number | string;
@@ -166,7 +167,7 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
       select *,
         case
           when payment_status = 'paid' and status in ('paid', 'submitted', 'shipped', 'delivered') then 'owed'
-          when status in ('draft', 'awaiting_payment', 'failed') and not refunded_in_full then 'waiting'
+          when status in ('draft', 'awaiting_payment', 'failed') then 'waiting'
           else 'none'
         end as bucket,
         case
@@ -179,7 +180,6 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
     )
     select bucket,
       coalesce(sum(kept), 0) as cents,
-      coalesce(sum(maker_cents), 0) as gross,
       coalesce(sum(maker_cents - kept - held), 0) as taken,
       coalesce(sum(held), 0) as disputed,
       coalesce(sum(case when refunded_in_full or dispute_status in ('open', 'lost') then 0 else quantity end), 0) as pieces
@@ -192,9 +192,10 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
     owedCents: Number(owed?.cents ?? 0),
     practice,
     piecesSold: Number(owed?.pieces ?? 0),
-    waitingCents: Number(waiting?.gross ?? 0),
+    waitingCents: Number(waiting?.cents ?? 0),
+    // Taken back from what was owed; a waiting line that shrinks was never owed.
     takenBackCents: Number(owed?.taken ?? 0),
-    disputedCents: Number(owed?.disputed ?? 0),
+    disputedCents: Number(owed?.disputed ?? 0) + Number(waiting?.disputed ?? 0),
     payouts: readStoreSettings().payouts,
   };
 }

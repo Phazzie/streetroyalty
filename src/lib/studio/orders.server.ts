@@ -593,42 +593,32 @@ export function dbStore(sql: Sql): OrderStore {
       `;
     },
     async recordDispute(id, dispute) {
-      const disputeId = dispute.disputeId ?? null;
-      // The dispute's own created time. Only a dispute opened at or after the one on record
-      // may take over from it, so a delayed old event never reopens the charge.
       const at = dispute.createdAt == null ? null : new Date(dispute.createdAt).toISOString();
-      if (dispute.status === "lost") {
-        // Lost by any dispute on this charge is final: the money went back to the buyer.
-        await sql`
-          update orders set dispute_status = 'lost', dispute_id = coalesce(${disputeId}, dispute_id),
-            disputed_at = coalesce(disputed_at, ${at}::timestamptz, now())
-          where id = ${id}
-        `;
-        return;
-      }
-      if (dispute.status === "open") {
-        // Never reopens a closed dispute or a lost charge. A newer dispute takes over from an
-        // open or won one.
-        await sql`
-          update orders set dispute_status = 'open', dispute_id = coalesce(${disputeId}, dispute_id),
-            disputed_at = coalesce(${at}::timestamptz, now())
-          where id = ${id} and (dispute_status is null
-            or (dispute_status in ('open', 'won') and ${disputeId}::text is not null
-              and dispute_id is distinct from ${disputeId}
-              and (${at}::timestamptz is null or disputed_at is null or ${at}::timestamptz >= disputed_at)))
-        `;
-        return;
-      }
-      // Won closes the dispute on record, or a newer one; never an older one, and never after a loss.
+      // Each dispute keeps its own row. Lost is final for its row; a late "created" never
+      // reopens a closed one (it changes nothing once the row exists).
       await sql`
-        update orders set dispute_status = 'won', dispute_id = coalesce(${disputeId}, dispute_id),
-          disputed_at = case when ${disputeId}::text is not null and dispute_id is distinct from ${disputeId}
-              and ${at}::timestamptz is not null
-            then ${at}::timestamptz else coalesce(disputed_at, ${at}::timestamptz, now()) end
-        where id = ${id} and dispute_status is distinct from 'lost'
-          and (dispute_id is null or ${disputeId}::text is null or dispute_id = ${disputeId}
-            or (dispute_status = 'won'
-              and (${at}::timestamptz is null or disputed_at is null or ${at}::timestamptz >= disputed_at)))
+        insert into order_disputes (dispute_id, order_id, status, dispute_created_at)
+        values (${dispute.disputeId}, ${id}, ${dispute.status}, ${at}::timestamptz)
+        on conflict (dispute_id) do update set
+          status = case
+            when excluded.status = 'open' or order_disputes.status = 'lost' then order_disputes.status
+            else excluded.status
+          end,
+          dispute_created_at = coalesce(order_disputes.dispute_created_at, excluded.dispute_created_at),
+          updated_at = now()
+      `;
+      // The order's dispute is derived from its rows: lost if any is lost, else open if any is
+      // open, else won. Earnings and the print claim read this cache.
+      await sql`
+        update orders o set dispute_status = d.status, dispute_id = d.dispute_id, disputed_at = d.at
+        from (
+          select status, dispute_id, coalesce(dispute_created_at, updated_at) as at
+          from order_disputes where order_id = ${id}
+          order by case status when 'lost' then 0 when 'open' then 1 else 2 end,
+            coalesce(dispute_created_at, updated_at) desc, dispute_id
+          limit 1
+        ) d
+        where o.id = ${id}
       `;
     },
   };

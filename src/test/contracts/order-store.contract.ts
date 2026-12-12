@@ -368,6 +368,54 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         expect((await harness.money("ord-1")).disputeStatus).toBe("won");
       });
 
+      it("ends won for open A, won B, won A, then a late open B", async () => {
+        await harness.seed(order("delivered"));
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_a" });
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_b" });
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_a" });
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_b" });
+        expect((await harness.money("ord-1")).disputeStatus).toBe("won");
+      });
+
+      it("records a dispute opened already lost as lost", async () => {
+        await harness.seed(order("delivered"));
+        await harness.store.recordDispute("ord-1", { status: "lost", disputeId: "dp_a" });
+        expect((await harness.money("ord-1")).disputeStatus).toBe("lost");
+        expect(await harness.store.claimForPrint("ord-1")).toBe(false);
+      });
+
+      it("derives the same state as the final rows, whatever order four events arrive in", async () => {
+        const permutations = <T,>(items: T[]): T[][] =>
+          items.length <= 1
+            ? [items]
+            : items.flatMap((item, index) =>
+                permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]),
+              );
+        const closes = [["won", "won"], ["won", "lost"], ["lost", "won"], ["lost", "lost"]] as const;
+        let n = 0;
+        for (const [closeA, closeB] of closes) {
+          const events = [
+            { dispute: "a", status: "open" as const },
+            { dispute: "a", status: closeA },
+            { dispute: "b", status: "open" as const },
+            { dispute: "b", status: closeB },
+          ];
+          // Each row ends as its close said; the order reads lost if either is lost, else won.
+          const expected = closeA === "lost" || closeB === "lost" ? "lost" : "won";
+          for (const run of permutations(events)) {
+            n += 1;
+            const id = `perm-${n}`;
+            await harness.seed(order("delivered", id));
+            for (const event of run) {
+              await harness.store.recordDispute(id, { status: event.status, disputeId: `dp_${event.dispute}_${n}` });
+            }
+            expect([run.map((event) => `${event.status} ${event.dispute}`).join(", "), (await harness.money(id)).disputeStatus])
+              .toEqual([run.map((event) => `${event.status} ${event.dispute}`).join(", "), expected]);
+          }
+        }
+        expect(n).toBe(96);
+      });
+
       it("takes Stripe's refunded flag alone as a full refund", async () => {
         await harness.seed(order("failed"));
         await harness.store.recordRefund("ord-1", { amountRefundedCents: 3000, chargeAmountCents: 4000, refundedInFull: true });

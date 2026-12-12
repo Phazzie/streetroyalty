@@ -109,10 +109,13 @@ export interface OrderStore {
    * refunded in full, an order not yet with the printer never goes to print.
    */
   recordRefund(id: string, refund: ChargeRefund): Promise<void>;
-  /** Open only starts a new dispute; won and lost close the one it is about. */
+  /**
+   * One row per dispute: open starts it, won or lost closes it, lost is final, and a late open
+   * changes nothing. The order reads lost if any dispute is lost, else open if any is open, else won.
+   */
   recordDispute(
     id: string,
-    dispute: { status: DisputeStatus; disputeId?: string; /** The dispute's own created time, ms. */ createdAt?: number },
+    dispute: { status: DisputeStatus; disputeId: string; /** The dispute's own created time, ms. */ createdAt?: number },
   ): Promise<void>;
 }
 
@@ -217,7 +220,8 @@ export function decidePaymentFulfillment(
     return { ok: true, action: "ignored", reason: "already_fulfilled" };
   }
   // claimForPrint enforces the same rule atomically; this read only answers without a retry loop.
-  if (order.stopped) return { ok: false, reason: "stopped" };
+  // Refunded in part or disputed before its payment reached the site: held for a human.
+  if (order.stopped) return { ok: false, reason: order.paymentStatus === "unpaid" ? "refunded_before_paid" : "stopped" };
   if (!order.providerOrderId) return { ok: false, reason: "missing_provider_order" };
   if (!canTransition(order.status, "submitted")) return { ok: false, reason: "illegal_transition" };
   return { ok: true, action: "confirmed" };
@@ -300,6 +304,8 @@ const HOLD_REASONS: Record<string, string> = {
     "Stripe captured an amount that does not match this order. The print was not submitted. Refund the charge in Stripe.",
   canceled:
     "Payment arrived for an order that was already canceled. Nothing was printed. Refund the charge in Stripe.",
+  refunded_before_paid:
+    "Refunded in part or disputed before its payment reached the site, so nothing was printed. Check it in Stripe and refund the rest, then mark it handled.",
 };
 
 /**
@@ -490,7 +496,7 @@ async function applyChargeEvent(args: StripeEventArgs, event: StripeEvent) {
     return { ok: true, orderId: order.id, action: "refund" };
   }
   const status = disputeOutcome(event);
-  if (!status) return { ignored: true, orderId: order.id };
+  if (!status || !event.objectId) return { ignored: true, orderId: order.id };
   await args.store.recordDispute(order.id, { status, disputeId: event.objectId, createdAt: event.disputeCreatedAt });
   return { ok: true, orderId: order.id, action: `dispute_${status}` };
 }

@@ -396,6 +396,33 @@ describe("a stopped order never prints", () => {
   });
 });
 
+describe("a partial refund before the payment arrives", () => {
+  it("keeps the payment, holds the order on the shop board with a note, and prints nothing", async () => {
+    await seedUser("boss", "boss@example.com");
+    process.env.STUDIO_ADMIN_EMAILS = "boss@example.com";
+    const { orderId } = await started();
+    await send(refund("evt_r", 1000, { orderId }));
+
+    expect((await send(paidEvent(orderId))).body).toEqual({
+      ok: false,
+      reason: "refunded_before_paid",
+    });
+
+    const row = await order(orderId);
+    expect(row).toMatchObject({
+      status: "needs_review",
+      payment_status: "paid",
+      refunded_cents: 1000,
+      shop_handled_at: null,
+    });
+    expect(String(row?.failure_reason)).toMatch(
+      /Refunded in part or disputed before its payment reached the site/,
+    );
+    expect(printful.confirms).toEqual([]);
+    expect((await listShopOrders("boss")).stuck.map((stuck) => stuck.id)).toEqual([orderId]);
+  });
+});
+
 describe("disputes", () => {
   const dispute = (id: string, type: string, status: string, livemode = true) =>
     stripeDisputeEvent({ id, type, status, disputeId: "dp_1", paymentIntentId: "pi_1", livemode });

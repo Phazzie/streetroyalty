@@ -22,7 +22,12 @@ function setup(status: OrderStatus = "awaiting_payment", paymentsMode: PaymentsM
     providerOrderId: "pf-1",
   };
   const store = memoryStore([order]);
-  store.money.set("ord-1", { refundedCents: 0, handled: false, sessionId: "cs_1" });
+  store.money.set("ord-1", {
+    refundedCents: 0,
+    handled: false,
+    sessionId: "cs_1",
+    disputes: new Map(),
+  });
   const printer = fakePrinter();
   const canceled: string[] = [];
   printer.cancelOrder = async (id: string) => {
@@ -317,7 +322,41 @@ describe("a stopped order never prints", () => {
         livemode: false,
       }),
     );
-    expect(money()?.disputedAt).toBe(1_765_000_000_000);
+    expect(money()?.disputes.get("dp_1")?.createdAt).toBe(1_765_000_000_000);
+  });
+});
+
+describe("a partial refund before the payment arrives", () => {
+  it("records the payment and holds the order for a human, printing nothing", async () => {
+    const { send, store, printer } = setup();
+    await send(
+      stripeChargeEvent({
+        id: "evt_r",
+        orderId: "ord-1",
+        paymentIntentId: "pi_1",
+        amountCents: TOTAL,
+        amountRefundedCents: 1000,
+        livemode: false,
+      }),
+    );
+    const paid = stripeSessionEvent({
+      id: "evt_p",
+      type: "checkout.session.completed",
+      sessionId: "cs_1",
+      orderId: "ord-1",
+      paymentStatus: "paid",
+      amountCents: TOTAL,
+      paymentIntentId: "pi_1",
+      livemode: false,
+    });
+    expect((await send(paid)).body).toEqual({ ok: false, reason: "refunded_before_paid" });
+    expect(store.orders.get("ord-1")).toMatchObject({
+      status: "needs_review",
+      paymentStatus: "paid",
+    });
+    expect(printer.asked).toEqual([]);
+    expect(store.events).toContain("evt_p");
+    expect(store.events).not.toContain("cart:ord-1");
   });
 });
 
