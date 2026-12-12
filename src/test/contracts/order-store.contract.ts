@@ -21,6 +21,8 @@ export type StoreHarness = {
     handled: boolean;
     disputeStatus: string | null;
   }>;
+  /** Whether Printful's hold is on now, with Printful's words and the approval sheet link. */
+  hold(id: string): Promise<{ held: boolean; reason: string | null; link: string | null }>;
 };
 
 export const STATUSES: OrderStatus[] = [
@@ -431,6 +433,98 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         await harness.store.markSubmitted("ord-1", "pending");
         expect(await statusOf()).toBe("submitted");
         expect(await harness.money("ord-1")).toMatchObject({ refundedCents: 4000, handled: false });
+      });
+    });
+
+    describe("Printful holds", () => {
+      const T1 = "2026-12-01T10:00:00.000Z";
+      const T2 = "2026-12-02T10:00:00.000Z";
+      const T3 = "2026-12-03T10:00:00.000Z";
+      const held = async (id = "ord-1") => (await harness.hold(id)).held;
+
+      it("holds a paid order with Printful's words and the sheet, and a repeat changes nothing", async () => {
+        await harness.seed(order("submitted"));
+        const sheet = "https://www.printful.com/dashboard/approval/1";
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Approve the stitch file", link: sheet });
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Approve the stitch file", link: sheet });
+        expect(await harness.hold("ord-1")).toEqual({ held: true, reason: "Approve the stitch file", link: sheet });
+        // The order's own status never moves for a hold.
+        expect(await statusOf()).toBe("submitted");
+      });
+
+      it("never holds an unpaid order", async () => {
+        await harness.seed(order("awaiting_payment"));
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Billing" });
+        expect(await harness.hold("ord-1")).toEqual({ held: false, reason: null, link: null });
+      });
+
+      it("lets go on a later release, and a later hold puts it back with the new words", async () => {
+        await harness.seed(order("submitted"));
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Address", link: "https://www.printful.com/a" });
+        await harness.store.clearHold("ord-1", T2);
+        expect(await held()).toBe(false);
+        await harness.store.clearHold("ord-1", T2);
+        expect(await held()).toBe(false);
+        await harness.store.applyHold("ord-1", { at: T3, reason: "Billing" });
+        expect(await harness.hold("ord-1")).toEqual({ held: true, reason: "Billing", link: null });
+      });
+
+      it("keeps a release that arrives before its hold", async () => {
+        await harness.seed(order("submitted"));
+        await harness.store.clearHold("ord-1", T2);
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Address" });
+        expect(await held()).toBe(false);
+      });
+
+      it("never lets an older release end a newer hold", async () => {
+        await harness.seed(order("submitted"));
+        await harness.store.applyHold("ord-1", { at: T2, reason: "Address" });
+        await harness.store.clearHold("ord-1", T1);
+        expect(await held()).toBe(true);
+      });
+
+      it("never lets an older hold reopen a newer release, or replace a newer hold's words", async () => {
+        await harness.seed(order("submitted"));
+        await harness.store.applyHold("ord-1", { at: T1, reason: "First" });
+        await harness.store.clearHold("ord-1", T3);
+        await harness.store.applyHold("ord-1", { at: T2, reason: "Late" });
+        expect(await held()).toBe(false);
+
+        await harness.seed(order("submitted", "ord-2"));
+        await harness.store.applyHold("ord-2", { at: T3, reason: "Newest" });
+        await harness.store.applyHold("ord-2", { at: T2, reason: "Older" });
+        expect(await harness.hold("ord-2")).toMatchObject({ held: true, reason: "Newest" });
+      });
+
+      it("settles on the same answer whatever order a hold and its release arrive in", async () => {
+        const runs = [
+          ["hold:1", "clear:2"],
+          ["clear:2", "hold:1"],
+          ["hold:2", "clear:1"],
+          ["clear:1", "hold:2"],
+          ["hold:1", "clear:2", "hold:3"],
+          ["hold:3", "clear:2", "hold:1"],
+          ["clear:2", "hold:3", "hold:1"],
+        ];
+        const times = [T1, T2, T3];
+        for (const [index, run] of runs.entries()) {
+          const id = `run-${index}`;
+          await harness.seed(order("submitted", id));
+          let lastHold = 0;
+          let lastClear = 0;
+          for (const step of run) {
+            const [kind, n] = step.split(":") as ["hold" | "clear", string];
+            const at = times[Number(n) - 1] as string;
+            if (kind === "hold") {
+              lastHold = Math.max(lastHold, Number(n));
+              await harness.store.applyHold(id, { at, reason: step });
+            } else {
+              lastClear = Math.max(lastClear, Number(n));
+              await harness.store.clearHold(id, at);
+            }
+          }
+          expect([run.join(", "), await held(id)]).toEqual([run.join(", "), lastHold > lastClear]);
+        }
       });
     });
 

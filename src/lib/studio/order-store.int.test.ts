@@ -35,5 +35,13 @@ orderStoreContract("SQL", async () => {
         disputeStatus: row?.dispute_status ?? null,
       };
     },
+    async hold(id) {
+      const [row] = await sql<{ held: boolean; hold_reason: string | null; hold_link: string | null }>`
+        select coalesce(held_at > hold_cleared_at or (held_at is not null and hold_cleared_at is null), false) as held,
+          hold_reason, hold_link
+        from orders where id = ${id}
+      `;
+      return { held: row?.held === true, reason: row?.hold_reason ?? null, link: row?.hold_link ?? null };
+    },
   };
 });

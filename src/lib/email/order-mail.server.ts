@@ -130,10 +130,30 @@ type AlertRow = Row & {
   provider_status: string | null;
 };
 
+/** Sends one alert to everyone who hears about stuck orders. True when at least one got it. */
+async function tellShop(
+  orderId: string,
+  rendered: ReturnType<typeof shopAlertEmail>,
+  send: typeof sendEmail,
+  env: NodeJS.ProcessEnv,
+): Promise<{ last: SendResult; delivered: boolean }> {
+  let last: SendResult = { sent: false, reason: "no_recipient" };
+  let delivered = false;
+  for (const to of shopAlertRecipients(env)) {
+    last = await send({ to, ...rendered });
+    delivered ||= last.sent;
+    if (!last.sent && last.reason !== "not_configured") {
+      console.warn(`[email] shop alert for ${orderId} did not send: ${last.reason}`);
+    }
+  }
+  return { last, delivered };
+}
+
 /**
- * Emails the shop once when a paid order fails to print or is held for a refund.
- * Marked first, in one statement, so two webhooks arriving together send one alert;
- * the mark is taken back if nobody received it, so a later event tries again.
+ * Emails the shop once when a paid order fails to print, is held for a refund, or is canceled
+ * by Printful before it was refunded in full. Marked first, in one statement, so two webhooks
+ * arriving together send one alert; the mark is taken back if nobody received it, so a later
+ * event tries again. A cancel has its own mark, so an earlier failure email never hides it.
  * Never throws: an alert that cannot go out still leaves the order on the shop orders page.
  */
 export async function sendShopAlert(
@@ -143,10 +163,17 @@ export async function sendShopAlert(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<SendResult | { sent: false; reason: string }> {
   try {
+    // Every expression reads the row as it was, so status picks which mark this sets.
     const rows = await sql<AlertRow>`
-      update orders set shop_alerted_at = now()
-      where id = ${orderId} and shop_alerted_at is null and payment_status = 'paid'
-        and status in ('failed', 'needs_review')
+      update orders set
+        shop_alerted_at = case when status = 'canceled' then shop_alerted_at else now() end,
+        cancel_alerted_at = case when status = 'canceled' then now() else cancel_alerted_at end
+      where id = ${orderId} and payment_status = 'paid' and (
+        (status in ('failed', 'needs_review') and shop_alerted_at is null)
+        or (status = 'canceled' and cancel_alerted_at is null and shop_handled_at is null
+          and lower(coalesce(provider_status, '')) not in ('', 'draft')
+          and refunded_cents < total_cents + tax_cents)
+      )
       returning id, status, failure_reason, provider_status, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
         tracking_url, tracking_number
     `;
@@ -159,27 +186,62 @@ export async function sendShopAlert(
       ...mail,
       buyerEmail: mail.to,
       status:
-        row.status === "needs_review"
-          ? "needs_review"
+        row.status === "needs_review" || row.status === "canceled"
+          ? row.status
           : sentToPrinter(row.provider_status)
             ? "printer"
             : "failed",
       reason: row.failure_reason ?? "",
     });
-    let last: SendResult = { sent: false, reason: "no_recipient" };
-    let delivered = false;
-    for (const to of shopAlertRecipients(env)) {
-      last = await send({ to, ...rendered });
-      delivered ||= last.sent;
-      if (!last.sent && last.reason !== "not_configured") {
-        console.warn(`[email] shop alert for ${orderId} did not send: ${last.reason}`);
-      }
-    }
+    const { last, delivered } = await tellShop(orderId, rendered, send, env);
     // Nobody got it, so the next change to this order tries again. The board shows it meanwhile.
-    if (!delivered) await sql`update orders set shop_alerted_at = null where id = ${orderId}`;
+    if (!delivered) {
+      if (row.status === "canceled") await sql`update orders set cancel_alerted_at = null where id = ${orderId}`;
+      else await sql`update orders set shop_alerted_at = null where id = ${orderId}`;
+    }
     return last;
   } catch (error) {
     console.warn(`[email] shop alert for ${orderId} failed:`, error);
+    return { sent: false, reason: "error" };
+  }
+}
+
+/**
+ * Emails the shop once per hold when Printful holds a paid order, with Printful's words and
+ * the approval sheet. The same shape as sendShopAlert: marked first, the mark taken back when
+ * nobody received it, never throws. The board shows the hold whether or not mail goes out.
+ */
+export async function sendHoldAlert(
+  sql: Sql,
+  orderId: string,
+  send: typeof sendEmail = sendEmail,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<SendResult | { sent: false; reason: string }> {
+  try {
+    const rows = await sql<Row & { hold_reason: string | null; hold_link: string | null }>`
+      update orders set hold_alerted_at = now()
+      where id = ${orderId} and hold_alerted_at is null and payment_status = 'paid'
+        and held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)
+        and status not in ('canceled', 'shipped', 'delivered')
+      returning id, hold_reason, hold_link, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
+        tracking_url, tracking_number
+    `;
+    const row = rows[0];
+    if (!row) return { sent: false, reason: "not_due" };
+    const mail = readMail(row, false);
+    if (!mail) return { sent: false, reason: "unreadable" };
+    const rendered = shopAlertEmail({
+      ...mail,
+      buyerEmail: mail.to,
+      status: "held",
+      reason: row.hold_reason ?? "",
+      link: row.hold_link,
+    });
+    const { last, delivered } = await tellShop(orderId, rendered, send, env);
+    if (!delivered) await sql`update orders set hold_alerted_at = null where id = ${orderId}`;
+    return last;
+  } catch (error) {
+    console.warn(`[email] hold alert for ${orderId} failed:`, error);
     return { sent: false, reason: "error" };
   }
 }

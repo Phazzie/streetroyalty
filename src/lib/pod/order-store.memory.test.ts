@@ -24,5 +24,9 @@ orderStoreContract("in memory", async () => {
         disputeStatus: known?.disputeStatus ?? null,
       };
     },
+    async hold(id) {
+      const known = store.holds.get(id);
+      return { held: store.isHeld(id), reason: known?.reason ?? null, link: known?.link ?? null };
+    },
   };
 });

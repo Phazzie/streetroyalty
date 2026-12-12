@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { sendOrderMail, sendShopAlert } from "../email/order-mail.server.ts";
+import { sendHoldAlert, sendOrderMail, sendShopAlert } from "../email/order-mail.server.ts";
 import { dbSource, getSql, type Sql } from "../db.ts";
 import {
   CLAIMABLE,
@@ -35,6 +35,7 @@ import {
 import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
 import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
+import { heldNow } from "./shop-orders.ts";
 import { priceCart } from "./cart.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import {
@@ -385,6 +386,12 @@ function printerFailureNote(patch: { providerStatus?: string; failureReason?: st
     : `Printful reported it failed after it was sent (${patch.providerStatus ?? "no status"}).`;
 }
 
+/** Printful's reason for canceling, for the shop's ticket. Null keeps whatever note the order had. */
+function printerCancelNote(patch: { failureReason?: string }): string | null {
+  const said = patch.failureReason?.trim();
+  return said ? `Printful canceled it: ${said}`.slice(0, 500) : null;
+}
+
 /** The SQL order store. Exported so the store contract can run against it. */
 export function dbStore(sql: Sql): OrderStore {
   return {
@@ -483,6 +490,8 @@ export function dbStore(sql: Sql): OrderStore {
           failure_reason = case
             when ${next}::text = 'failed' and status <> 'failed' and status = any(string_to_array(${from}, ','))
               then ${printerFailureNote(patch)}::text
+            when ${next}::text = 'canceled' and status <> 'canceled' and status = any(string_to_array(${from}, ','))
+              then coalesce(${printerCancelNote(patch)}::text, failure_reason)
             else failure_reason
           end,
           tracking_number = coalesce(${patch.trackingNumber ?? null}, tracking_number),
@@ -621,6 +630,31 @@ export function dbStore(sql: Sql): OrderStore {
         where o.id = ${id}
       `;
     },
+    async applyHold(id, hold) {
+      // One statement, reading the row as it was. Leaves updated_at alone: it times the print claim.
+      const held = await sql<{ id: string }>`
+        update orders set
+          held_at = ${hold.at}::timestamptz,
+          hold_reason = ${hold.reason.slice(0, 500)},
+          hold_link = ${hold.link ?? null},
+          -- A new hold is emailed again; the same hold read twice is not.
+          hold_alerted_at = case
+            when held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at) then hold_alerted_at
+          end
+        where id = ${id} and payment_status = 'paid'
+          and (held_at is null or held_at < ${hold.at}::timestamptz)
+          and (hold_cleared_at is null or hold_cleared_at < ${hold.at}::timestamptz)
+        returning id
+      `;
+      if (held.length > 0) await sendHoldAlert(sql, id);
+    },
+    async clearHold(id, at) {
+      // Always the latest release seen, so one that arrives before its hold still ends it.
+      await sql`
+        update orders set hold_cleared_at = greatest(hold_cleared_at, ${at}::timestamptz)
+        where id = ${id}
+      `;
+    },
   };
 }
 
@@ -674,10 +708,11 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const sql = await getSql();
   const rows = await sql<Record<string, unknown>>`
     select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, tax_cents, shipping_method,
-      provider_order_id, provider_status, tracking_number, tracking_url, sandbox,
-      created_at::text as created_at, items_json, refunded_cents
+      tracking_number, tracking_url, sandbox, created_at::text as created_at, items_json, refunded_cents,
+      (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held
     from orders where user_id = ${userId} order by created_at desc limit 40
   `;
+  // Printful's words, its order number and its status word are the shop's, never the buyer's.
   return rows.map((row) => ({
     id: String(row.id),
     status: String(row.status),
@@ -689,8 +724,8 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     totalCents: Number(row.total_cents),
     refundedCents: Number(row.refunded_cents ?? 0),
     shippingMethod: String(row.shipping_method),
-    providerOrderId: row.provider_order_id ? String(row.provider_order_id) : null,
-    providerStatus: row.provider_status ? String(row.provider_status) : null,
+    onHold: heldNow(row.held, String(row.status)),
+    refundedInFull: Number(row.refunded_cents ?? 0) >= Number(row.total_cents) + Number(row.tax_cents ?? 0),
     trackingNumber: row.tracking_number ? String(row.tracking_number) : null,
     trackingUrl: row.tracking_url ? String(row.tracking_url) : null,
     sandbox: row.sandbox === true || row.sandbox === "t" || row.sandbox === "true",

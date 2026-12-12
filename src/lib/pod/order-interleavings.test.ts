@@ -135,7 +135,7 @@ function reachable(from: OrderStatus, notices: string[]): Set<OrderStatus> {
       return;
     }
     left.forEach((type, index) => {
-      const next = statusFromProviderEvent({ id: type, type });
+      const next = statusFromProviderEvent({ id: type, type, occurredAt: "2026-03-01T12:00:00.000Z" });
       const moved = next && canTransition(status, next) ? next : status;
       walk(moved, [...left.slice(0, index), ...left.slice(index + 1)]);
     });

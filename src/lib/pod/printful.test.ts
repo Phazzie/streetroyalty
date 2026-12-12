@@ -1597,3 +1597,26 @@ describe("stitched spots in live mode", () => {
     for (const word of ["layer_options", "placement_options", "thread_colors", "3d_puff", "unlimited_color"]) assert.equal(body.includes(word), false, word);
   });
 });
+
+describe("signing up for Printful's webhooks", () => {
+  it("asks for the hold events, order and parcel, and says which it asked for", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { secret_key: "abc123" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 });
+    const registration = await provider.registerWebhooks("https://shop.example/api/webhooks/printful");
+    const asked = (calls[0]?.body as { events: { type: string }[] }).events.map((event) => event.type);
+    for (const type of [
+      "order_put_hold",
+      "order_put_hold_approval",
+      "order_remove_hold",
+      "shipment_put_hold",
+      "shipment_put_hold_approval",
+      "shipment_remove_hold",
+      "order_failed",
+      "order_canceled",
+    ]) {
+      expect(asked).toContain(type);
+    }
+    expect(registration.events).toEqual(asked);
+    expect(calls[0]).toMatchObject({ method: "POST", url: expect.stringContaining("/v2/webhooks") });
+  });
+});

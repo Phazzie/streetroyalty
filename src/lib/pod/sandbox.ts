@@ -7,6 +7,7 @@ import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-produc
 import { shapeForGroup } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
+import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
 import type {
   CatalogPage,
   CatalogProduct,
@@ -512,13 +513,7 @@ export function createSandboxProvider(
     async registerWebhooks(url: string): Promise<WebhookRegistration> {
       return {
         url,
-        events: [
-          "order_updated",
-          "shipment_sent",
-          "shipment_delivered",
-          "order_failed",
-          "order_canceled",
-        ],
+        events: [...PRINTFUL_WEBHOOK_EVENTS],
         secretHex: undefined,
       };
     },

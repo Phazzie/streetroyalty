@@ -1,6 +1,7 @@
 import { PLATFORM } from "../brand/platform.ts";
 import { formatMoney } from "../pod/money.ts";
 import { COLOR, FONT } from "../tokens.ts";
+import { CANCELED_WORDS, HELD_WORDS } from "../studio/shop-orders.ts";
 
 /** What an order email needs to say. */
 export type OrderMail = {
@@ -132,10 +133,48 @@ export function shippedEmail(mail: OrderMail): Rendered {
 
 /** What the shop needs to hear when a paid order is stuck. */
 export type ShopAlert = OrderMail & {
-  /** "printer": Printful took the order, then reported it failed. It is fixed in Printful, not resent. */
-  status: "failed" | "printer" | "needs_review";
+  /**
+   * "printer": Printful took the order, then reported it failed. It is fixed in Printful, not resent.
+   * "held": Printful is holding it. "canceled": Printful canceled it after the buyer paid.
+   */
+  status: "failed" | "printer" | "needs_review" | "held" | "canceled";
   reason: string;
   buyerEmail: string;
+  /** Printful's approval sheet for a hold, already checked to be https on printful.com. */
+  link?: string | null;
+};
+
+const ALERT_WORDS: Record<ShopAlert["status"], { subject: string; heading: string; what: string; said: string }> = {
+  failed: {
+    subject: "did not print",
+    heading: "An order did not print.",
+    what: "The buyer paid, but the printer did not take the order. Nothing was printed. You can send it to print again from the shop orders page.",
+    said: "What went wrong",
+  },
+  printer: {
+    subject: "did not print",
+    heading: "An order did not print.",
+    what: "The buyer paid and Printful took the order, then reported it failed. Open it in the Printful dashboard to see why and fix or cancel it there, then mark it handled.",
+    said: "What went wrong",
+  },
+  needs_review: {
+    subject: "is on hold",
+    heading: "An order is on hold.",
+    what: "The buyer paid, but the amount did not match the order, so it was held and not printed. Refund it in Stripe, then mark it handled.",
+    said: "What went wrong",
+  },
+  held: {
+    subject: "is held at Printful",
+    heading: "Printful is holding an order.",
+    what: HELD_WORDS,
+    said: "Printful said",
+  },
+  canceled: {
+    subject: "was canceled at Printful",
+    heading: "Printful canceled a paid order.",
+    what: CANCELED_WORDS,
+    said: "Printful said",
+  },
 };
 
 /**
@@ -146,36 +185,25 @@ export function shopAlertEmail(alert: ShopAlert): Rendered {
   const items = itemLines(alert);
   const total = formatMoney(alert.totalCents, alert.currency);
   const boardUrl = alert.origin ? `${alert.origin}/shop-orders` : "";
-  const jammed = alert.status !== "needs_review";
-  const what = {
-    failed:
-      "The buyer paid, but the printer did not take the order. Nothing was printed. You can send it to print again from the shop orders page.",
-    printer:
-      "The buyer paid and Printful took the order, then reported it failed. Open it in the Printful dashboard to see why and fix or cancel it there, then mark it handled.",
-    needs_review:
-      "The buyer paid, but the amount did not match the order, so it was held and not printed. Refund it in Stripe, then mark it handled.",
-  }[alert.status];
+  const words = ALERT_WORDS[alert.status];
   const buyer = [alert.name.trim(), alert.buyerEmail].filter(Boolean).join(", ") || "No name given";
-  const lines = [
-    what,
-    "",
-    `Buyer: ${buyer}`,
-    ...items,
-    `Total: ${total}`,
-    "",
-    `What went wrong: ${alert.reason || "No note."}`,
-  ];
+  const said = `${words.said}: ${alert.reason || "No note."}`;
+  const sheet = alert.link ? [`Open the approval sheet: ${alert.link}`] : [];
+  const lines = [words.what, "", `Buyer: ${buyer}`, ...items, `Total: ${total}`, "", said, ...sheet];
   return {
-    subject: `${tag(alert)}Order ${shortId(alert.orderId)} ${jammed ? "did not print" : "is on hold"}`,
+    subject: `${tag(alert)}Order ${shortId(alert.orderId)} ${words.subject}`,
     text: [...lines, ...(boardUrl ? ["", `Shop orders: ${boardUrl}`] : [])].join("\n"),
     html: emailPage({
-      heading: jammed ? "An order did not print." : "An order is on hold.",
+      heading: words.heading,
       body: [
-        escapeHtml(what),
+        escapeHtml(words.what),
         `<strong>Buyer:</strong> ${escapeHtml(buyer)}`,
         items.map(escapeHtml).join("<br>"),
         `<strong>Total: ${escapeHtml(total)}</strong>`,
-        `<span style="color:${COLOR.quiet}">What went wrong: ${escapeHtml(alert.reason || "No note.")}</span>`,
+        `<span style="color:${COLOR.quiet}">${escapeHtml(said)}</span>`,
+        ...(alert.link
+          ? [`<a href="${escapeHtml(alert.link)}" style="color:${COLOR.paper};font-weight:700">Open the approval sheet</a>`]
+          : []),
       ],
       button: boardUrl ? { label: "Open shop orders", href: boardUrl } : undefined,
     }),

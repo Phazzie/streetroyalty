@@ -43,6 +43,29 @@ describe("email golden copies", () => {
           ).toMatchSnapshot();
         });
       }
+
+      it("shop alert, held at Printful with an approval sheet", () => {
+        expect(
+          shopAlertEmail({
+            ...mail(sandbox),
+            status: "held",
+            reason: "The stitch file needs your OK before it is made.",
+            buyerEmail: "dre@example.com",
+            link: "https://www.printful.com/dashboard/approval-sheets/77?x=1&y=2",
+          }),
+        ).toMatchSnapshot();
+      });
+
+      it("shop alert, canceled at Printful", () => {
+        expect(
+          shopAlertEmail({
+            ...mail(sandbox),
+            status: "canceled",
+            reason: "",
+            buyerEmail: "dre@example.com",
+          }),
+        ).toMatchSnapshot();
+      });
     });
   }
 
