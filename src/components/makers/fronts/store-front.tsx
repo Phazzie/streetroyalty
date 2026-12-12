@@ -41,6 +41,8 @@ export type StoreFrontProps = {
   ownerLink?: ReactNode;
   /** The report link, for visitors. */
   footer?: ReactNode;
+  /** "Load more", under the pieces, while the maker has more than are showing. */
+  more?: ReactNode;
   /** The editor's preview: no full-height hero, no entrance motion. */
   compact?: boolean;
 };

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { seedDesign, seedUser } from "../../test/seed.ts";
@@ -243,6 +243,55 @@ describe("a maker's page", () => {
       crownedByMe: true,
       maker: { handle: "ada", name: "ada" },
     });
+  });
+
+  it("comes 48 pieces to a page by default, fewer when asked, and carries on from a key", async () => {
+    await seedUser("ada", "a1@example.com");
+    await ensureProfile("ada");
+    const first = await seedDesign("ada", { title: "Many", published: true });
+    const sql = await getSql();
+    await sql`
+      insert into designs
+      select (jsonb_populate_record(
+        null::designs,
+        to_jsonb(d) || jsonb_build_object(
+          'id', d.id || '-' || n, 'slug', d.slug || '-' || n,
+          'updated_at', d.updated_at - (n * interval '1 second')
+        )
+      )).*
+      from designs d, generate_series(1, 49) n
+      where d.id = ${first.id}
+    `;
+    const page = await shopAt(null, "ada");
+    expect(page.maker.pieces).toBe(50);
+    expect(page.pieces).toHaveLength(48);
+    expect(page.more).toBe(true);
+    const four = await makerPage(null, "ada", { limit: 4 });
+    if ("moved" in four) throw new Error("moved");
+    expect(four.pieces).toHaveLength(4);
+    expect(four.pieces.map((piece) => piece.id)).toEqual(page.pieces.slice(0, 4).map((p) => p.id));
+    const rest = await makerPage(null, "ada", { after: page.next });
+    if ("moved" in rest) throw new Error("moved");
+    expect(rest.pieces).toHaveLength(2);
+    expect(rest.more).toBe(false);
+    const all = new Set([...page.pieces, ...rest.pieces].map((piece) => piece.id));
+    expect(all.size).toBe(50);
+  });
+
+  it("checks the label's stock for a label shop on its first page only", async () => {
+    const stock = await import("../label/stock.server.ts");
+    const spy = vi.spyOn(stock, "ensureLabelStock").mockResolvedValue(undefined as never);
+    const quiet = (page: Promise<unknown>) => page.catch(() => undefined);
+    try {
+      // With the stock check stubbed the shop has no profile yet; only the check counts here.
+      await quiet(makerPage(null, CHEY_MAKER.handle, { after: "0.1.abc" }));
+      await quiet(makerPage(null, CHEY_MAKER.handle, { offset: 48 }));
+      expect(spy).not.toHaveBeenCalled();
+      await quiet(makerPage(null, CHEY_MAKER.handle, { limit: 4 }));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("has a clear answer for a handle nobody has", async () => {

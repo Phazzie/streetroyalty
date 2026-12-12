@@ -46,7 +46,7 @@ describe("the label's launch pieces", () => {
     expect(first.made).toHaveLength(ALL_LAUNCH_PIECES.length);
     expect(await stockLabel()).toEqual({ made: [], failed: [] });
 
-    const rack = await rackList(null, "fresh");
+    const { pieces: rack } = await rackList(null, "fresh");
     expect(rack).toHaveLength(ALL_LAUNCH_PIECES.length);
     const handles = (titles: readonly LaunchPiece[]) =>
       new Set(rack.filter((piece) => titles.some((t) => t.title === piece.title)).map((piece) => piece.maker.handle));

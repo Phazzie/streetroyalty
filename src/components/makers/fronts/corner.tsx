@@ -17,6 +17,7 @@ export function CornerFront({
   onCrown,
   ownerLink,
   footer,
+  more,
 }: FrontViewProps) {
   const dressed = !isPlainLook(look);
   const card = (piece: RackPiece) => (
@@ -68,6 +69,7 @@ export function CornerFront({
             {rest.map(card)}
           </div>
         )}
+        {more}
       </section>
       {footer ? (
         <div className="mt-10 flex justify-end border-t border-line pt-3">{footer}</div>

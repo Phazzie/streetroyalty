@@ -11,6 +11,7 @@ import {
   normalizeHandle,
   NAME_MAX,
 } from "./handles.ts";
+import { isFirstPage, type PageAsk } from "./paging.ts";
 import { piecesFor } from "./rack.server.ts";
 import { storeKit, storeOwner } from "../brand/store-kit.ts";
 import { readStoreKit } from "../brand/store-kit.server.ts";
@@ -146,23 +147,30 @@ export async function myProfile(userId: string): Promise<MakerProfile> {
 
 export type MakerShop = {
   maker: MakerProfile;
+  /** One page of their pieces, newest first. */
   pieces: RackPiece[];
+  /** More pieces after this page: ask again with `after: next`. */
+  more: boolean;
+  next: string | null;
   look: StoreLook;
   face: StoreFace;
 };
 
 /**
- * A maker's shop window: who they are and what they have on the rack. A handle its maker
- * left, while it is still held for them, answers `{ moved }` with their handle today.
+ * A maker's shop window: who they are and a page of what they have on the rack (48 unless
+ * `limit` asks for fewer). A handle its maker left, while it is still held for them, answers
+ * `{ moved }` with their handle today.
  */
 export async function makerPage(
   viewerId: string | null,
   rawHandle: string,
+  page: PageAsk = {},
 ): Promise<MakerShop | { moved: string }> {
   const handle = normalizeHandle(rawHandle);
+  const first = isFirstPage(page);
   // The label's own shops are made on first visit, like the rack. Other makers don't wait on it.
   const { MAKERS } = await import("../label/launch.ts");
-  if (Object.values(MAKERS).some((maker) => maker.handle === handle)) {
+  if (first && Object.values(MAKERS).some((maker) => maker.handle === handle)) {
     const { ensureLabelStock } = await import("../label/stock.server.ts");
     await ensureLabelStock();
   }
@@ -173,17 +181,25 @@ export async function makerPage(
     if (moved) return { moved };
     throw new Error("No maker goes by that handle.");
   }
-  const pieces = await piecesFor({ viewerId, sort: "fresh", makerId: row.user_id });
+  const { pieces, more, next } = await piecesFor({
+    ...page,
+    viewerId,
+    sort: "fresh",
+    makerId: row.user_id,
+  });
   // One read for the look and the kit. With no store yet a house shop still wears its file
   // kit, and anyone else the default face and the plain look.
   const store =
     (await readStoreKit(row.user_id)) ??
     storeKit(null, storeOwner(row.user_id, row.display_name, row));
   const look = store.look;
+  // The window hangs pieces from this page only: the pages read the look from the first.
   const live = new Set(pieces.map((piece) => piece.id));
   return {
     maker: toProfile(row, viewerId),
     pieces,
+    more,
+    next,
     look: { ...look, lead: look.lead.filter((id) => live.has(id)) },
     face: storeFace(store.kit),
   };
