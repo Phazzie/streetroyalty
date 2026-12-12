@@ -16,6 +16,7 @@ import {
   resolveTemplateId,
 } from "./garment-bridge.ts";
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
+import { spotClashes } from "./print-spots.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { PublicError } from "../errors.ts";
 
@@ -266,6 +267,14 @@ export async function priceCart(userId: string) {
     // mode, and live once MIXED_LIVE flips. Never sold without the charge.
     if (mixed && product.mixedExtraWholesaleCents == null)
       throw new PublicError(`${row.title} is printed and stitched, and Printful doesn't make that here yet. Ask the maker to update the piece.`);
+    // Two saved spots Printful prints only one of, by the product's lists today (as the save
+    // and the design check read them), are never ordered. Live, until MIXED_LIVE flips, a
+    // mixed piece is refused above with its own reason first.
+    const [clash] = spotClashes(product, spots.map((spot) => spot.placement));
+    if (clash) {
+      const [earlier, later] = clash.map((key) => product.placements.find((item) => item.placement === key)?.title ?? key);
+      throw new PublicError(`${row.title}: Printful prints the ${earlier} or the ${later}, not both. Ask the maker to update the piece.`);
+    }
     // Printful stitches the piece, just not in this size (no embroidery price for it today).
     if (!stitchesIn(variant, stitched))
       throw new PublicError(`${row.title} can't be stitched in that size right now. Pick another size.`);

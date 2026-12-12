@@ -172,6 +172,23 @@ describe("a stitched piece", () => {
     ]);
   });
 
+  it("refuses at the cart a front and a left chest saved together, and still prices a front and a wrist", async () => {
+    const chest = await storePrintFile("ada", pngDataUrl(600, 600));
+    const design = await saveDesign("ada", hoodie("front", [{ placement: "embroidery_wrist_left", layers: word("W"), printFileId: chest }]));
+    await addToCart("ada", design.id, "hoodie-pullover-black-m");
+    expect((await priceCart("ada")).lines).toHaveLength(1);
+    // As if edited by hand: the save never lets the front and the left chest through.
+    const sql = await getSql();
+    const spots = JSON.stringify([
+      { placement: "front", technique: "dtg", layers: word("SR"), printFileId: chest },
+      { placement: "embroidery_chest_left", technique: "embroidery", layers: word("C"), printFileId: chest },
+    ]);
+    await sql`update designs set spots_json = ${spots} where id = ${design.id}`;
+    await expect(priceCart("ada")).rejects.toThrow(
+      "Quiet hoodie: Printful prints the Front or the Left chest (stitched), not both. Ask the maker to update the piece.",
+    );
+  });
+
   it("still refuses a sleeve beside a wrist", async () => {
     const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
     await expect(
