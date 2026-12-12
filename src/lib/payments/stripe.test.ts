@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
+  STRIPE_TIMEOUT_MS,
+  StripeError,
   TAX_CODES,
   checkoutSessionForPaymentIntent,
   createCheckoutSession,
@@ -284,7 +286,8 @@ describe("stripe page lifetime", () => {
     await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: down.fetchImpl }), /Stripe is down/);
     const offline = stripe(new TypeError("fetch failed"));
     await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: offline.fetchImpl }), /fetch failed/);
-    const unreadable = stripe({ status: 400, body: {} }, { status: 502, body: {} });
+    // The read is a GET, so a 5xx gets its one retry before giving up.
+    const unreadable = stripe({ status: 400, body: {} }, { status: 502, body: {} }, { status: 502, body: {} });
     await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: unreadable.fetchImpl }), /\(502\)/);
   });
 
@@ -358,5 +361,97 @@ describe("stripe page lifetime", () => {
     assert.equal(odd.disputeStatus, undefined);
     assert.equal(odd.objectId, undefined);
     assert.equal(parseStripeEvent(JSON.stringify({ id: "evt_y" })).objectId, undefined);
+  });
+});
+
+describe("calling Stripe", () => {
+  type Sent = { url: string; method: string; body: string; headers: Headers; signal?: AbortSignal | null };
+  type Answer = { status?: number; body?: unknown; raw?: string; headers?: Record<string, string> } | Error | "hang";
+
+  /** A fake Stripe that answers in turn; "hang" never answers until the call's own signal aborts it. */
+  function stripe(...answers: Answer[]) {
+    const calls: Sent[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        method: init?.method ?? "GET",
+        body: String(init?.body ?? ""),
+        headers: new Headers(init?.headers),
+        signal: init?.signal,
+      });
+      const next = answers.shift();
+      if (!next) throw new Error("no answer left");
+      if (next === "hang") {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        });
+      }
+      if (next instanceof Error) throw next;
+      return new Response(next.raw ?? JSON.stringify(next.body ?? {}), { status: next.status ?? 200, headers: next.headers });
+    };
+    return { calls, fetchImpl };
+  }
+
+  const fast = { secretKey: "sk_test", retryDelayMs: 0 };
+  const SESSION = { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" };
+  const input = {
+    orderId: "ord-9",
+    currency: "USD",
+    successUrl: "https://shop.example/orders",
+    cancelUrl: "https://shop.example/checkout",
+    lines: [{ name: "Night Tee", quantity: 1, unitAmountCents: 3200 }],
+  };
+
+  it("allows each call 20 seconds", () => {
+    expect(STRIPE_TIMEOUT_MS).toBe(20_000);
+  });
+
+  it("turns an HTML error page into a StripeError, never a parse error", async () => {
+    const { fetchImpl } = stripe({ status: 502, raw: "<html>Bad gateway</html>" });
+    const thrown = await createCheckoutSession(input, { ...fast, fetchImpl }).catch((error: unknown) => error);
+    expect(thrown).toBeInstanceOf(StripeError);
+    expect(thrown).toMatchObject({ status: 502, message: "Stripe returned a non-JSON response" });
+  });
+
+  it("stops when Stripe says not to retry, and never repeats an unkeyed POST", async () => {
+    const refused = stripe({ status: 500, headers: { "stripe-should-retry": "false" }, body: { error: { message: "no" } } });
+    await expect(retrieveCheckoutSession("cs_1", { ...fast, fetchImpl: refused.fetchImpl })).rejects.toMatchObject({ status: 500 });
+    expect(refused.calls).toHaveLength(1);
+    const unkeyed = stripe(new TypeError("fetch failed"));
+    await expect(expireCheckoutSession("cs_1", { ...fast, fetchImpl: unkeyed.fetchImpl })).rejects.toMatchObject({ status: 502 });
+    expect(unkeyed.calls).toHaveLength(1);
+  });
+
+  it("repeats a read after a 500 or a 429", async () => {
+    for (const status of [500, 429]) {
+      const { calls, fetchImpl } = stripe({ status, body: {} }, { body: { id: "cs_1", status: "open" } });
+      expect((await retrieveCheckoutSession("cs_1", { ...fast, fetchImpl })).status).toBe("open");
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it("gives up on a call that hangs, with a 504, and sends a time limit with every call", async () => {
+    const { calls, fetchImpl } = stripe("hang", "hang");
+    const started = Date.now();
+    await expect(stripeTaxActive({ ...fast, timeoutMs: 30, fetchImpl })).rejects.toMatchObject({
+      name: "StripeError",
+      status: 504,
+    });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(calls).toHaveLength(2);
+    expect(calls.every((call) => call.signal instanceof AbortSignal)).toBe(true);
+  });
+
+  it("keeps Stripe's error code, so tax trouble with an address can be told apart", async () => {
+    const { fetchImpl } = stripe({
+      status: 400,
+      body: { error: { type: "invalid_request_error", code: "customer_tax_location_invalid", message: "bad address" } },
+    });
+    await expect(
+      createCheckoutSession(
+        { ...input, taxShipTo: { name: "Ada", line1: "1 Main St", city: "Chicago", postalCode: "1", country: "US" } },
+        { ...fast, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "customer_tax_location_invalid", type: "invalid_request_error" });
   });
 });

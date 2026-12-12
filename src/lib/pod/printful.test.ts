@@ -1622,3 +1622,59 @@ describe("signing up for Printful's webhooks", () => {
     expect(calls[0]).toMatchObject({ method: "POST", url: expect.stringContaining("/v2/webhooks") });
   });
 });
+
+describe("printful read time limits", () => {
+  type Sent = { url: string; method: string; body?: unknown; signal?: AbortSignal | null };
+  type Answer = { status?: number; json?: unknown; headers?: Record<string, string> } | Error | "hang";
+
+  /** Printful answering by method and path, in turn; "hang" never answers until the call's signal aborts it. */
+  function printful(routes: Record<string, Answer[]>) {
+    const calls: Sent[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      calls.push({ url: url.pathname, method, body: init?.body ? JSON.parse(String(init.body)) : undefined, signal: init?.signal });
+      const next = routes[`${method} ${url.pathname}`]?.shift();
+      if (!next) throw new Error(`no answer left for ${method} ${url.pathname}`);
+      if (next === "hang") {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        });
+      }
+      if (next instanceof Error) throw next;
+      return new Response(JSON.stringify(next.json ?? {}), { status: next.status ?? 200, headers: next.headers });
+    };
+    const provider = createPrintfulProvider({ apiKey: "pk", fetchImpl, retryDelayMs: 0, timeoutMs: 30 });
+    const sent = (method: string, path: string) => calls.filter((call) => call.method === method && call.url === path);
+    return { provider, calls, sent };
+  }
+
+  const recipient = { name: "Ada", address1: "1 Main St", city: "Chicago", stateCode: "IL", countryCode: "US", zip: "60601", email: "a@example.com" };
+
+  it("gives up on a read that hangs with a 504 inside its limit, after one more try", async () => {
+    const { provider, calls } = printful({ "GET /v2/mockup-tasks": ["hang", "hang"] });
+    const started = Date.now();
+    await expect(provider.getMockup("t1")).rejects.toMatchObject({ name: "PodError", status: 504 });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(calls).toHaveLength(2);
+    expect(calls.every((call) => call.signal instanceof AbortSignal)).toBe(true);
+  });
+
+
+  it("repeats a read once after a 503, and never a write", async () => {
+    const read = printful({ "GET /v2/mockup-tasks": [{ status: 503 }, { json: { data: [{ id: "t1", status: "pending" }] } }] });
+    expect((await read.provider.getMockup("t1")).status).toBe("pending");
+    expect(read.calls).toHaveLength(2);
+    const quote = printful({ "POST /v2/shipping-rates": [{ status: 503 }] });
+    await expect(quote.provider.shippingRates({ recipient, items: [], currency: "USD" })).rejects.toMatchObject({ status: 503 });
+    expect(quote.calls).toHaveLength(1);
+  });
+
+  it("says 'Put art on a spot first.' to the designer in its own words", async () => {
+    const { provider } = printful({});
+    await expect(provider.createPhotoSet({ productId: "71", variantId: "4011", technique: "dtg", spots: [] })).rejects.toMatchObject({
+      name: "PublicError",
+      message: "Put art on a spot first.",
+    });
+  });
+});

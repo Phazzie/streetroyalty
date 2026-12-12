@@ -85,30 +85,129 @@ export function taxCodeFor(productType: string | undefined): string {
 
 type FetchLike = typeof fetch;
 
+/** What Stripe said when a call failed: its own message, HTTP status, and `error.code` / `error.type`. */
+export class StripeError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly type?: string;
+  constructor(message: string, status: number, code?: string, type?: string) {
+    super(message);
+    this.name = "StripeError";
+    this.status = status;
+    this.code = code;
+    this.type = type;
+  }
+}
+
+/** How long one Stripe call may take before it counts as failed. */
+export const STRIPE_TIMEOUT_MS = 20_000;
+
+type StripeOptions = {
+  secretKey: string;
+  fetchImpl?: FetchLike;
+  /** One read's time limit. Tests pass a small one. */
+  timeoutMs?: number;
+  /** Pause before the one retry. Tests pass 0. */
+  retryDelayMs?: number;
+};
+
+type StripeCall = {
+  method?: "GET" | "POST";
+  /** A form body. */
+  form?: URLSearchParams | string;
+  idempotencyKey?: string;
+  /** Names the call in the message when Stripe gives none, as in "Stripe customer failed (500)". */
+  failed: string;
+};
+
+type StripeErrorBody = { error?: { message?: unknown; code?: unknown; type?: unknown } };
+
+function aborted(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
+function wait(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+/**
+ * Every call to Stripe: a safely read body, and for a read a time limit and at most one retry,
+ * on a network error, a timeout, a 429 or a 5xx. Never once Stripe says `Stripe-Should-Retry: false`.
+ */
+async function stripeRequest<T>(path: string, call: StripeCall, options: StripeOptions): Promise<T> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const method = call.method ?? (call.form === undefined ? "GET" : "POST");
+  const headers: Record<string, string> = { Authorization: `Bearer ${options.secretKey}` };
+  if (call.form !== undefined) headers["Content-Type"] = "application/x-www-form-urlencoded";
+  if (call.idempotencyKey) headers["Idempotency-Key"] = call.idempotencyKey;
+  const body = call.form === undefined ? undefined : String(call.form);
+  const repeatable = method === "GET";
+  const timeoutMs = options.timeoutMs ?? STRIPE_TIMEOUT_MS;
+  for (let attempt = 0; ; attempt += 1) {
+    let failure: StripeError;
+    let retry: boolean;
+    try {
+      const response = await fetchImpl(`https://api.stripe.com${path}`, {
+        method,
+        headers,
+        body,
+        signal: repeatable ? AbortSignal.timeout(timeoutMs) : undefined,
+      });
+      const raw = await response.text();
+      let json: unknown = {};
+      let parsed = true;
+      if (raw) {
+        try {
+          json = JSON.parse(raw);
+        } catch {
+          parsed = false;
+        }
+      }
+      const should = response.headers.get("stripe-should-retry");
+      if (response.ok && parsed) return (json ?? {}) as T;
+      const said = (json as StripeErrorBody | null)?.error;
+      failure = parsed
+        ? new StripeError(
+            (typeof said?.message === "string" && said.message) || `Stripe ${call.failed} (${response.status})`,
+            response.status,
+            typeof said?.code === "string" ? said.code : undefined,
+            typeof said?.type === "string" ? said.type : undefined,
+          )
+        : new StripeError("Stripe returned a non-JSON response", response.status);
+      retry =
+        should === "false"
+          ? false
+          : should === "true" || response.status === 429 || response.status >= 500;
+    } catch (error) {
+      failure = aborted(error)
+        ? new StripeError("Stripe did not answer in time", 504)
+        : new StripeError(`Stripe request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
+      retry = true;
+    }
+    if (!retry || !repeatable || attempt >= 1) throw failure;
+    await wait(options.retryDelayMs ?? 500);
+  }
+}
+
 /**
  * True once Stripe Tax is set up on the account (origin address saved, so its
  * status is "active"). Checkout asks for tax only then, because a session that
  * asks for it earlier is refused and nobody could pay.
  */
-export async function stripeTaxActive(options: {
-  secretKey: string;
-  fetchImpl?: FetchLike;
-}): Promise<boolean> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl("https://api.stripe.com/v1/tax/settings", {
-    headers: { Authorization: `Bearer ${options.secretKey}` },
-  });
-  const json = (await response.json()) as { status?: string; error?: { message?: string } };
-  if (!response.ok) {
-    throw new Error(json.error?.message || `Stripe tax settings lookup failed (${response.status})`);
-  }
+export async function stripeTaxActive(options: StripeOptions): Promise<boolean> {
+  const json = await stripeRequest<{ status?: string }>(
+    "/v1/tax/settings",
+    { failed: "tax settings lookup failed" },
+    options,
+  );
   return json.status === "active";
 }
 
 /** A Stripe customer that carries the shipping address, so Stripe Tax uses where the order goes. */
 async function createTaxCustomer(
   input: { orderId: string; email?: string; shipTo: TaxAddress },
-  options: { secretKey: string; fetchImpl: FetchLike },
+  options: StripeOptions,
 ): Promise<string> {
   const body = new URLSearchParams();
   const { shipTo } = input;
@@ -123,20 +222,13 @@ async function createTaxCustomer(
   if (shipTo.state) body.set("shipping[address][state]", shipTo.state);
   body.set("shipping[address][postal_code]", shipTo.postalCode);
   body.set("shipping[address][country]", shipTo.country);
-  const response = await options.fetchImpl("https://api.stripe.com/v1/customers", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${options.secretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      // A retried checkout for the same order reuses the same customer.
-      "Idempotency-Key": `tax-customer-${input.orderId}`,
-    },
-    body: body.toString(),
-  });
-  const json = (await response.json()) as { id?: string; error?: { message?: string } };
-  if (!response.ok || !json.id) {
-    throw new Error(json.error?.message || `Stripe customer failed (${response.status})`);
-  }
+  const json = await stripeRequest<{ id?: string }>(
+    "/v1/customers",
+    // A retried checkout for the same order reuses the same customer.
+    { form: body, idempotencyKey: `tax-customer-${input.orderId}`, failed: "customer failed" },
+    options,
+  );
+  if (!json.id) throw new StripeError("Stripe customer failed (no id)", 502);
   return json.id;
 }
 
@@ -151,7 +243,7 @@ function taxCentsOf(totalDetails: unknown): number | undefined {
  */
 export async function createCheckoutSession(
   input: CreateCheckoutInput,
-  options: { secretKey: string; fetchImpl?: FetchLike; now?: number },
+  options: StripeOptions & { now?: number },
 ): Promise<StripeSession> {
   const body = new URLSearchParams();
   const expiresAt = Math.floor(((options.now ?? Date.now()) + CHECKOUT_PAGE_MS) / 1000);
@@ -165,13 +257,12 @@ export async function createCheckoutSession(
   body.set("metadata[order_id]", input.orderId);
   // Copied onto the charge, so a refund or dispute can be traced back to the order.
   body.set("payment_intent_data[metadata][order_id]", input.orderId);
-  const fetchImpl = options.fetchImpl ?? fetch;
   const taxed = Boolean(input.taxShipTo);
   if (input.taxShipTo) {
     // Stripe refuses customer_email next to a customer; the customer carries the email.
     const customer = await createTaxCustomer(
       { orderId: input.orderId, email: input.customerEmail, shipTo: input.taxShipTo },
-      { secretKey: options.secretKey, fetchImpl },
+      options,
     );
     body.set("customer", customer);
     body.set("automatic_tax[enabled]", "true");
@@ -194,18 +285,12 @@ export async function createCheckoutSession(
   });
   // Stripe substitutes this token only when the braces are left unencoded.
   const encoded = body.toString().replaceAll("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
-  const response = await fetchImpl("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${options.secretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: encoded,
-  });
-  const json = (await response.json()) as { id?: string; url?: string; error?: { message?: string } };
-  if (!response.ok || !json.id || !json.url) {
-    throw new Error(json.error?.message || `Stripe checkout failed (${response.status})`);
-  }
+  const json = await stripeRequest<{ id?: string; url?: string }>(
+    "/v1/checkout/sessions",
+    { form: encoded, failed: "checkout failed" },
+    options,
+  );
+  if (!json.id || !json.url) throw new StripeError("Stripe checkout failed (no session)", 502);
   return { id: json.id, url: json.url, expiresAt: expiresAt * 1000 };
 }
 
@@ -223,7 +308,7 @@ function sessionStatus(value: unknown): SessionStatus | undefined {
 
 export async function retrieveCheckoutSession(
   sessionId: string,
-  options: { secretKey: string; fetchImpl?: FetchLike },
+  options: StripeOptions,
 ): Promise<{
   id: string;
   paid: boolean;
@@ -233,11 +318,7 @@ export async function retrieveCheckoutSession(
   paymentIntentId?: string;
   status?: SessionStatus;
 }> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
-    headers: { Authorization: `Bearer ${options.secretKey}` },
-  });
-  const json = (await response.json()) as {
+  const json = await stripeRequest<{
     id?: string;
     payment_status?: string;
     amount_total?: number;
@@ -246,11 +327,8 @@ export async function retrieveCheckoutSession(
     metadata?: { order_id?: string };
     payment_intent?: unknown;
     status?: unknown;
-    error?: { message?: string };
-  };
-  if (!response.ok || !json.id) {
-    throw new Error(json.error?.message || `Stripe session lookup failed (${response.status})`);
-  }
+  }>(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { failed: "session lookup failed" }, options);
+  if (!json.id) throw new StripeError("Stripe session lookup failed (no id)", 502);
   return {
     id: json.id,
     paid: json.payment_status === "paid",
@@ -278,25 +356,28 @@ function stripeMode(id: string): "live" | "test" | undefined {
  */
 export async function expireCheckoutSession(
   sessionId: string,
-  options: { secretKey: string; fetchImpl?: FetchLike },
+  options: StripeOptions,
 ): Promise<SessionStatus> {
   const keyMode = stripeMode(options.secretKey);
   const sessionMode = stripeMode(sessionId);
   if (keyMode && sessionMode && keyMode !== sessionMode) return "expired";
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
-  const headers = { Authorization: `Bearer ${options.secretKey}` };
-  const refuse = async (response: Response, what: string) => {
-    const json = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-    return new Error(json.error?.message || `Stripe could not ${what} (${response.status})`);
-  };
-  const expired = await fetchImpl(`${url}/expire`, { method: "POST", headers });
-  if (expired.ok || expired.status === 404) return "expired";
-  if (expired.status >= 500) throw await refuse(expired, "close the checkout");
-  const read = await fetchImpl(url, { headers });
-  if (read.status === 404) return "expired";
-  if (!read.ok) throw await refuse(read, "read the checkout");
-  const status = sessionStatus(((await read.json()) as { status?: unknown }).status);
+  const path = `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
+  try {
+    await stripeRequest(`${path}/expire`, { method: "POST", failed: "could not close the checkout" }, options);
+    return "expired";
+  } catch (error) {
+    if (!(error instanceof StripeError)) throw error;
+    if (error.status === 404) return "expired";
+    if (error.status >= 500) throw error;
+  }
+  let read: { status?: unknown };
+  try {
+    read = await stripeRequest<{ status?: unknown }>(path, { failed: "could not read the checkout" }, options);
+  } catch (error) {
+    if (error instanceof StripeError && error.status === 404) return "expired";
+    throw error;
+  }
+  const status = sessionStatus(read.status);
   if (!status) throw new Error("Stripe did not say whether the checkout is still open.");
   return status;
 }
@@ -304,20 +385,12 @@ export async function expireCheckoutSession(
 /** The order behind a payment, from the checkout session that made it. For orders older than payment_intent_id. */
 export async function checkoutSessionForPaymentIntent(
   paymentIntentId: string,
-  options: { secretKey: string; fetchImpl?: FetchLike },
+  options: StripeOptions,
 ): Promise<string | undefined> {
-  const fetchImpl = options.fetchImpl ?? fetch;
   const query = new URLSearchParams({ payment_intent: paymentIntentId, limit: "1" });
-  const response = await fetchImpl(`https://api.stripe.com/v1/checkout/sessions?${query}`, {
-    headers: { Authorization: `Bearer ${options.secretKey}` },
-  });
-  const json = (await response.json()) as {
+  const json = await stripeRequest<{
     data?: Array<{ metadata?: { order_id?: unknown }; client_reference_id?: unknown }>;
-    error?: { message?: string };
-  };
-  if (!response.ok) {
-    throw new Error(json.error?.message || `Stripe session search failed (${response.status})`);
-  }
+  }>(`/v1/checkout/sessions?${query}`, { failed: "session search failed" }, options);
   const session = json.data?.[0];
   return text(session?.metadata?.order_id) ?? text(session?.client_reference_id);
 }

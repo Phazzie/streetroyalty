@@ -4,6 +4,7 @@ import { isStitched, STITCHED } from "./embroidery.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents, printfulPriceCents } from "./money.ts";
 import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
+import { PublicError } from "../errors.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogPlacement, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
 type FetchLike = typeof fetch;
@@ -23,6 +24,10 @@ export type PrintfulClientOptions = {
   catalog?: readonly string[];
   /** Synced Printful pieces beyond the house blanks, read from the shop's own copy of the catalog. */
   pieces?: PiecesSource;
+  /** A read's time limit, in ms (15 s). */
+  timeoutMs?: number;
+  /** Pause before repeating a read after a 5xx, network error or timeout, plus up to half again. Tests pass 0. */
+  retryDelayMs?: number;
 };
 
 /** The products the studio sells on Printful. */
@@ -146,6 +151,8 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   const fetchImpl = options.fetchImpl ?? fetch;
   const markup = options.markup ?? 2.2;
   const poll = options.mockupPoll ?? DEFAULT_POLL;
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const retryDelayMs = options.retryDelayMs ?? 750;
 
   async function request(path: string, init?: { method?: string; body?: unknown }): Promise<Envelope> {
     const headers: Record<string, string> = {
@@ -159,42 +166,61 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       body = JSON.stringify(init.body);
     }
     const method = init?.method ?? "GET";
+    const read = method === "GET";
     let response: Response;
+    let json: Envelope = {};
     // A read Printful asks to slow down is tried twice more, honouring Retry-After, within 3s
     // in all: a product page fires a burst of reads, and one 429 would leave it unbuyable.
-    for (let attempt = 0, waited = 0; ; attempt += 1) {
+    // A read that times out, can't connect or meets a 5xx is tried once more.
+    for (let attempt = 0, waited = 0, repeated = false; ; attempt += 1) {
+      let failure: PodError | null = null;
       try {
-        response = await fetchImpl(`${baseUrl}${path}`, { method, headers, body });
+        response = await fetchImpl(`${baseUrl}${path}`, {
+          method,
+          headers,
+          body,
+          signal: read ? AbortSignal.timeout(timeoutMs) : undefined,
+        });
       } catch (error) {
-        const message = error instanceof Error ? error.message : "network error";
-        throw new PodError(`Printful request failed: ${message}`, 502);
+        const name = (error as { name?: unknown } | null)?.name;
+        failure =
+          name === "TimeoutError" || name === "AbortError"
+            ? new PodError("Printful did not answer in time", 504)
+            : new PodError(`Printful request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
       }
-      const seconds = Number(response.headers.get("retry-after"));
-      const wait = Number.isFinite(seconds) && seconds >= 0 && response.headers.has("retry-after") ? seconds * 1000 : 1000;
-      if (response.status !== 429 || method !== "GET" || attempt >= 2 || waited + wait > 3000) break;
-      waited += wait;
-      await response.text().catch(() => "");
-      await sleep(wait);
-    }
-    const raw = await response.text();
-    let json: Envelope = {};
-    if (raw) {
-      try {
-        json = JSON.parse(raw) as Envelope;
-      } catch {
-        throw new PodError(`Printful returned a non-JSON response (${response.status})`, response.status);
+      if (!failure) {
+        const seconds = Number(response!.headers.get("retry-after"));
+        const wait = Number.isFinite(seconds) && seconds >= 0 && response!.headers.has("retry-after") ? seconds * 1000 : 1000;
+        if (response!.status === 429 && read && attempt < 2 && waited + wait <= 3000) {
+          waited += wait;
+          await response!.text().catch(() => "");
+          await sleep(wait);
+          continue;
+        }
+        const raw = await response!.text().catch(() => null);
+        json = {};
+        if (raw === null) failure = new PodError("Printful did not answer in time", 504);
+        else if (raw) {
+          try {
+            json = JSON.parse(raw) as Envelope;
+          } catch {
+            failure = new PodError(`Printful returned a non-JSON response (${response!.status})`, response!.status);
+          }
+        }
+        if (!failure && response!.status >= 500) failure = new PodError(errorText(json, response!.status), response!.status);
       }
+      if (!failure) break;
+      if (!read || repeated || attempt >= 2 || failure.status < 500) throw failure;
+      repeated = true;
+      await sleep(retryDelayMs * (1 + Math.random() * 0.5));
     }
-    if (!response.ok) {
-      const record = asRecord(json.error) ?? asRecord(json);
-      const message =
-        text(record?.message) ||
-        text(record?.reason) ||
-        text(record?.error) ||
-        `Printful error ${response.status}`;
-      throw new PodError(message, response.status);
-    }
+    if (!response!.ok) throw new PodError(errorText(json, response!.status), response!.status);
     return json;
+  }
+
+  function errorText(json: Envelope, status: number): string {
+    const record = asRecord(json.error) ?? asRecord(json);
+    return text(record?.message) || text(record?.reason) || text(record?.error) || `Printful error ${status}`;
   }
 
   function payloadOf(envelope: Envelope): unknown {
@@ -709,7 +735,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   return {
     id: "printful",
     async createPhotoSet(input) {
-      if (input.spots.length === 0) throw new PodError("Put art on a spot first.", 400);
+      if (input.spots.length === 0) throw new PublicError("Put art on a spot first.");
       const envelope = await request("/v2/mockup-tasks", {
         method: "POST",
         body: {

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { spentToday } from "../ai/budget.server.ts";
-import { RecraftRefusal, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
+import { createRecraftClient, RecraftRefusal, type Picture, type RecraftClient } from "../ai/recraft.server.ts";
 import { cleanUpPart, cleanUpPicture, lookAtPicture, pictureDailyCapMicroUsd, RECRAFT_PROVIDER } from "./cleanup.server.ts";
 import type { CleanStep } from "./cleanup-rules.ts";
 import { truncateAll } from "../../test/db.ts";
@@ -117,8 +117,25 @@ describe("the paid steps", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { client } = fakeRecraft({ failOn: "removeBackground" });
     const result = await cleanUpPicture("ada", { image: LOGO, steps: ["crispUpscale", "removeBackground"] }, { recraft: client });
-    expect(result).toEqual({ ok: false, kind: "failed", message: "The picture service said: busy" });
+    expect(result).toEqual({ ok: false, kind: "failed", message: "That picture could not be cleaned up. Try again in a minute." });
     expect(await spentToday(RECRAFT_PROVIDER)).toBe(4_000);
+  });
+
+  it("keeps Recraft's own words in the log and tells the designer in plain words", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const answer = (status: number, body: unknown) =>
+      createRecraftClient({ apiKey: "rk", fetch: (async () => Response.json(body, { status })) as typeof fetch });
+
+    const broken = await cleanUpPicture("ada", { image: LOGO, steps: ["vectorize"] }, { recraft: answer(500, { message: "internal model error" }) });
+    expect(broken).toEqual({ ok: false, kind: "failed", message: "That picture could not be cleaned up. Try again in a minute." });
+    expect(JSON.stringify(broken)).not.toContain("internal model error");
+    expect(String(logged.mock.calls.find(([where]) => where === "recraft")?.[1])).toContain("internal model error");
+
+    const busy = await cleanUpPicture("ada", { image: LOGO, steps: ["vectorize"] }, { recraft: answer(429, {}) });
+    expect(busy).toEqual({ ok: false, kind: "failed", message: "The picture service is busy. Try again in a minute." });
+
+    const refused = await cleanUpPicture("ada", { image: LOGO, steps: ["vectorize"] }, { recraft: answer(401, {}) });
+    expect(JSON.stringify(refused)).not.toContain("key");
   });
 
   it("keeps the charge for a step that may have been billed before it failed", async () => {
