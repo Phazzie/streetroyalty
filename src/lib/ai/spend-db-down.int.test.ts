@@ -45,6 +45,24 @@ describe("the AI caps with the database down", () => {
     expect(await remaining("text")).toBe(2);
   });
 
+  it("leaves the site's count alone in memory when this visitor has nothing counted", async () => {
+    process.env.AI_DAILY_TEXT = "1";
+    expect((await spend("text")).ok).toBe(true);
+    asVisitor("198.51.100.9");
+    await giveBack("text");
+    asVisitor("192.0.2.44");
+    expect(await spend("text")).toEqual({ ok: false, reason: "global" });
+  });
+
+  it("still gives back at most ten a day in memory", async () => {
+    process.env.AI_VISITOR_TEXT = "40";
+    for (let index = 0; index < 12; index += 1) {
+      await spend("text");
+      await giveBack("text");
+    }
+    expect(await remaining("text")).toBe(38);
+  });
+
   it("still stops the whole site at its cap", async () => {
     process.env.AI_DAILY_IMAGE = "2";
     for (const address of ["203.0.113.1", "203.0.113.2"]) {

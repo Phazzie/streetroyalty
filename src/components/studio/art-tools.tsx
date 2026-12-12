@@ -264,6 +264,10 @@ export function WornPreview({
   const [asking, setAsking] = useState(false);
   const [allowance, setAllowance] = useState<{ live: boolean; image: number; pictures?: boolean } | null>(null);
   const flight = useRef(createSingleFlight());
+  // The button row, to hand focus back to "See it worn" (the shared Button takes no ref).
+  const buttons = useRef<HTMLDivElement>(null);
+  const focusWear = () => buttons.current?.querySelector("button")?.focus();
+  const refocus = useRef(false);
   const ai = useAiPrompt();
 
   function loadAllowance() {
@@ -276,6 +280,13 @@ export function WornPreview({
     if (ai.pending || ai.signedOut) return;
     loadAllowance();
   }, [ai.pending, ai.signedOut]);
+
+  // After "Make it", focus goes back to the button once it can take it again.
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    focusWear();
+  }, [busy]);
 
   // A picture is paid for, so the button asks first. With no AI set up the server says so instead.
   function press() {
@@ -365,7 +376,7 @@ export function WornPreview({
           Sign in to see this piece worn. It uses the studio's daily allowance.
         </SignInCall>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div ref={buttons} className="flex flex-wrap gap-2">
         <Button
           variant={image ? "ghost" : "primary"}
           disabled={busy || !ready || ai.blocked}
@@ -381,17 +392,29 @@ export function WornPreview({
       </div>
       {asking && !ai.blocked ? (
         <div className="border-t-2 border-line pt-2">
-          <p className="text-sm">{askLine}</p>
+          <p className="text-sm" aria-live="polite">
+            {askLine}
+          </p>
           <div className="mt-2 flex gap-2">
             <button
               type="button"
               className="chip chip-on"
               disabled={busy || (picturesLeft !== null && picturesLeft <= 0)}
-              onClick={wear}
+              onClick={() => {
+                refocus.current = true;
+                wear();
+              }}
             >
               Make it
             </button>
-            <button type="button" className="chip" onClick={() => setAsking(false)}>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                setAsking(false);
+                focusWear();
+              }}
+            >
               Not now
             </button>
           </div>

@@ -42,6 +42,7 @@ function RackPage() {
   const [terms, setTerms] = useState<string[]>([]);
   const [source, setSource] = useState<"local" | "ai" | "">("");
   const flight = useRef(createSingleFlight());
+  const searchBox = useRef<HTMLInputElement>(null);
   const viewerId = user?.id ?? "";
 
   useEffect(() => {
@@ -74,8 +75,10 @@ function RackPage() {
     if (!query.trim() || rack.length === 0) return { shown: rack, matched: null };
     const byAi = source === "ai" && terms.length > 0 ? match(terms) : [];
     if (byAi.length > 0) return { shown: byAi, matched: "ai" as const };
+    // Nothing searchable typed yet ("h", "XL"): leave the rack as it is, with no line.
     const words = searchTerms(query);
-    const byWords = words.length > 0 ? match(words) : [];
+    if (words.length === 0) return { shown: rack, matched: null };
+    const byWords = match(words);
     if (byWords.length > 0) return { shown: byWords, matched: "words" as const };
     return { shown: rack, matched: "all" as const };
   }, [pieces, query, terms, source]);
@@ -128,6 +131,7 @@ function RackPage() {
         }}
       >
         <Input
+          ref={searchBox}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -217,6 +221,7 @@ function RackPage() {
               setQuery("");
               setTerms([]);
               setSource("");
+              searchBox.current?.focus();
             }}
           >
             Clear

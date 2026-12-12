@@ -162,12 +162,15 @@ describe("see it worn", () => {
     fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
     expect(await screen.findByText("It uses 1 of your 7 AI pictures left today.")).toBeTruthy();
     expect(mocks.generateLook).not.toHaveBeenCalled();
+    expect(screen.getByText("It uses 1 of your 7 AI pictures left today.").getAttribute("aria-live")).toBe("polite");
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     await waitFor(() => expect(mocks.generateLook).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/AI pictures left today/)).toBeNull();
     // The count is read again once the picture is back.
     await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    // Focus comes back to the button once the picture is done.
+    await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
   it("closes the question on Not now without a call", async () => {
@@ -176,6 +179,7 @@ describe("see it worn", () => {
     fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
     fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     expect(screen.queryByText(/AI pictures left today/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See it worn" }));
     expect(screen.queryByRole("button", { name: "Make it" })).toBeNull();
     expect(mocks.generateLook).not.toHaveBeenCalled();
   });

@@ -260,6 +260,14 @@ describe("an answer that was cut off", () => {
     });
   });
 
+  it("logs a refusal as a refusal, not a cut-off", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    claudeSays("", { input_tokens: 100, output_tokens: 5 }, "refusal");
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "x" }] })).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith("claude refused", { stop: "refusal", output: 5 });
+    expect(console.warn).not.toHaveBeenCalledWith("claude cut off", expect.anything());
+  });
+
   it("still answers when Claude stopped at a stop sequence", async () => {
     claudeSays("Done.", { input_tokens: 1000, output_tokens: 200 }, "stop_sequence");
     expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toEqual({
@@ -275,6 +283,15 @@ describe("an answer that was cut off", () => {
     expect(await completeText("name this shirt")).toBeNull();
     expect(await spentToday(GROK_PROVIDER)).toBe(grokCostMicroUsd(xaiChat("").usage));
     expect(console.warn).toHaveBeenCalledWith("xai chat", "cut off", { finish: "length" });
+  });
+
+  it("calls an empty Grok reply that finished empty, not cut off", async () => {
+    process.env.XAI_API_KEY = "xai-test-key";
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat("  "))));
+    expect(await completeText("name this shirt")).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith("xai chat", "grok empty", { finish: "stop" });
+    expect(console.warn).not.toHaveBeenCalledWith("xai chat", "cut off", expect.anything());
   });
 });
 
@@ -315,6 +332,17 @@ describe("one fallback, never a loop", () => {
     expect(result.thought?.by).toBe("grok");
     expect(seenTo("api.anthropic.com")).toHaveLength(1);
     expect(seenTo("api.x.ai")).toHaveLength(1);
+  });
+
+  it("says it was billed when Claude billed a cut-off reply, even though Grok refused", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    claudeSays('{"reply":"cut', undefined, "max_tokens");
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }], undefined, ok)).toEqual({
+      thought: null,
+      billed: true,
+    });
   });
 
   it("says nothing was billed when both refused the request", async () => {

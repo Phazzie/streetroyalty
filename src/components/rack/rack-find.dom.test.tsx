@@ -98,6 +98,7 @@ describe("Find on the rack", () => {
     expect(cards()).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect((screen.getByLabelText("Search the rack") as HTMLInputElement).value).toBe("");
+    expect(document.activeElement).toBe(screen.getByLabelText("Search the rack"));
     expect(screen.queryByText(/whole rack/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
     expect(cards()).toHaveLength(3);
@@ -112,6 +113,15 @@ describe("Find on the rack", () => {
     fireEvent.change(screen.getByLabelText("Search the rack"), { target: { value: "hat" } });
     expect(cards()).toEqual(["Lime cap"]);
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+
+  it("says nothing while what is typed is too short to search", () => {
+    for (const typed of ["h", "ho", "XL"]) {
+      fireEvent.change(screen.getByLabelText("Search the rack"), { target: { value: typed } });
+      expect(screen.queryByText(/Matched|whole rack/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+      expect(cards()).toHaveLength(3);
+    }
   });
 
   it("shows no line and no Clear when nothing is searched", () => {

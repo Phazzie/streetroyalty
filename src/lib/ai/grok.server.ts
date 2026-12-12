@@ -73,11 +73,9 @@ async function callGrok(body: GrokBody, timeoutMs: number, label: string, userId
       const choice = reply.choices?.[0];
       const content = choice?.message?.content?.trim() || null;
       // A reply that ran out of room is half an answer: billed, but not shown.
-      if (choice?.finish_reason === "length" || !content) {
-        console.warn(label, "cut off", { finish: choice?.finish_reason });
-      } else {
-        text = content;
-      }
+      if (choice?.finish_reason === "length") console.warn(label, "cut off", { finish: choice.finish_reason });
+      else if (!content) console.warn(label, "grok empty", { finish: choice?.finish_reason });
+      else text = content;
     }
   } catch (error) {
     console.error(label, error);

@@ -215,6 +215,16 @@ describe("giving a use back when nothing answered", () => {
     ]);
   });
 
+  it("leaves the site's count alone when this visitor has nothing counted", async () => {
+    await spend("text");
+    asVisitor("198.51.100.9");
+    await giveBack("text");
+    expect(await textRows()).toEqual([
+      { bucket: "g", count: 1 },
+      { bucket: "v", count: 1 },
+    ]);
+  });
+
   it("gives it back to the signed-in account, not the address", async () => {
     process.env.AI_VISITOR_TEXT = "3";
     await spend("text", "ada");
