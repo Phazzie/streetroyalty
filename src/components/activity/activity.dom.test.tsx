@@ -61,7 +61,7 @@ const CROWN: ActivityItem = {
   rollup: false,
   parts: [
     { text: "Bo", to: "maker", handle: "bo" },
-    { text: " crowned " },
+    { text: " cosigned " },
     { text: "Do Better Hoodie", to: "piece", slug: "do-better" },
     { text: "." },
   ],
@@ -123,7 +123,7 @@ describe("ActivityFeed", () => {
     render(<ActivityFeed />);
     const today = await screen.findByRole("list", { name: "Today" });
     expect(within(today).getByRole("listitem").textContent).toContain(
-      "Bo crowned Do Better Hoodie.",
+      "Bo cosigned Do Better Hoodie.",
     );
     const yesterday = screen.getByRole("list", { name: "Yesterday" });
     expect(within(yesterday).getByRole("listitem").textContent).toContain(
@@ -150,7 +150,7 @@ describe("ActivityFeed", () => {
   it("gives every row a spoken name for its mark, so the kind is not colour alone", async () => {
     api.myActivity.mockResolvedValue([CROWN, FOLLOW, BATTLE]);
     render(<ActivityFeed />);
-    await screen.findByText("Crown:");
+    await screen.findByText("Cosign:");
     expect(screen.getByText("New follower:")).toBeTruthy();
     expect(screen.getByText("Battles:")).toBeTruthy();
   });
@@ -261,10 +261,10 @@ describe("CrownedShelf", () => {
     expect(api.myShelf).not.toHaveBeenCalled();
   });
 
-  it("hangs each crowned piece in a region the keyboard can reach and slide", async () => {
+  it("hangs each cosigned piece in a region the keyboard can reach and slide", async () => {
     api.myShelf.mockResolvedValue(PIECES);
     render(<CrownedShelf />);
-    const rail = await screen.findByRole("region", { name: /Pieces you crowned, 2/ });
+    const rail = await screen.findByRole("region", { name: /Pieces you cosigned, 2/ });
     expect(rail.getAttribute("tabindex")).toBe("0");
     expect(within(rail).getAllByRole("listitem")).toHaveLength(2);
     expect(within(rail).getByRole("link", { name: "Loud Pack Hoodie" }).getAttribute("href")).toBe(
@@ -276,11 +276,11 @@ describe("CrownedShelf", () => {
     expect(within(rail).getByText("Dee")).toBeTruthy();
   });
 
-  it("points to the rack when nothing has been crowned", async () => {
+  it("points to the rack when nothing has been cosigned", async () => {
     api.myShelf.mockResolvedValue([]);
     render(<CrownedShelf />);
-    await waitFor(() => expect(screen.getByText(/No crowns given yet/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/No cosigns yet/)).toBeTruthy());
     expect(screen.getByRole("link", { name: "Go to the rack" }).getAttribute("href")).toBe("/rack");
-    expect(screen.queryByRole("region", { name: /Pieces you crowned/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Pieces you cosigned/ })).toBeNull();
   });
 });

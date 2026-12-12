@@ -109,7 +109,7 @@ function ProductPage() {
       ) : null}
       {piece ? (
         <>
-          <ScanStrip slug={piece.slug} />
+          <ScanStrip slug={piece.slug} handle={piece.maker.handle} />
           <div className="grid gap-6 md:grid-cols-2">
             <div className="min-w-0">
               {piece.mockupUrl ? (
@@ -127,6 +127,7 @@ function ProductPage() {
                   designId={piece.id}
                   crowns={piece.crowns}
                   crowned={piece.crownedByMe}
+                  handle={piece.maker.handle}
                   size="md"
                   className="items-start"
                   onChange={(next) =>
@@ -195,7 +196,7 @@ function ProductPage() {
               </div>
               {ai.showSignIn ? (
                 <div className="mt-4">
-                  <SignInCall>Sign in for a print note from the crown.</SignInCall>
+                  <SignInCall>Sign in for a print note from Claude.</SignInCall>
                 </div>
               ) : (
                 <Button
@@ -260,7 +261,9 @@ function ProductPage() {
                 </p>
               ) : null}
               {!user && !isPending ? (
-                <p className="mt-2 text-sm text-muted">You'll sign in first. The cart stays on your account.</p>
+                <p className="mt-2 text-sm text-muted">
+                  You'll sign in first. The cart stays on your account.
+                </p>
               ) : null}
               <div className="mt-4 grid gap-4 empty:hidden">
                 <RemixButton designId={piece.id} slug={piece.slug} />

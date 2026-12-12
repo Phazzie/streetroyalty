@@ -21,15 +21,6 @@ const MORE = [
   { to: "/me", label: "Your page" },
 ] as const;
 
-export function Crown({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 22" className={className} aria-hidden="true" fill="currentColor">
-      <path d="M2 18.5 5.4 5.2l5.2 6.3L16 1l5.4 10.5 5.2-6.3L30 18.5Z" />
-      <rect x="2" y="19.6" width="28" height="2.4" rx="0.5" />
-    </svg>
-  );
-}
-
 export function Wordmark({ className }: { className?: string }) {
   return (
     <Link

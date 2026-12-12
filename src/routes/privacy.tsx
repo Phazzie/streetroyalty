@@ -25,8 +25,8 @@ function PrivacyPage() {
             bought, and the tracking.
           </li>
           <li>
-            Your page on the rack, if you publish: your maker name, the pieces you put up, who
-            you follow and the crowns and votes you give.
+            Your page on the rack, if you publish: your maker name, the pieces you put up, who you
+            follow and the cosigns and votes you give.
           </li>
           <li>
             A daily count of the pictures you make, so everyone gets a fair allowance. When you're
@@ -37,17 +37,19 @@ function PrivacyPage() {
       <FineSection n={2} title="Who else sees it">
         <p>Only the companies that do part of the job, and only the part they need:</p>
         <ul>
-          <li>Printful gets your print file, the piece, and your shipping address, so they can print and ship it.</li>
+          <li>
+            Printful gets your print file, the piece, and your shipping address, so they can print
+            and ship it.
+          </li>
           <li>Stripe takes your card. We never see or keep your card number.</li>
           <li>
-            xAI makes the pictures when you ask the studio for art or try a piece on. What you
-            type or say, and any photo of you saved on this device, is sent to them to make that
-            picture.
+            xAI makes the pictures when you ask the studio for art or try a piece on. What you type
+            or say, and any photo of you saved on this device, is sent to them to make that picture.
           </li>
           <li>
-            Anthropic (Claude) answers the studio's design chat and writes names and blurbs for
-            your pieces. What you type to it, and a short description of the design on screen,
-            is sent to them for that answer. If Claude can't answer, xAI gets the same.
+            Anthropic (Claude) answers the studio's design chat and writes names and blurbs for your
+            pieces. What you type to it, and a short description of the design on screen, is sent to
+            them for that answer. If Claude can't answer, xAI gets the same.
           </li>
           <li>Your sign-in provider, like Google, if you sign in with one.</li>
           <li>Our host, Vercel, which runs the site and its database.</li>
@@ -56,9 +58,8 @@ function PrivacyPage() {
       </FineSection>
       <FineSection n={3} title="Cookies">
         <p>
-          One cookie keeps you signed in. The site also remembers small things in your own
-          browser, like a photo of you saved for trying pieces on. There are no ad or tracking
-          cookies.
+          One cookie keeps you signed in. The site also remembers small things in your own browser,
+          like a photo of you saved for trying pieces on. There are no ad or tracking cookies.
         </p>
       </FineSection>
       <FineSection n={4} title="What's public">
@@ -69,8 +70,9 @@ function PrivacyPage() {
       </FineSection>
       <FineSection n={5} title="Deleting it">
         <p>
-          To take a piece off the rack, or to have your account and everything in it deleted, <Link to="/contact">write to us</Link> from the email on your account. We keep
-          order records only as long as the law needs them for tax and accounting.
+          To take a piece off the rack, or to have your account and everything in it deleted,{" "}
+          <Link to="/contact">write to us</Link> from the email on your account. We keep order
+          records only as long as the law needs them for tax and accounting.
         </p>
       </FineSection>
     </HelpPage>

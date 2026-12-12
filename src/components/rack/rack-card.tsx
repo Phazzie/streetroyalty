@@ -5,7 +5,7 @@ import { MakerLine } from "@/components/rack/maker-line";
 import { formatMoney } from "@/lib/pod/money";
 import type { RackPiece } from "@/lib/social/types";
 
-/** One piece on the rack: the picture and price go to the piece, the maker goes to their page, the crown is a tap. */
+/** One piece on the rack: the picture and price go to the piece, the maker goes to their page, the cosign is a tap. */
 export function RackCard({
   piece,
   showMaker = true,
@@ -24,6 +24,7 @@ export function RackCard({
         designId={piece.id}
         crowns={piece.crowns}
         crowned={piece.crownedByMe}
+        handle={piece.maker.handle}
         onChange={onCrown}
         className="absolute top-3 right-3 z-10"
       />

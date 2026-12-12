@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getSql } from "../db.ts";
+import { CHEY_MAKER, LABEL_MAKER } from "../label/launch.ts";
+import { PLATFORM } from "../brand/platform.ts";
+import { ensureProfile } from "../social/makers.server.ts";
+import { saveLook } from "../stores/my-store.server.ts";
+import { COLOR } from "../tokens.ts";
+import { Route } from "@/routes/api/marks/$handle.ts";
+import { truncateAll } from "../../test/db.ts";
+import { pngDataUrl } from "../../test/png.ts";
+import { seedUser } from "../../test/seed.ts";
+import { markForHandle } from "./brand-mark.server.ts";
+
+/**
+ * The maker's mark behind /api/marks/<handle>, through the route handler itself, so the
+ * status codes and headers are the ones an <img> on the rack meets.
+ */
+
+// Lets a test make the database fail, to prove the route never answers with an error.
+const db = vi.hoisted(() => ({ down: false }));
+vi.mock("../db.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../db.ts")>();
+  return {
+    ...real,
+    getSql: () => (db.down ? Promise.reject(new Error("down")) : real.getSql()),
+  };
+});
+
+type Handler = (ctx: { request: Request; params: Record<string, string> }) => Promise<Response>;
+
+const get = (handle: string) => {
+  const handlers = (Route as unknown as { options: { server: { handlers: { GET: Handler } } } })
+    .options.server.handlers;
+  return handlers.GET({
+    request: new Request(`https://streetroyalty.test/api/marks/${handle}`),
+    params: { handle },
+  });
+};
+
+const CACHE = "public, max-age=300, s-maxage=300, stale-while-revalidate=86400";
+const CSP = "default-src 'none'; style-src 'unsafe-inline'";
+const LOGO = pngDataUrl(4, 4);
+
+async function named(userId: string, displayName: string) {
+  const profile = await ensureProfile(userId);
+  const sql = await getSql();
+  await sql`update profiles set display_name = ${displayName} where user_id = ${userId}`;
+  return profile.handle;
+}
+
+function expectCommon(response: Response) {
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(response.headers.get("cache-control")).toBe(CACHE);
+  expect([404, 500]).not.toContain(response.status);
+}
+
+function expectPlatform(response: Response) {
+  expectCommon(response);
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe(PLATFORM.mark);
+}
+
+afterEach(() => {
+  db.down = false;
+});
+
+beforeEach(async () => {
+  await truncateAll();
+  await seedUser("ada");
+  await seedUser("bo");
+});
+
+describe("GET /api/marks/$handle", () => {
+  it("hands out a designer's PNG logo as its own bytes", async () => {
+    const handle = await named("ada", "Moth Rust");
+    await saveLook("ada", { ground: "night", accent: "#ff5a6a", logo: LOGO });
+
+    const response = await get(handle);
+
+    expectCommon(response);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("content-security-policy")).toBe(CSP);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    expect(bytes.equals(Buffer.from(LOGO.split(",")[1] ?? "", "base64"))).toBe(true);
+  });
+
+  it("stitches a monogram for a store with no logo, in the store's accent", async () => {
+    const handle = await named("ada", "Moth Rust");
+    await saveLook("ada", { ground: "night", accent: "#ff5a6a" });
+
+    const response = await get(handle);
+
+    expectCommon(response);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/svg+xml");
+    expect(response.headers.get("content-security-policy")).toBe(CSP);
+    const svg = await response.text();
+    expect(svg).toContain(">MR</text>");
+    expect(svg).toContain('fill="#ff5a6a"');
+  });
+
+  it("stitches the display name on decoration red for a maker with no store yet", async () => {
+    const handle = await named("bo", "Bo Diddly");
+
+    const response = await get(handle);
+
+    expect(response.status).toBe(200);
+    const svg = await response.text();
+    expect(svg).toContain(">BD</text>");
+    expect(svg).toContain(`fill="${COLOR.accentDeco}"`);
+  });
+
+  it("sends Chey's handle to her eye without asking the database", async () => {
+    db.down = true;
+    const response = await get(CHEY_MAKER.handle);
+    expectCommon(response);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/chey/chy-eye.svg");
+  });
+
+  it("sends the label, strangers and junk to the site's mark", async () => {
+    for (const handle of [LABEL_MAKER.handle, "nobody_here", "..%2F", "../", "a".repeat(300), ""]) {
+      expectPlatform(await get(handle));
+    }
+  });
+
+  it("falls back to the site's mark when the logo is too big or not the picture it claims", async () => {
+    const big = `data:image/png;base64,${Buffer.alloc(150_001).toString("base64")}`;
+    const lying = `data:image/png;base64,${Buffer.from("GIF89a not a png").toString("base64")}`;
+    const { markResponse } = await import("./brand-mark.server.ts");
+    expectPlatform(markResponse(big));
+    expectPlatform(markResponse(lying));
+    expectPlatform(markResponse("data:image/svg+xml,%3Cscript%3E"));
+    expectPlatform(markResponse("https://evil.example/x.png"));
+  });
+
+  it("falls back to the site's mark when the database fails", async () => {
+    const handle = await named("ada", "Moth Rust");
+    db.down = true;
+    expectPlatform(await get(handle));
+  });
+});
+
+describe("markForHandle", () => {
+  it("normalizes the handle before it looks", async () => {
+    const handle = await named("ada", "Moth Rust");
+    expect(await markForHandle(`@${handle.toUpperCase()} `)).toMatch(/^data:image\/svg\+xml,/);
+  });
+});

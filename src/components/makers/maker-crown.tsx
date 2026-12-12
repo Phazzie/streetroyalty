@@ -1,8 +1,41 @@
-import { CROWN_INK, crownCut } from "@/components/makers/crown-cut";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { houseBrandByHandle } from "@/lib/brand/brand";
+import { LABEL_MAKER } from "@/lib/label/launch";
+import { markTile } from "@/lib/qr/brand-mark";
 
-/** The crown on its card. Decorative: the maker's name is always written beside it. */
+const CARD = "inline-grid shrink-0 place-items-center overflow-hidden border-2 border-ink";
+
+/** A mark that ships with the site, on its own card. */
+function ShippedMark({
+  href,
+  ground,
+  size,
+  className,
+}: {
+  href: string;
+  ground: string | null;
+  size: number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-mark="shipped"
+      className={cn(CARD, !ground && "bg-night", className)}
+      style={{ width: size, height: size, background: ground ?? undefined }}
+    >
+      <img src={href} alt="" width={size * 0.82} height={size * 0.55} />
+    </span>
+  );
+}
+
+/**
+ * A maker's mark on its card: a house brand's own mark, a designer's store logo, or the
+ * stitched monogram of their brand name until they upload one. Decorative: the maker's
+ * name is always written beside it. The label's own shop, and no handle at all, show the
+ * site's mark.
+ */
 export function MakerCrown({
   handle,
   size = 40,
@@ -12,46 +45,62 @@ export function MakerCrown({
   size?: number;
   className?: string;
 }) {
-  const house = houseBrandByHandle(handle);
+  const house = handle ? houseBrandByHandle(handle) : null;
   if (house) {
-    // A house brand wears its own mark, not a crown.
     return (
-      <span
-        aria-hidden="true"
-        className={cn("inline-grid shrink-0 place-items-center border-2 border-ink", className)}
-        style={{ width: size, height: size, background: house.markGround }}
-      >
-        <img src={house.mark} alt="" width={size * 0.82} height={size * 0.55} />
-      </span>
+      <ShippedMark href={house.mark} ground={house.markGround} size={size} className={className} />
     );
   }
-  const cut = crownCut(handle);
+  if (!handle || handle.trim().toLowerCase() === LABEL_MAKER.handle) {
+    const site = markTile(null);
+    return <ShippedMark href={site.href} ground={site.ground} size={size} className={className} />;
+  }
+  return <FetchedMark key={handle} handle={handle} size={size} className={className} />;
+}
+
+/** Everyone else's mark comes from /api/marks, which always answers with a picture. */
+function FetchedMark({
+  handle,
+  size,
+  className,
+}: {
+  handle: string;
+  size: number;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  // The picture goes in once the page is awake: one that failed before then would never
+  // fire onError, and would stay broken. The card holds the space until then.
+  const [awake, setAwake] = useState(false);
+  useEffect(() => setAwake(true), []);
+
+  if (failed) {
+    const site = markTile(null);
+    return <ShippedMark href={site.href} ground={site.ground} size={size} className={className} />;
+  }
+  // The border is 2px a side; the picture fills the rest. A logo sits on paper; the
+  // monogram covers the card.
+  const inner = Math.max(0, size - 4);
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-grid shrink-0 place-items-center border-2 border-ink", className)}
-      style={{
-        width: size,
-        height: size,
-        background: cut.card,
-        color: CROWN_INK,
-        transform: `rotate(${cut.tilt}deg)`,
-      }}
+      data-mark="maker"
+      className={cn(CARD, "bg-paper", className)}
+      style={{ width: size, height: size }}
     >
-      <svg viewBox="0 0 32 24" width={size * 0.74} height={size * 0.56} fill="currentColor">
-        <path d={cut.path} />
-        {cut.split ? (
-          <>
-            <rect x="2" y="19.6" width="13" height="2.4" />
-            <rect x="17" y="19.6" width="13" height="2.4" />
-          </>
-        ) : (
-          <rect x="2" y="19.6" width="28" height="2.4" />
-        )}
-        {cut.stones.map((stone) => (
-          <circle key={stone.x} cx={stone.x} cy={Math.max(1.6, stone.y - 0.4)} r="1.6" />
-        ))}
-      </svg>
+      {awake ? (
+        <img
+          src={`/api/marks/${encodeURIComponent(handle)}`}
+          alt=""
+          width={inner}
+          height={inner}
+          loading="lazy"
+          decoding="async"
+          className="block object-contain"
+          style={{ width: inner, height: inner }}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
     </span>
   );
 }

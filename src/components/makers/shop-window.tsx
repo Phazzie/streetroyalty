@@ -131,7 +131,7 @@ export function ShopWindow({
         <dl className="mt-6 grid grid-cols-3 gap-2 sm:max-w-md">
           <Count value={maker.pieces} label={maker.pieces === 1 ? "Piece" : "Pieces"} />
           <Count value={maker.followers} label={maker.followers === 1 ? "Follower" : "Followers"} />
-          <Count value={maker.crowns} label={maker.crowns === 1 ? "Crown" : "Crowns"} />
+          <Count value={maker.crowns} label={maker.crowns === 1 ? "Cosign" : "Cosigns"} />
         </dl>
       </div>
     </header>

@@ -19,7 +19,7 @@ Every rack piece page has a fitting room. **See it on you** makes one generated 
 - **Print it as** — any picture layer can be cut out, turned into one ink, or rebuilt as a halftone. **Original** undoes it. An uploaded PNG keeps its transparency.
 - **On a person** — **See it worn** shows the piece on you if you saved your face in a rack piece's fitting room, and on the house model if not. It is a generated picture, not a print proof.
 - **Rack search** (`/rack`) — type a product word, or **Find** to turn a vibe into catalog words.
-- **Crown** — on a rack piece, **Will this print?** gives placement advice. **Surprise me** opens a random piece on the rack. Both use Grok when `XAI_API_KEY` is set and a local answer when it is not.
+- **Claude** — on a rack piece, **Will this print?** gives placement advice, and **Find** on the rack turns a vibe into catalog words: Claude first, Grok when Claude can't answer, a local answer with no key. **Surprise me** opens a random piece on the rack. **Cosign** is the like; on a piece's page it wears the maker's mark.
 - **Gallery** — your saved pieces, grouped by collection.
 - **Rack** (`/rack`) — published customs, size picker, add to cart. The header bag icon opens `/cart`.
 - **Checkout** — shipping quote, then payment. The print order is created as a draft and confirmed only after payment.

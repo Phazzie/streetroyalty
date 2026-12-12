@@ -15,7 +15,7 @@ import {
 } from "@/lib/social/handles";
 import type { MakerProfile } from "@/lib/social/types";
 
-/** Edit your name, handle and bio. The crown redraws as you type the handle, because it is cut from it. */
+/** Edit your name, handle and bio, under the mark your pieces carry. */
 export function ProfileForm({
   profile,
   onSaved,
@@ -68,12 +68,12 @@ export function ProfileForm({
       }}
     >
       <div className="paper flex items-center gap-4 border-2 border-ink p-4">
-        <MakerCrown handle={handleCheck.ok ? typed : profile.handle} size={72} />
+        <MakerCrown handle={profile.handle} size={72} />
         <div className="min-w-0">
           <p className="display text-3xl break-words">{nameCheck.ok ? nameCheck.value : name}</p>
           <p className="font-display text-sm break-all">@{typed || profile.handle}</p>
           <p className="mt-1 text-sm text-muted">
-            Your crown is cut from your handle. Change the handle and the crown changes.
+            Your mark is your store's logo. Until you add one, your initials stand in.
           </p>
         </div>
       </div>

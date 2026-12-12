@@ -86,7 +86,7 @@ function MePage() {
             This is how other people see you: {profile.pieces}{" "}
             {profile.pieces === 1 ? "piece" : "pieces"} on the rack, {profile.followers}{" "}
             {profile.followers === 1 ? "follower" : "followers"}, {profile.crowns}{" "}
-            {profile.crowns === 1 ? "crown" : "crowns"}.
+            {profile.crowns === 1 ? "cosign" : "cosigns"}.
           </p>
           {profile.name === "Maker" && /^maker\d*$/.test(profile.handle) ? (
             <div className="mb-5">

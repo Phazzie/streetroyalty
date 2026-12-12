@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Crown } from "@/components/site/shell";
+import { MakerCrown } from "@/components/makers/maker-crown";
 import { familySummary, generationLabel, remixLineNote } from "@/components/remix/words";
 import { pieceFamily } from "@/lib/social/remix-api";
 
@@ -9,7 +9,7 @@ type Stop = Family["chain"][number];
 
 /**
  * The family tree is drawn like a transit map. The pink line is the bloodline: it starts
- * at the original and stops at every generation. The crown marks the piece on this page.
+ * at the original and stops at every generation. A stitched ring marks the piece on this page.
  * From there a second line carries on to the remixes made from it.
  */
 const CSS = `
@@ -55,6 +55,7 @@ const CSS = `
 }
 .sr-ft-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sr-ft-blank { display: grid; place-items: center; color: var(--color-subtle); }
+.sr-ft-stitch { width: 1.75rem; height: 1.75rem; border: 2px dashed var(--color-subtle); }
 .sr-ft-thumb[data-ghost="true"] {
   border-style: dashed; border-color: var(--color-subtle);
   background: repeating-linear-gradient(135deg, transparent 0 7px, var(--color-line) 7px 9px);
@@ -156,6 +157,24 @@ const CSS = `
 }
 `;
 
+/** The mark for "this piece": a ring of running stitches in decoration red. */
+function StitchRing({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={`text-accent-deco ${className ?? ""}`}
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeDasharray="1.5 4.26"
+    >
+      <circle cx="8" cy="8" r="5.5" />
+    </svg>
+  );
+}
+
 function step(index: number): CSSProperties {
   return { "--i": index } as CSSProperties;
 }
@@ -165,10 +184,15 @@ function Thumb({ stop }: { stop: Stop }) {
     return <span className="sr-ft-thumb" data-ghost="true" aria-hidden="true" />;
   }
   if (!stop.mockupUrl) {
-    // On the rack, but its picture is too heavy to send with a whole family. The crown stands in.
+    // On the rack, but its picture is too heavy to send with a whole family. The maker's
+    // mark stands in, or a plain stitched patch when the maker has no handle.
     return (
       <span className="sr-ft-thumb sr-ft-blank" aria-hidden="true">
-        <Crown className="h-3 w-auto" />
+        {stop.maker?.handle ? (
+          <MakerCrown handle={stop.maker.handle} size={28} />
+        ) : (
+          <span className="sr-ft-stitch" />
+        )}
       </span>
     );
   }
@@ -341,7 +365,7 @@ export function FamilyTreeView({ family }: { family: Family }) {
   if (generation <= 1 && remixes.length === 0 && family.descendants === 0) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted">
-        <Crown className="h-3 w-auto flex-none text-fg" />
+        <StitchRing className="h-4 w-4 flex-none" />
         <span>{summary}</span>
       </p>
     );
@@ -404,7 +428,7 @@ export function FamilyTreeView({ family }: { family: Family }) {
                 style={step(index)}
                 aria-hidden="true"
               >
-                {here ? <Crown className="h-3.5 w-auto" /> : null}
+                {here ? <StitchRing className="h-5 w-5" /> : null}
               </span>
               <Card stop={stop} kicker={kicker} here={here} index={index} />
             </li>
@@ -470,7 +494,7 @@ export function FamilyTreeView({ family }: { family: Family }) {
           Remix line
         </li>
         <li>
-          <Crown className="h-2.5 w-auto text-fg" />
+          <StitchRing className="h-3.5 w-3.5" />
           This piece
         </li>
         {ghosts ? (

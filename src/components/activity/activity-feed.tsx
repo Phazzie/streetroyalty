@@ -10,7 +10,7 @@ import {
 import { clock, groupByDay } from "./days";
 
 /**
- * What happened to your pieces: crowns, followers, remixes, battles and street scans.
+ * What happened to your pieces: cosigns, followers, remixes, battles and street scans.
  * It fetches for itself and draws nothing for someone who is signed out.
  *
  * The look is a seam. A stitched line runs down the page and every piece of news is
@@ -18,7 +18,7 @@ import { clock, groupByDay } from "./days";
  */
 
 const KINDS: { kind: ActivityKind; label: string; patch: string }[] = [
-  { kind: "crown", label: "Crowns", patch: "bg-warn" },
+  { kind: "crown", label: "Cosigns", patch: "bg-warn" },
   { kind: "follow", label: "Followers", patch: "bg-wine-red" },
   { kind: "remix", label: "Remixes", patch: "bg-steel" },
   { kind: "battle", label: "Battles", patch: "bg-flare" },
@@ -26,7 +26,7 @@ const KINDS: { kind: ActivityKind; label: string; patch: string }[] = [
 ];
 
 const KIND_NAME: Record<ActivityKind, string> = {
-  crown: "Crown",
+  crown: "Cosign",
   follow: "New follower",
   remix: "Remix",
   battle: "Battles",
@@ -151,10 +151,11 @@ function Mark({ kind }: { kind: ActivityKind }) {
     strokeLinecap: "square" as const,
   };
   if (kind === "crown") {
+    // A cosign: a ring of running stitches round a sewn dot.
     return (
-      <svg {...common} fill="#14081c" stroke="none">
-        <path d="M2.5 17.5 5 6.5l4 4.8L12 3l3 8.3 4-4.8 2.5 11Z" />
-        <rect x="2.5" y="18.8" width="19" height="2.2" />
+      <svg {...common} strokeLinecap="round" strokeDasharray="1 4.215">
+        <circle cx="12" cy="12" r="8.3" />
+        <circle cx="12" cy="12" r="2.6" fill="#14081c" stroke="none" />
       </svg>
     );
   }
