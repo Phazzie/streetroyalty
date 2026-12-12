@@ -26,6 +26,7 @@ describe("the missing-page view", () => {
     const shell = screen.getByTestId("site-shell");
     // The kicker is read, not decoration: 14px, above the eyebrow's 11.5px.
     expect(screen.getByText("404").className).toContain("text-sm");
+    expect(shell.textContent).toContain("Nothing here.");
     expect(screen.getByRole("heading", { level: 1, name: "Nothing here." })).toBeTruthy();
     expect(
       screen.getByText("That link doesn't go anywhere. The rack is a good place to start."),
