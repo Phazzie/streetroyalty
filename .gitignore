@@ -12,3 +12,6 @@ test-results/
 
 # Picture check output
 screenshots/visual-diff/
+
+# Agent worktrees
+.claude/worktrees/
