@@ -442,6 +442,9 @@ async function runCheckout(
       returning id
     `;
     if (published.length === 0) throw new PublicError(TRY_AGAIN_MESSAGE);
+    // The shopper may already have been told this start ran late while those writes ran: then it
+    // closes its own page and draft instead of leaving them open behind the timeout.
+    inTime();
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
     // Each step of the clean-up is logged, never swallowed, and none of them can replace the
@@ -476,7 +479,7 @@ async function runCheckout(
       const sql = await getSql();
       // A page left open here is closed by the next checkout, which looks for canceled orders' live pages.
       await sql`
-        update orders set status = 'canceled', updated_at = now(),
+        update orders set status = 'canceled', checkout_url = null, updated_at = now(),
           payment_expires_at = case when ${shut}::boolean then now() else payment_expires_at end
         where id = ${orderId} and user_id = ${userId}
       `;

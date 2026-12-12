@@ -300,6 +300,32 @@ describe("what the shopper reads when checkout fails", () => {
     });
     expect(seenTo("api.stripe.com").some((entry) => entry.url.endsWith("/cs_live_slow/expire"))).toBe(true);
   });
+  it("closes its own page and draft when the deadline passes while it publishes the page", async () => {
+    await cartWithTee();
+    server.use(
+      http.post(STRIPE, () => HttpResponse.json({ id: "cs_live_late", url: "https://checkout.stripe.com/c/pay/cs_live_late" })),
+      http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({ id: "cs_live_late", status: "expired" })),
+    );
+    const sql = await getSql();
+    // Publishing the page is the last write; make it outlast the deadline.
+    await sql.query(`create or replace function slow_publish() returns trigger as $$
+      begin perform pg_sleep(0.4); return new; end $$ language plpgsql`);
+    await sql.query(`create trigger slow_publish before update of checkout_url on orders
+      for each row when (new.checkout_url is not null) execute function slow_publish()`);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    try {
+      await expect(begin(200)).rejects.toMatchObject({ name: "PublicError", message: CHECKOUT_LATE_MESSAGE });
+      await vi.waitFor(async () => {
+        expect(await sql`select status, checkout_url from orders`).toEqual([{ status: "canceled", checkout_url: null }]);
+        expect([...printful.orders.values()][0]?.status).toBe("canceled");
+      });
+      expect(seenTo("api.stripe.com").some((entry) => entry.url.endsWith("/cs_live_late/expire"))).toBe(true);
+    } finally {
+      await sql.query("drop trigger if exists slow_publish on orders");
+      await sql.query("drop function if exists slow_publish()");
+    }
+  });
 });
 
 describe("one payable Stripe page per bag and per account", () => {
