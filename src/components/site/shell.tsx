@@ -259,10 +259,11 @@ function FooterColumn({
   return (
     <nav aria-label={title}>
       <p className="eyebrow text-subtle">{title}</p>
-      <ul className="mt-4 flex flex-col gap-2.5">
+      <ul className="mt-4 flex flex-col sm:gap-2.5">
         {links.map((link) => (
           <li key={link.to}>
-            <Link to={link.to} className="text-fg underline-offset-4 hover:underline">
+            {/* A full 44px row on a phone; the plain text link from sm up. */}
+            <Link to={link.to} className="flex min-h-11 items-center text-fg underline-offset-4 hover:underline sm:inline sm:min-h-0">
               {link.label}
             </Link>
           </li>

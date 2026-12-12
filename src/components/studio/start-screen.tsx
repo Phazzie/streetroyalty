@@ -437,7 +437,7 @@ export function StartScreen({
             value={lock}
             onChange={(event) => setLock(event.target.value)}
             aria-label="Which piece the looks go on"
-            className="h-10 min-w-0 max-w-56 border-2 border-ink bg-cream px-2 text-fg"
+            className="h-11 min-w-0 max-w-56 border-2 border-ink bg-cream px-2 text-fg sm:h-10"
           >
             <option value="">any piece</option>
             {shelves.map((shelf) => (
@@ -454,7 +454,7 @@ export function StartScreen({
         <button
           type="button"
           onClick={onSkip}
-          className="font-bold text-fg underline underline-offset-4"
+          className="font-bold text-fg underline underline-offset-4 max-sm:min-h-11"
         >
           Open the full studio →
         </button>

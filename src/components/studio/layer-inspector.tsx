@@ -126,7 +126,7 @@ export function Slider({
             const next = unit === "%" ? raw / 100 : raw;
             onChange(Math.min(max, Math.max(min, next)));
           }}
-          className="h-8 w-16 border-2 border-line bg-sunk px-1 text-right text-sm text-fg"
+          className="h-11 w-16 border-2 border-line bg-sunk px-1 text-right font-sans text-sm text-fg sm:h-8"
         />
       </div>
       <input
@@ -138,6 +138,7 @@ export function Slider({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
+        className="h-11 sm:h-auto"
       />
     </div>
   );
@@ -269,7 +270,7 @@ export function LayerInspector({
       {/* A locked layer stays put: placing, sizing and turning wait until it is unlocked. */}
       <div className={`flex flex-col gap-2 ${still ? "opacity-40" : ""}`}>
         <Label>Place it</Label>
-        <div className="grid grid-cols-7 gap-1" role="group" aria-label="Align">
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1" role="group" aria-label="Align">
           {ALIGN.map((item) => (
             <button
               key={item.kind}
@@ -310,7 +311,7 @@ export function LayerInspector({
         />
         <div className="flex flex-wrap gap-1.5">
           {[-15, 0, 15, 90].map((angle) => (
-            <button key={angle} type="button" className="chip" disabled={still} onClick={() => onPatch({ rotation: angle })}>
+            <button key={angle} type="button" className="chip max-sm:min-w-11" disabled={still} onClick={() => onPatch({ rotation: angle })}>
               {angle}°
             </button>
           ))}
