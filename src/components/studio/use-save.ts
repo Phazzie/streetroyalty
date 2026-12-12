@@ -292,6 +292,8 @@ export function useSave({
     onSave,
     onPublish,
     onCart,
+    /** The piece's id once saved, "" until then. */
+    savedId,
   };
 }
 

@@ -1,11 +1,13 @@
 import { BlankPicker } from "@/components/studio/blank-picker";
 import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
+import { AllColoursChip, useMyColours } from "@/components/studio/my-colours";
 import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/pod/money";
+import { garmentRow } from "@/lib/studio/my-colours";
 import { studioErrorText } from "@/lib/studio/notes";
 import { shelfCount } from "@/lib/studio/piece-filter";
 
@@ -45,6 +47,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
   const { product, variant, variantId, setVariantId, colors, sizes } = studio.blank;
   const { title, setTitle } = studio.keep;
   const { spots, spotExtra, spotWholesale } = studio;
+  // A brand that picked garment colours sees those first; the switch shows the rest.
+  const { garments, showAll } = useMyColours();
+  const row = garmentRow(colors, garments, showAll, variant?.color);
   return (
     <Panel title="Piece">
       <label className="mb-2 block text-sm text-muted" htmlFor="piece-title">
@@ -61,8 +66,8 @@ export function PiecePanel({ studio }: { studio: Studio }) {
         </p>
       ) : null}
       <p className="mt-4 text-sm text-muted">Colour{variant ? `: ${variant.color}` : ""}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {colors.map((item) => (
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Colour">
+        {row.colors.map((item) => (
           <button
             key={item.color}
             type="button"
@@ -79,7 +84,9 @@ export function PiecePanel({ studio }: { studio: Studio }) {
             style={{ background: item.colorHex }}
           />
         ))}
+        {row.chip ? <AllColoursChip /> : null}
       </div>
+      {row.none ? <p className="mt-2 text-sm text-muted">None of your colours come on this blank.</p> : null}
       <p className="mt-4 text-sm text-muted">Size</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {sizes.map((item) => (

@@ -1,6 +1,7 @@
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { DesignChat } from "@/components/studio/design-chat";
 import { LandedBar } from "@/components/studio/landed-bar";
+import { MyColoursProvider } from "@/components/studio/my-colours";
 import { LayersPanel } from "@/components/studio/studio-layers";
 import {
   BlanksPanel,
@@ -38,7 +39,7 @@ export function Editor({
   const { arm } = studio.design;
   const { chat } = studio;
 
-  return (
+  const panels = (
     <div
       className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)_22rem] lg:items-start"
       onPointerDownCapture={arm}
@@ -93,5 +94,11 @@ export function Editor({
         </div>
       </div>
     </div>
+  );
+  // The brand's colours reach every picker, with one All colours switch for the piece.
+  return (
+    <MyColoursProvider colours={studio.colours} designId={studio.keep.savedId}>
+      {panels}
+    </MyColoursProvider>
   );
 }

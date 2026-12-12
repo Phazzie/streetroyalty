@@ -1,11 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPrintfulProvider } from "@/lib/pod/printful";
 import { createSandboxProvider } from "@/lib/pod/sandbox";
 
 /** The studio against the real sandbox catalog and a mocked Printful catalog. */
-const harness = vi.hoisted(() => ({ mode: "sandbox" as "sandbox" | "live" }));
+const harness = vi.hoisted(() => ({
+  mode: "sandbox" as "sandbox" | "live",
+  // The designer's studio kit: none (signed out) unless a case sets one.
+  kit: null as null | { id: string; name: string; colours?: { inks: { name: string; hex: string }[]; garments: string[] } },
+}));
 
 const TRACKSUIT = [
   {
@@ -126,6 +130,10 @@ vi.mock("@/lib/studio/api", () => {
 });
 
 vi.mock("@/lib/studio/studio-kit-api", () => ({ myStudioKit: async () => ({ id: "", name: "" }) }));
+vi.mock("@/components/studio/use-studio-kit", () => ({
+  useStudioKit: () => harness.kit,
+  forgetStudioKits: () => undefined,
+}));
 
 import { Editor } from "./editor";
 
@@ -166,5 +174,39 @@ describe("a regular piece with art on every spot", () => {
     fireEvent.click(chip(/^Front, has art$/));
     expect(starter().length).toBeGreaterThan(0);
     expect(screen.queryAllByRole("button", { name: "NEW" })).toEqual([]);
+  });
+});
+
+describe("a brand's garment colours", () => {
+  beforeEach(() => {
+    harness.mode = "sandbox";
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    harness.kit = null;
+  });
+
+  const row = () => screen.getByRole("group", { name: "Colour" });
+  const colours = () => within(row()).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+  it("shows only the brand's colours and the one on the piece, with All colours one tap away", async () => {
+    harness.kit = { id: "", name: "", colours: { inks: [], garments: ["ivory", "white"] } };
+    render(<Editor designId="" />);
+    expect(await screen.findByRole("heading", { name: "Heavyweight Tee" })).toBeTruthy();
+    // A fresh piece opens on the blank's first colour, Black, which stays in reach.
+    expect(colours()).toEqual(["Black", "Ivory", "White", "All colours"]);
+    fireEvent.click(within(row()).getByRole("button", { name: "All colours" }));
+    expect(colours().slice(0, 2)).toEqual(["Ivory", "White"]);
+    expect(colours()).toContain("Pepper");
+    expect(colours().at(-1)).toBe("All colours");
+  });
+
+  it("shows every colour and says so when none of the brand's come on this blank", async () => {
+    harness.kit = { id: "", name: "", colours: { inks: [], garments: ["neon-green"] } };
+    render(<Editor designId="" />);
+    expect(await screen.findByRole("heading", { name: "Heavyweight Tee" })).toBeTruthy();
+    expect(colours()).toContain("Pepper");
+    expect(colours()).not.toContain("All colours");
+    expect(screen.getByText("None of your colours come on this blank.")).toBeTruthy();
   });
 });
