@@ -26,7 +26,7 @@ export type ClaudePrices = { input: number; cacheWrite: number; cacheRead: numbe
  * spend caps under-count real spend, and at most ten times it. A typo gives the list price.
  */
 export function listPriceSetting(name: string, listUsd: number): NumberSetting {
-  return { name, fallback: listUsd, low: listUsd, high: listUsd * 10 };
+  return { name, unit: "usd-per-mtok", fallback: listUsd, low: listUsd, high: listUsd * 10 };
 }
 
 /** Settings that raise the Claude prices, in dollars per million tokens. */

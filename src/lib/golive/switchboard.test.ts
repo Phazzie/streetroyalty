@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MONEY_SETTINGS } from "../made/money-settings.ts";
+import { FEE_SETTINGS, MONEY_SETTINGS } from "../made/money-settings.ts";
 import {
   MONEY_VARIABLES,
   SERVICES,
@@ -269,7 +269,7 @@ describe("switchboard", () => {
       "GROK_PRICE_CACHED_INPUT_USD_PER_MTOK",
       "GROK_PRICE_OUTPUT_USD_PER_MTOK",
     ]);
-    expect(defaults.money.every((item) => !item.set)).toBe(true);
+    expect(defaults.money.every((item) => item.status === "default")).toBe(true);
     expect(Object.fromEntries(defaults.money.map((item) => [item.name, item.value]))).toEqual({
       MONEY_CARD_FEE_PERCENT: 2.9,
       MONEY_CARD_FEE_FIXED_CENTS: 30,
@@ -288,9 +288,16 @@ describe("switchboard", () => {
       CLAUDE_PRICE_INPUT_USD_PER_MTOK: "1",
     });
     const read = (name: string) => tuned.money.find((item) => item.name === name);
-    expect(read("MONEY_CARD_FEE_PERCENT")).toEqual({ name: "MONEY_CARD_FEE_PERCENT", set: true, value: 3.5 });
-    expect(read("MONEY_CARD_FEE_FIXED_CENTS")).toMatchObject({ set: true, value: 30 });
-    expect(read("CLAUDE_PRICE_INPUT_USD_PER_MTOK")).toMatchObject({ set: true, value: 4 });
+    expect(read("MONEY_CARD_FEE_PERCENT")).toEqual({
+      name: "MONEY_CARD_FEE_PERCENT",
+      unit: "percent",
+      status: "used",
+      value: 3.5,
+    });
+    // A typo is not "your setting": the board says it could not be read and uses the default.
+    expect(read("MONEY_CARD_FEE_FIXED_CENTS")).toMatchObject({ status: "unreadable", value: 30 });
+    // Below the list price is held to it.
+    expect(read("CLAUDE_PRICE_INPUT_USD_PER_MTOK")).toMatchObject({ status: "held", value: 4 });
   });
 
 });
@@ -311,6 +318,14 @@ describe("the checklist", () => {
     const names = SERVICES.flatMap((item) => item.variables.map((variable) => variable.name));
     expect(new Set(names).size).toBe(names.length);
     for (const name of names) expect(name).toMatch(/^[A-Z][A-Z0-9_]+$/);
+  });
+
+  it("states each fee setting's own default and limit, from the reader's numbers", () => {
+    for (const setting of Object.values(FEE_SETTINGS)) {
+      const what = MONEY_VARIABLES.find((item) => item.name === setting.name)?.what ?? "";
+      expect(what).toContain(`${setting.fallback} when left out`);
+      expect(what).toContain(`at most ${setting.high}`);
+    }
   });
 
   it("explains every money setting the app reads, once each", () => {

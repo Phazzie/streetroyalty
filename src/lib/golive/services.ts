@@ -4,6 +4,7 @@
  * server imports, so the page can show it to anyone. It holds names and
  * instructions only. No setting's value is ever in here.
  */
+import { FEE_SETTINGS } from "../stores/pricing.ts";
 
 export type ServiceId =
   "admins" | "database" | "signin" | "payments" | "printing" | "pictures";
@@ -251,63 +252,55 @@ export type MoneyVariableSpec = {
   name: string;
   /** What it changes, for someone who has never seen one. */
   what: string;
-  unit: "percent" | "cents" | "usd-per-mtok";
 };
+
+const fee = FEE_SETTINGS;
 
 /**
  * Money numbers, all optional fine tuning. Left out, each one is today's number. Like the
- * daily caps, the board shows the number the site is using.
+ * daily caps, the board shows the number the site is using. The fee lines quote the same
+ * defaults and limits the server reads with.
  */
 export const MONEY_VARIABLES: MoneyVariableSpec[] = [
   {
-    name: "MONEY_CARD_FEE_PERCENT",
-    what: "The card fee's percent, counted in every price and split. 2.9 when left out, at most 10.",
-    unit: "percent",
+    name: fee.cardFeePercent.name,
+    what: `The card fee's percent, counted in every price and split. ${fee.cardFeePercent.fallback} when left out, at most ${fee.cardFeePercent.high}.`,
   },
   {
-    name: "MONEY_CARD_FEE_FIXED_CENTS",
-    what: "The card fee's fixed part, in cents. 30 when left out, at most 100.",
-    unit: "cents",
+    name: fee.cardFeeFixedCents.name,
+    what: `The card fee's fixed part, in cents. ${fee.cardFeeFixedCents.fallback} when left out, at most ${fee.cardFeeFixedCents.high}.`,
   },
   {
-    name: "MONEY_SHIPPING_ALLOWANCE_CENTS",
-    what: "The shipping a piece's lowest price allows the card fee on, in cents. 2500 when left out.",
-    unit: "cents",
+    name: fee.shippingAllowanceCents.name,
+    what: `The shipping a piece's lowest price allows the card fee on, in cents. ${fee.shippingAllowanceCents.fallback} when left out, at most ${fee.shippingAllowanceCents.high}.`,
   },
   {
     name: "CLAUDE_PRICE_INPUT_USD_PER_MTOK",
     what: "What Claude charges for input, in dollars per million tokens. Never below the list price.",
-    unit: "usd-per-mtok",
   },
   {
     name: "CLAUDE_PRICE_OUTPUT_USD_PER_MTOK",
     what: "What Claude charges for output and thinking, in dollars per million tokens.",
-    unit: "usd-per-mtok",
   },
   {
     name: "CLAUDE_PRICE_CACHE_WRITE_USD_PER_MTOK",
     what: "What Claude charges to write its cache, in dollars per million tokens.",
-    unit: "usd-per-mtok",
   },
   {
     name: "CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK",
     what: "What Claude charges to read its cache, in dollars per million tokens.",
-    unit: "usd-per-mtok",
   },
   {
     name: "GROK_PRICE_INPUT_USD_PER_MTOK",
     what: "What Grok charges for input, in dollars per million tokens. Never below the list price.",
-    unit: "usd-per-mtok",
   },
   {
     name: "GROK_PRICE_CACHED_INPUT_USD_PER_MTOK",
     what: "What Grok charges for input it has cached, in dollars per million tokens.",
-    unit: "usd-per-mtok",
   },
   {
     name: "GROK_PRICE_OUTPUT_USD_PER_MTOK",
     what: "What Grok charges for output and thinking, in dollars per million tokens.",
-    unit: "usd-per-mtok",
   },
 ];
 

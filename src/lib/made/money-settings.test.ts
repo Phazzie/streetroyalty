@@ -3,7 +3,14 @@ import { CLAUDE_PRICES, claudePrices, costMicroUsd, maxCostMicroUsd } from "../a
 import { GROK_PRICES, grokCostMicroUsd, grokPrices } from "../ai/grok-cost.ts";
 import { DEFAULT_FEES, floorCents, keepFor, pieceSplit, splitOrder } from "../stores/pricing.ts";
 import { splitRetail } from "./math.ts";
-import { MONEY_SETTINGS, readMoneyFees, readNumberSetting } from "./money-settings.ts";
+import {
+  FEE_SETTINGS,
+  inspectNumberSetting,
+  MONEY_SETTINGS,
+  readMoneyFees,
+  readMoneyReport,
+  readNumberSetting,
+} from "./money-settings.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -37,11 +44,37 @@ describe("card fee and shipping allowance settings", () => {
     );
   });
 
-  it("reads a percent sign or a dollar sign as typed", () => {
+  it("takes a percent sign only on the percent, and a dollar sign only on AI prices", () => {
+    expect(readMoneyFees({ MONEY_CARD_FEE_PERCENT: "2.9%" }).cardFeeBps).toBe(290);
     expect(readMoneyFees({ MONEY_CARD_FEE_PERCENT: "3.5%" }).cardFeeBps).toBe(350);
-    expect(readNumberSetting({ X: "$4.5" }, { name: "X", fallback: 1, low: 0, high: 10 })).toBe(
-      4.5,
+    expect(claudePrices({ CLAUDE_PRICE_INPUT_USD_PER_MTOK: "$4.5" }).input).toBe(4.5);
+    // "$0.30" in a cents setting is not 0 cents, and "$25" is not 25 cents: both are unreadable.
+    expect(readMoneyFees({ MONEY_CARD_FEE_FIXED_CENTS: "$0.30" }).cardFeeFixedCents).toBe(30);
+    expect(readMoneyFees({ MONEY_SHIPPING_ALLOWANCE_CENTS: "$25" }).shippingAllowanceCents).toBe(
+      2500,
     );
+    expect(readMoneyFees({ MONEY_CARD_FEE_FIXED_CENTS: "30%" }).cardFeeFixedCents).toBe(30);
+    expect(readMoneyFees({ MONEY_CARD_FEE_PERCENT: "$3" }).cardFeeBps).toBe(290);
+    expect(readMoneyFees({ MONEY_CARD_FEE_PERCENT: "3,5" }).cardFeeBps).toBe(290);
+    expect(claudePrices({ CLAUDE_PRICE_INPUT_USD_PER_MTOK: "6%" }).input).toBe(4);
+  });
+
+  it("says whether a setting was left out, used, unreadable or held to its range", () => {
+    const percent = FEE_SETTINGS.cardFeePercent;
+    expect(inspectNumberSetting({}, percent)).toEqual({ value: 2.9, status: "default" });
+    expect(inspectNumberSetting({ MONEY_CARD_FEE_PERCENT: "3.5" }, percent)).toEqual({
+      value: 3.5,
+      status: "used",
+    });
+    expect(inspectNumberSetting({ MONEY_CARD_FEE_PERCENT: "abc" }, percent)).toEqual({
+      value: 2.9,
+      status: "unreadable",
+    });
+    expect(inspectNumberSetting({ MONEY_CARD_FEE_PERCENT: "99" }, percent)).toEqual({
+      value: 10,
+      status: "held",
+    });
+    expect(readNumberSetting({ MONEY_CARD_FEE_PERCENT: "-5" }, percent)).toBe(0);
   });
 
   it("changes a $40 split by the expected cents at 3.5 percent", () => {
@@ -133,5 +166,37 @@ describe("the list of money settings", () => {
       "GROK_PRICE_CACHED_INPUT_USD_PER_MTOK",
       "GROK_PRICE_OUTPUT_USD_PER_MTOK",
     ]);
+  });
+});
+
+describe("the money report", () => {
+  const row = (env: Record<string, string>, name: string) =>
+    readMoneyReport(env).find((item) => item.name === name);
+
+  it("shows the fee numbers actually charged, after rounding", () => {
+    expect(row({ MONEY_CARD_FEE_PERCENT: "2.955" }, "MONEY_CARD_FEE_PERCENT")).toMatchObject({
+      unit: "percent",
+      status: "used",
+      value: 2.96,
+    });
+    expect(row({ MONEY_CARD_FEE_FIXED_CENTS: "30.4" }, "MONEY_CARD_FEE_FIXED_CENTS")).toMatchObject(
+      {
+        unit: "cents",
+        value: 30,
+      },
+    );
+    expect(row({}, "CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK")).toMatchObject({
+      unit: "usd-per-mtok",
+      status: "default",
+      value: 0.2,
+    });
+  });
+
+  it("flags a card fee percent typed as a fraction", () => {
+    expect(row({ MONEY_CARD_FEE_PERCENT: "0.029" }, "MONEY_CARD_FEE_PERCENT")?.warning).toBe(
+      "Check this: it looks like a fraction. 2.9 percent is typed as 2.9.",
+    );
+    expect(row({ MONEY_CARD_FEE_PERCENT: "3" }, "MONEY_CARD_FEE_PERCENT")?.warning).toBeUndefined();
+    expect(row({}, "MONEY_CARD_FEE_PERCENT")?.warning).toBeUndefined();
   });
 });

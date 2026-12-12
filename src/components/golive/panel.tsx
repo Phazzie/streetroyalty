@@ -30,10 +30,17 @@ const STATE_WORD: Record<Face, string> = {
 
 /** A money setting's number, the way a person reads it. */
 function moneyValue(report: MoneyReport): string {
-  const unit = MONEY_VARIABLES.find((item) => item.name === report.name)?.unit;
-  if (unit === "percent") return `${report.value}%`;
-  if (unit === "cents") return formatMoney(report.value);
+  if (report.unit === "percent") return `${report.value}%`;
+  if (report.unit === "cents") return formatMoney(report.value);
   return `$${report.value} per million tokens`;
+}
+
+/** Where a money setting's number came from. A typo or a clamp is never "your setting". */
+function moneySource(report: MoneyReport): string {
+  if (report.status === "used") return "Your setting";
+  if (report.status === "unreadable") return "Unreadable, using the default";
+  if (report.status === "held") return `Held to ${moneyValue(report)}`;
+  return "Default";
 }
 
 /** Short enough for a tile the size of a thumb. */
@@ -838,7 +845,8 @@ export function GoLivePanel({ view }: { view: PanelView }) {
             <h2 className="font-display text-sm tracking-wide uppercase">Money settings</h2>
             <p className="mt-1 max-w-prose text-sm text-muted">
               The card fee, the shipping allowance and what the AI meters charge. Each one is
-              optional: left out, it is the default shown. Add one in Vercel by its name to change it.
+              optional: left out, it is the default shown. Add one in Vercel by its name to change
+              it.
             </p>
             <dl className="mt-3 grid max-w-3xl text-sm" aria-label="Money settings in use">
               {board.money.map((report) => (
@@ -854,9 +862,12 @@ export function GoLivePanel({ view }: { view: PanelView }) {
                   </dt>
                   <dd className="sm:text-right">
                     {moneyValue(report)}
-                    <span className="block text-muted">
-                      {report.set ? "Your setting" : "Default"}
-                    </span>
+                    <span className="block text-muted">{moneySource(report)}</span>
+                    {report.warning ? (
+                      <span className="mt-1 block border-2 border-amber bg-bg px-3 py-2 text-left">
+                        {report.warning}
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
               ))}

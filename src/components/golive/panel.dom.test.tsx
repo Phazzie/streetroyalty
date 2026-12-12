@@ -96,14 +96,30 @@ describe("the go-live panel", () => {
   });
 
   it("shows an admin each money setting with the number in use", () => {
-    const board = switchboard({ MONEY_CARD_FEE_PERCENT: "3.5" });
-    render(<GoLivePanel view={{ view: "admin", board }} />);
+    const board = switchboard({
+      MONEY_CARD_FEE_PERCENT: "3.5",
+      MONEY_CARD_FEE_FIXED_CENTS: "$0.30",
+      MONEY_SHIPPING_ALLOWANCE_CENTS: "20000",
+    });
+    const view = render(<GoLivePanel view={{ view: "admin", board }} />);
     const list = screen.getByLabelText("Money settings in use");
     expect(list.querySelectorAll("dt")).toHaveLength(10);
     expect(list.textContent).toContain("MONEY_CARD_FEE_PERCENT");
     expect(list.textContent).toContain("3.5%Your setting");
-    expect(list.textContent).toContain("$0.30Default");
-    expect(list.textContent).toContain("$4 per million tokens");
+    expect(list.textContent).toContain("$0.30Unreadable, using the default");
+    expect(list.textContent).toContain("$100Held to $100");
+    expect(list.textContent).toContain("$4 per million tokensDefault");
+    view.unmount();
+
+    // A card fee typed as a fraction is flagged.
+    render(
+      <GoLivePanel
+        view={{ view: "admin", board: switchboard({ MONEY_CARD_FEE_PERCENT: "0.029" }) }}
+      />,
+    );
+    expect(screen.getByLabelText("Money settings in use").textContent).toContain(
+      "Check this: it looks like a fraction.",
+    );
   });
 
   it("says people can pay once payments and printing are both live", () => {

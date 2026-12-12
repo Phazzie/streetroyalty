@@ -282,21 +282,49 @@ export const DEFAULT_CARD_FEE: CardFee = {
   cardFeeFixedCents: CARD_FEE_FIXED_CENTS,
 };
 
-/** A number Trizzy can set in Vercel: its name, the default and the range it is held to. */
-export type NumberSetting = { name: string; fallback: number; low: number; high: number };
+/**
+ * A number Trizzy can set in Vercel: its name, what it counts in, the default and the range
+ * it is held to.
+ */
+export type NumberSetting = {
+  name: string;
+  unit: "percent" | "cents" | "usd-per-mtok";
+  fallback: number;
+  low: number;
+  high: number;
+};
+
+/** Left out, used as typed, unreadable (so the default), or held to the range. */
+export type SettingStatus = "default" | "used" | "unreadable" | "held";
+
+const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)$/;
 
 /**
- * One number setting. Blank or unreadable gives the default, never the low end, so a typo
- * can't make the card fee 0%. Out of range is held to the range. A "%" or "$" is allowed.
+ * One number setting and how it was read. Blank gives the default; so does anything
+ * unreadable, never the low end, so a typo can't make the card fee 0%. Out of range is held
+ * to the range. A "%" is allowed on a percent and a "$" on a dollar price, nothing else: "$25"
+ * in a cents setting is unreadable rather than 25 cents.
  */
+export function inspectNumberSetting(
+  env: Record<string, string | undefined>,
+  setting: NumberSetting,
+): { value: number; status: SettingStatus } {
+  let text = (env[setting.name] ?? "").trim();
+  if (!text) return { value: setting.fallback, status: "default" };
+  if (setting.unit === "percent") text = text.replace(/\s*%$/, "");
+  if (setting.unit === "usd-per-mtok") text = text.replace(/^\$\s*/, "");
+  const value = PLAIN_NUMBER.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isFinite(value)) return { value: setting.fallback, status: "unreadable" };
+  const held = Math.min(setting.high, Math.max(setting.low, value));
+  return { value: held, status: held === value ? "used" : "held" };
+}
+
+/** One number setting's value (see inspectNumberSetting). */
 export function readNumberSetting(
   env: Record<string, string | undefined>,
   setting: NumberSetting,
 ): number {
-  const text = (env[setting.name] ?? "").trim().replace(/^\$/, "").replace(/%$/, "").trim();
-  const value = text ? Number(text) : Number.NaN;
-  if (!Number.isFinite(value)) return setting.fallback;
-  return Math.min(setting.high, Math.max(setting.low, value));
+  return inspectNumberSetting(env, setting).value;
 }
 
 export type Split = {

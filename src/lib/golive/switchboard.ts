@@ -1,5 +1,5 @@
 import { readLimits, type AiKind, type AiLimits } from "../ai/limits.ts";
-import { MONEY_SETTINGS, readNumberSetting } from "../made/money-settings.ts";
+import { readMoneyReport, type MoneyReport } from "../made/money-settings.ts";
 import { assertLivePaymentHasPrinter } from "../pod/order-flow.ts";
 import { readPaymentsMode, readPodMode, stripeKeyMismatch } from "../pod/index.ts";
 import { printSigningSecret } from "../pod/print-access.ts";
@@ -32,8 +32,7 @@ export type VariableReport = {
   set: boolean;
 };
 
-/** A money setting and the number the app is using, its default when unset. */
-export type MoneyReport = { name: string; set: boolean; value: number };
+export type { MoneyReport };
 
 export type ServiceReport = {
   id: ServiceId;
@@ -354,10 +353,6 @@ export function switchboard(env: Env): Switchboard {
     podMode,
     paymentsMode,
     caps,
-    money: MONEY_SETTINGS.map((setting) => ({
-      name: setting.name,
-      set: has(env, setting.name),
-      value: readNumberSetting(env, setting),
-    })),
+    money: readMoneyReport(env),
   };
 }

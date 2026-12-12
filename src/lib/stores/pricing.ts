@@ -6,7 +6,13 @@
  * is the lowest whole-dollar price where the designer keeps at least the minimum after the
  * making cost, the card fee and the site's cut.
  */
-import { cardFee, DEFAULT_CARD_FEE, shareOf, type CardFee } from "../made/math.ts";
+import {
+  cardFee,
+  DEFAULT_CARD_FEE,
+  shareOf,
+  type CardFee,
+  type NumberSetting,
+} from "../made/math.ts";
 
 const MAX_CENTS = 10_000_000;
 
@@ -31,6 +37,34 @@ export const DEFAULT_FEES: MoneyFees = {
   ...DEFAULT_CARD_FEE,
   shippingAllowanceCents: SHIPPING_FEE_ALLOWANCE_CENTS,
 };
+
+/**
+ * The settings that change those fees: names, defaults and limits. Plain data, so the
+ * go-live checklist can quote the same numbers the server reads with.
+ */
+export const FEE_SETTINGS = {
+  cardFeePercent: {
+    name: "MONEY_CARD_FEE_PERCENT",
+    unit: "percent",
+    fallback: DEFAULT_FEES.cardFeeBps / 100,
+    low: 0,
+    high: 10,
+  },
+  cardFeeFixedCents: {
+    name: "MONEY_CARD_FEE_FIXED_CENTS",
+    unit: "cents",
+    fallback: DEFAULT_FEES.cardFeeFixedCents,
+    low: 0,
+    high: 100,
+  },
+  shippingAllowanceCents: {
+    name: "MONEY_SHIPPING_ALLOWANCE_CENTS",
+    unit: "cents",
+    fallback: DEFAULT_FEES.shippingAllowanceCents,
+    low: 0,
+    high: 10_000,
+  },
+} as const satisfies Record<string, NumberSetting>;
 
 export type PriceRules = { houseBps: number; minKeepCents: number; fees?: MoneyFees };
 
