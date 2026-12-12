@@ -82,11 +82,14 @@ export const photoMockup = createServerFn({ method: "POST" })
 
 export const photoMockupStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { taskId?: string }) => ({ taskId: String(input?.taskId ?? "") }))
-  .handler(async ({ data }) => {
+  .validator((input: { taskId?: string; ticket?: string }) => ({
+    taskId: String(input?.taskId ?? ""),
+    ticket: String(input?.ticket ?? ""),
+  }))
+  .handler(async ({ data, context }) => {
     return withPublicErrors("photo-mockup", FALLBACK.photos, async () => {
       const { checkPhotoMockup } = await import("./photo.server.ts");
-      return checkPhotoMockup(data.taskId);
+      return checkPhotoMockup(context.userId, data);
     });
   });
 

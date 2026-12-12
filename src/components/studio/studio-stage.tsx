@@ -48,7 +48,7 @@ export function StagePanel({ studio }: { studio: Studio }) {
                 setTab(id);
                 if (id === "photo" && !photosCurrent && !mockupUrl && !photoBusy && !busy) void onPhotos();
               }}
-              className={`min-h-9 border-2 px-2 font-display text-[0.62rem] tracking-[0.06em] uppercase sm:px-2.5 sm:tracking-[0.12em] ${tab === id ? "border-ink bg-accent text-accent-fg" : "border-line bg-surface text-fg hover:border-ink"}`}
+              className={`min-h-11 min-w-11 border-2 px-2 font-display text-[0.62rem] tracking-[0.06em] uppercase sm:min-h-9 sm:min-w-0 sm:px-2.5 sm:tracking-[0.12em] ${tab === id ? "border-ink bg-accent text-accent-fg" : "border-line bg-surface text-fg hover:border-ink"}`}
             >
               <span className="sm:hidden">{short}</span>
               <span className="max-sm:hidden">{label}</span>
@@ -146,7 +146,7 @@ export function StagePanel({ studio }: { studio: Studio }) {
                   switchSpot(item.placement);
                   setTab("design");
                 }}
-                className={`min-h-9 shrink-0 border-2 px-2.5 font-display text-[0.66rem] tracking-[0.12em] uppercase ${placement === item.placement ? "border-ink bg-accent text-accent-fg" : "border-line bg-surface text-fg hover:border-ink"}`}
+                className={`min-h-11 shrink-0 border-2 px-2.5 font-display text-[0.66rem] tracking-[0.12em] uppercase sm:min-h-9 ${placement === item.placement ? "border-ink bg-accent text-accent-fg" : "border-line bg-surface text-fg hover:border-ink"}`}
               >
                 {item.title}
                 {inked ? <span aria-hidden="true"> ●</span> : null}
@@ -197,7 +197,7 @@ function IconButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex size-8 items-center justify-center border-2 border-line sm:size-9 bg-surface hover:border-ink disabled:opacity-30 ${pressed ? "border-accent" : ""}`}
+      className={`flex size-11 items-center justify-center border-2 border-line sm:size-9 bg-surface hover:border-ink disabled:opacity-30 ${pressed ? "border-accent" : ""}`}
     >
       <svg viewBox="0 0 16 18" className="size-4" aria-hidden="true">
         <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

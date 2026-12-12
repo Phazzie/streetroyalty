@@ -7,7 +7,6 @@ import {
   imageDimensions,
   isPublicHttpUrl,
   parseLayers,
-  parseMockupUrl,
   parsePrintFile,
   printQualityWarning,
   slugify,
@@ -40,6 +39,7 @@ import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
 import { brandForMaker } from "../brand/brand.server.ts";
+import { savedPicture } from "./keep-mockup.server.ts";
 import {
   assertMayOpenStore,
   ensureStore,
@@ -232,11 +232,12 @@ export async function saveDesign(
     if (stitchedSpots.length > stitchedNow.length || stitchedNow.some((spot) => !agreed.has(spot.file)))
       throw new PublicError("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
   }
+  // A Printful photo's link dies after a day, so the site keeps its own copy, before anything is written.
+  const { mockup, warning: pictureWarning } = await savedPicture(input.mockupUrl, existing?.mockup_url);
   if (newMain && print) {
     await sql`insert into print_files (id, user_id, mime, data_base64) values (${newMain}, ${userId}, ${print.mime}, ${print.base64})`;
   }
-  const mockup = parseMockupUrl(input.mockupUrl) ?? existing?.mockup_url ?? null;
-  const warnings: string[] = [];
+  const warnings: string[] = pictureWarning ? [pictureWarning] : [];
   if (print) {
     const dims = imageDimensions(print.mime, print.base64);
     const area =
@@ -632,11 +633,17 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
   const templateId = row.template_id ?? row.product_id;
   const lookup = catalogLookupId(printerNow(), templateId, row.provider_catalog_id);
   let product: CatalogProduct | null = null;
+  // Set when Printful's product didn't load: the page offers the saved size and says the rest didn't load.
+  let sizesMissing = false;
   if (lookup) {
     try {
       product = await getPodProvider().getProduct(lookup);
-    } catch {
-      product = null;
+    } catch (error) {
+      console.error("shop piece: product", {
+        slug,
+        message: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+      });
+      sizesMissing = true;
     }
   }
   // A piece made while the shop ran in sandbox keeps its sandbox size id; live, it maps
@@ -680,6 +687,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     variantId: madeIn,
     placements: spots.map((spot) => spot.placement),
     sizes,
+    ...(sizesMissing ? { sizesMissing: true } : {}),
     store: {
       kind: storeKindFor(row.user_id),
       houseBps: readStoreSettings().houseBps,

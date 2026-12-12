@@ -1,5 +1,6 @@
 import { getSql } from "../db.ts";
 import { slugify } from "../studio/validate.ts";
+import { DATA_MARKER, pictureAddress } from "./picture.ts";
 
 /**
  * Remix with credit. A remix is a draft copy of a published piece, owned by whoever
@@ -14,7 +15,7 @@ export type FamilyNode = {
   slug: string | null;
   /** Null only when the piece was deleted outright. */
   title: string | null;
-  /** Only pieces on the rack show their picture, and only while the tree's pictures stay light. */
+  /** Only pieces on the rack show their picture, linked by its own address. */
   mockupUrl: string | null;
   /** Null only when the piece was deleted outright, because the maker went with the row. */
   maker: { name: string; handle: string | null } | null;
@@ -45,21 +46,14 @@ export type PieceFamily = {
   atLeast: boolean;
 };
 
-/** How much one open request for a family is allowed to read and send back. */
+/** How much one open request for a family is allowed to read. */
 export type FamilyLimits = {
   /** Pieces below this one that are walked before the count stops. */
   walk: number;
-  /** Longest single picture, in characters. A sandbox mockup is a data URL and can be megabytes. */
-  picture: number;
-  /** All pictures in one answer, in characters. */
-  pictures: number;
 };
 
-/**
- * A mockup from the print provider is a short link. A sandbox mockup is a data URL with the
- * artwork inside it, usually a few hundred thousand characters, so about three of those fit.
- */
-export const FAMILY_LIMITS: FamilyLimits = { walk: 5000, picture: 600_000, pictures: 2_000_000 };
+/** Pictures are linked by their own address, so a tree read never carries one. */
+export const FAMILY_LIMITS: FamilyLimits = { walk: 5000 };
 
 const SUFFIX = " remix";
 const MAX_TITLE = 80;
@@ -150,7 +144,9 @@ type NodeRow = {
   id: string | null;
   slug: string | null;
   title: string | null;
+  /** The marker for a data URL, never the picture itself. */
   mockup_url: string | null;
+  updated_at: string | Date | null;
   status: string | null;
   handle: string | null;
   display_name: string | null;
@@ -165,7 +161,7 @@ function node(row: NodeRow | undefined): FamilyNode {
     // Off the rack, the maker keeps their credit but the title stays private: it may have
     // been taken down, or renamed as a draft.
     title: onRack ? row.title : "An earlier piece",
-    mockupUrl: onRack ? row.mockup_url : null,
+    mockupUrl: onRack ? pictureAddress(row.id, row.mockup_url, row.updated_at) : null,
     maker: {
       name: row.display_name?.trim() || row.user_name?.trim() || "A maker",
       handle: row.handle ?? null,
@@ -180,10 +176,11 @@ export async function readFamily(
   limits: FamilyLimits = FAMILY_LIMITS,
 ): Promise<PieceFamily> {
   const sql = await getSql();
-  // A picture over the limit is left in the database: the tree draws a blank tile for it.
+  // A data URL comes back as the marker: the tree links the picture by its own address.
   const selfRows = await sql<NodeRow>`
     select d.id, d.slug, d.title,
-      case when length(d.mockup_url) <= ${limits.picture} then d.mockup_url end as mockup_url,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url, d.updated_at,
       d.status, p.handle, p.display_name,
       null::text as user_name
     from designs d
@@ -206,8 +203,8 @@ export async function readFamily(
       where up.depth < ${MAX_DEPTH}
     )
     select up.parent_id as ancestor_id, up.root_id, up.depth, d.id, d.slug, d.title,
-      case when d.status = 'published' and length(d.mockup_url) <= ${limits.picture}
-        then d.mockup_url end as mockup_url,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url, d.updated_at,
       d.status, p.handle, p.display_name, null::text as user_name
     from up
     left join designs d on d.id = up.parent_id
@@ -223,8 +220,8 @@ export async function readFamily(
     // own lineage row with it. The original is still named on every row below, so credit it.
     const rootRows = await sql<NodeRow>`
       select d.id, d.slug, d.title,
-        case when d.status = 'published' and length(d.mockup_url) <= ${limits.picture}
-          then d.mockup_url end as mockup_url,
+        case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+          as mockup_url, d.updated_at,
         d.status, p.handle, p.display_name, null::text as user_name
       from (select ${top.root_id}::text as root_id) r
       left join designs d on d.id = r.root_id
@@ -264,7 +261,8 @@ export async function readFamily(
 
   const remixRows = await sql<NodeRow>`
     select d.id, d.slug, d.title,
-      case when length(d.mockup_url) <= ${limits.picture} then d.mockup_url end as mockup_url,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url, d.updated_at,
       d.status, p.handle, p.display_name, null::text as user_name
     from design_lineage l
     join designs d on d.id = l.design_id
@@ -277,8 +275,6 @@ export async function readFamily(
 
   const here = node(self);
   const remixes = remixRows.map((row) => ({ ...node(row), below: below.get(row.id ?? "") ?? 0 }));
-  // This piece first, then its line from the nearest parent up, then the remixes.
-  keepPicturesLight([here, ...ancestors, ...remixes], limits.pictures);
 
   return {
     chain: [...ancestors.reverse(), here],
@@ -288,17 +284,4 @@ export async function readFamily(
     descendants,
     atLeast,
   };
-}
-
-/**
- * Drop pictures, in place, once the ones already kept add up to the budget. Earlier
- * nodes win. The tree draws a blank tile where a picture was dropped.
- */
-export function keepPicturesLight(nodes: FamilyNode[], budget: number): void {
-  let spent = 0;
-  for (const item of nodes) {
-    const size = item.mockupUrl?.length ?? 0;
-    if (spent + size > budget) item.mockupUrl = null;
-    else spent += size;
-  }
 }

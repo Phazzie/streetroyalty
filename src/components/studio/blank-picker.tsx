@@ -134,7 +134,7 @@ export function BlankPicker({
             type="button"
             aria-label="Clear the search"
             onClick={() => setQuery("")}
-            className="absolute top-0.5 right-0.5 grid size-10 place-items-center font-display text-lg text-muted hover:text-fg"
+            className="absolute top-0 right-0 grid size-11 place-items-center sm:top-0.5 sm:right-0.5 sm:size-10 font-display text-lg text-muted hover:text-fg"
           >
             ×
           </button>

@@ -58,6 +58,9 @@ function AccountLink() {
   );
 }
 
+/** The menu's quiet links: a full 44px tap at every width the menu opens at (below md). */
+const DRAWER_LINK = "inline-flex min-h-11 items-center";
+
 function MobileMenu() {
   const [open, setOpen] = useState(false);
   return (
@@ -116,13 +119,13 @@ function MobileMenu() {
             ))}
           </nav>
           <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2 pt-8 text-muted">
-            <Link to="/gallery" onClick={() => setOpen(false)}>
+            <Link to="/gallery" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Saved pieces
             </Link>
-            <Link to="/orders" onClick={() => setOpen(false)}>
+            <Link to="/orders" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Orders
             </Link>
-            <Link to="/login" onClick={() => setOpen(false)}>
+            <Link to="/login" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Sign in
             </Link>
           </div>
@@ -259,10 +262,11 @@ function FooterColumn({
   return (
     <nav aria-label={title}>
       <p className="eyebrow text-subtle">{title}</p>
-      <ul className="mt-4 flex flex-col gap-2.5">
+      <ul className="mt-4 flex flex-col sm:gap-2.5">
         {links.map((link) => (
           <li key={link.to}>
-            <Link to={link.to} className="text-fg underline-offset-4 hover:underline">
+            {/* A 44px-tall, text-wide tap on a phone; the plain text link from sm up. */}
+            <Link to={link.to} className="inline-flex min-h-11 min-w-11 items-center text-fg underline-offset-4 hover:underline sm:inline sm:min-h-0 sm:min-w-0">
               {link.label}
             </Link>
           </li>

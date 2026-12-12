@@ -13,7 +13,9 @@ import {
   isArtworkSrc,
   isPublicHttpUrl,
   parseLayers,
+  parseMockupUrl,
   parseRecipient,
+  PRINTFUL_PHOTO_HOSTS,
   printQualityWarning,
 } from "./validate.ts";
 import { INKS } from "./inks.ts";
@@ -336,5 +338,51 @@ describe("text layers over several lines", () => {
 
   it("keep the stored bend on several lines", () => {
     assert.equal(once(text({ text: "NO DAYS\nOFF", arc: -30 })).arc, -30);
+  });
+});
+
+describe("a rack picture", () => {
+  it("keeps every picture the studio draws as it is", () => {
+    for (const value of [
+      "data:image/svg+xml;utf8,%3Csvg%2F%3E",
+      `data:image/png;base64,${ONE_PX_PNG}`,
+      "data:image/webp;base64,AAAA",
+      "data:image/gif;base64,AAAA",
+      "data:image/jpeg;base64,/9j/AAAA",
+    ]) {
+      assert.deepEqual(parseMockupUrl(value), { kind: "data", value });
+    }
+    assert.equal(parseMockupUrl(""), null);
+    assert.equal(parseMockupUrl(null), null);
+    assert.equal(parseMockupUrl(undefined), null);
+  });
+
+  it("takes an https picture only from Printful's photo hosts, to be copied", () => {
+    assert.deepEqual(PRINTFUL_PHOTO_HOSTS, ["printful-upload.s3-accelerate.amazonaws.com", "files.cdn.printful.com"]);
+    for (const url of [
+      "https://printful-upload.s3-accelerate.amazonaws.com/tmp/abc/front.jpg",
+      "https://files.cdn.printful.com/files/abc/front.png",
+    ]) {
+      assert.deepEqual(parseMockupUrl(url), { kind: "printful", url });
+    }
+    for (const url of [
+      "https://example.com/a.png",
+      "https://files.cdn.printful.com.example.com/a.png",
+      "https://evil.com/?files.cdn.printful.com",
+      "https://user@files.cdn.printful.com:8443/a.png",
+      "https://user@files.cdn.printful.com/a.png",
+      "https://user:secret@files.cdn.printful.com/a.png",
+      "https://files.cdn.printful.com:8443/a.png",
+      "http://files.cdn.printful.com/a.png",
+      "javascript:alert(1)",
+      "data:text/html;base64,PGgxPg==",
+    ]) {
+      assert.throws(() => parseMockupUrl(url), (error: Error) => error.name === "PublicError" && /Mockup has to be/.test(error.message), url);
+    }
+    assert.throws(() => parseMockupUrl("https://example.com/a.png"), /Mockup has to be a picture from the studio\./);
+  });
+
+  it("refuses one over 2,000,000 characters", () => {
+    assert.throws(() => parseMockupUrl(`data:image/png;base64,${"A".repeat(2_000_000)}`), /too large/);
   });
 });

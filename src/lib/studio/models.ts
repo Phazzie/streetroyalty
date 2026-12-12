@@ -44,6 +44,8 @@ export type ShopPiece = DesignSummary & {
   placements: string[];
   /** makingCents is what the printer charges for that size, when it is known. */
   sizes: { variantId: string; label: string; retailCents: number; makingCents: number | null }[];
+  /** True when Printful's sizes didn't load: `sizes` holds only the saved one. */
+  sizesMissing?: true;
   /**
    * Whose store it sells in, the site's cut today (for "where the money goes"), and the
    * brand its tag and story card carry. No brand means the site's own name stands in.

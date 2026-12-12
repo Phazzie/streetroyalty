@@ -4,6 +4,7 @@
  * only colours that aren't role tokens are the swatches', and those come from data.
  */
 import { useContext, useState, type ReactNode } from "react";
+import { Input } from "@/components/ui/input";
 import { FONTS, type Font } from "@/lib/stores/look";
 import { Locked, WORDS_MAX, WORD_MAX, cleanWord, type KitDraft } from "./brand-draft";
 
@@ -257,7 +258,7 @@ export function Words({
         </ul>
       ) : null}
       <div className="flex gap-2">
-        <input
+        <Input
           value={typed}
           disabled={locked}
           maxLength={WORD_MAX}
@@ -269,7 +270,7 @@ export function Words({
             event.preventDefault();
             add();
           }}
-          className="h-12 min-w-0 flex-1 rounded-md border-2 border-ink bg-sunk px-3 text-base text-fg"
+          className="min-w-0 flex-1"
         />
         <button type="button" disabled={locked || !typed.trim()} onClick={add} className="chip">
           Add

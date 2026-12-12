@@ -198,3 +198,25 @@ describe("the size through sign-in", () => {
     expect(pressed("L")).toBe(true);
   });
 });
+
+describe("a piece whose other sizes didn't load", () => {
+  it("says so under the sizes, and Try again fetches the piece again", async () => {
+    mocks.rackPiece
+      .mockReset()
+      .mockResolvedValueOnce({ ...PIECE, sizes: [PIECE.sizes[0]], sizesMissing: true })
+      .mockResolvedValueOnce(PIECE);
+    render(<ProductPage />);
+    expect(await screen.findByText("Other sizes didn't load. Try again in a minute.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "L", exact: true } as never)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.rackPiece).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "L", exact: true } as never)).toBeTruthy();
+    expect(screen.queryByText(/Other sizes didn't load/)).toBeNull();
+  });
+
+  it("says nothing when every size loaded", async () => {
+    render(<ProductPage />);
+    expect(await screen.findByRole("button", { name: "L", exact: true } as never)).toBeTruthy();
+    expect(screen.queryByText(/Other sizes didn't load/)).toBeNull();
+  });
+});

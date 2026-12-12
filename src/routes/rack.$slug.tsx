@@ -301,7 +301,7 @@ function ProductPage() {
                 <Link
                   to="/sizes"
                   hash={sizeGuideAnchor(piece.templateId)}
-                  className="text-sm text-fg underline underline-offset-4"
+                  className="tap-pad tap-pad-up text-sm text-fg underline underline-offset-4"
                 >
                   Size guide
                 </Link>
@@ -319,6 +319,14 @@ function ProductPage() {
                   </button>
                 ))}
               </div>
+              {piece.sizesMissing ? (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+                  <span>Other sizes didn't load. Try again in a minute.</span>
+                  <button type="button" className="chip" onClick={() => setAttempt((count) => count + 1)}>
+                    Try again
+                  </button>
+                </p>
+              ) : null}
               {ai.showSignIn ? (
                 <div className="mt-4">
                   <SignInCall>Sign in for an AI print note.</SignInCall>
