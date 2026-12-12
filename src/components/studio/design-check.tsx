@@ -4,6 +4,7 @@ import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import type { Studio } from "@/components/studio/use-studio";
 import type { DesignIssue } from "@/lib/studio/design-check";
+import { shownLayers } from "@/lib/studio/layers";
 import { cleanTags } from "@/lib/studio/look-over";
 
 const TONE: Record<DesignIssue["level"], string> = {
@@ -92,7 +93,7 @@ export function LookOverButton({ studio, className }: { studio: Studio; classNam
   const ai = useAiPrompt();
   const look = studio.lookOver;
   if (ai.signedOut) return null;
-  const empty = studio.check.spotsChecked.every((spot) => spot.layers.length === 0);
+  const empty = studio.check.spotsChecked.every((spot) => shownLayers(spot).length === 0);
   return (
     <div className={className}>
       <Button

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { designVisualKey } from "./design-key.ts";
 import { ART_INKS, INKS } from "./inks.ts";
 import { nextTextInk } from "./layer-edits.ts";
-import { flipScale, isShown, layerOpacity, MIN_OPACITY } from "./layers.ts";
+import { flipScale, isShown, layerOpacity, MIN_OPACITY, shownLayers, type LayerLook } from "./layers.ts";
 import { parseLayers } from "./validate.ts";
 
 /** Layers as they were saved before opacity, flips, lock and hide existed. */
@@ -197,6 +197,14 @@ describe("layer looks", () => {
     expect(flipScale({})).toEqual({ x: 1, y: 1 });
     expect(flipScale({ flipX: true })).toEqual({ x: -1, y: 1 });
     expect(flipScale({ flipX: true, flipY: true })).toEqual({ x: -1, y: -1 });
+  });
+
+  it("keeps only the layers that print, from a spot or a plain list", () => {
+    const shown: LayerLook & { id: string } = { id: "word" };
+    const hidden: LayerLook & { id: string } = { id: "gone", hidden: true };
+    expect(shownLayers({ layers: [hidden, shown] })).toEqual([shown]);
+    expect(shownLayers([shown, hidden])).toEqual([shown]);
+    expect(shownLayers({ layers: [hidden] })).toEqual([]);
   });
 });
 

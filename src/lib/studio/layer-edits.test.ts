@@ -9,8 +9,11 @@ import {
   newTextLayer,
   nextTextInk,
   nudgePatch,
+  opacityPatch,
   patchLayers,
+  restackFromKey,
   restackLayers,
+  togglePatch,
   twinOf,
 } from "./layer-edits";
 import { extraSpotCents, printedSpots } from "./print-spots";
@@ -92,6 +95,32 @@ describe("layer edits", () => {
     expect(nudgePatch("a", false, layer)).toBeNull();
     expect(clamp(2, 0, 1)).toBe(1);
   });
+
+  it("restacks from the list with Alt and the up or down arrow, top of the list being the front", () => {
+    expect(restackFromKey("ArrowUp", true)).toBe(true);
+    expect(restackFromKey("ArrowDown", true)).toBe(false);
+    expect(restackFromKey("ArrowUp", false)).toBeNull();
+    expect(restackFromKey("ArrowLeft", true)).toBeNull();
+  });
+
+  it("turns flips, lock and hide on and off, leaving no key behind when off", () => {
+    const plain = text("a");
+    const flipped = patchLayers([plain], "a", togglePatch(plain, "flipX"))[0]!;
+    expect(flipped).toMatchObject({ flipX: true });
+    const back = patchLayers([flipped], "a", togglePatch(flipped, "flipX"))[0]!;
+    expect(back).toStrictEqual(plain);
+    for (const key of ["flipY", "locked", "hidden"] as const) {
+      expect(togglePatch(plain, key)).toEqual({ [key]: true });
+      expect(togglePatch({ ...plain, [key]: true }, key)).toEqual({ [key]: undefined });
+    }
+  });
+
+  it("sets opacity between a quarter and full, and full comes off the layer", () => {
+    expect(opacityPatch(0.5)).toEqual({ opacity: 0.5 });
+    expect(opacityPatch(0.1)).toEqual({ opacity: 0.25 });
+    expect(opacityPatch(1)).toEqual({ opacity: undefined });
+    expect(patchLayers([text("a", { opacity: 0.4 })], "a", opacityPatch(1))[0]).toStrictEqual(text("a"));
+  });
 });
 
 describe("the spots that print", () => {
@@ -107,6 +136,17 @@ describe("the spots that print", () => {
     const spots = printedSpots(product, "back", [text("b")], { front: [text("f")], sleeve: [] });
     expect(spots.map((spot) => spot.placement)).toEqual(["front", "back"]);
     expect(printedSpots(null, "front", [text("a")], {})).toEqual([]);
+  });
+
+  it("skips a spot whose layers are all hidden, so it adds no price and gets no print file", () => {
+    const hidden = (id: string) => text(id, { hidden: true });
+    // use-save sends one print file per printed spot, so the back gets none.
+    const spots = printedSpots(product, "front", [text("f")], { back: [hidden("b"), hidden("c")], sleeve: [hidden("s"), text("t")] });
+    expect(spots.map((spot) => spot.placement)).toEqual(["front", "sleeve"]);
+    expect(extraSpotCents(product, spots, "extraRetailCents")).toBe(800);
+    expect(extraSpotCents(product, spots, "extraWholesaleCents")).toBe(395);
+    // The spot on screen too.
+    expect(printedSpots(product, "back", [hidden("b")], { front: [text("f")] }).map((spot) => spot.placement)).toEqual(["front"]);
   });
 
   it("prices the extra spots", () => {

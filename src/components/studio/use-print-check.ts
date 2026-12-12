@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { areaSeams } from "@/lib/gfx/garments/seams";
 import { designIssues, issuesVerdict, type SpotToCheck } from "@/lib/studio/design-check";
+import { shownLayers } from "@/lib/studio/layers";
 import { effectiveDpi, type ImageFacts } from "@/lib/studio/preflight";
 import type { PrintedSpot } from "@/lib/studio/print-spots";
 import type { BlankState } from "@/components/studio/use-blank";
@@ -85,7 +86,7 @@ export function usePrintCheck({
   const want = area.dpi || 150;
   const softIds = useMemo(() => {
     const soft = new Set<string>();
-    for (const layer of layers) {
+    for (const layer of shownLayers(layers)) {
       const facts = imageFacts.find((item) => item.layerId === layer.id);
       if (layer.type === "image" && facts && effectiveDpi(facts, layer, area) < want * 0.6) soft.add(layer.id);
     }

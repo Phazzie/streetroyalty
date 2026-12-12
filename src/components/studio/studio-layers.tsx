@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
 import { CleanUpCard } from "@/components/studio/clean-up-card";
-import { LayerInspector } from "@/components/studio/layer-inspector";
+import { LayerInspector, LookIcon } from "@/components/studio/layer-inspector";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { suggestLines } from "@/lib/ai/api";
 import { copy } from "@/lib/copy";
 import { fontShorthand } from "@/lib/studio/fonts";
+import { restackFromKey, togglePatch } from "@/lib/studio/layer-edits";
 import { studioErrorText } from "@/lib/studio/notes";
 
 /**
@@ -25,6 +26,19 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
   const { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align } = actions;
   const [lines, setLines] = useState<string[]>([]);
   const signedOut = ai.signedOut;
+  const listRef = useRef<HTMLUListElement>(null);
+
+  /** Alt with up or down moves the row's layer, and keeps the keyboard on that row. */
+  function onRowKey(event: React.KeyboardEvent, id: string) {
+    const towardsFront = restackFromKey(event.key, event.altKey);
+    if (towardsFront === null) return;
+    // The studio's own arrow keys would nudge the picked layer too.
+    event.preventDefault();
+    event.stopPropagation();
+    arm();
+    restack(id, towardsFront);
+    window.setTimeout(() => listRef.current?.querySelector<HTMLElement>(`[data-layer-row="${id}"]`)?.focus(), 0);
+  }
 
   return (
     <Panel title={`Layers · ${placementTitle}`}>
@@ -54,21 +68,31 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
           Nothing on the {placementTitle.toLowerCase()} yet. Add text or art, or leave it bare.
         </p>
       ) : (
-        <ul className="mb-3 flex flex-col gap-1.5" aria-label="Layers, top first">
+        <ul ref={listRef} className="mb-3 flex flex-col gap-1.5" aria-label="Layers, top first">
           {[...layers].reverse().map((layer, index) => {
             const on = selected === layer.id;
             const top = index === 0;
             const bottom = index === layers.length - 1;
+            const name = layer.type === "text" ? layer.text : "Artwork";
+            const hidden = layer.hidden === true;
+            const locked = layer.locked === true;
             return (
-              <li key={layer.id} className={`flex items-stretch border-2 ${on ? "border-accent" : "border-line"}`}>
+              <li
+                key={layer.id}
+                className={`flex items-stretch border-2 ${on ? "border-accent" : "border-line"}`}
+                onKeyDown={(event) => onRowKey(event, layer.id)}
+              >
                 <button
                   type="button"
+                  data-layer-row={layer.id}
                   onClick={() => {
                     arm();
                     setSelected(layer.id);
                   }}
                   aria-pressed={on}
-                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2 px-2 text-left"
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  title="Alt with the up or down arrow moves it"
+                  className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 px-2 text-left ${hidden ? "opacity-45" : ""}`}
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden bg-night">
                     {layer.type === "text" ? (
@@ -79,43 +103,56 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       <img src={layer.src} alt="" className="size-full object-contain" />
                     )}
                   </span>
-                  <span className="truncate text-sm">{layer.type === "text" ? layer.text : "Artwork"}</span>
+                  <span className={`truncate text-sm ${hidden ? "line-through" : ""}`}>{name}</span>
+                  {hidden ? <span className="sr-only">, hidden</span> : null}
                   {softIds.has(layer.id) ? (
                     <span className="ml-auto shrink-0 bg-pink px-1 text-[0.6rem] font-bold text-white uppercase">Soft</span>
                   ) : null}
                 </button>
-                <div className="flex shrink-0 flex-col border-l-2 border-line">
-                  <button
-                    type="button"
-                    aria-label="Bring forward"
-                    title="Bring forward"
-                    disabled={top}
-                    onClick={() => {
-                      arm();
-                      restack(layer.id, true);
-                    }}
-                    className="flex h-6 w-9 items-center justify-center disabled:opacity-30"
-                  >
-                    <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
-                      <path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Send back"
-                    title="Send back"
-                    disabled={bottom}
-                    onClick={() => {
-                      arm();
-                      restack(layer.id, false);
-                    }}
-                    className="flex h-6 w-9 items-center justify-center border-t-2 border-line disabled:opacity-30"
-                  >
-                    <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
-                      <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" />
-                    </svg>
-                  </button>
-                </div>
+                <RowButton
+                  label={hidden ? `Show ${name}` : `Hide ${name}`}
+                  pressed={hidden}
+                  onClick={() => {
+                    arm();
+                    patchLayer(layer.id, togglePatch(layer, "hidden"));
+                  }}
+                >
+                  <LookIcon name={hidden ? "hidden" : "shown"} />
+                </RowButton>
+                <RowButton
+                  label={locked ? `Unlock ${name}` : `Lock ${name}`}
+                  pressed={locked}
+                  onClick={() => {
+                    arm();
+                    patchLayer(layer.id, togglePatch(layer, "locked"));
+                  }}
+                >
+                  <LookIcon name={locked ? "locked" : "unlocked"} />
+                </RowButton>
+                <RowButton
+                  label="Bring forward"
+                  disabled={top}
+                  onClick={() => {
+                    arm();
+                    restack(layer.id, true);
+                  }}
+                >
+                  <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+                    <path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" />
+                  </svg>
+                </RowButton>
+                <RowButton
+                  label="Send back"
+                  disabled={bottom}
+                  onClick={() => {
+                    arm();
+                    restack(layer.id, false);
+                  }}
+                >
+                  <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+                    <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" />
+                  </svg>
+                </RowButton>
               </li>
             );
           })}
@@ -242,5 +279,34 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
         </div>
       </details>
     </Panel>
+  );
+}
+
+/** One of the square taps at the end of a layer row: 40px wide and the row's full height, so a thumb finds it. */
+function RowButton({
+  label,
+  pressed,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex w-10 shrink-0 items-center justify-center border-l-2 border-line disabled:opacity-30 ${pressed ? "text-accent" : "text-muted hover:text-fg"}`}
+    >
+      {children}
+    </button>
   );
 }

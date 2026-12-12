@@ -1,4 +1,5 @@
 import type { CatalogProduct, DesignLayer } from "@/lib/pod/types";
+import { shownLayers } from "@/lib/studio/layers";
 
 export type PrintedSpot = { placement: string; layers: DesignLayer[] };
 
@@ -14,7 +15,7 @@ export function printedSpots(
       placement: item.placement,
       layers: item.placement === placement ? layers : (spotLayers[item.placement] ?? []),
     }))
-    .filter((spot) => spot.layers.length > 0);
+    .filter((spot) => shownLayers(spot).length > 0);
 }
 
 /** What the extra printed spots add, at retail or at Printful's price. */

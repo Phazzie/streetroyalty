@@ -3,7 +3,8 @@ import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { INKS } from "@/lib/studio/inks";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
-import type { AlignKind } from "@/lib/studio/layer-edits";
+import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
+import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 
 export type { AlignKind };
 
@@ -121,6 +122,48 @@ function Slider({
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
+  );
+}
+
+/** Line icons on a 16 by 16 grid, for the look toggles here and in the layer list. */
+export const LOOK_ICONS = {
+  flipX: "M8 1.5v13M6 4.5L2 8l4 3.5zM10 4.5L14 8l-4 3.5z",
+  flipY: "M1.5 8h13M4.5 6L8 2l3.5 4zM4.5 10L8 14l3.5-4z",
+  locked: "M3.5 7.5h9v6.5h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5",
+  unlocked: "M3.5 7.5h9v6.5h-9zM5.5 7.5V5a2.5 2.5 0 0 1 4.9-.7",
+  shown: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z",
+  hidden: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM2.5 2.5l11 11",
+} as const;
+
+export function LookIcon({ name, className = "size-4" }: { name: keyof typeof LOOK_ICONS; className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+      <path d={LOOK_ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function LookToggle({
+  label,
+  on,
+  icon,
+  onClick,
+}: {
+  label: string;
+  on: boolean;
+  icon: keyof typeof LOOK_ICONS;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`chip min-h-11 justify-start gap-2 px-3 ${on ? "chip-on" : ""}`}
+    >
+      <LookIcon name={icon} />
+      {label}
+    </button>
   );
 }
 
@@ -328,6 +371,41 @@ export function LayerInspector({
             </button>
           ))}
         </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label>Look</Label>
+        <Slider
+          id="layer-opacity"
+          label="Opacity"
+          value={layerOpacity(layer)}
+          min={MIN_OPACITY}
+          max={1}
+          step={0.01}
+          unit="%"
+          onChange={(opacity) => onPatch(opacityPatch(opacity))}
+        />
+        <div className="grid grid-cols-2 gap-1.5">
+          <LookToggle label="Mirror" icon="flipX" on={layer.flipX === true} onClick={() => onPatch(togglePatch(layer, "flipX"))} />
+          <LookToggle label="Upside down" icon="flipY" on={layer.flipY === true} onClick={() => onPatch(togglePatch(layer, "flipY"))} />
+          <LookToggle
+            label="Lock"
+            icon={layer.locked ? "locked" : "unlocked"}
+            on={layer.locked === true}
+            onClick={() => onPatch(togglePatch(layer, "locked"))}
+          />
+          <LookToggle
+            label="Hide"
+            icon={layer.hidden ? "hidden" : "shown"}
+            on={layer.hidden === true}
+            onClick={() => onPatch(togglePatch(layer, "hidden"))}
+          />
+        </div>
+        {layer.locked || layer.hidden ? (
+          <p className="text-xs text-muted">
+            {layer.locked ? "Locked: it stays put on the piece. " : ""}
+            {layer.hidden ? "Hidden: it stays in the design but does not print." : ""}
+          </p>
+        ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="chip justify-center" disabled={full} onClick={onDuplicate}>

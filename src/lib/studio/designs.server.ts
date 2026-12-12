@@ -31,6 +31,7 @@ import {
   type DesignRow,
 } from "./shared.server.ts";
 import type { DesignSpot } from "./models.ts";
+import { shownLayers } from "./layers.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
@@ -148,8 +149,8 @@ async function parseExtraSpots(
     if (!placement) throw new Error("That product does not print there.");
     if (seen.has(key)) continue;
     seen.add(key);
-    // A spot with no art is not printed.
-    if (!Array.isArray(item.layers) || item.layers.length === 0) continue;
+    // A spot with no art, or only hidden art, is not printed.
+    if (!Array.isArray(item.layers) || shownLayers(item.layers.filter(Boolean)).length === 0) continue;
     const layers = parseLayers(item.layers);
     let printFileId: string | null = null;
     if (item.printFileId) {

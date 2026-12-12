@@ -10,6 +10,7 @@ import { contrastRatio } from "../contrast.ts";
 import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
+import { shownLayers } from "./layers.ts";
 import { MAX_LAYERS } from "./validate.ts";
 import {
   effectiveDpi,
@@ -406,7 +407,7 @@ const ORDER: IssueKind[] = ["empty", "contrast", "seam", "blurry", "tiny-words",
 export function designIssues(input: CheckInput): DesignIssue[] {
   const facts = new Map(input.images.map((item) => [item.layerId, item]));
   const issues: DesignIssue[] = [];
-  if (input.spots.every((spot) => spot.layers.length === 0)) {
+  if (input.spots.every((spot) => shownLayers(spot).length === 0)) {
     return [
       {
         id: "empty",
@@ -420,7 +421,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
     ];
   }
   for (const spot of input.spots) {
-    for (const layer of spot.layers) {
+    for (const layer of shownLayers(spot)) {
       const image = facts.get(layer.id);
       for (const issue of [
         contrastIssue(layer, spot, input.garmentHex),
@@ -432,7 +433,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
         if (issue) issues.push(issue);
       }
     }
-    const crooked = offCentreIssue(spot, facts);
+    const crooked = offCentreIssue({ ...spot, layers: shownLayers(spot) }, facts);
     if (crooked) issues.push(crooked);
   }
   return sortIssues(issues);

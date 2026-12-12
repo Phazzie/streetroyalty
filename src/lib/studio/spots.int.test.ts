@@ -65,6 +65,17 @@ describe("a regular piece with art on more than one spot", () => {
     expect(order?.files?.[2]?.area).toMatchObject({ placement: "sleeve_left", widthIn: 3.5 });
   });
 
+  it("skips a spot whose layers are all hidden instead of refusing the save", async () => {
+    const back = await storePrintFile("ada", pngDataUrl(1800, 2400));
+    const hidden = word("BACK").map((layer) => ({ ...layer, hidden: true }));
+    const saved = await saveDesign("ada", tee([{ placement: "back", layers: hidden, printFileId: back }]));
+    const again = await getDesign("ada", saved.id);
+    expect(again.spots).toHaveLength(1);
+    expect(again.spots[0]?.placement).toBe("front");
+    // No surcharge for a spot that prints nothing.
+    expect(again.retailCents).toBe(applyMarkup(1560, 2.2));
+  });
+
   it("refuses a spot the blank does not print, and a print file that is not the maker's", async () => {
     const theirs = await storePrintFile("bo", pngDataUrl(1800, 2400));
     await expect(
