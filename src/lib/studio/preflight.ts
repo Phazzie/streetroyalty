@@ -232,7 +232,20 @@ export function preflightVerdict(checks: PrintCheck[]): CheckLevel {
   return "pass";
 }
 
-/** A pass or a warn can publish. A fail needs the designer to say they know. */
-export function canPublish(verdict: CheckLevel, override: boolean): boolean {
+/** A clash or an empty piece can't be published over: the server refuses both, whatever the designer ticks. */
+export function blocksPublish(issue: { kind: string }): boolean {
+  return issue.kind === "clash" || issue.kind === "empty";
+}
+
+/**
+ * A pass or a warn can publish. A fail needs the designer to say they know, except a
+ * clash or an empty piece, which nothing gets past.
+ */
+export function canPublish(
+  verdict: CheckLevel,
+  override: boolean,
+  issues: readonly { kind: string }[] = [],
+): boolean {
+  if (issues.some(blocksPublish)) return false;
   return verdict !== "fail" || override;
 }

@@ -52,6 +52,7 @@ export function useStudio(designId: string, pieceId = "") {
     spots,
     verdict: check.verdict,
     printOverride: check.printOverride,
+    issues: check.issues,
     goTo: (to) => void navigate({ to }),
   });
   const chat = useChatLink({ design, blank, onApplied: () => setTab("design") });

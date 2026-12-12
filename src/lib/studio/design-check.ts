@@ -24,6 +24,9 @@ import {
   type ImageFacts,
 } from "./preflight.ts";
 
+// Lives with canPublish; read here beside the issues it judges.
+export { blocksPublish } from "./preflight.ts";
+
 export type IssueKind =
   | "empty"
   | "clash"

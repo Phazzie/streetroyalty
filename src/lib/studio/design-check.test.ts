@@ -4,6 +4,7 @@ import { HOUSE_BLANKS } from "../pod/house-blanks.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { applyOps, stampKey, stampsNeeded, type ChatOp } from "./chat.ts";
 import {
+  blocksPublish,
   designIssues,
   issuesVerdict,
   SMALL_LETTER_IN,
@@ -386,6 +387,22 @@ describe("the design check names spots Printful won't print together", () => {
     expect(clean([{ ...spot([words()], BACK, "hoodie"), title: "Back" }, { ...spot([words({ id: "w9" })], OUTSIDE, "hoodie"), title: "Outside label" }])).toEqual([]);
     expect(clean([at(BACK, "Back", ["label_outside"], []), at(OUTSIDE, "Outside label", ["back"])])).toEqual([]);
     expect(clean([at(BACK, "Back", ["label_outside"]), at(INSIDE, "Inside label", [])])).toEqual([]);
+  });
+
+  it("can't be published over, and neither can an empty piece; other fails can", () => {
+    const issues = designIssues({
+      spots: [at(BACK, "Back", ["label_outside"]), at(OUTSIDE, "Outside label", ["back"])],
+      garmentHex: BLACK,
+      images: [],
+      shape: "hoodie",
+    });
+    const clash = issues.find((issue) => issue.kind === "clash")!;
+    expect(blocksPublish(clash)).toBe(true);
+    const [empty] = designIssues({ spots: [at(BACK, "Back", [], [])], garmentHex: BLACK, images: [], shape: "hoodie" });
+    expect(empty?.kind).toBe("empty");
+    expect(blocksPublish(empty!)).toBe(true);
+    expect(blocksPublish({ ...clash, kind: "contrast" })).toBe(false);
+    expect(blocksPublish({ ...clash, kind: "seam" })).toBe(false);
   });
 });
 

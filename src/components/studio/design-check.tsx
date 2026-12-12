@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useApplyFix } from "@/components/studio/use-apply-fix";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import type { Studio } from "@/components/studio/use-studio";
-import type { DesignIssue } from "@/lib/studio/design-check";
+import { blocksPublish, type DesignIssue } from "@/lib/studio/design-check";
 import { shownLayers } from "@/lib/studio/layers";
 import { cleanTags } from "@/lib/studio/look-over";
 
@@ -71,17 +71,32 @@ export function IssueList({
   );
 }
 
-/** The say-so to publish over a failed check. */
+/**
+ * The say-so to publish over a failed check. A clash or an empty piece gets none: the
+ * server refuses both, so the line says what to fix instead.
+ */
 export function PublishAnyway({ studio }: { studio: Studio }) {
-  const { verdict, printOverride, setPrintOverride } = studio.check;
+  const { verdict, printOverride, setPrintOverride, issues = [] } = studio.check;
+  const block = issues.find(blocksPublish);
+  // A tick given before the clash showed up doesn't carry over to after it's fixed.
+  useEffect(() => {
+    if (block && printOverride) setPrintOverride(false);
+  }, [block, printOverride, setPrintOverride]);
   if (verdict !== "fail") return null;
+  if (block) {
+    return (
+      <p className="mt-3 text-sm font-bold text-fg">
+        {block.kind === "clash" ? "Fix this first: Printful can't print both spots." : "Add something to print first."}
+      </p>
+    );
+  }
   return (
     <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm">
       <input
         type="checkbox"
         checked={printOverride}
         onChange={(event) => setPrintOverride(event.target.checked)}
-        className="mt-1 size-4 accent-[#ff2d95]"
+        className="mt-1 size-4 accent-accent"
       />
       <span>I read the problems. Publish anyway, as it is.</span>
     </label>
