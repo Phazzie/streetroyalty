@@ -60,6 +60,8 @@ export function useStudio(designId: string, pieceId = "") {
   return {
     design,
     kit,
+    // The brand's inks and garment colours, first in the pickers (my-colours.tsx).
+    colours: kit?.colours,
     status,
     blank,
     check,

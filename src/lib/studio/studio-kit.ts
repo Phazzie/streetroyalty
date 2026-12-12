@@ -5,8 +5,14 @@
  * the label's art). studio-kit.test.ts pins the id to the kit.
  */
 
-/** `id` is a house kit's id, or "" for everyone else. `name` is the brand name, or "". */
-export type StudioKit = { id: string; name: string };
+/** The brand's inks and garment colour codes, first in the studio's pickers (my-colours.ts). */
+export type KitColours = { inks: { name: string; hex: string }[]; garments: string[] };
+
+/**
+ * `id` is a house kit's id, or "" for everyone else. `name` is the brand name, or "".
+ * `colours` is left out when the brand picked none.
+ */
+export type StudioKit = { id: string; name: string; colours?: KitColours };
 
 export const CHEY_KIT_ID = "chey-society";
 
