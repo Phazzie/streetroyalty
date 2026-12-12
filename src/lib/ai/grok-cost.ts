@@ -76,7 +76,9 @@ export function grokMaxCostMicroUsd(
   prices: GrokPrices = grokPrices(),
 ): number {
   const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
-  return Math.ceil(inputTokens * prices.input + Math.max(0, maxTokens) * 2 * prices.output);
+  // A setting can raise cached input above fresh input, so hold at the dearer one.
+  const inputRate = Math.max(prices.input, prices.cachedInput);
+  return Math.ceil(inputTokens * inputRate + Math.max(0, maxTokens) * 2 * prices.output);
 }
 
 /** Default monthly Grok budget for the studio's text jobs. */

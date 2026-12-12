@@ -73,8 +73,8 @@ export function costMicroUsd(
 
 /**
  * The most a call could cost, held from the day's budget before it starts. Input is
- * guessed high at one token per three characters and priced as a cache write, the
- * dearest input rate; output is the full max_tokens allowance.
+ * guessed high at one token per three characters and priced at the dearest input rate
+ * (the cache write at list prices); output is the full max_tokens allowance.
  */
 export function maxCostMicroUsd(
   inputChars: number,
@@ -82,7 +82,9 @@ export function maxCostMicroUsd(
   prices: ClaudePrices = claudePrices(),
 ): number {
   const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
-  return Math.ceil(inputTokens * prices.cacheWrite + Math.max(0, maxTokens) * prices.output);
+  // A setting can raise any input rate above the cache write, so hold at the dearest one.
+  const inputRate = Math.max(prices.input, prices.cacheWrite, prices.cacheRead);
+  return Math.ceil(inputTokens * inputRate + Math.max(0, maxTokens) * prices.output);
 }
 
 /** Default monthly Claude budget: the $200 of credits, less $10 of headroom. */

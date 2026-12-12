@@ -165,7 +165,8 @@ export function splitOrder(
     subtotal > 0
       ? cardFee(subtotal + Math.max(0, cents(shippingCents)), rate.cardFeeBps, rate.cardFeeFixedCents)
       : 0;
-  const shared = Math.max(0, total - own.reduce((sum, fee) => sum + fee, 0));
+  const left = total - own.reduce((sum, fee) => sum + fee, 0);
+  const shared = Math.max(0, left);
   const shares = grosses.map((gross) =>
     subtotal > 0 ? Math.floor((shared * gross) / subtotal) : 0,
   );
@@ -174,6 +175,24 @@ export function splitOrder(
     if ((grosses[index] ?? 0) <= 0) continue;
     shares[index] = (shares[index] ?? 0) + 1;
     spare -= 1;
+  }
+  // Each line's percent is rounded on its own, which can come to a cent or two more than the
+  // fee on the whole charge (with no fixed part to absorb it). Take the extra back from the
+  // biggest lines, a cent each, so the lines always add up to the real fee.
+  let over = Math.max(0, -left);
+  const biggest = grosses
+    .map((gross, index) => ({ gross, index }))
+    .filter((item) => item.gross > 0)
+    .sort((a, b) => b.gross - a.gross);
+  while (over > 0) {
+    const before = over;
+    for (const { index } of biggest) {
+      if (over === 0) break;
+      if ((own[index] ?? 0) + (shares[index] ?? 0) <= 0) continue;
+      shares[index] = (shares[index] ?? 0) - 1;
+      over -= 1;
+    }
+    if (over === before) break;
   }
   return lines.map((line, index) => {
     const quantity = Math.max(0, Math.round(line.quantity));

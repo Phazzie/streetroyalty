@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAUDE_PRICES, claudePrices, costMicroUsd, maxCostMicroUsd } from "../ai/claude-cost.ts";
-import { GROK_PRICES, grokCostMicroUsd, grokPrices } from "../ai/grok-cost.ts";
+import { GROK_PRICES, grokCostMicroUsd, grokMaxCostMicroUsd, grokPrices } from "../ai/grok-cost.ts";
 import { DEFAULT_FEES, floorCents, keepFor, pieceSplit, splitOrder } from "../stores/pricing.ts";
 import { splitRetail } from "./math.ts";
 import {
@@ -145,10 +145,39 @@ describe("AI price settings", () => {
     vi.stubEnv("CLAUDE_PRICE_INPUT_USD_PER_MTOK", "8");
     vi.stubEnv("CLAUDE_PRICE_OUTPUT_USD_PER_MTOK", "30");
     expect(costMicroUsd({ input_tokens: 1000 })).toBe(8000);
-    // The hold before a call: 300 characters is 100 tokens at the cache-write rate, plus output.
-    expect(maxCostMicroUsd(300, 10)).toBe(100 * 5 + 10 * 30);
+    // The hold before a call: 300 characters is 100 tokens at the dearest input rate (input
+    // at 8 is now above the cache write at 5), plus output.
+    expect(maxCostMicroUsd(300, 10)).toBe(100 * 8 + 10 * 30);
     vi.stubEnv("GROK_PRICE_OUTPUT_USD_PER_MTOK", "12");
     expect(grokCostMicroUsd({ completion_tokens: 100 })).toBe(1200);
+  });
+
+  it("hold at least what any call can charge, whichever input rate is dearest", () => {
+    // Input raised to 40, above the cache write at 5: 1,000 input tokens charge 40,000.
+    const claude = claudePrices({ CLAUDE_PRICE_INPUT_USD_PER_MTOK: "40" });
+    const hold = maxCostMicroUsd(3000, 100, claude);
+    for (const usage of [
+      { input_tokens: 1000, output_tokens: 100 },
+      { cache_creation_input_tokens: 1000, output_tokens: 100 },
+      { cache_read_input_tokens: 1000, output_tokens: 100 },
+    ]) {
+      expect(costMicroUsd(usage, claude)).toBeLessThanOrEqual(hold);
+    }
+    expect(hold).toBe(1000 * 40 + 100 * 20);
+    // Grok's cached input raised to 3, above regular input at 2.
+    const grok = grokPrices({ GROK_PRICE_CACHED_INPUT_USD_PER_MTOK: "3" });
+    const grokHold = grokMaxCostMicroUsd(3000, 100, grok);
+    expect(
+      grokCostMicroUsd(
+        {
+          prompt_tokens: 1000,
+          prompt_tokens_details: { cached_tokens: 1000 },
+          completion_tokens: 100,
+        },
+        grok,
+      ),
+    ).toBeLessThanOrEqual(grokHold);
+    expect(grokHold).toBe(1000 * 3 + 100 * 2 * 6);
   });
 });
 
