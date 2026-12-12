@@ -7,8 +7,12 @@ import { StudioShell } from "@/components/studio/shell";
 import { formatMoney } from "@/lib/pod/money";
 import { cartList, cartNudge, cartSet } from "@/lib/studio/api";
 import type { CartLine } from "@/lib/studio/models";
+import { pageTitle } from "@/lib/brand/platform";
 
-export const Route = createFileRoute("/cart")({ component: CartPage });
+export const Route = createFileRoute("/cart")({
+  head: () => ({ meta: [{ title: pageTitle("Your bag") }] }),
+  component: CartPage,
+});
 
 function CartPage() {
   const [lines, setLines] = useState<CartLine[] | null>(null);

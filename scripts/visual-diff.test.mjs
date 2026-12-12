@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHANNEL_TOLERANCE,
   countDiff,
+  DEFAULT_PAGES,
   expectedStatus,
   freezeStyle,
   maskSelector,
@@ -55,10 +56,18 @@ describe("visual-diff arguments", () => {
   });
 });
 
+describe("visual-diff pages", () => {
+  it("shoots the house shop, a maker the practice data really has", () => {
+    expect(DEFAULT_PAGES).toContain("/m/cheysociety");
+    expect(DEFAULT_PAGES).not.toContain("/m/chey");
+    expect(DEFAULT_PAGES).toHaveLength(14);
+  });
+});
+
 describe("visual-diff file names", () => {
   it("names pages safely", () => {
     expect(slug("/")).toBe("home");
-    expect(slug("/m/chey")).toBe("m-chey");
+    expect(slug("/m/cheysociety")).toBe("m-cheysociety");
     expect(slug("/rack/some piece?x=1")).toBe("rack-some-piece-x-1");
   });
 });

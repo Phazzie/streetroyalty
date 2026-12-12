@@ -6,8 +6,10 @@ import { Note, StudioShell } from "@/components/studio/shell";
 import { formatMoney } from "@/lib/pod/money";
 import { beginCheckout, paySandbox, shippingQuote } from "@/lib/studio/api";
 import { createSingleFlight } from "@/lib/ui/single-flight";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/checkout")({
+  head: () => ({ meta: [{ title: pageTitle("Checkout") }] }),
   validateSearch: (search: Record<string, unknown>): { canceled?: string } => {
     if (search.canceled === "1" || search.canceled === 1) return { canceled: "1" };
     return {};

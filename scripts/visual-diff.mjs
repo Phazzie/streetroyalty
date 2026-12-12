@@ -40,10 +40,10 @@ const FIRST_TAG = "@first-tag";
 /** Report labels for the pages that are looked up on each side. */
 const LABELS = { [FIRST_PIECE]: "first piece on the rack", [FIRST_TAG]: "first piece's tag" };
 
-const DEFAULT_PAGES = [
+export const DEFAULT_PAGES = [
   "/",
   "/chey",
-  "/m/chey",
+  "/m/cheysociety",
   "/rack",
   FIRST_PIECE,
   "/pieces",

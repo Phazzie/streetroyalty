@@ -5,8 +5,19 @@ import { StudioShell } from "@/components/studio/shell";
 import { StartScreen } from "@/components/studio/start-screen";
 import type { StudioStart } from "@/lib/studio/ideas";
 import { takePendingLook } from "@/lib/studio/pending-look";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/studio")({
+  head: () => ({
+    meta: [
+      { title: pageTitle("Studio") },
+      {
+        name: "description",
+        content:
+          "Pick a blank, place your art and type, and see a mockup before it goes on the rack.",
+      },
+    ],
+  }),
   validateSearch: (
     search: Record<string, unknown>,
   ): { design?: string; piece?: string; open?: "editor" } => {

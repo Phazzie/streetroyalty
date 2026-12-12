@@ -9,8 +9,10 @@ import { confirmStripeReturn, linkWebhooks, myOrders, studioAccess } from "@/lib
 import type { OrderSummary } from "@/lib/studio/models";
 import { returnNote } from "@/lib/studio/return-note";
 import { buyerOrderNote, webLink } from "@/lib/studio/shop-orders";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/orders")({
+  head: () => ({ meta: [{ title: pageTitle("Your orders") }] }),
   validateSearch: (search: Record<string, unknown>): { session_id?: string } => {
     const sessionId = typeof search.session_id === "string" ? search.session_id : "";
     return sessionId ? { session_id: sessionId } : {};

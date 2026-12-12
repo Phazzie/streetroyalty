@@ -18,6 +18,7 @@ import { Route as CheyRouteImport } from './routes/chey'
 import { Route as ClashRouteImport } from './routes/clash'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as EpisodesRouteImport } from './routes/episodes'
+import { Route as FaviconDoticoRouteImport } from './routes/favicon[.]ico'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as GoLiveRouteImport } from './routes/go-live'
 import { Route as LabRouteImport } from './routes/lab'
@@ -33,9 +34,11 @@ import { Route as RackRouteImport } from './routes/rack'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReturnsRouteImport } from './routes/returns'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SayRouteImport } from './routes/say'
 import { Route as ShippingRouteImport } from './routes/shipping'
 import { Route as ShopOrdersRouteImport } from './routes/shop-orders'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SizesRouteImport } from './routes/sizes'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as StudioRouteImport } from './routes/studio'
@@ -97,6 +100,11 @@ const ContactRoute = ContactRouteImport.update({
 const EpisodesRoute = EpisodesRouteImport.update({
   id: '/episodes',
   path: '/episodes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FaviconDoticoRoute = FaviconDoticoRouteImport.update({
+  id: '/favicon.ico',
+  path: '/favicon.ico',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GalleryRoute = GalleryRouteImport.update({
@@ -174,6 +182,11 @@ const ReturnsRoute = ReturnsRouteImport.update({
   path: '/returns',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SayRoute = SayRouteImport.update({
   id: '/say',
   path: '/say',
@@ -187,6 +200,11 @@ const ShippingRoute = ShippingRouteImport.update({
 const ShopOrdersRoute = ShopOrdersRouteImport.update({
   id: '/shop-orders',
   path: '/shop-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SizesRoute = SizesRouteImport.update({
@@ -285,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
+  '/favicon.ico': typeof FaviconDoticoRoute
   '/gallery': typeof GalleryRoute
   '/go-live': typeof GoLiveRoute
   '/lab': typeof LabRoute
@@ -300,9 +319,11 @@ export interface FileRoutesByFullPath {
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
   '/shop-orders': typeof ShopOrdersRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -331,6 +352,7 @@ export interface FileRoutesByTo {
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
+  '/favicon.ico': typeof FaviconDoticoRoute
   '/gallery': typeof GalleryRoute
   '/go-live': typeof GoLiveRoute
   '/lab': typeof LabRoute
@@ -345,9 +367,11 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
   '/shop-orders': typeof ShopOrdersRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -377,6 +401,7 @@ export interface FileRoutesById {
   '/clash': typeof ClashRoute
   '/contact': typeof ContactRoute
   '/episodes': typeof EpisodesRouteWithChildren
+  '/favicon.ico': typeof FaviconDoticoRoute
   '/gallery': typeof GalleryRoute
   '/go-live': typeof GoLiveRoute
   '/lab': typeof LabRoute
@@ -392,9 +417,11 @@ export interface FileRoutesById {
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/returns': typeof ReturnsRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/say': typeof SayRoute
   '/shipping': typeof ShippingRoute
   '/shop-orders': typeof ShopOrdersRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sizes': typeof SizesRoute
   '/store': typeof StoreRoute
   '/studio': typeof StudioRoute
@@ -425,6 +452,7 @@ export interface FileRouteTypes {
     | '/clash'
     | '/contact'
     | '/episodes'
+    | '/favicon.ico'
     | '/gallery'
     | '/go-live'
     | '/lab'
@@ -440,9 +468,11 @@ export interface FileRouteTypes {
     | '/reports'
     | '/reset-password'
     | '/returns'
+    | '/robots.txt'
     | '/say'
     | '/shipping'
     | '/shop-orders'
+    | '/sitemap.xml'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -471,6 +501,7 @@ export interface FileRouteTypes {
     | '/clash'
     | '/contact'
     | '/episodes'
+    | '/favicon.ico'
     | '/gallery'
     | '/go-live'
     | '/lab'
@@ -485,9 +516,11 @@ export interface FileRouteTypes {
     | '/reports'
     | '/reset-password'
     | '/returns'
+    | '/robots.txt'
     | '/say'
     | '/shipping'
     | '/shop-orders'
+    | '/sitemap.xml'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -516,6 +549,7 @@ export interface FileRouteTypes {
     | '/clash'
     | '/contact'
     | '/episodes'
+    | '/favicon.ico'
     | '/gallery'
     | '/go-live'
     | '/lab'
@@ -531,9 +565,11 @@ export interface FileRouteTypes {
     | '/reports'
     | '/reset-password'
     | '/returns'
+    | '/robots.txt'
     | '/say'
     | '/shipping'
     | '/shop-orders'
+    | '/sitemap.xml'
     | '/sizes'
     | '/store'
     | '/studio'
@@ -563,6 +599,7 @@ export interface RootRouteChildren {
   ClashRoute: typeof ClashRoute
   ContactRoute: typeof ContactRoute
   EpisodesRoute: typeof EpisodesRouteWithChildren
+  FaviconDoticoRoute: typeof FaviconDoticoRoute
   GalleryRoute: typeof GalleryRoute
   GoLiveRoute: typeof GoLiveRoute
   LabRoute: typeof LabRoute
@@ -578,9 +615,11 @@ export interface RootRouteChildren {
   ReportsRoute: typeof ReportsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ReturnsRoute: typeof ReturnsRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
   SayRoute: typeof SayRoute
   ShippingRoute: typeof ShippingRoute
   ShopOrdersRoute: typeof ShopOrdersRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SizesRoute: typeof SizesRoute
   StoreRoute: typeof StoreRoute
   StudioRoute: typeof StudioRoute
@@ -660,6 +699,13 @@ declare module '@tanstack/react-router' {
       path: '/episodes'
       fullPath: '/episodes'
       preLoaderRoute: typeof EpisodesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/favicon.ico': {
+      id: '/favicon.ico'
+      path: '/favicon.ico'
+      fullPath: '/favicon.ico'
+      preLoaderRoute: typeof FaviconDoticoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gallery': {
@@ -767,6 +813,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReturnsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/say': {
       id: '/say'
       path: '/say'
@@ -786,6 +839,13 @@ declare module '@tanstack/react-router' {
       path: '/shop-orders'
       fullPath: '/shop-orders'
       preLoaderRoute: typeof ShopOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sizes': {
@@ -944,6 +1004,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClashRoute: ClashRoute,
   ContactRoute: ContactRoute,
   EpisodesRoute: EpisodesRouteWithChildren,
+  FaviconDoticoRoute: FaviconDoticoRoute,
   GalleryRoute: GalleryRoute,
   GoLiveRoute: GoLiveRoute,
   LabRoute: LabRoute,
@@ -959,9 +1020,11 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsRoute: ReportsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ReturnsRoute: ReturnsRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
   SayRoute: SayRoute,
   ShippingRoute: ShippingRoute,
   ShopOrdersRoute: ShopOrdersRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   SizesRoute: SizesRoute,
   StoreRoute: StoreRoute,
   StudioRoute: StudioRoute,

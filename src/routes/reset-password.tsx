@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { StudioShell } from "@/components/studio/shell";
 import { authClient } from "@/lib/auth/client";
 import { createSingleFlight } from "@/lib/ui/single-flight";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/reset-password")({
+  head: () => ({ meta: [{ title: pageTitle("Reset password") }] }),
   validateSearch: (search: Record<string, unknown>): { token?: string; error?: string } => ({
     ...(typeof search.token === "string" && search.token ? { token: search.token } : {}),
     ...(typeof search.error === "string" && search.error ? { error: search.error } : {}),

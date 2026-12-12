@@ -7,8 +7,12 @@ import { isUnauthorized } from "@/lib/ai/access";
 import { formatMoney } from "@/lib/pod/money";
 import { deletePiece, myCollections, myDesigns, unpublishPiece } from "@/lib/studio/api";
 import type { CollectionRecord, DesignSummary } from "@/lib/studio/models";
+import { pageTitle } from "@/lib/brand/platform";
 
-export const Route = createFileRoute("/gallery")({ component: GalleryPage });
+export const Route = createFileRoute("/gallery")({
+  head: () => ({ meta: [{ title: pageTitle("Saved pieces") }] }),
+  component: GalleryPage,
+});
 
 function GalleryPage() {
   const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
