@@ -298,10 +298,15 @@ function thinLineIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | nul
         ? `${name}'s outline prints ${size} thick.`
         : `${name} prints ${size} thick.`;
   // Every stroke grows with the size, so aim a quarter past the floor and round up. No fix
-  // when that size can't fit the area: the clip fix would only shrink it back.
+  // when that size can't fit the area: the clip fix would only shrink it back. The bigger
+  // shape is nudged inside the clip check's room, so a shape near an edge isn't cut off.
   const scale = Math.ceil(((layer.scale * THIN_LINE_IN * 1.25) / Math.max(1e-6, thinnest.inches)) * 100) / 100;
   const reach = layerReach({ ...layer, scale }, spot.area);
-  const fits = scale <= 3 && reach.x <= 0.5 - CLEAR / 2 && reach.y <= 0.5 - CLEAR / 2;
+  const edge = CLEAR / 2;
+  const fits = scale <= 3 && reach.x <= 0.5 - edge && reach.y <= 0.5 - edge;
+  const x = round(clamp(layer.x, reach.x + edge, 1 - reach.x - edge));
+  const y = round(clamp(layer.y, reach.y + edge, 1 - reach.y - edge));
+  const moved = { ...(x !== layer.x ? { x } : {}), ...(y !== layer.y ? { y } : {}) };
   return {
     id: `thin-line:${spot.placement}:${layer.id}`,
     kind: "thin-line",
@@ -310,7 +315,7 @@ function thinLineIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | nul
     layer: layer.id,
     title: "Line too thin to print",
     say: `${say} Lines that thin break up on the press.`,
-    fix: fits ? { label: "Make it thicker", ops: [{ op: "edit", layer: layer.id, scale }] } : undefined,
+    fix: fits ? { label: "Make it thicker", ops: [{ op: "edit", layer: layer.id, scale, ...moved }] } : undefined,
     by: "rules",
   };
 }

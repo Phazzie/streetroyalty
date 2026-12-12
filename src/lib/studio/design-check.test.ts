@@ -391,6 +391,18 @@ describe("the thin-line check", () => {
     expect(scale).toBeLessThan(0.4);
   });
 
+  it("nudges a thin line near the edge inside as it thickens it, so the fix never cuts it off", () => {
+    const { input, issues } = check([shape({ scale: 0.15, x: 0.95 })], { area: SLEEVE });
+    const found = issues.find((issue) => issue.kind === "thin-line");
+    const op = found!.fix!.ops[0] as { scale: number; x?: number };
+    expect(op.x).toBeLessThan(0.95);
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "thin-line" || issue.kind === "clip")).toEqual([]);
+    // A line already well inside keeps its place.
+    const [centred] = thin([shape({ scale: 0.15 })], SLEEVE);
+    expect(centred!.fix!.ops[0]).not.toHaveProperty("x");
+  });
+
   it("never warns on a solid star, or on a hidden thin line", () => {
     expect(thin([shape({ shape: "star", scale: 0.15 })], SLEEVE)).toEqual([]);
     expect(thin([shape({ scale: 0.15, hidden: true })], SLEEVE)).toEqual([]);
