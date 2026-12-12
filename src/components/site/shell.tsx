@@ -58,6 +58,9 @@ function AccountLink() {
   );
 }
 
+/** The menu's quiet links: a full 44px tap on a phone. */
+const DRAWER_LINK = "max-sm:inline-flex max-sm:min-h-11 max-sm:items-center";
+
 function MobileMenu() {
   const [open, setOpen] = useState(false);
   return (
@@ -116,13 +119,13 @@ function MobileMenu() {
             ))}
           </nav>
           <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2 pt-8 text-muted">
-            <Link to="/gallery" onClick={() => setOpen(false)}>
+            <Link to="/gallery" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Saved pieces
             </Link>
-            <Link to="/orders" onClick={() => setOpen(false)}>
+            <Link to="/orders" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Orders
             </Link>
-            <Link to="/login" onClick={() => setOpen(false)}>
+            <Link to="/login" onClick={() => setOpen(false)} className={DRAWER_LINK}>
               Sign in
             </Link>
           </div>

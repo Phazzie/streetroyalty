@@ -53,6 +53,26 @@ for (const path of [...DEFAULT_PAGES, "/studio?open=editor"]) {
   });
 }
 
+/** Opens the site menu and measures what it shows. The page behind it is hidden from it. */
+async function menuOffenders(page: Page) {
+  await page.getByRole("button", { name: "Open the menu" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu).toBeVisible();
+  // Its links fade in; measure once they have settled.
+  await page.waitForTimeout(800);
+  const { targets } = await page.evaluate(measureTargets, { targets: TARGETS, skip: SKIP });
+  await page.getByRole("button", { name: "Close the menu" }).click();
+  return smallTargets(targets).filter((item) => !item.inline);
+}
+
+for (const path of ["/", "/studio"]) {
+  test(`${path}: the opened menu's links are at least 44px`, async ({ page }) => {
+    await page.goto(path);
+    await interactive(page, 'button[aria-label="Open the menu"]');
+    expect(await menuOffenders(page)).toEqual([]);
+  });
+}
+
 /** What sits under one point on screen, named the way the checks read it. */
 async function hitAt(page: Page, x: number, y: number) {
   return page.evaluate(
@@ -200,6 +220,14 @@ test.describe("signed in", () => {
       const { small, scrollWidth } = await offenders(page, path);
       expect(small, path).toEqual([]);
       expect(scrollWidth, path).toBe(390);
+      if (path === "/store") {
+        const word = page.getByLabel("A word we never say");
+        expect(
+          await word.evaluate((el) => getComputedStyle(el).fontFamily),
+          "brand words field",
+        ).toMatch(/^"?Outfit/);
+      }
     }
+    expect(await menuOffenders(page), "the menu, signed in").toEqual([]);
   });
 });
