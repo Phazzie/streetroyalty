@@ -22,9 +22,11 @@ vi.mock("@tanstack/react-router", async () => {
     createFileRoute: () => (options: Record<string, unknown>) => ({
       options,
       useParams: () => ({ slug: "night-bus" }),
-      useLoaderData: () => null,
+      useLoaderData: () => ({ cardFee: null, head: null }),
       useSearch: () => mocks.search,
     }),
+    notFound: () => ({ isNotFound: true }),
+    useLocation: () => ({ search: mocks.search }),
     Link: ({ children, to, className }: { children?: unknown; to: string; className?: string }) =>
       createElement("a", { href: to, className }, children as never),
     useNavigate: () => mocks.navigate,

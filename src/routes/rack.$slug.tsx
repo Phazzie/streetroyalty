@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useLocation, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ClashBadge } from "@/components/rack/clash-badge";
 import { CrownButton } from "@/components/rack/crown-button";
@@ -26,6 +26,8 @@ import { localPrintNote } from "@/lib/ai/local";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { makerPage, rackPiece } from "@/lib/social/api";
 import { cartAdd } from "@/lib/studio/api";
+import { pageTitle } from "@/lib/brand/platform";
+import { pieceHead, pieceMeta } from "@/lib/site/heads";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 
 /** Set by a signed-out Add to cart, so only that tap is finished after sign-in. */
@@ -47,16 +49,69 @@ export const Route = createFileRoute("/rack/$slug")({
     return { ...(size ? { size } : {}), ...(via ? { via } : {}), ...(add ? { add: "1" as const } : {}) };
   },
   component: ProductPage,
-  // The card fee in use. Without it the money bar falls back to today's default rate.
-  loader: () =>
-    getCardFee().catch((error: unknown) => {
-      // Said in the server log only, so a broken fee read isn't invisible.
-      if (typeof window === "undefined") {
-        console.warn("[money] card fee did not load; the piece page shows the default", error);
-      }
-      return null;
-    }),
+  notFoundComponent: PieceNotFound,
+  // The card fee in use (without it the money bar falls back to today's default rate) and
+  // the piece's name for the tab and link previews. A piece that isn't on the rack is a 404.
+  // When the name read itself fails, the page still opens and the browser fetch says why.
+  loader: async ({ params }) => {
+    const [cardFee, head] = await Promise.all([
+      getCardFee().catch((error: unknown) => {
+        // Said in the server log only, so a broken fee read isn't invisible.
+        if (typeof window === "undefined") {
+          console.warn("[money] card fee did not load; the piece page shows the default", error);
+        }
+        return null;
+      }),
+      pieceHead({ data: { slug: params.slug } }).catch(() => undefined),
+    ]);
+    if (head === null) throw notFound();
+    return { cardFee, head: head ?? null };
+  },
+  head: ({ loaderData }) => ({
+    meta: loaderData?.head
+      ? pieceMeta(loaderData.head)
+      : loaderData
+        ? []
+        : [{ title: pageTitle("Off the rack") }],
+  }),
 });
+
+/** A piece that left the rack, or never was. A printed tag links here with ?via=tag. */
+function OffTheRack({ viaTag }: { viaTag: boolean }) {
+  return (
+    <div className="empty-state grid max-w-xl gap-3">
+      <h1 className="font-display text-3xl leading-none uppercase">Off the rack</h1>
+      <p className="text-muted">
+        <span className="bg-surface box-decoration-clone">
+          This piece isn't on the rack any more. Its maker took it down, or the link lost a letter
+          on the way.
+        </span>
+      </p>
+      {viaTag ? (
+        <p className="text-muted">
+          <span className="bg-surface box-decoration-clone">
+            If you're wearing one, it's still yours. The tag just has nowhere to point now.
+          </span>
+        </p>
+      ) : null}
+      <p>
+        <Link to="/rack" className="chip">
+          Back to the rack
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+/** The server found no such piece: the same words, answered as a 404. */
+function PieceNotFound() {
+  const { via } = useLocation().search as { via?: unknown };
+  return (
+    <StudioShell current="/rack">
+      <OffTheRack viaTag={via === "tag"} />
+    </StudioShell>
+  );
+}
 
 type Piece = Awaited<ReturnType<typeof rackPiece>>;
 type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
@@ -65,7 +120,7 @@ function ProductPage() {
   const { slug } = Route.useParams();
   const search = Route.useSearch();
   const linkSize = useRef(search.size);
-  const cardFee = Route.useLoaderData();
+  const { cardFee } = Route.useLoaderData();
   const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const ai = useAiPrompt();
@@ -159,27 +214,7 @@ function ProductPage() {
   return (
     <StudioShell current="/rack">
       {error && /not on the rack/i.test(error) ? (
-        <div className="empty-state grid max-w-xl gap-3">
-          <h1 className="font-display text-3xl leading-none uppercase">Off the rack</h1>
-          <p className="text-muted">
-            <span className="bg-surface box-decoration-clone">
-              This piece isn't on the rack any more. Its maker took it down, or the link lost a
-              letter on the way.
-            </span>
-          </p>
-          {viaTag ? (
-            <p className="text-muted">
-              <span className="bg-surface box-decoration-clone">
-                If you're wearing one, it's still yours. The tag just has nowhere to point now.
-              </span>
-            </p>
-          ) : null}
-          <p>
-            <Link to="/rack" className="chip">
-              Back to the rack
-            </Link>
-          </p>
-        </div>
+        <OffTheRack viaTag={viaTag} />
       ) : error ? (
         <div className="grid gap-4">
           <Note>{error}</Note>
