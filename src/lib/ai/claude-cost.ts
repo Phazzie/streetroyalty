@@ -1,7 +1,9 @@
 /**
  * What a Claude call costs, and how much the shop lets Claude spend in a day. Pure, so
- * the money rules can be tested without a key, a database or a request.
+ * the money rules can be tested without a key, a database or a request. The meters read
+ * the per-token prices from settings when called (see claudePrices).
  */
+import { readNumberSetting, type NumberSetting } from "../made/math.ts";
 
 /** The model every text and thinking job uses. */
 export const CLAUDE_MODEL = "claude-opus-5-5";
@@ -17,6 +19,34 @@ export const CLAUDE_PRICES = {
   output: 20,
 } as const;
 
+export type ClaudePrices = { input: number; cacheWrite: number; cacheRead: number; output: number };
+
+/**
+ * A per-token price setting. It never goes below the list price, which would let the
+ * spend caps under-count real spend, and at most ten times it. A typo gives the list price.
+ */
+export function listPriceSetting(name: string, listUsd: number): NumberSetting {
+  return { name, fallback: listUsd, low: listUsd, high: listUsd * 10 };
+}
+
+/** Settings that raise the Claude prices, in dollars per million tokens. */
+export const CLAUDE_PRICE_SETTINGS = {
+  input: listPriceSetting("CLAUDE_PRICE_INPUT_USD_PER_MTOK", CLAUDE_PRICES.input),
+  output: listPriceSetting("CLAUDE_PRICE_OUTPUT_USD_PER_MTOK", CLAUDE_PRICES.output),
+  cacheWrite: listPriceSetting("CLAUDE_PRICE_CACHE_WRITE_USD_PER_MTOK", CLAUDE_PRICES.cacheWrite),
+  cacheRead: listPriceSetting("CLAUDE_PRICE_CACHE_READ_USD_PER_MTOK", CLAUDE_PRICES.cacheRead),
+} satisfies Record<keyof ClaudePrices, NumberSetting>;
+
+/** The Claude prices in use: the list prices unless a setting raises one. Server only. */
+export function claudePrices(env: Record<string, string | undefined> = process.env): ClaudePrices {
+  return {
+    input: readNumberSetting(env, CLAUDE_PRICE_SETTINGS.input),
+    cacheWrite: readNumberSetting(env, CLAUDE_PRICE_SETTINGS.cacheWrite),
+    cacheRead: readNumberSetting(env, CLAUDE_PRICE_SETTINGS.cacheRead),
+    output: readNumberSetting(env, CLAUDE_PRICE_SETTINGS.output),
+  };
+}
+
 export type TokenUsage = {
   input_tokens?: number | null;
   output_tokens?: number | null;
@@ -27,14 +57,17 @@ export type TokenUsage = {
 const count = (value: number | null | undefined) => (Number.isFinite(value) && (value ?? 0) > 0 ? Math.floor(value ?? 0) : 0);
 
 /** The cost of one call in millionths of a dollar, rounded up so the meter never reads low. */
-export function costMicroUsd(usage: TokenUsage | null | undefined): number {
+export function costMicroUsd(
+  usage: TokenUsage | null | undefined,
+  prices: ClaudePrices = claudePrices(),
+): number {
   if (!usage) return 0;
   // Dollars per million tokens is the same number as millionths of a dollar per token.
   const micro =
-    count(usage.input_tokens) * CLAUDE_PRICES.input +
-    count(usage.cache_creation_input_tokens) * CLAUDE_PRICES.cacheWrite +
-    count(usage.cache_read_input_tokens) * CLAUDE_PRICES.cacheRead +
-    count(usage.output_tokens) * CLAUDE_PRICES.output;
+    count(usage.input_tokens) * prices.input +
+    count(usage.cache_creation_input_tokens) * prices.cacheWrite +
+    count(usage.cache_read_input_tokens) * prices.cacheRead +
+    count(usage.output_tokens) * prices.output;
   return Math.ceil(micro);
 }
 
@@ -43,9 +76,13 @@ export function costMicroUsd(usage: TokenUsage | null | undefined): number {
  * guessed high at one token per three characters and priced as a cache write, the
  * dearest input rate; output is the full max_tokens allowance.
  */
-export function maxCostMicroUsd(inputChars: number, maxTokens: number): number {
+export function maxCostMicroUsd(
+  inputChars: number,
+  maxTokens: number,
+  prices: ClaudePrices = claudePrices(),
+): number {
   const inputTokens = Math.ceil(Math.max(0, inputChars) / 3);
-  return Math.ceil(inputTokens * CLAUDE_PRICES.cacheWrite + Math.max(0, maxTokens) * CLAUDE_PRICES.output);
+  return Math.ceil(inputTokens * prices.cacheWrite + Math.max(0, maxTokens) * prices.output);
 }
 
 /** Default monthly Claude budget: the $200 of credits, less $10 of headroom. */

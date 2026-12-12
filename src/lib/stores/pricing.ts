@@ -6,15 +6,13 @@
  * is the lowest whole-dollar price where the designer keeps at least the minimum after the
  * making cost, the card fee and the site's cut.
  */
-import { CARD_FEE_BPS, CARD_FEE_FIXED_CENTS, cardFee, shareOf } from "../made/math.ts";
+import { cardFee, DEFAULT_CARD_FEE, shareOf, type CardFee } from "../made/math.ts";
 
 const MAX_CENTS = 10_000_000;
 
 function cents(value: number): number {
   return Number.isFinite(value) ? Math.round(value) : 0;
 }
-
-export type PriceRules = { houseBps: number; minKeepCents: number };
 
 /**
  * The card fee is also taken on shipping, which a piece's line pays its share of. The floor
@@ -23,14 +21,28 @@ export type PriceRules = { houseBps: number; minKeepCents: number };
  */
 export const SHIPPING_FEE_ALLOWANCE_CENTS = 2500;
 
+/**
+ * The fees prices allow for. Settings can change them (money-settings.ts reads them on the
+ * server); this file stays pure and takes them as numbers. Left out, today's defaults.
+ */
+export type MoneyFees = CardFee & { shippingAllowanceCents: number };
+
+export const DEFAULT_FEES: MoneyFees = {
+  ...DEFAULT_CARD_FEE,
+  shippingAllowanceCents: SHIPPING_FEE_ALLOWANCE_CENTS,
+};
+
+export type PriceRules = { houseBps: number; minKeepCents: number; fees?: MoneyFees };
+
 /** What the designer keeps from one piece at this price. It can be below zero. */
 export function keepFor(priceCents: number, makingCents: number, rules: PriceRules): number {
   const price = Math.max(0, cents(priceCents));
+  const fees = rules.fees ?? DEFAULT_FEES;
   return (
     price -
     Math.max(0, cents(makingCents)) -
-    cardFee(price, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS) -
-    shareOf(SHIPPING_FEE_ALLOWANCE_CENTS, CARD_FEE_BPS) -
+    cardFee(price, fees.cardFeeBps, fees.cardFeeFixedCents) -
+    shareOf(fees.shippingAllowanceCents, fees.cardFeeBps) -
     shareOf(price, rules.houseBps)
   );
 }
@@ -108,15 +120,16 @@ export function splitOrder(
   lines: readonly SplitLine[],
   houseBps: number,
   shippingCents = 0,
+  rate: CardFee = DEFAULT_CARD_FEE,
 ): LineSplit[] {
   const grosses = lines.map(
     (line) => cents(line.unitCents) * Math.max(0, Math.round(line.quantity)),
   );
   const subtotal = grosses.reduce((sum, gross) => sum + gross, 0);
-  const own = grosses.map((gross) => (gross > 0 ? shareOf(gross, CARD_FEE_BPS) : 0));
+  const own = grosses.map((gross) => (gross > 0 ? shareOf(gross, rate.cardFeeBps) : 0));
   const total =
     subtotal > 0
-      ? cardFee(subtotal + Math.max(0, cents(shippingCents)), CARD_FEE_BPS, CARD_FEE_FIXED_CENTS)
+      ? cardFee(subtotal + Math.max(0, cents(shippingCents)), rate.cardFeeBps, rate.cardFeeFixedCents)
       : 0;
   const shared = Math.max(0, total - own.reduce((sum, fee) => sum + fee, 0));
   const shares = grosses.map((gross) =>
@@ -157,7 +170,17 @@ export function splitOrder(
  * splitOrder, so the page and the recorded sale can't drift apart. At checkout the card fee
  * on shipping is shared out too (see splitOrder), which takes a few cents more.
  */
-export function pieceSplit(priceCents: number, makingCents: number, houseBps: number): LineSplit {
-  const [line] = splitOrder([{ key: "piece", quantity: 1, unitCents: priceCents, makingCents }], houseBps);
+export function pieceSplit(
+  priceCents: number,
+  makingCents: number,
+  houseBps: number,
+  rate: CardFee = DEFAULT_CARD_FEE,
+): LineSplit {
+  const [line] = splitOrder(
+    [{ key: "piece", quantity: 1, unitCents: priceCents, makingCents }],
+    houseBps,
+    0,
+    rate,
+  );
   return line!;
 }

@@ -274,6 +274,31 @@ export function bpsToPercent(bps: number): string {
 export const CARD_FEE_BPS = 290;
 export const CARD_FEE_FIXED_CENTS = 30;
 
+/** The card fee rate. The server reads it from settings (money-settings.ts) and passes it in. */
+export type CardFee = { cardFeeBps: number; cardFeeFixedCents: number };
+
+export const DEFAULT_CARD_FEE: CardFee = {
+  cardFeeBps: CARD_FEE_BPS,
+  cardFeeFixedCents: CARD_FEE_FIXED_CENTS,
+};
+
+/** A number Trizzy can set in Vercel: its name, the default and the range it is held to. */
+export type NumberSetting = { name: string; fallback: number; low: number; high: number };
+
+/**
+ * One number setting. Blank or unreadable gives the default, never the low end, so a typo
+ * can't make the card fee 0%. Out of range is held to the range. A "%" or "$" is allowed.
+ */
+export function readNumberSetting(
+  env: Record<string, string | undefined>,
+  setting: NumberSetting,
+): number {
+  const text = (env[setting.name] ?? "").trim().replace(/^\$/, "").replace(/%$/, "").trim();
+  const value = text ? Number(text) : Number.NaN;
+  if (!Number.isFinite(value)) return setting.fallback;
+  return Math.min(setting.high, Math.max(setting.low, value));
+}
+
 export type Split = {
   retailCents: number;
   makingCents: number;
@@ -287,13 +312,17 @@ export type Split = {
  * Where the price of a piece goes. Making it is about the price divided by the markup,
  * because the price was set as the making cost times the markup.
  */
-export function splitRetail(retailCents: number, markup: number): Split {
+export function splitRetail(
+  retailCents: number,
+  markup: number,
+  rate: CardFee = DEFAULT_CARD_FEE,
+): Split {
   const retail = wholeCents(retailCents);
   const factor = Number.isFinite(markup) && markup >= 1 ? Math.min(5, markup) : 1;
   const makingCents = Math.min(retail, Math.round(retail / factor));
   const cardFeeCents = Math.min(
     retail - makingCents,
-    cardFee(retail, CARD_FEE_BPS, CARD_FEE_FIXED_CENTS),
+    cardFee(retail, rate.cardFeeBps, rate.cardFeeFixedCents),
   );
   const leftCents = retail - makingCents - cardFeeCents;
   if (retail === 0) {
