@@ -1,6 +1,7 @@
 import { isPublicHttpUrl } from "./validate.ts";
 import { getRequest } from "@tanstack/react-start/server";
 import { type Sql } from "../db.ts";
+import { mixedExtraCents } from "../pod/embroidery.ts";
 import { getPodProvider, readPaymentsMode, readPodMode, readMarkup } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { printFileAuthorized, printSigningSecret, signedPrintFileUrl } from "../pod/print-access.ts";
@@ -129,27 +130,31 @@ export function keptDesignSpots(row: DesignRow): DesignSpot[] {
   }
 }
 
-/** What the spots add to a piece's retail price, from the product's current surcharges. */
+/** What the spots add to a piece's retail price, from the product's current surcharges and mix charge. */
 export function spotExtraCents(
-  product: Pick<CatalogProduct, "placements">,
+  product: Pick<CatalogProduct, "placements" | "mixedExtraRetailCents">,
   placements: readonly string[],
 ): number {
-  return [...new Set(placements)].reduce(
-    (sum, key) =>
-      sum + (product.placements.find((item) => item.placement === key)?.extraRetailCents ?? 0),
-    0,
+  return (
+    [...new Set(placements)].reduce(
+      (sum, key) =>
+        sum + (product.placements.find((item) => item.placement === key)?.extraRetailCents ?? 0),
+      0,
+    ) + mixedExtraCents(product, placements, "retail")
   );
 }
 
 /** What the printer charges for the spots, in cents. A spot with no charge adds nothing. */
 export function spotExtraWholesaleCents(
-  product: Pick<CatalogProduct, "placements">,
+  product: Pick<CatalogProduct, "placements" | "mixedExtraWholesaleCents">,
   placements: readonly string[],
 ): number {
-  return [...new Set(placements)].reduce(
-    (sum, key) =>
-      sum + (product.placements.find((item) => item.placement === key)?.extraWholesaleCents ?? 0),
-    0,
+  return (
+    [...new Set(placements)].reduce(
+      (sum, key) =>
+        sum + (product.placements.find((item) => item.placement === key)?.extraWholesaleCents ?? 0),
+      0,
+    ) + mixedExtraCents(product, placements, "wholesale")
   );
 }
 

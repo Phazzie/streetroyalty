@@ -1,7 +1,7 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { compareSizes, DETAIL_VERSION, higherPriceRead, pricePaths, readAvailability, readPrices, regionsAgree, sameSize } from "./catalog-rules.ts";
-import { isStitched, STITCHED } from "./embroidery.ts";
-import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
+import { isMixed, isStitched, MIXED_LIVE, STITCHED } from "./embroidery.ts";
+import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, techniqueClashes, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents, printfulPriceCents } from "./money.ts";
 import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
 import { PublicError } from "../errors.ts";
@@ -32,6 +32,8 @@ export type PrintfulClientOptions = {
   retryDelayMs?: number;
   /** The longest a 429's Retry-After is waited out, in ms, across one call. Longer gives up at once. */
   maxRetryAfterMs?: number;
+  /** Whether a house top may be printed and stitched at once. Defaults to `MIXED_LIVE`; only tests pass it. */
+  mixed?: boolean;
 };
 
 /** The products the studio sells on Printful. */
@@ -188,7 +190,7 @@ function confirmedStatus(status: string): boolean {
 }
 
 /** One printed spot sent for a photo mockup. */
-export type PhotoSpot = { placement: string; url: string; area?: PrintArea };
+export type PhotoSpot = { placement: string; url: string; area?: PrintArea; technique?: string };
 
 /** Printful's photos of one variant, one or more per printed spot. */
 export type PhotoSet = {
@@ -215,6 +217,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   const fetchImpl = options.fetchImpl ?? fetch;
   const markup = options.markup ?? 2.2;
   const poll = options.mockupPoll ?? DEFAULT_POLL;
+  const mixed = options.mixed ?? MIXED_LIVE;
 
   const timeoutMs = options.timeoutMs ?? PRINTFUL_LIMITS.timeoutMs;
   const slowTimeoutMs =
@@ -438,6 +441,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     // A house piece offers only the spots the studio can make, with the surcharge Printful
     // adds for each one. A label or a stitched spot only when Printful lists it live.
     const house = houseBlankByPrintfulId(id);
+    const clashes = house ? techniqueClashes(house) : null;
     const live = new Map<string, Record<string, unknown>>();
     for (const entry of asArray(raw.placements)) {
       const placement = asRecord(entry);
@@ -463,14 +467,16 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
                   }
                 : {}),
             })),
-          // Printful's live list, never less than the hand list.
+          // Printful's live list, never less than the hand list. Until mixing is live, a
+          // piece is printed or stitched, never both.
           (key) => [
             ...asArray(live.get(key)?.conflicting_placements).map((other) => text(other)),
             ...(house.placements.find((spot) => spot.placement === key)?.conflicts ?? []),
+            ...(mixed ? [] : (clashes?.[key] ?? [])),
           ],
         )
       : placements;
-    return {
+    return withMix(house, {
       id,
       name: text(raw.name, "Untitled product"),
       // Printful calls the hoodie a T-SHIRT and the hat EMBROIDERY; the studio draws by type.
@@ -487,7 +493,17 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       }),
       sizes: asArray(raw.sizes).map((size) => text(size)).filter(Boolean),
       variants,
-    };
+    });
+  }
+
+  /**
+   * A house top offering printed and stitched spots carries the mix charge, once mixing is
+   * live. Anything else carries none.
+   */
+  function withMix(house: HouseBlank | null, product: CatalogProduct): CatalogProduct {
+    const { mixedExtraRetailCents: _retail, mixedExtraWholesaleCents: _wholesale, ...rest } = product;
+    if (!mixed || !house?.mixCents || !isMixed(rest.placements.map((spot) => spot.technique))) return rest;
+    return { ...rest, mixedExtraRetailCents: applyMarkup(house.mixCents, markup), mixedExtraWholesaleCents: house.mixCents };
   }
 
   /** The techniques a house piece's spots use, its own first as the default. */
@@ -773,10 +789,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       retail_price: centsToDecimal(item.retailCents),
       name: item.name,
       // A piece printed on more than one spot sends one file per placement.
+      // Each file of a piece both printed and stitched carries its own technique.
       placements: item.files?.length
         ? item.files.map((file) => ({
             placement: file.placement,
-            technique: item.technique,
+            technique: file.technique ?? item.technique,
             layers: [
               file.area
                 ? { type: "file", url: file.url, position: layerPosition(file.area, file.pixels) }
@@ -871,7 +888,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
               catalog_variant_ids: [Number(input.variantId)],
               placements: input.spots.map((spot) => ({
                 placement: spot.placement,
-                technique: input.technique,
+                technique: spot.technique ?? input.technique,
                 layers: [
                   spot.area
                     ? { type: "file", url: spot.url, position: layerPosition(spot.area) }
@@ -916,11 +933,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
           const house = houseBlankByPrintfulId(product.id);
           if (!house || house.technique === STITCHED) return product;
           const kept = product.placements.filter((spot) => spot.technique !== STITCHED);
-          return {
+          return withMix(house, {
             ...product,
             techniques: product.techniques.filter((item) => item.key !== STITCHED),
             placements: withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []),
-          };
+          });
         });
       return { products, total: catalog.length, offset, limit } satisfies CatalogPage;
     },
@@ -944,7 +961,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
         const techniques = product.techniques.filter(
           (item) => item.key === house.technique || placements.some((spot) => spot.technique === item.key),
         );
-        return { ...product, techniques, placements, variants };
+        return withMix(house, { ...product, techniques, placements, variants });
       }
       const loaded = await loadVariants(productId, technique);
       return { ...product, variants: loaded.variants };

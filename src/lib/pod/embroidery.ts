@@ -57,3 +57,50 @@ export function stitchFeeRefusal(newFiles?: number): string {
       : "";
   return `This piece is stitched. Printful charges ${STITCH_FEE_RATE}${adds}. Tick the box to agree it comes out of what this piece earns, then publish.`;
 }
+
+/**
+ * Printed and stitched spots on one piece. Printful says it makes them ("Print and stitch on a
+ * single product"), but no draft order from this shop has proven it. Live mode offers mixed
+ * pieces only once a real Printful draft order has taken one; practice mode always does.
+ */
+export const MIXED_LIVE = false;
+
+/** True when the techniques hold a stitched one and at least one other. */
+export function isMixed(techniques: Iterable<string>): boolean {
+  const kinds = new Set(techniques);
+  return kinds.has(STITCHED) && kinds.size > 1;
+}
+
+type MixProduct = {
+  placements: readonly { placement: string; technique: string; extraRetailCents?: number; extraWholesaleCents?: number }[];
+  /** What a piece that is both printed and stitched adds, at retail. */
+  mixedExtraRetailCents?: number;
+  /** What a piece that is both printed and stitched adds, at Printful's price. */
+  mixedExtraWholesaleCents?: number;
+};
+
+/**
+ * The mix charge these spots add. Printful may price a printed and stitched piece as a stitched
+ * one, whose price pays for one stitched spot and none printed: then the printed spot our price
+ * gives free (the front) costs extra. So the charge applies when the spots hold a stitched spot
+ * and a free printed one. The first placement is the piece's main spot: a printed one the
+ * product no longer lists (an older piece the cart still sends) is priced free, so it counts as
+ * the free printed spot. Any other spot the product doesn't list is left out.
+ */
+export function mixedExtraCents(
+  product: MixProduct | null | undefined,
+  placements: readonly string[],
+  key: "retail" | "wholesale",
+): number {
+  if (!product) return 0;
+  const [main] = placements;
+  const listed = [...new Set(placements)].flatMap((placement) => {
+    const found = product.placements.find((item) => item.placement === placement);
+    return found ? [found] : [];
+  });
+  const oldMain = main != null && !isStitched({ placement: main }) && !product.placements.some((item) => item.placement === main);
+  const freePrinted =
+    oldMain || listed.some((spot) => spot.technique !== STITCHED && !spot.extraWholesaleCents && !spot.extraRetailCents);
+  if (!freePrinted || !listed.some((spot) => spot.technique === STITCHED)) return 0;
+  return (key === "retail" ? product.mixedExtraRetailCents : product.mixedExtraWholesaleCents) ?? 0;
+}

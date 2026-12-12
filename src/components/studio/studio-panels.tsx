@@ -8,7 +8,7 @@ import { StitchFee } from "@/components/studio/stitch-fee";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { isStitched } from "@/lib/pod/embroidery";
+import { isStitched, mixedExtraCents } from "@/lib/pod/embroidery";
 import { formatMoney } from "@/lib/pod/money";
 import { garmentRow } from "@/lib/studio/my-colours";
 import { studioErrorText } from "@/lib/studio/notes";
@@ -50,6 +50,8 @@ export function PiecePanel({ studio }: { studio: Studio }) {
   const { product, variant, variantId, setVariantId, colors, sizes } = studio.blank;
   const { title, setTitle } = studio.keep;
   const { spots, spotExtra, spotWholesale } = studio;
+  // A piece printed and stitched names its mix charge apart from the spots'.
+  const mix = mixedExtraCents(product, spots.map((spot) => spot.placement), "retail");
   // A brand that picked garment colours sees those first; the switch shows the rest.
   const { garments, showAll } = useMyColours();
   const row = garmentRow(colors, garments, showAll, variant?.color);
@@ -112,7 +114,8 @@ export function PiecePanel({ studio }: { studio: Studio }) {
       </p>
       {spotExtra > 0 ? (
         <p className="text-sm text-muted">
-          Includes {formatMoney(spotExtra)} for the {spots.some(isStitched) ? "stitched and extra" : "extra print"} spots.
+          Includes {formatMoney(spotExtra - mix)} for the {spots.some(isStitched) ? "stitched and extra" : "extra print"} spots
+          {mix > 0 ? `, and ${formatMoney(mix)} for printing and stitching one piece` : ""}.
         </p>
       ) : null}
       <p className="text-sm text-muted">

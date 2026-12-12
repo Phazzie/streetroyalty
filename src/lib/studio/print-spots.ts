@@ -1,3 +1,4 @@
+import { mixedExtraCents } from "@/lib/pod/embroidery";
 import type { CatalogProduct, DesignLayer } from "@/lib/pod/types";
 import { shownLayers } from "@/lib/studio/layers";
 
@@ -46,15 +47,22 @@ export function spotsToSave(
   };
 }
 
-/** What the extra printed spots add, at retail or at Printful's price. */
+/** What the extra printed spots add, and the mix charge of a piece printed and stitched, at retail or at Printful's price. */
 export function extraSpotCents(
   product: CatalogProduct | null,
   spots: PrintedSpot[],
   key: "extraRetailCents" | "extraWholesaleCents",
 ): number {
-  return spots.reduce(
-    (sum, spot) => sum + (product?.placements.find((item) => item.placement === spot.placement)?.[key] ?? 0),
-    0,
+  return (
+    spots.reduce(
+      (sum, spot) => sum + (product?.placements.find((item) => item.placement === spot.placement)?.[key] ?? 0),
+      0,
+    ) +
+    mixedExtraCents(
+      product,
+      spots.map((spot) => spot.placement),
+      key === "extraRetailCents" ? "retail" : "wholesale",
+    )
   );
 }
 
