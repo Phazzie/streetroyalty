@@ -161,7 +161,7 @@ function PieceCard({
           <Button
             variant="ghost"
             className="h-auto min-h-11 w-full py-2 text-sm"
-            aria-label={onRack ? `Take ${design.title} off the rack` : `Delete draft: ${design.title}`}
+            aria-label={onRack ? `Take it off the rack: ${design.title}` : `Delete draft: ${design.title}`}
             onClick={() => {
               setSaid("");
               setAsking(true);
