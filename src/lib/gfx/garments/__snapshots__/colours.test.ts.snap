@@ -2,6 +2,7 @@
 
 exports[`garment drawings stay the same > flat drawings for the catalog 1`] = `
 {
+  "beanie": "2e8367cdc20edd82f0f353981f6e6a0fd6f97701f7d4fb6c5f0159206f04a044",
   "crew": "2e63a1b75824c1e556e645634afe5d2cf2884e7a31bc8011b39a19395a23ebe2",
   "hat": "5a2923664996e4ef539974039ca57823851639e093593e61e6d01d5b05fa057a",
   "hoodie": "cc34633e7ecb5841c19c14f781d21e84d40ab51c5bed67eaa4be8adbd4f032c9",
@@ -15,6 +16,12 @@ exports[`garment drawings stay the same > flat drawings for the catalog 1`] = `
 
 exports[`garment drawings stay the same > mockups, every shape, colour and side 1`] = `
 {
+  "beanie #0a0a0b back": "1ed3fee005339f70eb10db1a3000c8195e2f1c8d88b5297a3d966c3420317c0f",
+  "beanie #0a0a0b front": "71b2ea401ed386b41bda692c923cfc7c3b0f073cd91063e3bfde6ef3e7a94c26",
+  "beanie #7a3b2e back": "fa26eb65859574a3be3b94151667fe69c08b830e12fe6370fafa8d1c64b39dae",
+  "beanie #7a3b2e front": "dbe3fee3a1e171019e46ef8c19ec0301982d2f9cd08a224f4d269dab5fa1ebc8",
+  "beanie #f2ece4 back": "4070628da915fe6f2156d4c6d56921142df9a1897fd5687b610153796ccfc1e4",
+  "beanie #f2ece4 front": "b72253f00a2bba28dc280a162474ff9c6de7062bd758557f47b03d6a15afb2f6",
   "crew #0a0a0b back": "1d0eb2690a13dfb576399cacc9119e1a5010df80283c317e02bd01374a1007fb",
   "crew #0a0a0b front": "ae69e214fbffe7a4da3d50b6928dea19090007c57610256717e71f74e61d9e8a",
   "crew #7a3b2e back": "a797b1828821b7e381bff8604ffa533b1fe436f319ca3b5a4060db29ed97af45",
