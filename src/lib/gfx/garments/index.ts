@@ -253,9 +253,11 @@ function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string):
         : `fill="${ink}"${sticker(fontSize)}`;
     if (Math.abs(fx.arc) < 0.001) {
       // One size for the block, from its widest line in the layer's own face, as the print
-      // file and the print check work it out. Shrunk to fit, never squeezed.
-      const fitted = blockFontSize(lines, String(layer.font ?? ""), fx.tracking, size, maxWidth);
+      // file and the print check work it out. Shrunk to fit, never squeezed. Spaced and
+      // outlined lines carry no textLength, so they also fit at the face the picture draws.
       const flat = isFlatText(fx);
+      const own = blockFontSize(lines, String(layer.font ?? ""), fx.tracking, size, maxWidth);
+      const fitted = flat ? own : Math.min(own, blockFontSize(lines, body ? "Outfit" : "Archivo Black", fx.tracking, size, maxWidth));
       const [only] = lines;
       if (lines.length === 1 && only !== undefined) {
         if (flat) {
@@ -272,7 +274,9 @@ function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string):
       );
       const block = Math.min(maxWidth, Math.max(...widths));
       const anchor = layer.align === "left" ? "start" : layer.align === "right" ? "end" : "middle";
-      const x = layer.align === "left" ? cx - block / 2 : layer.align === "right" ? cx + block / 2 : cx;
+      // SVG spaces after a line's last letter too, so a right edge sits one gap further out.
+      const trail = flat ? 0 : fx.tracking * fitted;
+      const x = layer.align === "left" ? cx - block / 2 : layer.align === "right" ? cx + block / 2 + trail : cx;
       const offsets = blockLineOffsets(lines.length, clampLeading(layer.leading));
       const rows = lines
         .map((line, index) => {

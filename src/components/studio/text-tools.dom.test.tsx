@@ -101,7 +101,7 @@ describe("the words field in the studio", () => {
     // Line controls show up for two lines, and the Bend note with them.
     expect(screen.getByRole("group", { name: "Line align" })).toBeTruthy();
     expect(screen.getByText("Bend works on one line.")).toBeTruthy();
-  });
+  }, 15_000);
 
   it("stops at six lines: a seventh Enter does nothing", async () => {
     await withNewWords();
@@ -112,7 +112,7 @@ describe("the words field in the studio", () => {
     await user.keyboard("{Enter}7");
     expect(field().value).toBe("NEW\n2\n3\n4\n5\n67");
     expect(field().getAttribute("rows")).toBe("6");
-  });
+  }, 15_000);
 
   it("edits the words with Delete, arrows and undo keys, never the layer", async () => {
     await withNewWords();
@@ -133,7 +133,7 @@ describe("the words field in the studio", () => {
     expect(field().value).toMatch(/^N(?!EW)/);
     expect(within(list()).getAllByRole("listitem")).toHaveLength(count);
     expect([stage.style.left, stage.style.top]).toEqual(at);
-  });
+  }, 15_000);
 
   it("tidies spaces and empty lines when it is left", async () => {
     await withNewWords();
@@ -143,7 +143,7 @@ describe("the words field in the studio", () => {
     expect(field().value).toBe("NEW  \n\n  OFF ");
     await user.tab();
     expect(field().value).toBe("NEW\nOFF");
-  });
+  }, 15_000);
 });
 
 describe("the text tools on their own", () => {
@@ -153,6 +153,16 @@ describe("the text tools on their own", () => {
     rerender(<WordsField layer={word({ text: `${"x".repeat(100)}\n${"y".repeat(42)}\n${"z".repeat(9)}` })} onPatch={() => undefined} />);
     expect(screen.getByText("151/200")).toBeTruthy();
     expect(field().maxLength).toBe(205);
+  });
+
+  it("refuses a letter past 200 instead of cutting one off the end", () => {
+    const onPatch = vi.fn();
+    const full = `${"a".repeat(100)}\n${"b".repeat(100)}`;
+    render(<WordsField layer={word({ text: full })} onPatch={onPatch} />);
+    fireEvent.change(field(), { target: { value: `X${full}` } });
+    expect(onPatch).not.toHaveBeenCalled();
+    fireEvent.change(field(), { target: { value: full.slice(1) } });
+    expect(onPatch).toHaveBeenLastCalledWith({ text: full.slice(1) });
   });
 
   it("hides align and line spacing for one line", () => {

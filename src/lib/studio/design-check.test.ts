@@ -132,6 +132,13 @@ describe("the design check catches each planted problem, and its one tap fixes i
     expect(fixed.issues.filter((issue) => issue.kind === "tiny-words")).toEqual([]);
   });
 
+  it("3b2. never breaks a curved line, which would lose its bend", () => {
+    const arched = words({ text: "STREET ROYALTY WORLD TOUR", y: 0.5, arc: -40 });
+    const found = check([arched], { area: SLEEVE }).issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.title).toBe("Words too small");
+    expect(found?.fix?.label).not.toBe("Break it onto two lines");
+  });
+
   it("3c. leaves lines the designer broke alone, and only offers bigger letters", () => {
     const two = words({ text: "ROYALTY\nSTREET ROYALTY WORLD TOUR" });
     const found = check([two], { area: SLEEVE }).issues.find((issue) => issue.kind === "tiny-words");

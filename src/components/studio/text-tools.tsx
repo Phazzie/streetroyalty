@@ -52,7 +52,12 @@ export function WordsField({ layer, onPatch, ref }: { layer: TextLayer; onPatch:
           // A seventh line is one too many.
           if (event.key === "Enter" && typed >= MAX_LINES) event.preventDefault();
         }}
-        onChange={(event) => onPatch({ text: typedWords(event.target.value) })}
+        onChange={(event) => {
+          const next = event.target.value;
+          // Past the limit a change that adds is refused whole, so nothing is cut off the end.
+          if (typedWords(next) !== next && letters(next) >= letters(layer.text)) return;
+          onPatch({ text: typedWords(next) });
+        }}
         onBlur={() => {
           const clean = cleanWords(layer.text);
           if (clean && clean !== layer.text) onPatch({ text: clean });

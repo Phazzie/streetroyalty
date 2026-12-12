@@ -89,4 +89,42 @@ describe("text blocks on drawn mockups", () => {
     const svg = markup([{ ...WORD, text: "A<B\nC&D\u0001" }]);
     expect(texts(svg).map((line) => line.words)).toEqual(["A&lt;B", "C&amp;D"]);
   });
+
+  it("never draws a spaced line in a narrow font wider than the room", () => {
+    const area = printWindow("tee", "front");
+    for (const align of [undefined, "left", "right"] as const) {
+      for (const text of ["WORLD TOUR 2026", "WORLD TOUR 2026\nCHICAGO"]) {
+        const svg = markup([{ ...WORD, text, font: "Bebas Neue", tracking: 0.2, scale: 1.6, align }]);
+        const size = Number(/font-size="([\d.]+)"/.exec(svg.slice(svg.indexOf("WORLD") - 2000))?.[1]);
+        // As drawn: the display face's widths plus the gaps, at the size on the tag.
+        const drawn = (textWidthEm("WORLD TOUR 2026", "Archivo Black") + 0.2 * 14) * size;
+        expect(drawn).toBeLessThanOrEqual(area.w * LINE_FIT + 0.2);
+      }
+    }
+  });
+
+  it("draws a saved spaced or outlined one-liner in a narrow font exactly as before lines (frozen from main)", () => {
+    const face = `font-family="'Archivo Black','Arial Black','Arial Bold',Impact,'Helvetica Neue',Arial,sans-serif" font-weight="900"`;
+    const tail = 'text-anchor="middle" dominant-baseline="central" transform="rotate(0 240 271.2)"';
+    const rows: [string, string, number, boolean, number, string][] = [
+      ["Anton", "WORLD TOUR", 0.4, false, 1.3, `fill="#d6ff3c" ${face} font-size="10.8" letter-spacing="4.3"`],
+      ["Bebas Neue", "WORLD TOUR 2026", 0.2, false, 1.6, `fill="#d6ff3c" ${face} font-size="9" letter-spacing="1.8"`],
+      ["Pirata One", "NO DAYS OFF", 0.1, true, 1.2, `fill="none" stroke="#d6ff3c" stroke-width="1.1" stroke-linejoin="round" ${face} font-size="14" letter-spacing="1.4"`],
+      ["Big Shoulders Display", "SOCIETY", 0.34, false, 1, `fill="#d6ff3c" ${face} font-size="16.9" letter-spacing="5.8"`],
+    ];
+    for (const [font, text, tracking, outline, scale, paint] of rows) {
+      const svg = markup([{ ...WORD, text, font, tracking, scale, ...(outline ? { outline: true } : {}) }]);
+      expect(svg).toContain(`<text x="240" y="271.2" ${paint} ${tail}>${text}</text>`);
+    }
+  });
+
+  it("puts a right-aligned spaced line's last letter on the block's edge", () => {
+    const right = markup([{ ...WORD, text: "NO DAYS\nOFF", tracking: 0.3, align: "right" }]);
+    const left = markup([{ ...WORD, text: "NO DAYS\nOFF", tracking: 0.3, align: "left" }]);
+    const size = Number(/<g [^>]*font-size="([\d.]+)" transform/.exec(right)?.[1]);
+    const block = (textWidthEm("NO DAYS", "Archivo Black") + 0.3 * 6) * size;
+    // SVG adds the spacing after the last letter too, so the end anchor sits one gap out.
+    const span = attr(texts(right)[0]!.attrs, "x") - attr(texts(left)[0]!.attrs, "x");
+    expect(span).toBeCloseTo(block + 0.3 * size, 0);
+  });
 });

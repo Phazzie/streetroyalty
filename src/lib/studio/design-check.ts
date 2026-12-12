@@ -13,7 +13,7 @@ import { inksFor, type ChatOp } from "./chat.ts";
 import { shownLayers } from "./layers.ts";
 import { layerName, shapeBorderInk, shapeBorderWidth, shapeBox, shapeOutlineWidth } from "./shapes.ts";
 import { clashPairs } from "./print-spots.ts";
-import { oneLine, textLines } from "./textfx.ts";
+import { oneLine, textFx, textLines } from "./textfx.ts";
 import {
   effectiveDpi,
   FAIL_CONTRAST,
@@ -214,7 +214,8 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   };
   // One line of words held small by the width: two lines get far bigger letters. Lines
   // the designer broke are theirs, so those only get the bigger size.
-  const wide = fit.lines === 1 && fit.widthIn >= area.widthIn * 0.85;
+  // A curved line is left whole: two lines would lose the bend.
+  const wide = fit.lines === 1 && textFx(layer).arc === 0 && fit.widthIn >= area.widthIn * 0.85;
   const halves = wide ? splitWords(textLines(layer.text)[0] ?? "") : null;
   const split = halves ? splitPlan(layer, halves.join("\n"), area) : null;
   if (halves && split && split.letterIn >= fit.letterIn * 1.15) {

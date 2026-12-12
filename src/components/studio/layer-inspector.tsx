@@ -235,7 +235,7 @@ export function LayerInspector({
                       className="block w-full truncate text-lg leading-tight"
                       style={{ font: fontShorthand(font.name, 18) }}
                     >
-                      {(textLines(layer.text)[0] || font.name).slice(0, 14)}
+                      {[...(textLines(layer.text)[0] || font.name)].slice(0, 14).join("")}
                     </span>
                     <span className="text-[0.65rem] text-muted">{font.vibe}</span>
                   </button>

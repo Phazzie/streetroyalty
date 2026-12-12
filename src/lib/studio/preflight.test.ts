@@ -5,6 +5,7 @@ import {
   canPublish,
   effectiveDpi,
   layerReach,
+  layerWidthFraction,
   preflightVerdict,
   runPrintChecks,
   textFit,
@@ -232,6 +233,13 @@ describe("words shrink to fit, over one line or several", () => {
     assert.equal(spills.find((check) => check.key === "bounds")?.level, "warn");
     const one = runPrintChecks({ layers: [{ ...block, text: "NO DAYS", y: 0.9 }], area: AREA, garmentHex: "#141414" });
     assert.equal(one.find((check) => check.key === "bounds")?.level, "pass");
+  });
+
+  it("gives words the share of the width the block prints at", () => {
+    const block = text({ text: "NO DAYS\nOFF" });
+    assert.equal(layerWidthFraction(block, AREA), textFit(block, AREA).widthIn / AREA.widthIn);
+    assert.equal(layerWidthFraction(block, AREA), layerWidthFraction(text({ text: "NO DAYS" }), AREA));
+    assert.ok(layerWidthFraction(text({ text: "STREET ROYALTY WORLD TOUR", scale: 3 }), AREA) <= 0.98);
   });
 
   it("quotes several lines as one in the ink check", () => {
