@@ -8,12 +8,16 @@
  * in sandbox is the piece Printful makes once the shop goes live. Sandbox ids
  * (`tee-heavy`, …) stay as they were so saved designs and carts still open.
  *
- * Only DTG placements are listed. Embroidery and DTF need a different kind of file
- * from the one the studio exports, so they are left out. The neck labels are DTG
- * from one flat file like any other spot, so the tops Printful prints them on list
- * them. Print sizes are Printful's own, from `/v2/catalog-products/{id}/catalog-variants`
- * (read 2026-12-12).
+ * The tops print by DTG. The neck labels are DTG from one flat file like any other spot,
+ * so the tops Printful prints them on list them. A stitched spot (the left chest, the
+ * wrists, the hat and the beanie) takes the same flat file: Printful turns it into thread.
+ * DTF needs another kind of file, so it is left out. A piece is printed or stitched, never
+ * both, until Printful's mix of the two is worked out. Print sizes are Printful's own, from
+ * `/v2/catalog-products/{id}/catalog-variants`; the stitched spots' surcharges are the
+ * larger of Printful's extra-placement price and, on a top, the most its embroidery base
+ * costs over its DTG base (read 2026-12-12).
  */
+import { STITCHED } from "./embroidery.ts";
 import { PRINT_DPI, type PrintArea } from "./types.ts";
 
 export type HouseColor = {
@@ -37,6 +41,8 @@ export type HousePlacement = {
   heightIn: number;
   /** Spots Printful prints only one of, with this one. Absent means none. */
   conflicts?: string[];
+  /** Set on a stitched spot. Absent means the blank's own technique. */
+  technique?: typeof STITCHED;
 };
 
 export type HouseBlank = {
@@ -47,11 +53,11 @@ export type HouseBlank = {
   model: string;
   type: string;
   description: string;
-  technique: "dtg";
+  technique: "dtg" | typeof STITCHED;
   placements: HousePlacement[];
   sizes: string[];
   colors: HouseColor[];
-  shape: "tee" | "hoodie" | "crew" | "tote" | "joggers";
+  shape: "tee" | "hoodie" | "crew" | "tote" | "joggers" | "hat" | "beanie";
 };
 
 type Row = [size: string, id: number, dollars: number, inStock?: 0 | 1];
@@ -96,6 +102,41 @@ const insideLabel = () => spot("label_inside", "Inside label", 0.99, 2.5, 0.94, 
 const outsideLabel = (withInside: boolean) =>
   spot("label_outside", "Outside label", 2.49, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
 
+const stitch = (placement: string, title: string, extraDollars: number, widthIn: number, heightIn: number, conflicts?: string[]): HousePlacement => ({
+  ...spot(placement, title, extraDollars, widthIn, heightIn, conflicts),
+  technique: STITCHED,
+});
+const chestLeft = (extraDollars: number) => stitch("embroidery_chest_left", "Left chest (stitched)", extraDollars, 4, 4);
+// Printful stitches a wrist or prints the sleeves, never both.
+const wrists = (extraDollars: number) => [
+  stitch("embroidery_wrist_left", "Left wrist (stitched)", extraDollars, 2, 3, ["sleeve_left", "sleeve_right"]),
+  stitch("embroidery_wrist_right", "Right wrist (stitched)", extraDollars, 2, 3, ["sleeve_left", "sleeve_right"]),
+];
+
+/**
+ * Every list two-way, and one technique per piece: each stitched spot clashes with each
+ * printed spot of the blank. Printful can mix some of them; the studio doesn't yet.
+ */
+function oneTechnique(blank: HouseBlank): HouseBlank {
+  const kind = (item: HousePlacement) => item.technique ?? blank.technique;
+  const placements = blank.placements.map((item) => {
+    const { conflicts: own = [], ...rest } = item;
+    const conflicts = blank.placements
+      .filter(
+        (other) =>
+          other !== item &&
+          (kind(other) !== kind(item) || own.includes(other.placement) || Boolean(other.conflicts?.includes(item.placement))),
+      )
+      .map((other) => other.placement);
+    return conflicts.length > 0 ? { ...rest, conflicts } : rest;
+  });
+  return { ...blank, placements };
+}
+
+/** One size, one variant per colour. */
+const oneSize = (code: string, name: string, hex: string, id: number, dollars: number) =>
+  color(code, name, hex, [["One size", id, dollars]]);
+
 /** Prices by size, the same across a product's colours. */
 function sized(ids: number[], sizes: string[], prices: number[], stock: (0 | 1)[] = []): Row[] {
   return sizes.map((size, index) => [size, ids[index]!, prices[index]!, stock[index] ?? 1]);
@@ -110,7 +151,7 @@ const LONG_PRICES = [20.01, 20.01, 20.01, 20.01, 22.01, 24.01];
 const PANTS_SIZES = ["XS", "S", "M", "L", "XL", "2XL"];
 const PANTS_PRICES = [29.98, 29.98, 29.98, 29.98, 29.98, 31.98];
 
-export const HOUSE_BLANKS: readonly HouseBlank[] = [
+export const HOUSE_BLANKS: readonly HouseBlank[] = ([
   {
     id: "tee-heavy",
     printfulId: 586,
@@ -126,6 +167,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       spot("sleeve_left", "Left sleeve", 2.49, 4, 3.5),
       spot("sleeve_right", "Right sleeve", 2.49, 4, 3.5),
       outsideLabel(false),
+      chestLeft(3.25),
     ],
     sizes: TEE_SIZES,
     colors: [
@@ -155,6 +197,8 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
       insideLabel(),
       outsideLabel(true),
+      chestLeft(3.57),
+      ...wrists(3.57),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -184,6 +228,8 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
       insideLabel(),
       outsideLabel(true),
+      chestLeft(3.25),
+      ...wrists(3.25),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -212,6 +258,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
       spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
       outsideLabel(false),
+      chestLeft(2.95),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -265,7 +312,60 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     ],
     shape: "tote",
   },
-];
+  {
+    id: "cap-dad",
+    printfulId: 206,
+    name: "Embroidered Dad Hat",
+    model: "Yupoong 6245CM",
+    type: "Hat",
+    description:
+      "Low-profile cotton twill dad hat with an adjustable buckle strap. Stitched on the front and the back: Printful turns your art into thread.",
+    technique: STITCHED,
+    placements: [stitch("embroidery_front", "Front", 0, 4, 1.75), stitch("embroidery_back", "Back", 3.5, 2, 1)],
+    sizes: ["One size"],
+    colors: [
+      oneSize("black", "Black", "#181717", 7854, 17.95),
+      oneSize("white", "White", "#ffffff", 7853, 17.95),
+      oneSize("khaki", "Khaki", "#b49771", 7855, 17.95),
+      oneSize("stone", "Stone", "#d6bdad", 7859, 17.95),
+      oneSize("navy", "Navy", "#182031", 7857, 17.95),
+      oneSize("light-blue", "Light Blue", "#b5cbda", 7856, 17.95),
+      oneSize("pink", "Pink", "#fab2ba", 7858, 17.95),
+      oneSize("cranberry", "Cranberry", "#a3001b", 12735, 17.95),
+      oneSize("dark-grey", "Dark Grey", "#39353a", 12736, 17.95),
+      oneSize("spruce", "Spruce", "#183a31", 8745, 14.94),
+      oneSize("green-camo", "Green Camo", "#415446", 9794, 14.94),
+    ],
+    shape: "hat",
+  },
+  {
+    id: "beanie-cuffed",
+    printfulId: 266,
+    name: "Embroidered Beanie",
+    model: "Yupoong 1501KC",
+    type: "Beanie",
+    description:
+      "Soft knit beanie with a fold-up cuff. Stitched on the front of the cuff: Printful turns your art into thread.",
+    technique: STITCHED,
+    placements: [stitch("embroidery_front", "Front", 0, 5, 1.75)],
+    sizes: ["One size"],
+    colors: [
+      oneSize("black", "Black", "#0c0c0c", 8936, 16.25),
+      oneSize("white", "White", "#ffffff", 8938, 16.25),
+      oneSize("heather-grey", "Heather Grey", "#a19f9b", 8937, 16.25),
+      oneSize("dark-grey", "Dark Grey", "#2d2a2a", 12881, 16.25),
+      oneSize("navy", "Navy", "#141323", 8940, 16.25),
+      oneSize("royal", "Royal", "#222985", 17496, 16.25),
+      oneSize("red", "Red", "#b91616", 8939, 16.25),
+      oneSize("baby-pink", "Baby Pink", "#ffc6cd", 17494, 16.25),
+      oneSize("gold", "Gold", "#ffa913", 12882, 16.25),
+      oneSize("olive", "Olive", "#41401d", 17495, 16.25),
+      oneSize("spruce", "Spruce", "#005234", 8941, 16.25),
+      oneSize("brown", "Brown", "#1f0a03", 12880, 16.25),
+    ],
+    shape: "beanie",
+  },
+] satisfies HouseBlank[]).map(oneTechnique);
 
 /** Sandbox ids of the regular pieces, in studio order. */
 export const HOUSE_BLANK_IDS = HOUSE_BLANKS.map((blank) => blank.id);

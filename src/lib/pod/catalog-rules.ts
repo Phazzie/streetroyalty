@@ -279,19 +279,30 @@ export type CatalogPrices = {
   spots: Map<string, number>;
   /** Printful's own title per placement, when it gives one. */
   titles: Map<string, string>;
+  /** Embroidery wholesale price per variant id. Only the house tops' stitched spots use it. */
+  stitchVariants: Map<string, number>;
+  /** Embroidery surcharge per placement. */
+  stitchSpots: Map<string, number>;
 };
 
 /** Reads `GET /v2/catalog-products/{id}/prices`. Unknown shapes read as no prices. */
 export function readPrices(input: unknown): CatalogPrices {
-  const prices: CatalogPrices = { variants: new Map(), spots: new Map(), titles: new Map() };
+  const prices: CatalogPrices = {
+    variants: new Map(),
+    spots: new Map(),
+    titles: new Map(),
+    stitchVariants: new Map(),
+    stitchSpots: new Map(),
+  };
   const data = record(input);
   for (const entry of list(record(data?.product)?.placements)) {
     const item = record(entry);
     const placement = str(item?.id ?? item?.placement);
     if (!item || !placement) continue;
     const technique = techniqueKey(item.technique_key ?? item.technique);
-    if (technique && technique !== "dtg") continue;
     const cents = moneyToCents(item.discounted_price ?? item.price);
+    if (technique === "embroidery" && cents != null) prices.stitchSpots.set(placement, cents);
+    if (technique && technique !== "dtg") continue;
     if (cents != null) prices.spots.set(placement, cents);
     const title = str(item.title).replace(/\s+print$/i, "");
     if (title) prices.titles.set(placement, title);
@@ -302,9 +313,11 @@ export function readPrices(input: unknown): CatalogPrices {
     if (!item || !id) continue;
     for (const option of list(item.techniques)) {
       const technique = record(option);
-      if (techniqueKey(technique?.technique_key ?? technique?.technique) !== "dtg") continue;
+      const key = techniqueKey(technique?.technique_key ?? technique?.technique);
       const cents = moneyToCents(technique?.discounted_price ?? technique?.price);
-      if (cents != null) prices.variants.set(id, cents);
+      if (cents == null) continue;
+      if (key === "dtg") prices.variants.set(id, cents);
+      if (key === "embroidery") prices.stitchVariants.set(id, cents);
     }
   }
   return prices;
@@ -323,16 +336,32 @@ export type CatalogPieceVariant = {
   cents: number;
   /** Print area of each spot on this variant, in inches. */
   areas: { placement: string; widthIn: number; heightIn: number }[];
+  /** Embroidery wholesale price, in cents, kept for a house top's stitched spots. */
+  stitchCents?: number;
 };
 
 /** Reads `GET /v2/catalog-products/{id}/catalog-variants`, keeping only priced variants. */
 /** A printable piece with everything the studio needs to design on it and order it. */
-export type CatalogPiece = { summary: CatalogSummary; variants: CatalogPieceVariant[] };
+export type CatalogPiece = {
+  summary: CatalogSummary;
+  variants: CatalogPieceVariant[];
+  /** Printful's surcharge for each of a house top's stitched spots, in cents. */
+  stitchSpotCents?: Record<string, number>;
+};
 
 /** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
 const LABEL_AREAS = new Set(["label_inside", "label_outside"]);
 
-export function readVariants(input: unknown, prices: CatalogPrices, spots: readonly CatalogSpot[]): CatalogPieceVariant[] {
+/**
+ * `stitched` is a house top's stitched spots: their areas go after the labels, and each
+ * variant keeps its embroidery price.
+ */
+export function readVariants(
+  input: unknown,
+  prices: CatalogPrices,
+  spots: readonly CatalogSpot[],
+  stitched: readonly string[] = [],
+): CatalogPieceVariant[] {
   const wanted = new Set(spots.map((spot) => spot.placement));
   return list(input).flatMap((entry) => {
     const item = record(entry);
@@ -360,6 +389,13 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
       if (at < 0) labels.push({ placement, widthIn, heightIn });
       else if (heightIn < labels[at]!.heightIn) labels[at] = { placement, widthIn, heightIn };
     }
+    const stitches = stitched.flatMap((placement) => {
+      const dims = list(item.placement_dimensions).map(record).find((area) => str(area?.placement) === placement);
+      const widthIn = Number(dims?.width);
+      const heightIn = Number(dims?.height);
+      return !wanted.has(placement) && widthIn > 0 && heightIn > 0 ? [{ placement, widthIn, heightIn }] : [];
+    });
+    const stitchCents = stitched.length > 0 ? prices.stitchVariants.get(id) : undefined;
     const image = str(item.image);
     return [
       {
@@ -370,25 +406,26 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
         hex: str(item.color_code),
         ...(image ? { imageUrl: image } : {}),
         cents,
-        areas: [...areas, ...labels],
+        areas: [...areas, ...labels, ...stitches],
+        ...(stitchCents != null ? { stitchCents } : {}),
       },
     ];
   });
 }
 
 /**
- * The variants Printful can print by DTG in the USA right now, from
- * `GET /v2/catalog-products/{id}/availability`. Anything else ("out of stock",
- * "not fulfillable", no DTG entry at all) can't be ordered, so it isn't offered.
+ * The variants Printful can make with `technique` (DTG unless asked) in the USA right now,
+ * from `GET /v2/catalog-products/{id}/availability`. Anything else ("out of stock", "not
+ * fulfillable", no entry for that technique at all) can't be ordered, so it isn't offered.
  */
-export function readAvailability(input: unknown): Set<string> {
+export function readAvailability(input: unknown, technique = "dtg"): Set<string> {
   const inStock = new Set<string>();
   for (const entry of list(input)) {
     const item = record(entry);
     const id = str(item?.catalog_variant_id ?? item?.id);
     if (!item || !id) continue;
-    const dtg = list(item.techniques).map(record).find((technique) => techniqueKey(technique?.technique ?? technique?.technique_key) === "dtg");
-    const regions = list(dtg?.selling_regions).map(record);
+    const own = list(item.techniques).map(record).find((option) => techniqueKey(option?.technique ?? option?.technique_key) === technique);
+    const regions = list(own?.selling_regions).map(record);
     if (regions.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
   }
   return inStock;

@@ -7,6 +7,7 @@
  * with no model behind it.
  */
 import type { PieceCard } from "../pod/piece-cards.ts";
+import { isStitched } from "../pod/embroidery.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { luminance } from "../color.ts";
 import { contrastRatio } from "../contrast.ts";
@@ -70,9 +71,14 @@ const clip = (value: unknown, max: number) =>
     .trim()
     .slice(0, max);
 
-/** Pieces the studio can design on: at least one print spot and one colour. */
+/**
+ * Pieces the studio can design on: at least one print spot and one colour. Stitched spots
+ * are left out until looks know how to stitch.
+ */
 export function designable(pieces: readonly IdeaPiece[]): IdeaPiece[] {
-  return pieces.filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
+  return pieces
+    .map((piece) => ({ ...piece, spots: piece.spots.filter((spot) => !isStitched(spot)) }))
+    .filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
 }
 
 /**

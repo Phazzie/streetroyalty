@@ -67,11 +67,25 @@ describe("piece cards", () => {
           .map((card) => [card.id, card.spots.map((spot) => spot.placement)]),
       );
     const practice = spotsOf(true);
-    expect(practice["hoodie-pullover"]).toEqual(["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"]);
+    expect(practice["hoodie-pullover"]).toEqual([
+      "front",
+      "back",
+      "sleeve_left",
+      "sleeve_right",
+      "label_inside",
+      "label_outside",
+      "embroidery_chest_left",
+      "embroidery_wrist_left",
+      "embroidery_wrist_right",
+    ]);
     expect(practice["tee-heavy"]).toContain("label_outside");
+    expect(practice["tee-heavy"]).toContain("embroidery_chest_left");
     for (const live of [spotsOf(false), spotsOf()]) {
       expect(Object.values(live).flat().some((placement) => /label/.test(placement))).toBe(false);
+      // A top's stitched spots wait for Printful's live product too; a hat's own spots always show.
       expect(live["hoodie-pullover"]).toEqual(["front", "back", "sleeve_left", "sleeve_right"]);
+      expect(live["cap-dad"]).toEqual(["embroidery_front", "embroidery_back"]);
+      expect(live["beanie-cuffed"]).toEqual(["embroidery_front"]);
     }
   });
 });
