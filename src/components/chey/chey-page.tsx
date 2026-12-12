@@ -24,12 +24,15 @@ const MARK = CHEY_KIT.marks.primary;
 
 /**
  * Her kit's colours and faces as the poster's variables on .chey. A hoisted style rather
- * than a style prop, so the home page's own .chey wrapper gets them too. Her prices stay
- * in her decoration red, as they always were.
+ * than a style prop, so the home page's own .chey wrapper gets them too. Every section
+ * that reads them renders it, so each works alone. Her prices stay in her decoration red
+ * and her buttons and tape in bone, as they always were: her red is a near tie between
+ * night and bone, so the computed pick could flip on a tiny palette change.
  */
 const KIT_VARS = {
   ...posterVars(storeFace(CHEY_KIT)),
   "--pf-accent-text": CHEY_KIT.palette.accent,
+  "--pf-on-accent": CHEY_KIT.palette.ink,
 };
 const KIT_RULE = `.chey{${Object.entries(KIT_VARS)
   .map(([name, value]) => `${name}:${value}`)
@@ -243,6 +246,7 @@ export function CheyLooks() {
 function Outro() {
   return (
     <section className="relative isolate overflow-hidden border-t border-[var(--chey-line)]">
+      <CheyKit />
       <div className="mx-auto flex w-full max-w-7xl flex-col items-start gap-8 px-4 py-20 sm:px-6 md:flex-row md:items-center md:justify-between md:py-24">
         <div className="flex items-center gap-6">
           <CheyMark src={MARK} title={CHEY_KIT.name} className="w-24 shrink-0 sm:w-32" />
