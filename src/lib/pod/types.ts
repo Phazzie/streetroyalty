@@ -55,6 +55,8 @@ export type CatalogPlacement = {
   extraRetailCents?: number;
   /** What the printer charges for this spot, in cents. */
   extraWholesaleCents?: number;
+  /** Spots of this product the printer prints only one of, with this one. Absent means none. */
+  conflicts?: string[];
 };
 
 export type CatalogProduct = {

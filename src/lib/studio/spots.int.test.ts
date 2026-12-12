@@ -62,7 +62,7 @@ describe("a regular piece with art on more than one spot", () => {
     const order = priced.lines[0];
     expect(order?.unitCents).toBe(base + extra);
     expect(order?.files?.map((file) => file.placement)).toEqual(["front", "back", "sleeve_left"]);
-    expect(order?.files?.[2]?.area).toMatchObject({ placement: "sleeve_left", widthIn: 3.5 });
+    expect(order?.files?.[2]?.area).toMatchObject({ placement: "sleeve_left", widthIn: 4, heightIn: 3.5 });
   });
 
   it("refuses a spot the blank does not print, and a print file that is not the maker's", async () => {
@@ -135,5 +135,56 @@ describe("a regular piece with art on more than one spot", () => {
         printFileId: "left-file",
       },
     ]);
+  });
+});
+
+describe("the neck labels", () => {
+  function hoodie(spots: unknown) {
+    return {
+      title: "Hidden mark hoodie",
+      productId: "hoodie-pullover",
+      variantId: "hoodie-pullover-black-m",
+      placement: "front",
+      layers: word("FRONT"),
+      printFile: pngDataUrl(1800, 1800),
+      mockupUrl: MOCK,
+      spots,
+    };
+  }
+
+  it("refuses the back with the outside label, in plain words", async () => {
+    await expect(
+      saveDesign(
+        "ada",
+        hoodie([
+          { placement: "back", layers: word("BACK") },
+          { placement: "label_outside", layers: word("SR") },
+        ]),
+      ),
+    ).rejects.toThrow("Printful prints the Back or the Outside label, not both. Clear one.");
+    await expect(
+      saveDesign(
+        "ada",
+        hoodie([
+          { placement: "label_inside", layers: word("IN") },
+          { placement: "label_outside", layers: word("SR") },
+        ]),
+      ),
+    ).rejects.toThrow("Printful prints the Inside label or the Outside label, not both. Clear one.");
+  });
+
+  it("saves the back with the inside label, and charges the label's surcharge marked up", async () => {
+    const label = await storePrintFile("ada", pngDataUrl(375, 141));
+    const saved = await saveDesign(
+      "ada",
+      hoodie([
+        { placement: "back", layers: word("BACK") },
+        { placement: "label_inside", layers: word("IN"), printFileId: label },
+      ]),
+    );
+    const again = await getDesign("ada", saved.id);
+    expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back", "label_inside"]);
+    // M black is $27.84 wholesale; the back adds $5.95 and the inside label $0.99.
+    expect(again.retailCents).toBe(applyMarkup(2784, 2.2) + applyMarkup(595, 2.2) + applyMarkup(99, 2.2));
   });
 });

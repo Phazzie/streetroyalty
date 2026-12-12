@@ -12,6 +12,7 @@ import {
   slugify,
 } from "./validate.ts";
 import type { CollectionRecord, DesignRecord, DesignSummary, ShopPiece } from "./models.ts";
+import { spotClashes } from "./print-spots.ts";
 import {
   activePrinter,
   catalogIdFor,
@@ -180,6 +181,11 @@ export async function saveDesign(
   const placement = product.placements.find((item) => item.placement === input.placement);
   if (!placement) throw new Error("That product does not print there.");
   const extraSpots = await parseExtraSpots(userId, input.spots, product, placement.placement);
+  const [clash] = spotClashes(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+  if (clash) {
+    const [earlier, later] = clash.map((key) => product.placements.find((item) => item.placement === key)?.title ?? key);
+    throw new Error(`Printful prints the ${earlier} or the ${later}, not both. Clear one.`);
+  }
   const sql = await getSql();
   if (input.collectionId) {
     const owned = await sql<{
