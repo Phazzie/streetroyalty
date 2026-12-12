@@ -27,6 +27,7 @@ export const CHEY_KIT = {
   type: { display: "loud", body: "loud" },
   voice: { tagline: CHEY_MAKER.bio, avoidWords: [] },
   rules: { markSpots: [] },
-  store: { ground: "night", font: "loud", awning: "pieces", banner: "", lead: [] },
+  // Off-menu ground above (#0a0a0b); night is the nearest menu ground, for a store page.
+  store: { ground: "night", awning: "pieces", banner: "", lead: [] },
   house: { makerId: CHEY_MAKER.id, markGround: "#4a0d1a" },
 } as const satisfies BrandKit;

@@ -25,7 +25,8 @@ export const PLATFORM_KIT = {
   type: { display: "loud", body: "loud" },
   voice: { tagline: "Black. Red. Made when you order it.", avoidWords: [] },
   rules: { markSpots: [] },
-  store: { ground: "night", font: "loud", awning: "pieces", banner: "", lead: [] },
+  // Off-menu ground above (#0a0a0b); night is the nearest menu ground, for a store page.
+  store: { ground: "night", awning: "pieces", banner: "", lead: [] },
   site: {
     /** Under an app icon on a phone. */
     shortName: "Chey",
