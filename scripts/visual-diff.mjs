@@ -190,18 +190,22 @@ async function main() {
         deviceScaleFactor: 1,
       });
       const page = await context.newPage();
+      // Each copy seeds its own practice pieces with their own ids, so the first piece on
+      // the rack is looked up on each side and the two are compared.
       const pages = [];
       for (const path of args.pages ?? DEFAULT_PAGES) {
-        if (path !== "@first-piece") pages.push(path);
+        if (path !== "@first-piece") pages.push({ path, base: path, head: path });
         else {
-          const found = await firstPiece(page, args.base);
-          if (found) pages.push(found);
+          const base = await firstPiece(page, args.base);
+          const head = await firstPiece(page, args.head);
+          if (base && head) pages.push({ path: "first piece on the rack", base, head });
+          else if (base || head) pages.push({ path: "first piece on the rack", base: base ?? "/rack", head: head ?? "/rack" });
         }
       }
-      for (const path of pages) {
+      for (const { path, base, head } of pages) {
         const name = `${viewport.name}-${slug(path)}`;
-        const before = await shoot(page, new URL(path, args.base).href);
-        const after = await shoot(page, new URL(path, args.head).href);
+        const before = await shoot(page, new URL(base, args.base).href);
+        const after = await shoot(page, new URL(head, args.head).href);
         const result = await compare(page, before.png, after.png);
         const changed =
           result.share > args.threshold || result.sizes[0] !== result.sizes[1] || before.status !== after.status;
