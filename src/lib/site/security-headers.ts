@@ -14,6 +14,10 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "geolocation=(), usb=(), payment=()",
+  // Only the site and the Grok preview (grok.com, as preview-embedder-origin.ts trusts) may
+  // frame it, against clickjacking on sign-in and checkout. Nothing else in this policy, so
+  // it can't block the grok.com badge script, Stripe or outside pictures.
+  "Content-Security-Policy": "frame-ancestors 'self' https://grok.com https://*.grok.com",
 };
 
 /** Answers about one person, never kept by a shared cache. */

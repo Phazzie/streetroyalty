@@ -29,6 +29,10 @@
         {
           "key": "Permissions-Policy",
           "value": "geolocation=(), usb=(), payment=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self' https://grok.com https://*.grok.com"
         }
       ]
     },

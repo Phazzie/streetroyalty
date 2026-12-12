@@ -27,6 +27,15 @@ describe("the safety headers", () => {
     });
   });
 
+  it("lets only the site itself and grok.com frame it, and limits nothing else", () => {
+    const csp = lower(all)["content-security-policy"];
+    const directives = csp
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    expect(directives).toEqual(["frame-ancestors 'self' https://grok.com https://*.grok.com"]);
+  });
+
   it("leaves the camera and microphone alone, and names no retired feature", () => {
     const policy = lower(all)["permissions-policy"];
     expect(policy).not.toMatch(/camera|microphone|interest-cohort/);
