@@ -53,7 +53,7 @@ function StorePage() {
         {loaded ? loaded.store.name : "Your brand"}
       </h1>
       <p className="mt-3 max-w-2xl text-muted">
-        Your name, mark, inks, blanks, type and voice. Your store page and hang tags wear it.
+        Your name, mark, inks, type and voice. Your store page and hang tags wear it.
       </p>
       {!isPending && !user ? (
         <div className="empty-state mt-6">
