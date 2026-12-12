@@ -459,13 +459,15 @@ export function DesignStage({
                   aria-label="Turn"
                   title="Drag to turn. Hold Shift for 15° steps."
                   onPointerDown={(event) => onHandleDown(event, active.id, "rotate")}
-                  className="pointer-events-auto absolute bottom-full left-1/2 mb-4 flex size-7 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border-2 border-fg bg-night text-fg"
+                  className="tap-pad pointer-events-auto absolute bottom-full left-1/2 z-10 mb-4 flex size-7 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border-2 border-fg bg-night text-fg"
                 >
                   <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
                     <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3" fill="none" stroke="currentColor" strokeWidth="2" />
                   </svg>
                 </span>
-                {(["-top-3 -left-3 cursor-nwse-resize", "-top-3 -right-3 cursor-nesw-resize", "-bottom-3 -left-3 cursor-nesw-resize", "-bottom-3 -right-3 cursor-nwse-resize"] as const).map(
+                {/* Each corner's pad grows outward only, so a drag inside the layer still moves it.
+                    The knob sits above the corners where their pads meet on a small layer. */}
+                {(["-top-3 -left-3 cursor-nwse-resize tap-pad-up tap-pad-left", "-top-3 -right-3 cursor-nesw-resize tap-pad-up tap-pad-right", "-bottom-3 -left-3 cursor-nesw-resize tap-pad-down tap-pad-left", "-bottom-3 -right-3 cursor-nwse-resize tap-pad-down tap-pad-right"] as const).map(
                   (place) => (
                     <span
                       key={place}
@@ -473,7 +475,7 @@ export function DesignStage({
                       tabIndex={-1}
                       aria-label="Resize"
                       onPointerDown={(event) => onHandleDown(event, active.id, "scale")}
-                      className={`pointer-events-auto absolute flex size-6 items-center justify-center ${place}`}
+                      className={`tap-pad pointer-events-auto absolute flex size-6 items-center justify-center ${place}`}
                     >
                       <span className="size-3 border-2 border-fg bg-night" />
                     </span>

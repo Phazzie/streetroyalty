@@ -301,7 +301,7 @@ function ProductPage() {
                 <Link
                   to="/sizes"
                   hash={sizeGuideAnchor(piece.templateId)}
-                  className="text-sm text-fg underline underline-offset-4"
+                  className="tap-pad tap-pad-up text-sm text-fg underline underline-offset-4"
                 >
                   Size guide
                 </Link>

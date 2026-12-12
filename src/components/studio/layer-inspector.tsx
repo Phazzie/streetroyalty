@@ -47,7 +47,7 @@ export function Swatches({
           aria-label={noneLabel}
           aria-pressed={!value}
           onClick={() => onPick(undefined)}
-          className={`relative size-10 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
+          className={`relative size-11 overflow-hidden border-2 bg-surface sm:size-10 ${!value ? "border-accent" : "border-line"}`}
         >
           <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
@@ -59,13 +59,13 @@ export function Swatches({
           aria-label={item.name}
           aria-pressed={value?.toLowerCase() === item.hex}
           onClick={() => onPick(item.hex)}
-          className={`size-10 border-2 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
+          className={`size-11 border-2 sm:size-10 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
           style={{ background: item.hex }}
         />
       ))}
       {free ? (
         <label
-          className={`relative size-10 cursor-pointer border-2 ${custom ? "border-accent" : "border-line"}`}
+          className={`relative size-11 cursor-pointer border-2 sm:size-10 ${custom ? "border-accent" : "border-line"}`}
           style={{
             background: custom
               ? value
@@ -126,7 +126,7 @@ export function Slider({
             const next = unit === "%" ? raw / 100 : raw;
             onChange(Math.min(max, Math.max(min, next)));
           }}
-          className="h-8 w-16 border-2 border-line bg-sunk px-1 text-right text-sm text-fg"
+          className="h-11 w-16 border-2 border-line bg-sunk px-1 text-right font-sans text-sm text-fg sm:h-8"
         />
       </div>
       <input
@@ -138,6 +138,7 @@ export function Slider({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
+        className="h-11 sm:h-auto"
       />
     </div>
   );
@@ -269,7 +270,7 @@ export function LayerInspector({
       {/* A locked layer stays put: placing, sizing and turning wait until it is unlocked. */}
       <div className={`flex flex-col gap-2 ${still ? "opacity-40" : ""}`}>
         <Label>Place it</Label>
-        <div className="grid grid-cols-7 gap-1" role="group" aria-label="Align">
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-1" role="group" aria-label="Align">
           {ALIGN.map((item) => (
             <button
               key={item.kind}
@@ -310,7 +311,7 @@ export function LayerInspector({
         />
         <div className="flex flex-wrap gap-1.5">
           {[-15, 0, 15, 90].map((angle) => (
-            <button key={angle} type="button" className="chip" disabled={still} onClick={() => onPatch({ rotation: angle })}>
+            <button key={angle} type="button" className="chip max-sm:min-w-11" disabled={still} onClick={() => onPatch({ rotation: angle })}>
               {angle}°
             </button>
           ))}

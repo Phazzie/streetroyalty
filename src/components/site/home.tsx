@@ -192,7 +192,10 @@ export function HomePage() {
       <section className="paper">
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
           <SectionHead eyebrow="How a piece is made" title="No mystery">
-            <Link to="/made" className="font-display text-sm tracking-wider uppercase underline">
+            <Link
+              to="/made"
+              className="font-display text-sm tracking-wider uppercase underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+            >
               How it's made, in plain words
             </Link>
           </SectionHead>
