@@ -9,8 +9,10 @@ import { useOAuthProviders } from "@/lib/auth/oauth-buttons";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { safeNext } from "@/lib/auth/next-path";
 import { getAccountMail } from "@/lib/auth/account-mail.functions";
+import { pageTitle } from "@/lib/brand/platform";
 
 export const Route = createFileRoute("/login")({
+  head: () => ({ meta: [{ title: pageTitle("Sign in") }] }),
   validateSearch: (search: Record<string, unknown>): { next?: string } =>
     typeof search.next === "string" ? { next: search.next } : {},
   component: LoginPage,

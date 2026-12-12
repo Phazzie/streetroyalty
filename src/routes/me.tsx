@@ -8,8 +8,12 @@ import { UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMyProfile } from "@/lib/social/api";
 import type { MakerProfile } from "@/lib/social/types";
+import { pageTitle } from "@/lib/brand/platform";
 
-export const Route = createFileRoute("/me")({ component: MePage });
+export const Route = createFileRoute("/me")({
+  head: () => ({ meta: [{ title: pageTitle("Your account") }] }),
+  component: MePage,
+});
 
 function MePage() {
   const { user, isPending } = useCurrentUserState();

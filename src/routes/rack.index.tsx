@@ -13,6 +13,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { rackList } from "@/lib/social/api";
 import type { MakerRef, RackPiece, RackSort } from "@/lib/social/types";
+import { pageTitle } from "@/lib/brand/platform";
 
 const SORTS: { id: RackSort; label: string; hint: string }[] = [
   { id: "fresh", label: "Fresh", hint: "Newest first." },
@@ -26,6 +27,16 @@ function sortOf(value: unknown): RackSort {
 }
 
 export const Route = createFileRoute("/rack/")({
+  head: () => ({
+    meta: [
+      { title: pageTitle("The rack") },
+      {
+        name: "description",
+        content:
+          "Pieces people designed in the studio and put up for sale. Each one is printed when you order it.",
+      },
+    ],
+  }),
   validateSearch: (search: Record<string, unknown>): { sort?: RackSort } =>
     search.sort === "crowned" || search.sort === "following" ? { sort: search.sort } : {},
   component: RackPage,
