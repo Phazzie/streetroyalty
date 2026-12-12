@@ -111,6 +111,31 @@ describe("a stitched piece", () => {
     await expect(priceCart("ada")).rejects.toThrow(/stitched spot Printful can't make/);
   });
 
+  it("won't let a piece already on the rack turn stitched by a later save", async () => {
+    const design = await saveDesign("ada", hoodie("front"));
+    await publishDesign("ada", design.id);
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    await expect(
+      saveDesign("ada", {
+        ...hoodie("embroidery_chest_left", [{ placement: "embroidery_wrist_left", layers: word("W"), printFileId: wrist }]),
+        id: design.id,
+      }),
+    ).rejects.toThrow("This piece is already on the rack, so it can't take stitched spots. Remix it and stitch the copy.");
+    expect((await getDesign("ada", design.id)).technique).toBe("dtg");
+  });
+
+  it("refuses at the cart a row whose technique doesn't match its spots", async () => {
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    const design = await saveDesign(
+      "ada",
+      hoodie("embroidery_chest_left", [{ placement: "embroidery_wrist_left", layers: word("W"), printFileId: wrist }]),
+    );
+    const sql = await getSql();
+    await sql`update designs set technique = 'dtg' where id = ${design.id}`;
+    await addToCart("ada", design.id, "hoodie-pullover-black-m");
+    await expect(priceCart("ada")).rejects.toThrow(/stitched spot Printful can't make/);
+  });
+
   it("saves a dad hat on its stitched front", async () => {
     const design = await saveDesign("ada", {
       ...hoodie("embroidery_front"),

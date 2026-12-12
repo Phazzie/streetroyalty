@@ -242,7 +242,9 @@ export async function priceCart(userId: string) {
         !variant.printAreas.some((area) => area.placement === spot.placement),
     );
     // One technique per piece: a stitched spot beside a printed one can't be made either.
-    if (unmade || (stitched.length > 0 && stitched.length < spots.length))
+    // The order line takes the row's technique, so it must match its spots.
+    const techniqueOff = (stitched.length > 0) !== (row.technique === STITCHED);
+    if (unmade || techniqueOff || (stitched.length > 0 && stitched.length < spots.length))
       throw new Error(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
     // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
     // size prints today. Refuse it here, before pricing, rather than at Printful. The main

@@ -260,6 +260,10 @@ export async function saveDesign(
     priced?.unitCents ??
     variant.retailCents +
       spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+  // A piece already on the rack can't turn stitched by a later save: that would skip the
+  // publish step, where the stitch file fee will be shown.
+  if (existing?.status === "published" && [placement, ...extraSpots].some(isStitched))
+    throw new Error("This piece is already on the rack, so it can't take stitched spots. Remix it and stitch the copy.");
   const storeId = storeIdFor(userId);
   if (existing) {
     await sql`
