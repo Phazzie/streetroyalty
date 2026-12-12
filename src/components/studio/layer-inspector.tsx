@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { INKS } from "@/lib/studio/inks";
-import { TEXT_PRESETS } from "@/lib/studio/textfx";
+import { textLines } from "@/lib/studio/textfx";
 import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
 import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
 import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
@@ -183,6 +183,7 @@ export function LayerInspector({
   onDrop,
   textField,
   lineHelper,
+  textTools,
   imageTools,
   shapeTools,
   full,
@@ -199,6 +200,8 @@ export function LayerInspector({
   onDrop: () => void;
   textField?: ReactNode;
   lineHelper?: ReactNode;
+  /** For words: bend, letter spacing and outline. */
+  textTools?: ReactNode;
   imageTools?: ReactNode;
   /** For a shape: its kind, ink, fill, border and stretch. */
   shapeTools?: ReactNode;
@@ -232,7 +235,7 @@ export function LayerInspector({
                       className="block w-full truncate text-lg leading-tight"
                       style={{ font: fontShorthand(font.name, 18) }}
                     >
-                      {(layer.text || "Crown").slice(0, 14)}
+                      {(textLines(layer.text)[0] || font.name).slice(0, 14)}
                     </span>
                     <span className="text-[0.65rem] text-muted">{font.vibe}</span>
                   </button>
@@ -253,53 +256,7 @@ export function LayerInspector({
               onPick={(hex) => onPatch({ stroke: hex, ...(hex ? { outline: false } : {}) })}
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label>Shape</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {TEXT_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  className="chip"
-                  title={preset.note}
-                  onClick={() => onPatch(preset.fx)}
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-            <Slider
-              id="layer-arc"
-              label="Arc"
-              value={layer.arc ?? 0}
-              min={-120}
-              max={120}
-              step={1}
-              unit="°"
-              onChange={(arc) => onPatch({ arc })}
-            />
-            <Slider
-              id="layer-tracking"
-              label="Letter spacing"
-              value={layer.tracking ?? 0}
-              min={-0.05}
-              max={0.6}
-              step={0.01}
-              unit=""
-              onChange={(tracking) => onPatch({ tracking })}
-            />
-            <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-5"
-                checked={Boolean(layer.outline)}
-                onChange={(event) =>
-                  onPatch({ outline: event.target.checked, ...(event.target.checked ? { stroke: undefined } : {}) })
-                }
-              />
-              Outline only (no fill)
-            </label>
-          </div>
+          {textTools}
         </>
       ) : layer.type === "shape" ? (
         shapeTools

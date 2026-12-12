@@ -3,13 +3,17 @@ import { flipScale, isShown, layerOpacity } from "../../studio/layers.ts";
 import { shapeSvg } from "../../studio/shapes.ts";
 import {
   arcLayout,
-  clampFx,
+  blockFontSize,
+  blockLineOffsets,
+  clampLeading,
   fitFontSize,
   isFlatText,
   LINE_FIT,
   lineSpanEm,
   OUTLINE_EM,
   TEXT_EM,
+  textFx,
+  textLines,
   textWidthEm,
 } from "../../text/layout.ts";
 import { COLOR, FONT } from "../../tokens.ts";
@@ -62,7 +66,7 @@ const BLACK: Rgb = toRgb(COLOR.garment.black);
 const PAPER = COLOR.paper;
 const INK = COLOR.night;
 const FALLBACK_COLOR = COLOR.garment.fallback;
-const MAX_TEXT = 120;
+const MAX_TEXT = 200;
 const MAX_LAYERS = 40;
 
 /* ---------------------------------------------------------------- safety */
@@ -229,34 +233,61 @@ function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string):
   const turn = `rotate(${f(num(layer.rotation, 0, -3600, 3600))} ${f(cx)} ${f(cy)})${mirror}`;
   if (layer.type === "shape") return shapeSvg(layer, cx, cy, window.w, turn);
   if (layer.type === "text") {
-    const text = cleanText(layer.text);
-    if (!text.trim()) return "";
+    // Lines first, then each one cleaned, so a line break never turns into a space.
+    const lines = textLines(layer.text)
+      .map(cleanText)
+      .filter((line) => line.trim());
+    if (lines.length === 0) return "";
     const body = layer.font === "Outfit";
     const size = Math.max(1.5, window.h * TEXT_EM * scale);
     const maxWidth = window.w * LINE_FIT;
     const ink = escapeXml(inkColor(layer.color, fallbackInk));
     const face = `font-family="${body ? BODY_STACK : DISPLAY_STACK}" font-weight="${body ? 400 : 900}"`;
-    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+    const fx = textFx({ ...layer, text: lines.join("\n") });
+    const edge = !fx.outline && /^#[0-9a-f]{6}$/i.test(String(layer.stroke ?? "")) ? escapeXml(String(layer.stroke)) : "";
     const sticker = (fontSize: number) =>
-      !fx.outline && /^#[0-9a-f]{6}$/i.test(String(layer.stroke ?? ""))
-        ? ` stroke="${escapeXml(String(layer.stroke))}" stroke-width="${f(Math.max(0.3, fontSize * 0.18))}" stroke-linejoin="round" paint-order="stroke"`
-        : "";
+      edge ? ` stroke="${edge}" stroke-width="${f(Math.max(0.3, fontSize * 0.18))}" stroke-linejoin="round" paint-order="stroke"` : "";
     const paint = (fontSize: number) =>
       fx.outline
         ? `fill="none" stroke="${ink}" stroke-width="${f(Math.max(0.3, fontSize * OUTLINE_EM))}" stroke-linejoin="round"`
         : `fill="${ink}"${sticker(fontSize)}`;
-    if (isFlatText(fx)) {
-      const length = Math.min(maxWidth, textEms(text, body) * size);
-      return `<text x="${f(cx)}" y="${f(cy)}" fill="${ink}"${sticker(size)} ${face} font-size="${f(size)}" text-anchor="middle" dominant-baseline="central" textLength="${f(Math.max(1, length))}" lengthAdjust="spacingAndGlyphs" transform="${turn}">${escapeXml(text)}</text>`;
-    }
     if (Math.abs(fx.arc) < 0.001) {
-      // A straight line with spacing or an outline: the same widths and fit as the print file.
-      const gaps = fx.tracking * Math.max(0, [...text].length - 1);
-      const fitted = fitFontSize(size, Math.max(0.01, textEms(text, body) + gaps), maxWidth);
-      return `<text x="${f(cx)}" y="${f(cy)}" ${paint(fitted)} ${face} font-size="${f(fitted)}" letter-spacing="${f(fx.tracking * fitted)}" text-anchor="middle" dominant-baseline="central" transform="${turn}">${escapeXml(text)}</text>`;
+      // One size for the block, from its widest line in the layer's own face, as the print
+      // file and the print check work it out. Shrunk to fit, never squeezed.
+      const fitted = blockFontSize(lines, String(layer.font ?? ""), fx.tracking, size, maxWidth);
+      const flat = isFlatText(fx);
+      const [only] = lines;
+      if (lines.length === 1 && only !== undefined) {
+        if (flat) {
+          const length = Math.min(maxWidth, textEms(only, body) * fitted);
+          return `<text x="${f(cx)}" y="${f(cy)}" fill="${ink}"${sticker(fitted)} ${face} font-size="${f(fitted)}" text-anchor="middle" dominant-baseline="central" textLength="${f(Math.max(1, length))}" lengthAdjust="spacingAndGlyphs" transform="${turn}">${escapeXml(only)}</text>`;
+        }
+        return `<text x="${f(cx)}" y="${f(cy)}" ${paint(fitted)} ${face} font-size="${f(fitted)}" letter-spacing="${f(fx.tracking * fitted)}" text-anchor="middle" dominant-baseline="central" transform="${turn}">${escapeXml(only)}</text>`;
+      }
+      // A block: one text per line, each told its own width, placed by the block's align.
+      const widths = lines.map((line) =>
+        flat
+          ? Math.max(1, Math.min(maxWidth, textEms(line, body) * fitted))
+          : (textEms(line, body) + fx.tracking * Math.max(0, [...line].length - 1)) * fitted,
+      );
+      const block = Math.min(maxWidth, Math.max(...widths));
+      const anchor = layer.align === "left" ? "start" : layer.align === "right" ? "end" : "middle";
+      const x = layer.align === "left" ? cx - block / 2 : layer.align === "right" ? cx + block / 2 : cx;
+      const offsets = blockLineOffsets(lines.length, clampLeading(layer.leading));
+      const rows = lines
+        .map((line, index) => {
+          const fit = flat ? ` textLength="${f(widths[index] ?? 1)}" lengthAdjust="spacingAndGlyphs"` : ` letter-spacing="${f(fx.tracking * fitted)}"`;
+          return `<text x="${f(x)}" y="${f(cy + (offsets[index] ?? 0) * fitted)}" text-anchor="${anchor}" dominant-baseline="central"${fit}>${escapeXml(line)}</text>`;
+        })
+        .join("");
+      // Every line's sticker outline goes down before any fill, so it never bites the next line.
+      const inked = edge
+        ? `<g fill="${edge}"${sticker(fitted)}>${rows}</g><g fill="${ink}">${rows}</g>`
+        : `<g ${paint(fitted)}>${rows}</g>`;
+      return `<g ${face} font-size="${f(fitted)}" transform="${turn}">${inked}</g>`;
     }
     // A curved line: one letter at a time on the same arc the print file and the preview use.
-    const cells = arcLayout(text, fx);
+    const cells = arcLayout(lines[0] ?? "", fx);
     const fitted = fitFontSize(size, lineSpanEm(cells), maxWidth);
     const lifts = cells.map((cell) => cell.lift);
     const middle = (Math.max(0, ...lifts) + Math.min(0, ...lifts)) / 2;

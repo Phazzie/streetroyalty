@@ -14,9 +14,11 @@ import {
   type SpotToCheck,
 } from "./design-check.ts";
 import { houseIdeas, landingOps, type IdeaPiece } from "./ideas.ts";
-import { textFit, type ImageFacts } from "./preflight.ts";
+import { layerReach, textFit, type ImageFacts } from "./preflight.ts";
 
 const TEE: PrintArea = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
+/** The long-sleeve's sleeve: tall and narrow. */
+const SLEEVE: PrintArea = { placement: "sleeve_right", widthIn: 3, heightIn: 12, dpi: 150 };
 const BLACK = "#080808";
 
 const words = (patch: Partial<Extract<DesignLayer, { type: "text" }>> = {}): DesignLayer => ({
@@ -113,18 +115,29 @@ describe("the design check catches each planted problem, and its one tap fixes i
     expect(textFit(grown, TEE).letterIn).toBeGreaterThanOrEqual(SMALL_LETTER_IN);
   });
 
-  it("3b. a long line squeezed thin breaks onto two lines", () => {
-    const long = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2 });
-    const { input, issues } = check([long]);
+  it("3b. a long line held small by a narrow sleeve breaks onto two lines in one edit", () => {
+    const long = words({ text: "STREET ROYALTY WORLD TOUR", y: 0.5 });
+    const { input, issues } = check([long], { area: SLEEVE });
     const found = issues.find((issue) => issue.kind === "tiny-words");
-    expect(found?.title).toBe("Words squeezed thin");
+    expect(found?.title).toBe("Words too small");
     expect(found?.fix?.label).toBe("Break it onto two lines");
+    expect(found?.fix?.ops).toHaveLength(1);
+    const [op] = found!.fix!.ops;
+    expect(op).toMatchObject({ op: "edit", layer: "w1", text: "STREET ROYALTY\nWORLD TOUR" });
     const fixed = afterFix(input, found!);
-    expect(fixed.layers.map((layer) => (layer.type === "text" ? layer.text : ""))).toEqual([
-      "THEY SAID I WOULD",
-      "NEVER MAKE IT OUT",
-    ]);
+    expect(fixed.layers).toHaveLength(1);
+    const block = fixed.layers[0] as Extract<DesignLayer, { type: "text" }>;
+    expect(block.text.split("\n")).toHaveLength(2);
+    expect(textFit(block, SLEEVE).letterIn).toBeGreaterThan(textFit(long as Extract<DesignLayer, { type: "text" }>, SLEEVE).letterIn * 1.15);
     expect(fixed.issues.filter((issue) => issue.kind === "tiny-words")).toEqual([]);
+  });
+
+  it("3c. leaves lines the designer broke alone, and only offers bigger letters", () => {
+    const two = words({ text: "ROYALTY\nSTREET ROYALTY WORLD TOUR" });
+    const found = check([two], { area: SLEEVE }).issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.title).toBe("Words too small");
+    expect(found?.fix?.label).not.toBe("Break it onto two lines");
+    expect(found?.say).toMatch(/^"ROYALTY \/ STREET ROYALT…" prints only/);
   });
 
   it("4. a picture that prints blurry, and never a soft print without a word", () => {
@@ -155,46 +168,60 @@ describe("the design check catches each planted problem, and its one tap fixes i
 });
 
 describe("the design check's fixes never half-apply or pass what it didn't check", () => {
-  it("offers no two-line break on a spot already at the layer limit", () => {
-    const long = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2 });
+  it("breaks a long line onto two lines on a spot already at the layer limit, since nothing is added", () => {
+    const long = words({ text: "STREET ROYALTY WORLD TOUR", y: 0.5 });
     const others = Array.from({ length: 7 }, (_, index) =>
-      words({ id: `w${index + 2}`, text: "X", y: 0.1 + index * 0.1, scale: 0.6 }),
+      words({ id: `w${index + 2}`, text: "X", x: 0.5, y: 0.08 + index * 0.12, scale: 0.6 }),
     );
-    const { input, issues } = check([long, ...others]);
+    const { input, issues } = check([long, ...others], { area: SLEEVE });
     const found = issues.find((issue) => issue.kind === "tiny-words" && issue.layer === "w1");
-    expect(found?.fix?.label).toBe("Unsqueeze it");
+    expect(found?.fix?.label).toBe("Break it onto two lines");
     const fixed = afterFix(input, found!);
-    expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "THEY SAID I WOULD NEVER MAKE IT OUT" });
+    expect(fixed.layers).toHaveLength(8);
+    expect(fixed.layers.find((layer) => layer.id === "w1")).toMatchObject({ text: "STREET ROYALTY\nWORLD TOUR" });
   });
 
-  it("keeps two lines a full line apart when the words sit at the bottom edge", () => {
-    const low = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, y: 0.95 });
-    const { input, issues } = check([low]);
+  it("keeps a broken block inside the area when the words sit at the bottom edge", () => {
+    const low = words({ text: "STREET ROYALTY WORLD TOUR", y: 0.97 });
+    const { input, issues } = check([low], { area: SLEEVE });
     const found = issues.find((issue) => issue.kind === "tiny-words");
     expect(found?.fix?.label).toBe("Break it onto two lines");
     const fixed = afterFix(input, found!);
-    const [a, b] = fixed.layers.map((layer) => layer.y);
-    const lineIn = textFit(fixed.layers[0] as Extract<DesignLayer, { type: "text" }>, TEE).heightIn;
-    expect(Math.abs(b! - a!) * TEE.heightIn).toBeGreaterThanOrEqual(lineIn * 1.2);
+    const block = fixed.layers[0] as Extract<DesignLayer, { type: "text" }>;
+    const reach = layerReach(block, SLEEVE);
+    expect(block.y + reach.y).toBeLessThanOrEqual(1);
+    expect(block.y - reach.y).toBeGreaterThanOrEqual(0);
     expect(fixed.issues).toEqual([]);
   });
 
-  it("offers no two-line break on turned words, where the lines would land on each other", () => {
-    const turned = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 90 });
-    const found = check([turned]).issues.find((issue) => issue.kind === "tiny-words");
-    expect(found?.fix?.label).not.toBe("Break it onto two lines");
-    const upsideDown = words({ text: "THEY SAID I WOULD NEVER MAKE IT OUT", scale: 1.2, rotation: 178 });
-    expect(check([upsideDown]).issues.find((issue) => issue.kind === "tiny-words")?.fix?.label).toBe("Break it onto two lines");
+  it("breaks turned words onto two lines too, the block turning as one", () => {
+    const turned = words({ text: "STREET ROYALTY WORLD TOUR", y: 0.5, rotation: 30 });
+    const { input, issues } = check([turned], { area: SLEEVE });
+    const found = issues.find((issue) => issue.kind === "tiny-words");
+    expect(found?.fix?.label).toBe("Break it onto two lines");
+    const fixed = afterFix(input, found!);
+    expect(fixed.layers[0]).toMatchObject({ rotation: 30, text: "STREET ROYALTY\nWORLD TOUR" });
+    expect(fixed.issues.filter((issue) => issue.kind === "tiny-words" || issue.kind === "clip")).toEqual([]);
   });
 
-  it("pulls squeezed, turned words fully inside a narrow sleeve", () => {
+  it("pulls shrunk, turned words fully inside a narrow sleeve", () => {
     const sleeve: PrintArea = { placement: "sleeve_right", widthIn: 3.5, heightIn: 12, dpi: 150 };
-    const wide = words({ text: "NO DAYS OFF", scale: 3, rotation: 30, x: 0.5, y: 0.5 });
+    // Shrunk to the width, it no longer runs past both sides; off centre it still does.
+    const wide = words({ text: "NO DAYS OFF", scale: 3, rotation: 30, x: 0.75, y: 0.5 });
     const { input, issues } = check([wide], { area: sleeve });
     const found = issues.find((issue) => issue.kind === "clip");
     expect(found?.fix?.label).toBe("Pull it inside");
     const fixed = afterFix(input, found!);
     expect(fixed.issues.filter((issue) => issue.kind === "clip")).toEqual([]);
+  });
+
+  it("never calls words squeezed thin: long lines shrink instead", () => {
+    const longs = ["THEY SAID I WOULD NEVER MAKE IT OUT", "STREET ROYALTY WORLD TOUR", "ROYALTY"].map((text) => words({ text, scale: 3 }));
+    for (const area of [TEE, SLEEVE]) {
+      for (const layer of longs) {
+        for (const issue of check([layer], { area }).issues) expect(issue.title).not.toBe("Words squeezed thin");
+      }
+    }
   });
 
   it("pulls a shape past the edge back inside, and names it", () => {

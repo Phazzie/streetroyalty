@@ -512,7 +512,9 @@ function fitToSpot(op: ChatOp, spot: string, area: SpotArea | undefined): ChatOp
     { placement: spot, widthIn: area.widthIn, heightIn: area.heightIn, dpi: 150 },
   );
   const fits = 0.85;
-  return fit.squeeze >= fits ? op : { ...op, scale: Math.max(0.15, Math.round(scale * (fit.squeeze / fits) * 100) / 100) };
+  // Flat lines only, as before shrink-to-fit: spaced, outlined and curved lines keep their size.
+  const flat = !op.arc && !op.tracking && !op.outline;
+  return !flat || fit.shrink >= fits ? op : { ...op, scale: Math.max(0.15, Math.round(scale * (fit.shrink / fits) * 100) / 100) };
 }
 
 /** Pieces for free cards: the picked one, else house pieces first and then any others. */
