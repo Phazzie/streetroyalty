@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
+import { ALL_LAUNCH_PIECES } from "../label/launch.ts";
 import {
   HOUSE_BLANKS,
   houseBlank,
@@ -49,5 +51,20 @@ describe("the house pieces", () => {
     assert.equal(placementExtraCents(tee, ["front"]), 0);
     assert.equal(placementExtraCents(tee, ["front", "back", "back", "sleeve_left"]), 595 + 249);
     assert.equal(placementExtraCents(null, ["back"]), 0);
+  });
+
+  it("keeps every colour the launch pieces and the home page name", () => {
+    // stock.server.ts picks each launch piece's colour by its code; home.tsx draws its rack the same way.
+    const home = readFileSync(new URL("../../components/site/home.tsx", import.meta.url), "utf8");
+    const homeCodes = [...home.matchAll(/rackPiece\("([^"]+)", "([^"]+)"/g)].map((match) => ({ blank: match[1]!, color: match[2]! }));
+    assert.ok(homeCodes.length > 0, "home.tsx draws no rack pieces");
+    for (const piece of [...ALL_LAUNCH_PIECES, ...homeCodes]) {
+      const blank = houseBlank(piece.blank);
+      assert.ok(blank, `no house piece ${piece.blank}`);
+      assert.ok(
+        blank.colors.some((color) => color.code === piece.color),
+        `${piece.blank} has no colour ${piece.color}`,
+      );
+    }
   });
 });

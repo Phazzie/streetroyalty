@@ -10,7 +10,9 @@ import {
   REASONS,
   retailFromCents,
   shapeForGroup,
+  sameSize,
   sizeRange,
+  sortSizes,
   spotTitle,
 } from "./catalog-rules.ts";
 import { catalogAvailability, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
@@ -197,9 +199,42 @@ describe("prices and variants", () => {
     expect(readVariants({ nope: true }, prices, summary.spots)).toEqual([]);
   });
 
+  it("leaves the hex empty when Printful gives none, and the summary still draws the colour", () => {
+    const data = catalogVariants(71).data.map((row) => (row.id === 7101 ? { ...row, color_code: undefined } : row));
+    const read = readVariants(data, prices, summary.spots);
+    expect(read.find((item) => item.id === "7101")?.hex).toBe("");
+    const priced = pricedSummary(summary, prices, read.filter((item) => item.color === "Black" && item.hex === ""));
+    expect(priced.colors).toEqual([{ name: "Black", hex: "#111111" }]);
+  });
+
+  it("knows two names for one size", () => {
+    expect(sameSize("XXL", "2XL")).toBe(true);
+    expect(sameSize("xxxl", "3XL")).toBe(true);
+    expect(sameSize("One size", "one size")).toBe(true);
+    expect(sameSize("XL", "2XL")).toBe(false);
+    expect(sameSize("30", "32")).toBe(false);
+  });
+
   it("says a size range plainly", () => {
     expect(sizeRange(["S", "M", "L", "3XL"])).toBe("S to 3XL");
     expect(sizeRange(["One size"])).toBe("One size");
     expect(sizeRange([])).toBe("");
+  });
+
+  it("reads a size range low to high, whatever order Printful lists the sizes in", () => {
+    expect(sizeRange(["4XL", "XL", "S", "M"])).toBe("S to 4XL");
+    expect(sizeRange(["XS", "2XL"])).toBe("XS to 2XL");
+    expect(sizeRange(["XXL", "M"])).toBe("M to XXL");
+    expect(sizeRange(["One size"])).toBe("One size");
+  });
+
+  it("sorts garment sizes and leaves other labels in their order", () => {
+    expect(sortSizes(["2XL", "XXS", "5XL", "m", "XS", "L", "3XL", "S", "XL", "4XL"])).toEqual([
+      "XXS", "XS", "S", "m", "L", "XL", "2XL", "3XL", "4XL", "5XL",
+    ]);
+    expect(sortSizes(["XXL", "XL", "XXXL"])).toEqual(["XL", "XXL", "XXXL"]);
+    expect(sortSizes(["15oz", "11oz"])).toEqual(["15oz", "11oz"]);
+    expect(sortSizes(["32", "30", "34"])).toEqual(["32", "30", "34"]);
+    expect(sortSizes(["One size"])).toEqual(["One size"]);
   });
 });
