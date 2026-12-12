@@ -3,10 +3,17 @@ import { safeEqualText } from "../pod/signature.ts";
 
 const TOLERANCE_SECONDS = 300;
 
+/** Stripe refuses a page that closes sooner than 30 minutes on its own clock; a minute more covers skew. */
+export const CHECKOUT_PAGE_MS = 31 * 60 * 1000;
+
 export type StripeSession = {
   id: string;
   url: string;
+  /** When Stripe closes the page, in ms. */
+  expiresAt: number;
 };
+
+export type SessionStatus = "open" | "complete" | "expired";
 
 export type StripeCheckoutEvent = {
   id: string;
@@ -18,6 +25,17 @@ export type StripeCheckoutEvent = {
   taxCents?: number;
   /** Stripe's own flag: true for real money, false for test mode. */
   livemode?: boolean;
+  /** The id of data.object: a session, charge or dispute. */
+  objectId?: string;
+  paymentIntentId?: string;
+  /** metadata.order_id on a charge, copied from the PaymentIntent when the charge was made. */
+  chargeMetadataOrderId?: string;
+  /** A charge's running refund total. */
+  amountRefundedCents?: number;
+  /** What the charge took, the yardstick for a full refund. */
+  chargeAmountCents?: number;
+  refundedInFull?: boolean;
+  disputeStatus?: string;
 };
 
 export type CheckoutLine = {
@@ -131,14 +149,20 @@ function taxCentsOf(totalDetails: unknown): number | undefined {
  */
 export async function createCheckoutSession(
   input: CreateCheckoutInput,
-  options: { secretKey: string; fetchImpl?: FetchLike },
+  options: { secretKey: string; fetchImpl?: FetchLike; now?: number },
 ): Promise<StripeSession> {
   const body = new URLSearchParams();
+  const expiresAt = Math.floor(((options.now ?? Date.now()) + CHECKOUT_PAGE_MS) / 1000);
   body.set("mode", "payment");
+  // Cards only: a delayed method could settle after the page and the cart hold are gone.
+  body.set("payment_method_types[0]", "card");
+  body.set("expires_at", String(expiresAt));
   body.set("success_url", input.successUrl);
   body.set("cancel_url", input.cancelUrl);
   body.set("client_reference_id", input.orderId);
   body.set("metadata[order_id]", input.orderId);
+  // Copied onto the charge, so a refund or dispute can be traced back to the order.
+  body.set("payment_intent_data[metadata][order_id]", input.orderId);
   const fetchImpl = options.fetchImpl ?? fetch;
   const taxed = Boolean(input.taxShipTo);
   if (input.taxShipTo) {
@@ -180,13 +204,33 @@ export async function createCheckoutSession(
   if (!response.ok || !json.id || !json.url) {
     throw new Error(json.error?.message || `Stripe checkout failed (${response.status})`);
   }
-  return { id: json.id, url: json.url };
+  return { id: json.id, url: json.url, expiresAt: expiresAt * 1000 };
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function cents(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function sessionStatus(value: unknown): SessionStatus | undefined {
+  return value === "open" || value === "complete" || value === "expired" ? value : undefined;
 }
 
 export async function retrieveCheckoutSession(
   sessionId: string,
   options: { secretKey: string; fetchImpl?: FetchLike },
-): Promise<{ id: string; paid: boolean; orderId?: string; amountCents?: number; taxCents?: number }> {
+): Promise<{
+  id: string;
+  paid: boolean;
+  orderId?: string;
+  amountCents?: number;
+  taxCents?: number;
+  paymentIntentId?: string;
+  status?: SessionStatus;
+}> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const response = await fetchImpl(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
     headers: { Authorization: `Bearer ${options.secretKey}` },
@@ -198,6 +242,8 @@ export async function retrieveCheckoutSession(
     total_details?: { amount_tax?: number } | null;
     client_reference_id?: string;
     metadata?: { order_id?: string };
+    payment_intent?: unknown;
+    status?: unknown;
     error?: { message?: string };
   };
   if (!response.ok || !json.id) {
@@ -209,7 +255,69 @@ export async function retrieveCheckoutSession(
     orderId: json.metadata?.order_id || json.client_reference_id || undefined,
     amountCents: typeof json.amount_total === "number" ? json.amount_total : undefined,
     taxCents: taxCentsOf(json.total_details),
+    paymentIntentId: text(json.payment_intent),
+    status: sessionStatus(json.status),
   };
+}
+
+/** "live" or "test" from a Stripe key or session id prefix (sk_live_, rk_test_, cs_live_...). */
+function stripeMode(id: string): "live" | "test" | undefined {
+  const match = /^[a-z]+_(live|test)_/.exec(id);
+  return match ? (match[1] as "live" | "test") : undefined;
+}
+
+/**
+ * Close an open Stripe page so nobody can pay it. When Stripe refuses, the
+ * session itself says why (already paid, already closed, or still open);
+ * the error text never decides. A session this key can't see (Stripe answers
+ * 404, or it was made in the other mode, as after a switch from test to live
+ * keys) can't be paid with this key, so it counts as expired. A network
+ * failure or a 5xx throws.
+ */
+export async function expireCheckoutSession(
+  sessionId: string,
+  options: { secretKey: string; fetchImpl?: FetchLike },
+): Promise<SessionStatus> {
+  const keyMode = stripeMode(options.secretKey);
+  const sessionMode = stripeMode(sessionId);
+  if (keyMode && sessionMode && keyMode !== sessionMode) return "expired";
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
+  const headers = { Authorization: `Bearer ${options.secretKey}` };
+  const refuse = async (response: Response, what: string) => {
+    const json = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+    return new Error(json.error?.message || `Stripe could not ${what} (${response.status})`);
+  };
+  const expired = await fetchImpl(`${url}/expire`, { method: "POST", headers });
+  if (expired.ok || expired.status === 404) return "expired";
+  if (expired.status >= 500) throw await refuse(expired, "close the checkout");
+  const read = await fetchImpl(url, { headers });
+  if (read.status === 404) return "expired";
+  if (!read.ok) throw await refuse(read, "read the checkout");
+  const status = sessionStatus(((await read.json()) as { status?: unknown }).status);
+  if (!status) throw new Error("Stripe did not say whether the checkout is still open.");
+  return status;
+}
+
+/** The order behind a payment, from the checkout session that made it. For orders older than payment_intent_id. */
+export async function checkoutSessionForPaymentIntent(
+  paymentIntentId: string,
+  options: { secretKey: string; fetchImpl?: FetchLike },
+): Promise<string | undefined> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const query = new URLSearchParams({ payment_intent: paymentIntentId, limit: "1" });
+  const response = await fetchImpl(`https://api.stripe.com/v1/checkout/sessions?${query}`, {
+    headers: { Authorization: `Bearer ${options.secretKey}` },
+  });
+  const json = (await response.json()) as {
+    data?: Array<{ metadata?: { order_id?: unknown }; client_reference_id?: unknown }>;
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(json.error?.message || `Stripe session search failed (${response.status})`);
+  }
+  const session = json.data?.[0];
+  return text(session?.metadata?.order_id) ?? text(session?.client_reference_id);
 }
 
 /** Stripe-Signature: `t=unix,v1=hex`. Signed payload is `${t}.${rawBody}`. */
@@ -249,12 +357,19 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
         amount_total?: unknown;
         total_details?: unknown;
         client_reference_id?: unknown;
-        metadata?: { order_id?: unknown };
+        metadata?: { order_id?: unknown } | null;
+        id?: unknown;
+        payment_intent?: unknown;
+        amount?: unknown;
+        amount_refunded?: unknown;
+        refunded?: unknown;
+        status?: unknown;
       };
     };
   };
   const object = body.data?.object ?? {};
   const type = String(body.type ?? "");
+  const isCharge = type.startsWith("charge.") && !type.startsWith("charge.dispute.");
   const paid = object.payment_status === "paid" || type === "checkout.session.async_payment_succeeded";
   const orderFromMeta = object.metadata?.order_id;
   return {
@@ -265,5 +380,12 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
     amountCents: typeof object.amount_total === "number" ? object.amount_total : undefined,
     taxCents: taxCentsOf(object.total_details),
     livemode: typeof body.livemode === "boolean" ? body.livemode : undefined,
+    objectId: text(object.id),
+    paymentIntentId: text(object.payment_intent),
+    chargeMetadataOrderId: isCharge ? text(object.metadata?.order_id) : undefined,
+    amountRefundedCents: cents(object.amount_refunded),
+    chargeAmountCents: isCharge ? cents(object.amount) : undefined,
+    refundedInFull: isCharge && typeof object.refunded === "boolean" ? object.refunded : undefined,
+    disputeStatus: type.startsWith("charge.dispute.") ? text(object.status) : undefined,
   };
 }
