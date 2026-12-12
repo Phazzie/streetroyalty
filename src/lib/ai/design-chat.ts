@@ -30,7 +30,7 @@ export const designChat = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }): Promise<DesignChatResult> => {
     if (!data.message || !data.context) return { ok: false, kind: "bad" };
-    const { admit, remaining } = await import("./guard.server.ts");
+    const { admit, giveBack, remaining } = await import("./guard.server.ts");
     const verdict = await admit("text", context.userId);
     if (verdict !== "ok") return { ok: false, kind: verdict };
     const [{ thinkChat }, { studioKitFor }] = await Promise.all([
@@ -39,12 +39,21 @@ export const designChat = createServerFn({ method: "POST" })
     ]);
     // The designer's own stamps, looked up here, never taken from the browser.
     const kit = await studioKitFor(context.userId, { name: false });
-    const thought = await thinkChat(systemPrompt(kit), [
-      ...data.history.map((line) => ({ role: line.role, content: line.text })),
-      { role: "user" as const, content: turnPrompt(data.context, data.message) },
-    ], context.userId);
+    const { thought, billed } = await thinkChat(
+      systemPrompt(kit),
+      [
+        ...data.history.map((line) => ({ role: line.role, content: line.text })),
+        { role: "user" as const, content: turnPrompt(data.context, data.message) },
+      ],
+      context.userId,
+      (raw) => parseAnswer(raw, kit) !== null,
+    );
     const answer = thought ? parseAnswer(thought.raw, kit) : null;
-    if (!answer) return { ok: false, kind: "missed" };
+    if (!answer) {
+      // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
+      if (!billed) await giveBack("text", context.userId);
+      return { ok: false, kind: "missed" };
+    }
     return { ok: true, ...answer, textLeft: await remaining("text", context.userId) };
   });
 
@@ -54,10 +63,12 @@ export const aiAllowance = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { providerReady, remaining } = await import("./guard.server.ts");
     const live = providerReady("text");
-    if (!live) return { live, text: 0, image: 0 };
+    // `pictures` is false when there is no picture key, so nobody is told they used them up.
+    const pictures = providerReady("image");
+    if (!live) return { live, text: 0, image: 0, pictures };
     const [text, image] = await Promise.all([
       remaining("text", context.userId),
-      providerReady("image") ? remaining("image", context.userId) : Promise.resolve(0),
+      pictures ? remaining("image", context.userId) : Promise.resolve(0),
     ]);
-    return { live, text, image };
+    return { live, text, image, pictures };
   });

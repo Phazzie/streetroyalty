@@ -205,7 +205,7 @@ describe("the hand-off from Claude to Grok", () => {
   it("charges the same person on both when their Claude share runs out", async () => {
     process.env.XAI_API_KEY = "xai-test-key";
     process.env.AI_CLAUDE_PERSON_DAILY_USD = "0";
-    const thought = await thinkChat("sys", hi, "ada");
+    const { thought } = await thinkChat("sys", hi, "ada");
     expect(thought?.by).toBe("grok");
     expect(seenTo("api.anthropic.com")).toEqual([]);
     expect(await personRows(GROK_PROVIDER)).toHaveLength(1);

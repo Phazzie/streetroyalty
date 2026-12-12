@@ -102,12 +102,25 @@ function withImages(messages: ClaudeMessage[], images: ClaudeImage[]): Anthropic
   );
 }
 
-/** One call to Claude. Null when there is no key, the day's budget is spent, or the call fails. */
+/** One call to Claude. Null when there is no key, the day's budget is spent, the call fails or the reply was cut off. */
 export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
+  return (await askClaudeTry(ask)).answer;
+}
+
+/**
+ * What one call to Claude came to: the answer if it finished, whether it may have been
+ * billed (so a daily use is only given back when it wasn't), and why it stopped.
+ */
+export type ClaudeTry = { answer: ClaudeAnswer | null; billed: boolean; stop: string | null };
+
+const UNSENT: ClaudeTry = { answer: null, billed: false, stop: null };
+
+/** The same one call, never retried. A reply that stopped for any reason but finishing is no answer. */
+export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
   const apiKey = key();
-  if (!apiKey) return null;
+  if (!apiKey) return UNSENT;
   const messages = ask.messages.filter((message) => message.content.trim());
-  if (messages.length === 0 || messages.at(-1)?.role !== "user") return null;
+  if (messages.length === 0 || messages.at(-1)?.role !== "user") return UNSENT;
   const maxTokens = ask.maxTokens ?? 4000;
   const images = (ask.images ?? []).slice(0, 4);
   const inputChars =
@@ -118,7 +131,7 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
   // One clock for the hold and its settlement, so a call that spans midnight settles the day it was held on.
   const now = new Date();
   const who = meterPerson(usageDay(now), ask.userId);
-  if (!who) return null;
+  if (!who) return UNSENT;
   // An account or budget that can't be read stops the call (Grok answers instead) rather
   // than guessing, because a saved budget can be smaller than the usual share.
   const budget = await accountEmail(ask.userId)
@@ -127,13 +140,15 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       console.error("ai budget read", error);
       return null;
     });
-  if (!budget) return null;
+  if (!budget) return UNSENT;
   const { email, saved } = budget;
   const share = { who, capMicro: personCapForEmail(email, process.env, saved) };
-  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return null;
+  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return UNSENT;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
   let charge = hold;
+  let answer: ClaudeAnswer | null = null;
+  let stop: string | null = null;
   try {
     const response = await client(apiKey).messages.create({
       model: CLAUDE_MODEL,
@@ -151,12 +166,18 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
       output: response.usage.output_tokens,
       stop: response.stop_reason,
     });
-    if (response.stop_reason === "refusal") return null;
-    const text = response.content
-      .flatMap((block) => (block.type === "text" ? [block.text] : []))
-      .join("")
-      .trim();
-    return text ? { text, microUsd } : null;
+    stop = response.stop_reason;
+    // Only a reply that finished is an answer. Anything else (out of room, refused, paused)
+    // is half an answer or none, still billed at what it really cost.
+    if (stop === "end_turn" || stop === "stop_sequence") {
+      const text = response.content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("")
+        .trim();
+      answer = text ? { text, microUsd } : null;
+    } else {
+      console.warn(stop === "refusal" ? "claude refused" : "claude cut off", { stop, output: response.usage.output_tokens });
+    }
   } catch (error) {
     if (error instanceof Anthropic.APIError && typeof error.status === "number") {
       // Claude answered with an error status, so the request was refused and not billed.
@@ -165,10 +186,11 @@ export async function askClaude(ask: ClaudeAsk): Promise<ClaudeAnswer | null> {
     } else {
       console.error("claude", error);
     }
-    return null;
   } finally {
     await settleSpend(CLAUDE_PROVIDER, hold, charge, now, who);
   }
+  // A timeout keeps the whole hold, so it counts as billed: the safe side.
+  return { answer, billed: charge > 0, stop };
 }
 
 export type ClaudeKeyCheck =

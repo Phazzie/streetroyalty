@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText } from "./brain.server.ts";
-import { admit, count, spend } from "./guard.server.ts";
+import { admit, count, giveBack, remaining, spend } from "./guard.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
@@ -185,6 +185,53 @@ describe("the gate in front of a paid call", () => {
     expect((await count("checkout", cap)).ok).toBe(true);
     expect((await count("checkout", cap)).ok).toBe(true);
     expect(await count("checkout", cap)).toEqual({ ok: false, reason: "visitor" });
+  });
+});
+
+describe("giving a use back when nothing answered", () => {
+  const textRows = async () =>
+    (await usage()).filter((row) => row.kind === "text").map((row) => ({ bucket: row.bucket[0], count: Number(row.count) }));
+
+  it("takes one off the visitor and the site, and never goes below 0", async () => {
+    await spend("text");
+    await spend("text");
+    await giveBack("text");
+    expect(await textRows()).toEqual([
+      { bucket: "g", count: 1 },
+      { bucket: "v", count: 1 },
+    ]);
+    await giveBack("text");
+    await giveBack("text");
+    expect(await textRows()).toEqual([
+      { bucket: "g", count: 0 },
+      { bucket: "v", count: 0 },
+    ]);
+    // A visitor with nothing counted today has nothing to give back.
+    asVisitor("198.51.100.9");
+    await giveBack("text");
+    expect(await textRows()).toEqual([
+      { bucket: "g", count: 0 },
+      { bucket: "v", count: 0 },
+    ]);
+  });
+
+  it("gives it back to the signed-in account, not the address", async () => {
+    process.env.AI_VISITOR_TEXT = "3";
+    await spend("text", "ada");
+    await spend("text", "ada");
+    expect(await remaining("text", "ada")).toBe(1);
+    await giveBack("text", "ada");
+    expect(await remaining("text", "ada")).toBe(2);
+    expect(await remaining("text")).toBe(3);
+  });
+
+  it("gives back at most ten a day, so a run of failures can't go on for free", async () => {
+    process.env.AI_VISITOR_TEXT = "40";
+    for (let index = 0; index < 12; index += 1) {
+      await spend("text");
+      await giveBack("text");
+    }
+    expect(await remaining("text")).toBe(38);
   });
 });
 

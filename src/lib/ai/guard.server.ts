@@ -160,6 +160,45 @@ export async function admit(kind: AiKind, userId?: string): Promise<Admission> {
   return (await spend(kind, userId)).ok ? "ok" : "limit";
 }
 
+/**
+ * Hands back one use counted by `spend` when the call ended with no answer and nothing
+ * was billed. At most ten a day per person, so a run of refused calls can't go on free.
+ * Never below 0, and never throws.
+ */
+export async function giveBack(kind: AiKind, userId?: string): Promise<void> {
+  try {
+    if (!(await count("give-back", { visitor: 10, global: 1_000_000 }, userId)).ok) {
+      console.warn("ai give back", "daily cap");
+      return;
+    }
+    const day = usageDay(new Date());
+    const bucket = accountId(userId) ? visitorBucket(day, userId) : visitorBucket(day);
+    // The site's count comes down only if this visitor's did: nothing counted, nothing to give.
+    try {
+      const sql = await getSql();
+      for (const who of [bucket, "global"]) {
+        const rows = await sql<{ count: number }>`
+          update ai_usage set count = greatest(0, count - 1)
+          where day = ${day} and bucket = ${who} and kind = ${kind} and count > 0
+          returning count
+        `;
+        if (rows.length === 0) break;
+      }
+    } catch (error) {
+      console.error("ai give back", error);
+      const store = memory(day);
+      for (const who of [bucket, "global"]) {
+        const key = `${who}|${kind}`;
+        const now = store.counts.get(key) ?? 0;
+        if (now <= 0) break;
+        store.counts.set(key, now - 1);
+      }
+    }
+  } catch (error) {
+    console.error("ai give back", error);
+  }
+}
+
 /** How many of a kind this visitor has left today. Reads only; spends nothing. */
 export async function remaining(kind: AiKind, userId?: string): Promise<number> {
   const cap = readLimits(process.env)[kind];

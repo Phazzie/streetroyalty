@@ -39,7 +39,16 @@ export function localPrintNote(placement: string, product: string): string {
 export function parsePrintNote(raw: string): string | null {
   const text = raw.trim().replace(/^["']|["']$/g, "");
   if (text.length < 8) return null;
-  return text.slice(0, 220);
+  if (text.length <= 220) return text;
+  // End on the last full sentence that fits, if it says enough; a full stop inside 3.5 is no ending.
+  for (let index = 219; index >= 60; index -= 1) {
+    if (".!?".includes(text[index] ?? "") && /\s/.test(text[index + 1] ?? "")) return text.slice(0, index + 1);
+  }
+  // Otherwise stop at a space and say there was more. Only one huge word is ever cut.
+  for (let index = 219; index > 0; index -= 1) {
+    if (/\s/.test(text[index] ?? "")) return `${text.slice(0, index).trimEnd()}…`;
+  }
+  return `${text.slice(0, 219)}…`;
 }
 
 export function filterByTerms<T>(items: readonly T[], terms: readonly string[], textOf: (item: T) => string): T[] {

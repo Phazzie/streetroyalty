@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { count, spend } from "./guard.server.ts";
+import { count, giveBack, remaining, spend } from "./guard.server.ts";
 import { asVisitor } from "../../test/request.ts";
 
 vi.mock("../db.ts", () => ({
@@ -31,6 +31,18 @@ describe("the AI caps with the database down", () => {
       ok: false,
       reason: "global",
     });
+  });
+
+  it("gives a use back in memory, never below 0", async () => {
+    process.env.AI_VISITOR_TEXT = "3";
+    await spend("text");
+    expect(await remaining("text")).toBe(2);
+    await giveBack("text");
+    expect(await remaining("text")).toBe(3);
+    await giveBack("text");
+    expect(await remaining("text")).toBe(3);
+    expect((await spend("text")).ok).toBe(true);
+    expect(await remaining("text")).toBe(2);
   });
 
   it("still stops the whole site at its cap", async () => {

@@ -61,16 +61,24 @@ function RackPage() {
     };
   }, [sort, viewerId, isPending]);
 
-  const shown = useMemo(() => {
+  // A search never ends on an empty grid: the AI's words, then the words typed, then the whole rack.
+  const { shown, matched } = useMemo(() => {
     const rack = pieces ?? [];
-    const active = terms.length > 0 ? terms : searchTerms(query);
-    return filterByTerms(
-      rack,
-      active,
-      (piece) =>
-        `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle} ${piece.tags.join(" ")}`,
-    );
-  }, [pieces, query, terms]);
+    const match = (words: string[]) =>
+      filterByTerms(
+        rack,
+        words,
+        (piece) =>
+          `${piece.title} ${piece.productName} ${piece.colorName} ${piece.maker.name} ${piece.maker.handle} ${piece.tags.join(" ")}`,
+      );
+    if (!query.trim() || rack.length === 0) return { shown: rack, matched: null };
+    const byAi = source === "ai" && terms.length > 0 ? match(terms) : [];
+    if (byAi.length > 0) return { shown: byAi, matched: "ai" as const };
+    const words = searchTerms(query);
+    const byWords = words.length > 0 ? match(words) : [];
+    if (byWords.length > 0) return { shown: byWords, matched: "words" as const };
+    return { shown: rack, matched: "all" as const };
+  }, [pieces, query, terms, source]);
 
   const signedOutFollowing = sort === "following" && !isPending && !user;
 
@@ -195,9 +203,24 @@ function RackPage() {
           </ul>
         </nav>
       ) : null}
-      {source ? (
-        <p className="mb-4 text-sm text-muted">
-          {source === "ai" ? "Matched by AI." : "Matched with the words you typed."}
+      {matched === "all" || (source && matched) ? (
+        <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
+          {matched === "ai"
+            ? "Matched by AI."
+            : matched === "words"
+              ? "Matched with the words you typed."
+              : `Nothing matched “${query.trim()}”, so here is the whole rack.`}
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              setQuery("");
+              setTerms([]);
+              setSource("");
+            }}
+          >
+            Clear
+          </button>
         </p>
       ) : null}
       {error ? <p className="border-2 border-accent p-4">{error}</p> : null}
@@ -220,11 +243,6 @@ function RackPage() {
         ) : (
           <p className="empty-state">The rack is empty. Publish a piece from the studio.</p>
         )
-      ) : null}
-      {pieces && pieces.length > 0 && shown.length === 0 ? (
-        <p className="empty-state">
-          Nothing on the rack matches that. Clear the search or try hoodie, hat, tee.
-        </p>
       ) : null}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {shown.map((piece) => (

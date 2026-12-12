@@ -27,7 +27,15 @@ type GrokBody = {
   messages: ChatMessage[];
 };
 
-type GrokReply = { choices?: { message?: { content?: string } }[]; usage?: GrokUsage | null };
+type GrokReply = {
+  choices?: { message?: { content?: string }; finish_reason?: string }[];
+  usage?: GrokUsage | null;
+};
+
+/** What one Grok call came to: the text if it finished, and whether it may have been billed. */
+export type GrokTry = { text: string | null; billed: boolean };
+
+const UNSENT: GrokTry = { text: null, billed: false };
 
 function key(): string | undefined {
   const value = process.env.XAI_API_KEY?.trim();
@@ -35,18 +43,19 @@ function key(): string | undefined {
 }
 
 /** One metered call. `label` names it in the logs. */
-async function callGrok(body: GrokBody, timeoutMs: number, label: string, userId?: string): Promise<string | null> {
+async function callGrok(body: GrokBody, timeoutMs: number, label: string, userId?: string): Promise<GrokTry> {
   const apiKey = key();
-  if (!apiKey) return null;
+  if (!apiKey) return UNSENT;
   const now = new Date();
   const who = meterPerson(usageDay(now), userId);
-  if (!who) return null;
+  if (!who) return UNSENT;
   const inputChars = body.messages.reduce((sum, message) => sum + message.content.length, 0);
   const hold = grokMaxCostMicroUsd(inputChars, body.max_tokens);
   const share = { who, capMicro: grokPersonDailyCapMicroUsd(process.env) };
-  if (!(await reserveSpend(GROK_PROVIDER, hold, grokDailyCapMicroUsd(process.env), now, share))) return null;
+  if (!(await reserveSpend(GROK_PROVIDER, hold, grokDailyCapMicroUsd(process.env), now, share))) return UNSENT;
   // Stays at the full hold unless the call is known to have cost less.
   let charge = hold;
+  let text: string | null = null;
   try {
     const res = await fetch("https://api.x.ai/v1/chat/completions", {
       method: "POST",
@@ -58,21 +67,33 @@ async function callGrok(body: GrokBody, timeoutMs: number, label: string, userId
       // An error status means the request was refused and not billed.
       charge = 0;
       console.error(label, res.status);
-      return null;
+    } else {
+      const reply = (await res.json()) as GrokReply;
+      if (reply.usage) charge = grokCostMicroUsd(reply.usage);
+      const choice = reply.choices?.[0];
+      const content = choice?.message?.content?.trim() || null;
+      // A reply that ran out of room is half an answer: billed, but not shown.
+      if (choice?.finish_reason === "length" || !content) {
+        console.warn(label, "cut off", { finish: choice?.finish_reason });
+      } else {
+        text = content;
+      }
     }
-    const reply = (await res.json()) as GrokReply;
-    if (reply.usage) charge = grokCostMicroUsd(reply.usage);
-    return reply.choices?.[0]?.message?.content?.trim() || null;
   } catch (error) {
     console.error(label, error);
-    return null;
   } finally {
     await settleSpend(GROK_PROVIDER, hold, charge, now, who);
   }
+  return { text, billed: charge > 0 };
 }
 
-/** One short user-initiated completion. Null when the key is missing, the budget is spent or the call fails. */
+/** One short user-initiated completion. Null when the key is missing, the budget is spent, the call fails or it was cut off. */
 export async function completeText(prompt: string, maxTokens = 180, userId?: string): Promise<string | null> {
+  return (await completeTextTry(prompt, maxTokens, userId)).text;
+}
+
+/** The same completion, saying whether it may have been billed. */
+export async function completeTextTry(prompt: string, maxTokens = 180, userId?: string): Promise<GrokTry> {
   return callGrok(
     { max_tokens: maxTokens, temperature: 0.4, messages: [{ role: "user", content: prompt.slice(0, 1200) }] },
     25_000,
@@ -83,6 +104,11 @@ export async function completeText(prompt: string, maxTokens = 180, userId?: str
 
 /** A short conversation for the design chat. Asks for JSON back. Null when Grok can't answer. */
 export async function completeChat(messages: ChatMessage[], maxTokens = 700, userId?: string): Promise<string | null> {
+  return (await completeChatTry(messages, maxTokens, userId)).text;
+}
+
+/** The same conversation turn, saying whether it may have been billed. */
+export async function completeChatTry(messages: ChatMessage[], maxTokens = 700, userId?: string): Promise<GrokTry> {
   return callGrok(
     {
       max_tokens: maxTokens,

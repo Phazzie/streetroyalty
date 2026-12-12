@@ -33,6 +33,7 @@ vi.mock("../auth/middleware.ts", () => ({ authMiddleware: {} }));
 const spy = vi.hoisted(() => ({
   studioKitFor: vi.fn(),
   thinkChat: vi.fn(),
+  giveBack: vi.fn(),
 }));
 vi.mock("./studio-kit.server.ts", () => ({ studioKitFor: spy.studioKitFor }));
 vi.mock("../ai/brain.server.ts", () => ({ thinkChat: spy.thinkChat }));
@@ -40,6 +41,7 @@ vi.mock("../ai/guard.server.ts", () => ({
   admit: async () => "ok",
   remaining: async () => 5,
   providerReady: () => true,
+  giveBack: spy.giveBack,
 }));
 vi.mock("../pod/catalog.server.ts", () => ({ listPieces: async () => [] }));
 
@@ -74,6 +76,7 @@ const chatRaw = JSON.stringify({
 beforeEach(() => {
   spy.studioKitFor.mockReset();
   spy.thinkChat.mockReset();
+  spy.giveBack.mockReset();
 });
 
 const systemSent = () => String(spy.thinkChat.mock.calls[0]?.[0] ?? "");
@@ -81,7 +84,7 @@ const systemSent = () => String(spy.thinkChat.mock.calls[0]?.[0] ?? "");
 describe("the design chat", () => {
   it("offers and keeps Chey Society's stamps for her designer", async () => {
     spy.studioKitFor.mockResolvedValue(CHEY);
-    spy.thinkChat.mockResolvedValue({ raw: chatRaw });
+    spy.thinkChat.mockResolvedValue({ thought: { raw: chatRaw, by: "claude" }, billed: true });
     const result = (await (designChat as unknown as Fake)({ data: chatData, userId: "cheyenne" })) as {
       ops: { op: string }[];
     };
@@ -92,7 +95,7 @@ describe("the design chat", () => {
 
   it("offers no stamp to anyone else and drops one the model names anyway", async () => {
     spy.studioKitFor.mockResolvedValue(OTHER);
-    spy.thinkChat.mockResolvedValue({ raw: chatRaw });
+    spy.thinkChat.mockResolvedValue({ thought: { raw: chatRaw, by: "claude" }, billed: true });
     const result = (await (designChat as unknown as Fake)({ data: chatData, userId: "ada" })) as {
       ops: { op: string }[];
     };
@@ -122,7 +125,7 @@ describe("the idea cards", () => {
 
   it("offers and keeps Chey Society's stamps for her designer", async () => {
     spy.studioKitFor.mockResolvedValue(CHEY);
-    spy.thinkChat.mockResolvedValue({ raw: ideaRaw });
+    spy.thinkChat.mockResolvedValue({ thought: { raw: ideaRaw, by: "claude" }, billed: true });
     const result = (await (ideaCards as unknown as Fake)({ data: { ...forged, idea: "" }, userId: "cheyenne" })) as {
       cards: { ops: { op: string }[] }[];
     };
@@ -133,13 +136,54 @@ describe("the idea cards", () => {
 
   it("offers no stamp to anyone else and drops one the model names anyway", async () => {
     spy.studioKitFor.mockResolvedValue(OTHER);
-    spy.thinkChat.mockResolvedValue({ raw: ideaRaw });
+    spy.thinkChat.mockResolvedValue({ thought: { raw: ideaRaw, by: "claude" }, billed: true });
     const result = (await (ideaCards as unknown as Fake)({ data: { ...forged, idea: "" }, userId: "ada" })) as {
       cards: { ops: { op: string }[] }[];
     };
     expect(spy.studioKitFor).toHaveBeenCalledWith("ada", { name: false });
     expect(systemSent()).not.toContain("add_stamp");
     expect(result.cards[0]!.ops.map((op) => op.op)).toEqual(["add_text"]);
+  });
+});
+
+describe("an answer that never came", () => {
+  const piece = shelves([], 2)[0]!.pieces[0]!;
+  const ideaRaw = JSON.stringify({
+    cards: [{ title: "Crest", pitch: "Words.", piece: piece.id, color: piece.colors[0]!.name, ops: [{ op: "add_text", text: "HI" }], art: null }],
+  });
+  const accept = () => spy.thinkChat.mock.calls[0]?.[3] as (raw: string) => boolean;
+
+  it("lets the chat and the ideas say which text will do, before Grok is asked", async () => {
+    spy.studioKitFor.mockResolvedValue(OTHER);
+    spy.thinkChat.mockResolvedValue({ thought: { raw: chatRaw, by: "claude" }, billed: true });
+    await (designChat as unknown as Fake)({ data: chatData, userId: "ada" });
+    expect(accept()(chatRaw)).toBe(true);
+    expect(accept()("Sure! Here you go.")).toBe(false);
+    spy.thinkChat.mockClear();
+    spy.thinkChat.mockResolvedValue({ thought: { raw: ideaRaw, by: "claude" }, billed: true });
+    await (ideaCards as unknown as Fake)({ data: { idea: "" }, userId: "ada" });
+    expect(accept()(ideaRaw)).toBe(true);
+    expect(accept()('{"cards":[]}')).toBe(false);
+  });
+
+  it("gives the use back when nothing was billed", async () => {
+    spy.studioKitFor.mockResolvedValue(OTHER);
+    spy.thinkChat.mockResolvedValue({ thought: null, billed: false });
+    expect(await (designChat as unknown as Fake)({ data: chatData, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
+    expect(await (ideaCards as unknown as Fake)({ data: { idea: "" }, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
+    expect(spy.giveBack.mock.calls).toEqual([
+      ["text", "ada"],
+      ["text", "ada"],
+    ]);
+  });
+
+  it("keeps the use when an answer was billed but would not parse", async () => {
+    spy.studioKitFor.mockResolvedValue(OTHER);
+    spy.thinkChat.mockResolvedValue({ thought: null, billed: true });
+    expect(await (designChat as unknown as Fake)({ data: chatData, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
+    spy.thinkChat.mockResolvedValue({ thought: { raw: "not json", by: "grok" }, billed: true });
+    expect(await (ideaCards as unknown as Fake)({ data: { idea: "" }, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
+    expect(spy.giveBack).not.toHaveBeenCalled();
   });
 });
 

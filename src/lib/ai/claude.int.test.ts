@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText, textReady, thinkChat, turnTaking } from "./brain.server.ts";
 import { reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
-import { askClaude, CLAUDE_PROVIDER, checkClaudeKey } from "./claude.server.ts";
+import { askClaude, askClaudeTry, CLAUDE_PROVIDER, checkClaudeKey } from "./claude.server.ts";
 import { CLAUDE_MODEL, dailyCapMicroUsd } from "./claude-cost.ts";
 import { keptClaudeKeyCheck } from "./claude-key-health.server.ts";
-import { admit, providerReady } from "./guard.server.ts";
+import { GROK_PROVIDER, grokCostMicroUsd } from "./grok-cost.ts";
+import { completeText } from "./grok.server.ts";
+import { admit, providerReady, spend } from "./guard.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { claudeMessage } from "../../test/fixtures/anthropic.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";
@@ -30,6 +32,20 @@ async function lastClaudeBody() {
   const call = calls.at(-1);
   await vi.waitFor(() => expect(call?.body).not.toBe(""));
   return { call, body: JSON.parse(call?.body ?? "{}") };
+}
+
+/** What Grok answers when it ran out of room: billed, but cut off. */
+function grokCutOff(text: string) {
+  const reply = xaiChat(text);
+  return { ...reply, choices: reply.choices.map((choice) => ({ ...choice, finish_reason: "length" })) };
+}
+
+async function textCounts() {
+  const sql = await getSql();
+  const rows = await sql<{ bucket: string; count: number }>`
+    select bucket, count from ai_usage where kind = 'text' order by bucket
+  `;
+  return rows.map((row) => ({ global: row.bucket === "global", count: Number(row.count) }));
 }
 
 async function meterRows() {
@@ -155,8 +171,8 @@ describe("who answers the studio's text jobs", () => {
   it("is Claude when it can", async () => {
     claudeSays('{"reply":"ok","ops":[]}');
     expect(await thinkChat("sys", [{ role: "user", content: "make it red" }])).toEqual({
-      raw: '{"reply":"ok","ops":[]}',
-      by: "claude",
+      thought: { raw: '{"reply":"ok","ops":[]}', by: "claude" },
+      billed: true,
     });
     expect(seenTo("api.x.ai")).toEqual([]);
   });
@@ -171,7 +187,7 @@ describe("who answers the studio's text jobs", () => {
       { role: "assistant", content: "done" },
       { role: "user", content: "now blue" },
     ]);
-    expect(thought).toEqual({ raw: '{"reply":"grok","ops":[]}', by: "grok" });
+    expect(thought).toEqual({ thought: { raw: '{"reply":"grok","ops":[]}', by: "grok" }, billed: true });
     const [call] = seenTo("api.x.ai");
     await vi.waitFor(() => expect(call?.body).not.toBe(""));
     const body = JSON.parse(call?.body ?? "{}");
@@ -182,7 +198,7 @@ describe("who answers the studio's text jobs", () => {
   it("is nobody, so the free reader answers, when neither has a key", async () => {
     delete process.env.ANTHROPIC_API_KEY;
     expect(textReady()).toBe(false);
-    expect(await thinkChat("sys", [{ role: "user", content: "hi" }])).toBeNull();
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }])).toEqual({ thought: null, billed: false });
     expect(await guardedText("write a name")).toBeNull();
   });
 
@@ -205,6 +221,141 @@ describe("who answers the studio's text jobs", () => {
     server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat("Grok Tee"))));
     expect(await guardedText("name this shirt")).toBe("Grok Tee");
     expect(seenTo("api.anthropic.com")).toEqual([]);
+  });
+});
+
+describe("an answer that was cut off", () => {
+  it("is no answer from Claude, but the meter keeps what it really cost", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const stop of ["max_tokens", "model_context_window_exceeded"]) {
+      claudeSays("half an ans", { input_tokens: 1000, output_tokens: 200 }, stop);
+      expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
+    }
+    // 8,000 each: the real cost from usage, not 0 and not the 80,000-odd hold.
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(16_000);
+    expect(console.warn).toHaveBeenCalledWith("claude cut off", { stop: "max_tokens", output: 200 });
+  });
+
+  it("says a cut-off Claude reply was billed, and a refused request was not", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    claudeSays("half", { input_tokens: 10, output_tokens: 10 }, "max_tokens");
+    expect(await askClaudeTry({ system: "s", messages: [{ role: "user", content: "a" }] })).toEqual({
+      answer: null,
+      billed: true,
+      stop: "max_tokens",
+    });
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json({}, { status: 529 })));
+    expect(await askClaudeTry({ system: "s", messages: [{ role: "user", content: "b" }] })).toEqual({
+      answer: null,
+      billed: false,
+      stop: null,
+    });
+    // Nothing was held, so nothing can have been billed.
+    delete process.env.ANTHROPIC_API_KEY;
+    expect(await askClaudeTry({ system: "s", messages: [{ role: "user", content: "c" }] })).toEqual({
+      answer: null,
+      billed: false,
+      stop: null,
+    });
+  });
+
+  it("still answers when Claude stopped at a stop sequence", async () => {
+    claudeSays("Done.", { input_tokens: 1000, output_tokens: 200 }, "stop_sequence");
+    expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toEqual({
+      text: "Done.",
+      microUsd: 8000,
+    });
+  });
+
+  it("is no answer from Grok, but the Grok meter keeps what it cost", async () => {
+    process.env.XAI_API_KEY = "xai-test-key";
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    server.use(http.post(XAI_URL, () => HttpResponse.json(grokCutOff("Night Sh"))));
+    expect(await completeText("name this shirt")).toBeNull();
+    expect(await spentToday(GROK_PROVIDER)).toBe(grokCostMicroUsd(xaiChat("").usage));
+    expect(console.warn).toHaveBeenCalledWith("xai chat", "cut off", { finish: "length" });
+  });
+});
+
+describe("one fallback, never a loop", () => {
+  const ok = (raw: string) => raw.startsWith("{");
+
+  beforeEach(() => {
+    process.env.XAI_API_KEY = "xai-test-key";
+  });
+
+  it("asks Grok once when Claude's text won't do, and keeps Grok's", async () => {
+    claudeSays("Sure! Here is a design idea.");
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat('{"reply":"grok","ops":[]}'))));
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }], undefined, ok)).toEqual({
+      thought: { raw: '{"reply":"grok","ops":[]}', by: "grok" },
+      billed: true,
+    });
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    expect(seenTo("api.x.ai")).toHaveLength(1);
+  });
+
+  it("gives up after one Claude call and one Grok call when neither will do", async () => {
+    claudeSays("not json");
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat("also not json"))));
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }], undefined, ok)).toEqual({
+      thought: null,
+      billed: true,
+    });
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    expect(seenTo("api.x.ai")).toHaveLength(1);
+  });
+
+  it("asks Grok once after a cut-off Claude reply", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    claudeSays('{"reply":"cut', undefined, "max_tokens");
+    server.use(http.post(XAI_URL, () => HttpResponse.json(xaiChat('{"reply":"grok","ops":[]}'))));
+    const result = await thinkChat("sys", [{ role: "user", content: "hi" }], undefined, ok);
+    expect(result.thought?.by).toBe("grok");
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    expect(seenTo("api.x.ai")).toHaveLength(1);
+  });
+
+  it("says nothing was billed when both refused the request", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json({}, { status: 529 })));
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await thinkChat("sys", [{ role: "user", content: "hi" }], undefined, ok)).toEqual({
+      thought: null,
+      billed: false,
+    });
+  });
+});
+
+describe("a daily text use with no answer", () => {
+  beforeEach(() => {
+    process.env.XAI_API_KEY = "xai-test-key";
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("is given back when Claude and Grok both refused the request", async () => {
+    await spend("text");
+    const before = await textCounts();
+    expect(before).toEqual([
+      { global: true, count: 1 },
+      { global: false, count: 1 },
+    ]);
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json({}, { status: 529 })));
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 429 })));
+    expect(await guardedText("name this shirt")).toBeNull();
+    expect(await textCounts()).toEqual(before);
+  });
+
+  it("is kept when Claude billed a cut-off reply, even though Grok failed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    claudeSays("Night Sh", { input_tokens: 100, output_tokens: 1500 }, "max_tokens");
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await guardedText("name this shirt")).toBeNull();
+    expect(await textCounts()).toEqual([
+      { global: true, count: 1 },
+      { global: false, count: 1 },
+    ]);
   });
 });
 
