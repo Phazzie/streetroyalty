@@ -251,6 +251,40 @@ describe("sandbox mockups", () => {
   });
 });
 
+describe("practice mockup layer looks", () => {
+  const PICTURE: DesignLayer = {
+    id: "i",
+    type: "image",
+    src: "https://cdn.test/a.png",
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+  };
+  const draw = (layers: DesignLayer[]) =>
+    decode(buildMockupSvg({ shape: "tee", colorHex: "#141414", placement: "front", layers }));
+
+  it("leaves hidden layers out", () => {
+    const svg = draw([{ ...WORD, hidden: true }, PICTURE]);
+    expect(svg).not.toContain(">CROWN</text>");
+    expect(svg.match(/<image /g)).toHaveLength(1);
+  });
+
+  it("draws opacity, clamped to a quarter, and flips", () => {
+    expect(draw([{ ...WORD, opacity: 0.5 }])).toMatch(/<g opacity="0\.5"><text [^>]*>CROWN<\/text><\/g>/);
+    expect(draw([{ ...PICTURE, opacity: 0 }])).toMatch(/<g opacity="0\.25"><image /);
+    expect(draw([{ ...WORD, flipX: true }])).toMatch(/<text [^>]*scale\(-1 1\)/);
+    expect(draw([{ ...PICTURE, flipY: true }])).toMatch(/<image [^>]*scale\(1 -1\)/);
+    expect(draw([{ ...WORD, arc: 40, flipX: true }])).toMatch(/<g transform="[^"]*scale\(-1 1\)[^"]*"><text /);
+  });
+
+  it("draws exactly as before when the looks are at their defaults", () => {
+    expect(draw([{ ...WORD, opacity: 1, flipX: false, hidden: false, locked: true }, PICTURE])).toBe(
+      draw([WORD, PICTURE]),
+    );
+  });
+});
+
 describe("sandbox orders", () => {
   it("confirms a draft the shared practice printer lost to a restart, but only there", async () => {
     await expect(createSandboxProvider().confirmOrder("sb-4242")).rejects.toMatchObject({

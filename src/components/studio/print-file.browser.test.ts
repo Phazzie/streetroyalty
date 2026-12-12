@@ -339,3 +339,93 @@ describe("the print file the studio exports", () => {
     await expect(renderPrintFile(TEE_FRONT, [WORD, broken])).rejects.toThrow(/artwork/i);
   });
 });
+
+/** Art with ink on its left half only, so a mirror shows. */
+function halfArt(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas");
+  ctx.fillStyle = "#ff0000";
+  ctx.fillRect(0, 0, 32, 32);
+  return canvas.toDataURL("image/png");
+}
+
+function inkEdges(data: ImageData): { left: number; right: number } {
+  let left = data.width;
+  let right = -1;
+  for (let y = 0; y < data.height; y += 4) {
+    for (let x = 0; x < data.width; x += 1) {
+      if ((data.data[(y * data.width + x) * 4 + 3] ?? 0) < 128) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+  }
+  return { left, right };
+}
+
+describe("layer looks in the print file", () => {
+  const HALF: DesignLayer = {
+    id: "h",
+    type: "image",
+    src: halfArt(),
+    x: 0.3,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+  };
+
+  it("halves every pixel's alpha at opacity 0.5", async () => {
+    const solid = await pixels(await renderPrintFile(TEE_FRONT, [WORD]));
+    const faded = await pixels(await renderPrintFile(TEE_FRONT, [{ ...WORD, opacity: 0.5 }]));
+    let inked = 0;
+    let worst = 0;
+    for (let index = 3; index < solid.data.length; index += 4) {
+      const full = solid.data[index] ?? 0;
+      if (full > 0) inked += 1;
+      worst = Math.max(worst, Math.abs((faded.data[index] ?? 0) - full / 2));
+    }
+    expect(inked).toBeGreaterThan(1000);
+    expect(worst).toBeLessThanOrEqual(1.5);
+  });
+
+  it("fades a sticker outline and its letters as one piece", async () => {
+    const sticker: DesignLayer = { ...WORD, stroke: "#ffffff" };
+    const solid = await pixels(await renderPrintFile(TEE_FRONT, [sticker]));
+    const faded = await pixels(await renderPrintFile(TEE_FRONT, [{ ...sticker, opacity: 0.5 }]));
+    let worst = 0;
+    for (let index = 3; index < solid.data.length; index += 4) {
+      worst = Math.max(worst, Math.abs((faded.data[index] ?? 0) - (solid.data[index] ?? 0) / 2));
+    }
+    expect(worst).toBeLessThanOrEqual(1.5);
+  });
+
+  it("mirrors a flipped layer about its own centre", async () => {
+    const plain = inkEdges(await pixels(await renderPrintFile(TEE_FRONT, [HALF])));
+    const flipped = inkEdges(
+      await pixels(await renderPrintFile(TEE_FRONT, [{ ...HALF, flipX: true }])),
+    );
+    const centre = 0.3 * 1800;
+    expect(plain.right).toBeLessThanOrEqual(centre + 1);
+    expect(flipped.left).toBeGreaterThanOrEqual(centre - 1);
+    // The same ink, the other side of the layer's centre.
+    expect(Math.abs(centre - plain.left - (flipped.right + 1 - centre))).toBeLessThanOrEqual(2);
+  });
+
+  it("leaves a hidden layer out of the file", async () => {
+    const alone = await renderPrintFile(TEE_FRONT, [HALF]);
+    const withHidden = await renderPrintFile(TEE_FRONT, [HALF, { ...WORD, hidden: true }]);
+    expect(withHidden).toBe(alone);
+  });
+
+  it("draws looks written at their defaults exactly as layers without them", async () => {
+    const defaults = { opacity: 1, flipX: false, flipY: false, locked: false, hidden: false };
+    const bare = await renderPrintFile(TEE_FRONT, [WORD, HALF]);
+    const explicit = await renderPrintFile(TEE_FRONT, [
+      { ...WORD, ...defaults },
+      { ...HALF, ...defaults },
+    ]);
+    expect(explicit).toBe(bare);
+  });
+});

@@ -1,5 +1,6 @@
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { fontShorthand } from "@/lib/studio/fonts";
+import { flipScale, isShown, layerOpacity } from "@/lib/studio/layers";
 import {
   arcLayout,
   clampFx,
@@ -114,42 +115,77 @@ export function paintLayers(
   images: (HTMLImageElement | null | undefined)[],
 ): void {
   ctx.clearRect(0, 0, width, height);
+  let scratch: CanvasRenderingContext2D | null = null;
   layers.forEach((layer, index) => {
+    if (!isShown(layer)) return;
+    const alpha = layerOpacity(layer);
+    if (alpha >= 1) {
+      paintLayer(ctx, width, height, layer, images[index]);
+      return;
+    }
+    // A see-through layer is drawn whole first, then laid down at its opacity, so its
+    // outline and overlapping letters fade as one piece instead of showing through each other.
+    scratch ??= scratchContext(width, height);
     ctx.save();
-    ctx.translate(layer.x * width, layer.y * height);
-    ctx.rotate((layer.rotation * Math.PI) / 180);
-    if (layer.type === "text") {
-      const px = Math.max(4, height * TEXT_EM * layer.scale);
-      const maxWidth = width * LINE_FIT;
-      const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-      const stroke = fx.outline ? undefined : layer.stroke;
-      if (isFlatText(fx)) {
-        ctx.font = fontShorthand(layer.font, px);
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        if (stroke) {
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = px * STROKE_EM;
-          ctx.lineJoin = "round";
-          ctx.strokeText(layer.text, 0, 0, maxWidth);
-        }
-        ctx.fillStyle = layer.color;
-        ctx.fillText(layer.text, 0, 0, maxWidth);
-      } else if (Math.abs(fx.arc) < 0.001) {
-        drawStraightText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
-      } else {
-        drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
-      }
+    ctx.globalAlpha = alpha;
+    if (scratch) {
+      scratch.clearRect(0, 0, width, height);
+      paintLayer(scratch, width, height, layer, images[index]);
+      ctx.drawImage(scratch.canvas, 0, 0);
     } else {
-      const image = images[index];
-      if (image) {
-        const dw = width * IMAGE_SHARE * layer.scale;
-        const dh = dw * (image.height / Math.max(1, image.width));
-        ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
-      }
+      paintLayer(ctx, width, height, layer, images[index]);
     }
     ctx.restore();
   });
+}
+
+function scratchContext(width: number, height: number): CanvasRenderingContext2D | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext("2d");
+}
+
+function paintLayer(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  layer: DesignLayer,
+  image: HTMLImageElement | null | undefined,
+): void {
+  ctx.save();
+  ctx.translate(layer.x * width, layer.y * height);
+  ctx.rotate((layer.rotation * Math.PI) / 180);
+  const flip = flipScale(layer);
+  if (flip.x !== 1 || flip.y !== 1) ctx.scale(flip.x, flip.y);
+  if (layer.type === "text") {
+    const px = Math.max(4, height * TEXT_EM * layer.scale);
+    const maxWidth = width * LINE_FIT;
+    const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
+    const stroke = fx.outline ? undefined : layer.stroke;
+    if (isFlatText(fx)) {
+      ctx.font = fontShorthand(layer.font, px);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = px * STROKE_EM;
+        ctx.lineJoin = "round";
+        ctx.strokeText(layer.text, 0, 0, maxWidth);
+      }
+      ctx.fillStyle = layer.color;
+      ctx.fillText(layer.text, 0, 0, maxWidth);
+    } else if (Math.abs(fx.arc) < 0.001) {
+      drawStraightText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+    } else {
+      drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
+    }
+  } else if (image) {
+    const dw = width * IMAGE_SHARE * layer.scale;
+    const dh = dw * (image.height / Math.max(1, image.width));
+    ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+  }
+  ctx.restore();
 }
 
 /**
