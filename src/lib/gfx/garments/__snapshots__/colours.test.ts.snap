@@ -8,9 +8,11 @@ exports[`garment drawings stay the same > flat drawings for the catalog 1`] = `
   "hoodie": "cc34633e7ecb5841c19c14f781d21e84d40ab51c5bed67eaa4be8adbd4f032c9",
   "jogger": "10db2b913e73becf94ef14aa46b344d6adf0121276bf589c923826db459ac6eb",
   "longsleeve": "dd581500891f4faff3994ba97d83cc221112f70462cc8120469d0d44b3212a0f",
+  "shorts": "b8bdbc82c6f376f18754e2e04d9e7318c11d4ef80e1cb23e962e22fc64484978",
   "tee": "c5e9b4e28f3dceb7c52eb310b9567d0dc1c4b2e0728412a57ae27302fd3808f5",
   "tote": "28d07669514348418512804ff5fba523f706a8e3cd797179f8ce08df4eff13f7",
   "trackjacket": "e455bff574e637671475fbcc44842005bd2c96ab44d147778bf01b06f24c2819",
+  "ziphoodie": "f9fb99edc613b6278bbf1f594949d812429d062b65f444659c0ba78215d76cf8",
 }
 `;
 
@@ -52,6 +54,12 @@ exports[`garment drawings stay the same > mockups, every shape, colour and side 
   "longsleeve #7a3b2e front": "3a7f4ff9cfca43c62045bb742aa5f1a2a8c5ad8f35842fb6c42dd4479437a800",
   "longsleeve #f2ece4 back": "d079e94e412c0cb344070da8857d5ffcce6f9df45e60673f3103ee0a17f9cd39",
   "longsleeve #f2ece4 front": "6a447790e77bb9e6afc3c1515a857ba863969288ca6d1a67d25ecf27ca1f4098",
+  "shorts #0a0a0b back": "c4e1ac5b57451eed8f22f738dffae8215250edb395b403338bccdbc4d03d30d8",
+  "shorts #0a0a0b front": "6620fd6d3f10ad3c2092f7f0f8fb4f654572d93350df46cbe6ba5e8d1051f171",
+  "shorts #7a3b2e back": "821b29474db3dd7c173ca0f6807de13a1dc8fec4db4182373f858f96797cc07f",
+  "shorts #7a3b2e front": "851b6aba33d88b9410b17e6aaaf2e26866eb4536670f8c2dc085355f8f17981c",
+  "shorts #f2ece4 back": "e69b9c1ed6c4dc50c18cbffea213795df2106bd77f216b471bbc9fb27d572a93",
+  "shorts #f2ece4 front": "526fb081b8dbd09c951dabe43897f88d9722af8a864d2e484071334116dad3fd",
   "tee #0a0a0b back": "fdc220f48a82a25dc550e2b657ac21a1ba26517a9be5e051df3218d255c0a936",
   "tee #0a0a0b front": "e635a7a1c0a457d6715c3e371262f828c49a49af303761f6487246e95efdb4df",
   "tee #7a3b2e back": "676f1d34b5a45a49083d4c8377166d566c78491de4a4bf6d26ea4e1b01e55b16",
@@ -70,5 +78,23 @@ exports[`garment drawings stay the same > mockups, every shape, colour and side 
   "trackjacket #7a3b2e front": "fd8a4b2de8a0549934be7e550f4dda7943eda523d15c65ba16a29fc6ae79b230",
   "trackjacket #f2ece4 back": "48d646e5ec9089211bf8b535b8240c1cb9d6b07c831b91e493250da5d1a13f8a",
   "trackjacket #f2ece4 front": "eefb20099d4d80e537cfb0c90067f633e53d1660fdd4a8fef97b56077565bad4",
+  "ziphoodie #0a0a0b back": "192010cbef0bb3615ed0164d78168a3453dcdca468a4c0b965d11cc9836aaf34",
+  "ziphoodie #0a0a0b front": "e57fd23db62d60f62c278aab73b99003bc5a5d342cbc731609a4c8e980132321",
+  "ziphoodie #7a3b2e back": "f2d12385808125ef5cedb17295b81ff191e75fedae30159916ccc99ec9c6cbdf",
+  "ziphoodie #7a3b2e front": "e214e9f503fb9c3607ef520b521c9b5833a4d56129835677bb276517fb099a46",
+  "ziphoodie #f2ece4 back": "359ab7ea53e41604c1a1861301ca184daa5183295db62a60516daae50c2547e9",
+  "ziphoodie #f2ece4 front": "88c095bdfc29ea79381b07d5aff101d79dabab87e2a32c766e55baff481cf50e",
+}
+`;
+
+exports[`garment drawings stay the same > the hoodie with no cords, which GARMENT_SHAPES leaves out 1`] = `
+{
+  "flat": "52e37b83ba9b77fdd7dfd697b229227fbb6f326d1acc693ceddeaf61458f7916",
+  "hoodienocords #0a0a0b back": "2cc7ee663b0a23ecced96dd523a4ec3b671b2a1b539ab9f110fdfa48279854a1",
+  "hoodienocords #0a0a0b front": "c30f6b2f2d15edb97d064dc0e0aa4813cd99f366b482d3d2c00985750c9c90b2",
+  "hoodienocords #7a3b2e back": "fbb8ba2b88b826d149e5a1d4e195eabb3a9365f44c9b6066c451d7ce6d7d8b62",
+  "hoodienocords #7a3b2e front": "919288e8adbdc7da520539d048a35dadd7d5e1eab69baf0933db3b80a86374a8",
+  "hoodienocords #f2ece4 back": "b0c8d2db9e83e4c1ace688b39c39d9ad459f91a4022d32347880f4360eaac8be",
+  "hoodienocords #f2ece4 front": "820cac9b92bb9f1adf6110c8387fc8806acf1d47f97996f63fcbdd469b1fe766",
 }
 `;
