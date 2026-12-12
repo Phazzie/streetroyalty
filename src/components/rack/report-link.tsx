@@ -198,7 +198,7 @@ export function ReportLink(props: ReportTarget) {
                   rows={3}
                   maxLength={NOTE_LIMIT}
                   placeholder="Where you saw the original, or what it says."
-                  className="mt-2 block w-full resize-none rounded-md border-2 border-ink bg-cream p-3 font-sans text-base text-fg placeholder:text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="mt-2 block w-full resize-none rounded-md border-2 border-ink bg-sunk p-3 font-sans text-base text-fg placeholder:text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 />
                 <p className="mt-1 text-right text-xs text-subtle tabular-nums" aria-hidden>
                   {length} / {NOTE_LIMIT}
@@ -208,7 +208,7 @@ export function ReportLink(props: ReportTarget) {
                   <p
                     id={errorId}
                     role="alert"
-                    className="mt-2 border-2 border-pipe bg-bg px-3 py-2 text-sm text-fg"
+                    className="mt-2 border-2 border-accent bg-bg px-3 py-2 text-sm text-fg"
                   >
                     {error}
                   </p>

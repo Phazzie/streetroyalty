@@ -34,7 +34,7 @@ export function FollowButton({
   if (!handle) return null;
   if (isMe) {
     return (
-      <Link to="/me" className={cn(base, "bg-surface text-fg hover:bg-cream", className)}>
+      <Link to="/me" className={cn(base, "bg-surface text-fg hover:bg-sunk", className)}>
         Edit your page
       </Link>
     );
@@ -82,7 +82,7 @@ export function FollowButton({
         onClick={() => void tap()}
         className={cn(
           base,
-          on ? "bg-surface text-fg hover:bg-cream" : "sticker-shadow bg-accent text-accent-fg",
+          on ? "bg-surface text-fg hover:bg-sunk" : "sticker-shadow bg-accent text-accent-fg",
         )}
       >
         {on ? "Following" : "Follow"}

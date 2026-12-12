@@ -348,14 +348,14 @@ export function TagPage({ slug, makerHandle }: { slug: string; makerHandle?: str
             </Link>
             : who made it, how to buy it, how to remix it.
           </p>
-          <p className="mt-3 max-w-xl border-l-4 border-pipe pl-3 text-sm text-muted">
+          <p className="mt-3 max-w-xl border-l-4 border-accent pl-3 text-sm text-muted">
             Printing this inside the neck is not wired to the printer yet. Today this is a tag you
             print or post yourself.
           </p>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
             <section aria-labelledby="srt-hang" className="min-w-0">
-              <div className="border-2 border-ink bg-cream">
+              <div className="border-2 border-ink bg-sunk">
                 <div className="srt-stage">
                   <span className="srt-rail" aria-hidden="true" />
                   <Hanging kick={swing} lag={250}>

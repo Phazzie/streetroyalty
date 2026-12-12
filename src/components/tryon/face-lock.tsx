@@ -167,7 +167,7 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
       <p className="text-sm text-fg">{WORDS.lead}</p>
 
       {live ? (
-        <div className="relative aspect-3/4 w-full max-w-xs self-center overflow-hidden border-2 border-ink bg-lilac">
+        <div className="relative aspect-3/4 w-full max-w-xs self-center overflow-hidden border-2 border-ink bg-accent-deco">
           <video
             ref={videoRef}
             className="absolute inset-0 h-full w-full -scale-x-100 object-cover"
@@ -190,14 +190,14 @@ export function FaceLock({ onDone, onCancel }: { onDone: () => void; onCancel: (
               aria-pressed={slot === id}
               aria-label={`${SLOT_NAME[id]}, ${photo ? "photo added" : "empty"}`}
               className={cn(
-                "min-w-0 overflow-hidden border-2 bg-cream text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg focus-visible:outline-solid",
-                slot === id ? "border-pipe" : "border-line",
+                "min-w-0 overflow-hidden border-2 bg-sunk text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg focus-visible:outline-solid",
+                slot === id ? "border-accent" : "border-line",
               )}
             >
               {photo ? (
                 <img src={photo.dataUrl} alt="" className="aspect-square w-full object-cover" />
               ) : (
-                <span className="block aspect-square bg-lilac" />
+                <span className="block aspect-square bg-accent-deco" />
               )}
               <span className="block truncate px-1 py-1 text-center text-xs font-bold text-ink">
                 {SLOT_NAME[id]}

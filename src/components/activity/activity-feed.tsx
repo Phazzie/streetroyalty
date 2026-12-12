@@ -18,11 +18,11 @@ import { clock, groupByDay } from "./days";
  */
 
 const KINDS: { kind: ActivityKind; label: string; patch: string }[] = [
-  { kind: "crown", label: "Crowns", patch: "bg-amber" },
-  { kind: "follow", label: "Followers", patch: "bg-violet" },
-  { kind: "remix", label: "Remixes", patch: "bg-blue" },
-  { kind: "battle", label: "Battles", patch: "bg-orange" },
-  { kind: "scan", label: "Scans", patch: "bg-cyan" },
+  { kind: "crown", label: "Crowns", patch: "bg-warn" },
+  { kind: "follow", label: "Followers", patch: "bg-wine-red" },
+  { kind: "remix", label: "Remixes", patch: "bg-steel" },
+  { kind: "battle", label: "Battles", patch: "bg-flare" },
+  { kind: "scan", label: "Scans", patch: "bg-paper" },
 ];
 
 const KIND_NAME: Record<ActivityKind, string> = {
@@ -67,7 +67,7 @@ const STYLES = `
   top: 0.25rem;
   bottom: 0.25rem;
   width: 2px;
-  background: repeating-linear-gradient(to bottom, var(--color-pipe) 0 8px, transparent 8px 14px);
+  background: repeating-linear-gradient(to bottom, var(--color-accent) 0 8px, transparent 8px 14px);
   animation: sr-act-sew 1100ms var(--ease-out-expo) both;
 }
 @keyframes sr-act-sew {
@@ -124,7 +124,7 @@ const STYLES = `
   display: inline-block;
   margin-right: 0.15rem;
   border: 2px solid var(--color-ink);
-  background: var(--color-pipe);
+  background: var(--color-accent);
   color: #14081c;
   font-family: var(--font-display);
   font-size: 0.62rem;
@@ -380,7 +380,7 @@ export function ActivityFeed() {
       ) : null}
 
       {load.state === "error" ? (
-        <div className="mt-5 border-2 border-pipe bg-surface p-4" role="status">
+        <div className="mt-5 border-2 border-accent bg-surface p-4" role="status">
           <p>This did not load.</p>
           <button type="button" className="chip chip-on mt-3" onClick={() => void fetchFeed(false)}>
             Try again

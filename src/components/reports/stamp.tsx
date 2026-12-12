@@ -45,7 +45,7 @@ const CSS = `
   mask-composite: intersect;
   animation: sr-rep-slam 520ms cubic-bezier(0.2, 1.4, 0.3, 1) both;
 }
-.sr-rep-stamp-pink { color: var(--color-pipe); }
+.sr-rep-stamp-pink { color: var(--color-accent); }
 .sr-rep-stamp-ink { color: var(--color-fg); }
 
 @keyframes sr-rep-slam {
@@ -69,7 +69,7 @@ const CSS = `
 .sr-rep-reason:hover { border-color: var(--color-subtle); }
 .sr-rep-reason:has(:checked) {
   border-color: var(--color-ink);
-  box-shadow: inset 6px 0 0 var(--color-pipe);
+  box-shadow: inset 6px 0 0 var(--color-accent);
 }
 .sr-rep-reason:has(:focus-visible) {
   outline: 2px solid var(--color-fg);

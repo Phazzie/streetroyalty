@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: "sticker-shadow border-2 border-ink bg-accent font-extrabold text-accent-fg",
-        ghost: "border-2 border-ink bg-surface font-bold text-fg hover:bg-cream",
+        ghost: "border-2 border-ink bg-surface font-bold text-fg hover:bg-sunk",
         quiet: "bg-surface font-bold text-fg",
       },
       size: {

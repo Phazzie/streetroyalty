@@ -7,8 +7,8 @@ import type { EntryId } from "@/lib/made/glossary";
  */
 export const DIAGRAM_CSS = `
 .mw-plate{display:block;width:100%;height:auto;color:var(--color-fg)}
-.mw-pink{stroke:var(--color-pipe)}
-.mw-fill{fill:var(--color-pipe);stroke:none}
+.mw-pink{stroke:var(--color-accent)}
+.mw-fill{fill:var(--color-accent);stroke:none}
 .mw-ground{fill:var(--color-surface)}
 .mw-text{font-family:var(--font-display);font-size:8.5px;fill:currentColor;stroke:none;letter-spacing:0.05em;text-transform:uppercase}
 .mw-slide{animation:mw-slide 2.8s ease-in-out infinite alternate}
@@ -230,13 +230,13 @@ export function Diagram({ id, label }: { id: EntryId; label: string }) {
       return (
         <Plate label={label}>
           <g transform="translate(-8 26) scale(0.66)">
-            <Tee fill="var(--color-pipe)" />
+            <Tee fill="var(--color-accent)" />
           </g>
           <g transform="translate(27 12) scale(0.66)">
-            <Tee fill="var(--color-lilac-soft)" />
+            <Tee fill="var(--color-accent-soft)" />
           </g>
           <g transform="translate(62 26) scale(0.66)">
-            <Tee fill="var(--color-mint-soft)" />
+            <Tee fill="var(--color-bone-soft)" />
           </g>
         </Plate>
       );
@@ -372,7 +372,7 @@ export function PrintedOrSewn({ kind }: { kind: "printed" | "sewn" }) {
         d="M150 62 H90 Q82 62 82 70 V86"
         strokeWidth="9"
         strokeLinecap="butt"
-        stroke="var(--color-lilac-soft)"
+        stroke="var(--color-accent-soft)"
       />
       <circle className="mw-fill" cx="80" cy="54" r="7" />
       <path d="M66 78 H94" strokeWidth="1.8" strokeDasharray="3 3" />
@@ -402,14 +402,14 @@ export function TodayOrComing({ kind }: { kind: "today" | "coming" }) {
   return (
     <Plate label="A hoodie drawn in dotted lines, split into a hood, a body, two sleeves, cuffs and a pocket, some of them coloured in.">
       <g strokeDasharray="4 3.5" strokeWidth="1.8">
-        <path d="M65 37 Q61 10 80 8 Q99 10 95 37 Z" fill="var(--color-lilac-soft)" />
+        <path d="M65 37 Q61 10 80 8 Q99 10 95 37 Z" fill="var(--color-accent-soft)" />
         <path d="M56 37 H104 L106 96 H54 Z" />
-        <path d="M56 37 L36 46 L20 84 L34 90 L55 62 Z" fill="var(--color-pipe)" />
+        <path d="M56 37 L36 46 L20 84 L34 90 L55 62 Z" fill="var(--color-accent)" />
         <path d="M104 37 L124 46 L140 84 L126 90 L105 62 Z" />
         <path d="M20 84 L34 90 L31 99 L17 93 Z" />
-        <path d="M140 84 L126 90 L129 99 L143 93 Z" fill="var(--color-mint-soft)" />
+        <path d="M140 84 L126 90 L129 99 L143 93 Z" fill="var(--color-bone-soft)" />
         <path d="M54 96 H106 V104 H54 Z" />
-        <path d="M66 70 H94 L98 88 H62 Z" fill="var(--color-pipe)" />
+        <path d="M66 70 H94 L98 88 H62 Z" fill="var(--color-accent)" />
       </g>
     </Plate>
   );

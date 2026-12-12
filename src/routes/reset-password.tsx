@@ -92,7 +92,7 @@ function ResetPasswordPage() {
               onChange={(event) => setAgain(event.target.value)}
               required
             />
-            {error ? <p className="text-sm text-pipe">{error}</p> : null}
+            {error ? <p className="text-sm text-accent">{error}</p> : null}
             <Button type="submit" disabled={busy}>
               {busy ? "Saving" : "Save my new password"}
             </Button>

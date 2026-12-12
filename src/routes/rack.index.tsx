@@ -199,7 +199,7 @@ function RackPage() {
           Matched with {source === "ai" ? "the crown" : "the words you typed"}.
         </p>
       ) : null}
-      {error ? <p className="border-2 border-pipe p-4">{error}</p> : null}
+      {error ? <p className="border-2 border-accent p-4">{error}</p> : null}
       {signedOutFollowing ? (
         <div className="empty-state">
           <p>Sign in to follow makers. Their new pieces line up here.</p>
