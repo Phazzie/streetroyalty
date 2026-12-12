@@ -1,4 +1,8 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { GATE_ORIGIN, gateRuns, gateToken } from "./gate";
+
+/** The header the Grok gate signs a viewer in with (src/lib/auth/gate-identity.server.ts). */
+const GATE_IDENTITY_HEADER = "x-grok-identity";
 
 /** Console noise that is not the app's doing. */
 const IGNORED = [
@@ -65,6 +69,19 @@ export function writesData(): void {
   test.skip(
     Boolean(process.env.E2E_BASE_URL) && process.env.E2E_ALLOW_WRITES !== "1",
     "writes data; set E2E_ALLOW_WRITES=1 only for a disposable sandbox deployment",
+  );
+}
+
+/**
+ * Journeys that sign in as the shop (signInAsShop). Admin needs a proven email, which only
+ * the stand-in Grok gate gives here, and only a server started with GROK_GATE_ORIGIN trusts
+ * it: Playwright's own preview, or one started by hand with E2E_GATE_PORT. A deployment
+ * named by E2E_BASE_URL never does, so these are skipped there.
+ */
+export function needsGate(): void {
+  test.skip(
+    !gateRuns(),
+    "needs the stand-in Grok gate; only runs against Playwright's own preview (or one started with GROK_GATE_ORIGIN and E2E_GATE_PORT)",
   );
 }
 
@@ -135,20 +152,31 @@ export const ADDRESS = {
 const SHOP_EMAIL = "shop-e2e@example.com";
 
 /**
- * Signs in as the one shop account the preview server knows, making it the first time.
- * Both screen sizes and any retry share the server, so the account may already exist.
+ * Signs in as the one shop account the preview server knows, through the stand-in Grok
+ * gate (e2e/gate.ts), which proves its email: admin rights need a confirmed email, and a
+ * password sign-up with mail off has none. Both screen sizes and any retry share the
+ * server, so the account may already exist; the gate signs it back in.
  */
 export async function signInAsShop(page: Page): Promise<void> {
-  const origin = new URL(test.info().project.use.baseURL ?? "http://127.0.0.1:8081").origin;
-  const headers = { origin, "content-type": "application/json" };
-  const account = { email: SHOP_EMAIL, password: "correct horse battery" };
+  type Session = { user?: { email?: string; emailVerified?: boolean } } | null;
+  const got: { session: Session } = { session: null };
   await expect(async () => {
-    const made = await page.request.post("/api/auth/sign-up/email", {
-      headers,
-      data: { ...account, name: "shop" },
+    const answer = await page.request.get("/api/auth/get-session", {
+      headers: { [GATE_IDENTITY_HEADER]: await gateToken("e2e-shop", SHOP_EMAIL) },
     });
-    if (made.ok()) return;
-    const back = await page.request.post("/api/auth/sign-in/email", { headers, data: account });
-    expect(back.ok(), `sign-in answered ${back.status()}`).toBe(true);
-  }).toPass({ timeout: 50_000, intervals: [3000] });
+    expect(answer.ok(), `get-session answered ${answer.status()}`).toBe(true);
+    got.session = (await answer.json()) as Session;
+  }).toPass({ timeout: 30_000, intervals: [3000] });
+  // No session means the server didn't trust the stand-in gate. Fail now, with the reason,
+  // rather than time out on a page that only admins see.
+  const user = got.session?.user;
+  if (!user) {
+    throw new Error(
+      `the preview did not accept the stand-in gate's sign-in. It needs GROK_GATE_ORIGIN=${GATE_ORIGIN}: ` +
+        "stop the preview that is already running and let Playwright start it, or start yours with that setting " +
+        "and E2E_GATE_PORT (see e2e/gate.ts).",
+    );
+  }
+  expect(user.email).toBe(SHOP_EMAIL);
+  expect(user.emailVerified, "the shop account's email is proven").toBe(true);
 }

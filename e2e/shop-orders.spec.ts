@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { ADDRESS, expect, publishTee, signInAsShop, signUp, test, writesData } from "./fixtures";
+import { ADDRESS, expect, needsGate, publishTee, signInAsShop, signUp, test, writesData } from "./fixtures";
 
 /** The preview server's Printful webhook secret, from playwright.config.ts. */
 const PRINTFUL_SECRET = "printful-e2e";
@@ -7,6 +7,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 test.describe("a paid order that fails at the printer", () => {
   writesData();
+  needsGate();
 
   test("lands on the shop's rail, and the buyer only sees a plain note", async ({
     page,

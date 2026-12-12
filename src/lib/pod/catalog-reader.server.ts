@@ -4,12 +4,14 @@
  * Printful asks, so a full refresh stays inside Printful's rate limit.
  */
 
+import { higherPriceRead, pricePaths, regionsAgree } from "./catalog-rules.ts";
+
 type FetchLike = typeof fetch;
 
 export type CatalogReader = {
   /** One page of `GET /v2/catalog-products`. */
   listPage(offset: number, limit: number): Promise<{ items: unknown[]; total: number }>;
-  /** `GET /v2/catalog-products/{id}/prices` in US dollars. */
+  /** `GET /v2/catalog-products/{id}/prices` in US dollars, both regions as one read (see `pricePaths`). */
   prices(productId: string): Promise<unknown>;
   /** Every page of `GET /v2/catalog-products/{id}/catalog-variants`. */
   variants(productId: string): Promise<unknown[]>;
@@ -104,19 +106,21 @@ export function createCatalogReader(options: {
     },
     async prices(productId) {
       // Prices come in pages of variants: keep reading and merge them, or later colours and sizes go missing.
-      const path = `/v2/catalog-products/${encodeURIComponent(productId)}/prices?currency=USD`;
-      const first = await get(`${path}&limit=100&offset=0`);
-      const data = first.data as { variants?: unknown[] } | null | undefined;
-      if (!data || typeof data !== "object") return null;
-      const variants = Array.isArray(data.variants) ? [...data.variants] : [];
-      const total = Number((first.paging as { total?: unknown } | undefined)?.total);
-      for (let offset = 100; Number.isFinite(total) && offset < Math.min(total, 2000); offset += 100) {
-        const page = (await get(`${path}&limit=100&offset=${offset}`)).data as { variants?: unknown[] } | undefined;
-        const more = Array.isArray(page?.variants) ? page.variants : [];
-        variants.push(...more);
-        if (more.length === 0) break;
+      const regions: unknown[][] = [];
+      for (const path of pricePaths(productId)) {
+        const first = await get(`${path}&limit=100&offset=0`);
+        const pages: unknown[] = [first.data];
+        const total = Number((first.paging as { total?: unknown } | undefined)?.total);
+        for (let offset = 100; Number.isFinite(total) && offset < Math.min(total, 2000); offset += 100) {
+          const page = (await get(`${path}&limit=100&offset=${offset}`)).data as { variants?: unknown[] } | undefined;
+          pages.push(page);
+          if (!Array.isArray(page?.variants) || page.variants.length === 0) break;
+        }
+        regions.push(pages);
       }
-      return { ...data, variants };
+      // An empty or short region fails the product, like a refusal: it keeps what it had.
+      if (!regionsAgree(regions)) throw new CatalogReadError(`Printful's prices for ${productId} came back incomplete`, 502);
+      return higherPriceRead(regions.flat());
     },
     variants(productId) {
       return everyPage(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?`);
