@@ -1,6 +1,7 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
-import { compareSizes, readAvailability, sameSize } from "./catalog-rules.ts";
-import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
+import { compareSizes, readAvailability, readPrices, sameSize } from "./catalog-rules.ts";
+import { isStitched, STITCHED } from "./embroidery.ts";
+import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogPlacement, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
@@ -55,18 +56,23 @@ function realColour(name: string, hex: string): boolean {
   return Boolean(name) && name !== "Default" && /^#[0-9a-f]{6}$/i.test(hex);
 }
 
-/** The neck labels a house top can print. They are offered only where Printful's live data allows. */
-const LABEL_SPOTS = new Set(["label_inside", "label_outside"]);
+/**
+ * The hand spots offered only where Printful's live data allows: the neck labels, and every
+ * stitched spot.
+ */
+function gated(spot: HousePlacement): boolean {
+  return /^label_/.test(spot.placement) || isStitched(spot);
+}
 
 /**
- * Whether Printful's live listing of a label lets the studio print it: DTG from one file.
- * The inside label also needs Printful's own label ("native") as an option, since an order
- * sends no label options and so relies on that default.
+ * Whether Printful's live listing of a gated spot lets the studio make it: its own technique
+ * (DTG for a label), from one file. The inside label also needs Printful's own label
+ * ("native") as an option, since an order sends no label options and so relies on that default.
  */
-function labelPrintable(placement: string, listed: Record<string, unknown> | undefined): boolean {
+function livePrintable(placement: string, wanted: string, listed: Record<string, unknown> | undefined): boolean {
   if (!listed) return false;
   const technique = text(listed.technique ?? listed.technique_key).toLowerCase();
-  if (technique !== "dtg") return false;
+  if (technique !== wanted) return false;
   const layers = asArray(listed.layers).map((layer) => text(asRecord(layer)?.type));
   if (layers.length > 0 && !layers.includes("file")) return false;
   if (placement !== "label_inside") return true;
@@ -99,6 +105,9 @@ function withConflicts<T extends { placement: string; conflicts?: string[] }>(
     return (conflicts.length > 0 ? { ...rest, conflicts } : rest) as T;
   });
 }
+
+/** Printful's embroidery prices for a house top: the base per variant and the surcharge per spot. */
+type StitchPrices = { variants: Map<string, number>; spots: Map<string, number> };
 
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -246,12 +255,18 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     }
   }
 
-  function priceFor(prices: Map<string, { technique: string; cents: number }[]>, variantId: string, technique?: string): number | null {
+  function priceFor(
+    prices: Map<string, { technique: string; cents: number }[]>,
+    variantId: string,
+    technique?: string,
+    exact = false,
+  ): number | null {
     const list = prices.get(variantId);
     if (!list || list.length === 0) return null;
     if (technique) {
       const match = list.find((item) => item.technique === technique);
       if (match) return match.cents;
+      if (exact) return null;
     }
     return list[0]?.cents ?? null;
   }
@@ -274,8 +289,8 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       };
     });
     const id = text(raw.id);
-    // A house piece offers only the DTG spots the studio can print, with the
-    // surcharge Printful adds for each one. A label only when Printful lists it live.
+    // A house piece offers only the spots the studio can make, with the surcharge Printful
+    // adds for each one. A label or a stitched spot only when Printful lists it live.
     const house = houseBlankByPrintfulId(id);
     const live = new Map<string, Record<string, unknown>>();
     for (const entry of asArray(raw.placements)) {
@@ -286,10 +301,14 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const offered: CatalogPlacement[] = house
       ? withConflicts(
           house.placements
-            .filter((spot) => !LABEL_SPOTS.has(spot.placement) || labelPrintable(spot.placement, live.get(spot.placement)))
+            .filter(
+              (spot) =>
+                !gated(spot) ||
+                livePrintable(spot.placement, spot.technique ?? house.technique, live.get(spot.placement)),
+            )
             .map((spot) => ({
               placement: spot.placement,
-              technique: house.technique,
+              technique: spot.technique ?? house.technique,
               title: spot.title,
               ...(spot.extraCents > 0
                 ? {
@@ -308,12 +327,13 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     return {
       id,
       name: text(raw.name, "Untitled product"),
-      type: text(raw.type, "Apparel"),
+      // Printful calls the hoodie a T-SHIRT and the hat EMBROIDERY; the studio draws by type.
+      type: house ? house.type : text(raw.type, "Apparel"),
       brand: text(raw.brand) || undefined,
       description: text(raw.description),
       imageUrl: text(raw.image) || undefined,
       discontinued: raw.is_discontinued === true,
-      techniques,
+      techniques: house ? houseTechniques(house, offered, techniques) : techniques,
       placements: offered,
       colors: asArray(raw.colors).map((entry) => {
         const color = asRecord(entry);
@@ -322,6 +342,15 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       sizes: asArray(raw.sizes).map((size) => text(size)).filter(Boolean),
       variants,
     };
+  }
+
+  /** The techniques a house piece's spots use, its own first as the default. */
+  function houseTechniques(house: HouseBlank, spots: readonly CatalogPlacement[], listed: CatalogProduct["techniques"]) {
+    return [...new Set([house.technique, ...spots.map((spot) => spot.technique)])].map((key) => ({
+      key,
+      title: listed.find((item) => item.key === key)?.title ?? key,
+      isDefault: key === house.technique,
+    }));
   }
 
   /**
@@ -349,7 +378,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     productId: string,
     technique?: string,
     allPages = false,
-  ): Promise<{ variants: CatalogVariant[]; currency: string; named: Set<string> }> {
+  ): Promise<{ variants: CatalogVariant[]; currency: string; named: Set<string>; stitch: StitchPrices }> {
     const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
     const read = (path: string, count: (payload: unknown) => number) =>
       allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
@@ -361,15 +390,24 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     ]);
     const prices = new Map<string, { technique: string; cents: number }[]>();
     collectPrices(pricePages, prices);
+    const stitch: StitchPrices = { variants: new Map(), spots: new Map() };
+    for (const page of pricePages.map(readPrices)) {
+      for (const [key, cents] of page.stitchVariants) stitch.variants.set(key, cents);
+      for (const [key, cents] of page.stitchSpots) stitch.spots.set(key, cents);
+    }
     const currency = text(asRecord(pricePages[0])?.currency, "USD") || "USD";
     const entries = variantPages
       .flatMap(asArray)
       .map((entry) => asRecord(entry))
       .filter((entry): entry is Record<string, unknown> => entry !== null);
-    const variants = entries.map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
+    // A house piece (read over every page) takes only its own technique's price: another
+    // technique's, such as a hat's DTF film, is not what Printful charges for the piece.
+    const variants = entries.map((entry) =>
+      mapVariant(entry, productId, priceFor(prices, text(entry.id), technique, allPages), currency),
+    );
     // Variants Printful gave a real colour name and code, before mapVariant fills in stand-ins.
     const named = new Set(entries.filter((entry) => realColour(text(entry.color), text(entry.color_code))).map((entry) => text(entry.id)));
-    return { variants, currency, named };
+    return { variants, currency, named, stitch };
   }
 
   /**
@@ -380,9 +418,16 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    * availability list. Either way every other colour and size Printful can print and sell is
    * offered too, so a piece on one still opens.
    */
-  async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
+  async function houseVariants(
+    house: HouseBlank,
+    productId: string,
+  ): Promise<{ variants: CatalogVariant[]; stitch: StitchPrices }> {
     const piece = await syncedPiece(productId);
     if (piece) {
+      const stitch: StitchPrices = {
+        variants: new Map(piece.variants.flatMap((row) => (row.stitchCents == null ? [] : [[row.id, row.stitchCents]]))),
+        spots: new Map(Object.entries(piece.stitchSpotCents ?? {})),
+      };
       const rows = pieceVariants(piece, markup);
       const synced = new Map(rows.map((variant) => [variant.id, variant]));
       const named = new Set(piece.variants.filter((row) => realColour(row.color, row.hex)).map((row) => row.id));
@@ -407,26 +452,27 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
           };
         }),
       );
-      return everyColour(house, hand, rows, named);
+      return { variants: everyColour(house, hand, rows, named), stitch };
     }
-    const loaded = await loadVariants(productId, technique, true);
+    const loaded = await loadVariants(productId, house.technique, true);
     const byId = new Map(loaded.variants.map((variant) => [variant.id, variant]));
     const hand = house.colors.map((color) =>
       Object.values(color.variants).flatMap((known) => byId.get(String(known.id)) ?? []),
     );
     // Printful's variant pages carry no US stock, so the other colours are offered only once
-    // the availability list (the one the catalog sync reads) says Printful can print them by
-    // DTG in the USA. If that list can't be read, only the hand-listed colours are offered.
+    // the availability list (the one the catalog sync reads) says Printful can make them with
+    // the blank's own technique in the USA. If that list can't be read, only the hand-listed
+    // colours are offered.
     const inStock = await everyPage(
       `/v2/catalog-products/${encodeURIComponent(productId)}/availability`,
       (payload) => asArray(payload).length,
     )
-      .then((pages) => readAvailability(pages.flatMap(asArray)))
+      .then((pages) => readAvailability(pages.flatMap(asArray), house.technique))
       .catch(() => new Set<string>());
     const sellable = loaded.variants.filter(
       (variant) => variant.inStock && variant.wholesaleCents != null && inStock.has(variant.id),
     );
-    return everyColour(house, hand, sellable, loaded.named);
+    return { variants: everyColour(house, hand, sellable, loaded.named), stitch: loaded.stitch };
   }
 
   /**
@@ -482,16 +528,41 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   }
 
   /**
-   * Drops a label spot unless every in-stock variant has a print area for it. Anything
-   * that misses a spot's area falls back to the first one, the front, and a label printed
-   * from a front-sized file would come out wrong.
+   * A house piece's spots once its variants are read. A gated spot (a label, a stitched
+   * spot) is dropped unless every in-stock variant has a print area for it: anything that
+   * misses a spot's area falls back to the first one, the front, and a label or a stitch
+   * made from a front-sized file would come out wrong.
+   *
+   * A stitched spot on a printed top is priced so the piece never costs less than Printful
+   * charges. We charge the DTG base plus a surcharge a spot; Printful charges its embroidery
+   * base plus its surcharge for each spot after the first. So the surcharge is the largest of
+   * the hand surcharge, Printful's live one, and the most the embroidery base costs over the
+   * DTG base on any in-stock variant. If any in-stock variant lacks either price, no stitched spot.
    */
-  function labelsWithAreas(spots: CatalogPlacement[], variants: readonly CatalogVariant[]): CatalogPlacement[] {
+  function liveSpots(
+    house: HouseBlank,
+    spots: CatalogPlacement[],
+    variants: readonly CatalogVariant[],
+    stitch: StitchPrices,
+  ): CatalogPlacement[] {
     const selling = variants.filter((variant) => variant.inStock);
     const sized = (placement: string) =>
       selling.length > 0 && selling.every((variant) => variant.printAreas.some((area) => area.placement === placement));
-    const kept = spots.filter((spot) => !LABEL_SPOTS.has(spot.placement) || sized(spot.placement));
-    if (kept.length === spots.length) return spots;
+    // Every variant a shopper can pick needs both prices, or its stitch cost is unknown.
+    const gaps = selling.map((variant) => {
+      const stitched = stitch.variants.get(variant.id);
+      return stitched == null || variant.wholesaleCents == null ? null : stitched - variant.wholesaleCents;
+    });
+    const gap = gaps.length > 0 && gaps.every((item) => item != null) ? Math.max(...(gaps as number[])) : null;
+    const kept = spots.flatMap((spot) => {
+      const hand = house.placements.find((item) => item.placement === spot.placement);
+      if (hand && gated(hand) && !sized(spot.placement)) return [];
+      if (house.technique === STITCHED || spot.technique !== STITCHED) return [spot];
+      if (gap == null) return [];
+      const cents = Math.max(hand?.extraCents ?? 0, stitch.spots.get(spot.placement) ?? 0, gap);
+      return [{ ...spot, extraRetailCents: applyMarkup(cents, markup), extraWholesaleCents: cents }];
+    });
+    if (kept.length === spots.length) return kept;
     return withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []);
   }
 
@@ -666,7 +737,18 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       const products = records
         .filter((entry): entry is Record<string, unknown> => entry !== null)
         .map((entry) => mapProduct(entry))
-        .filter((product) => !product.discontinued);
+        .filter((product) => !product.discontinued)
+        // No variants are read here, so a top's stitched spots can't be priced: left off.
+        .map((product) => {
+          const house = houseBlankByPrintfulId(product.id);
+          if (!house || house.technique === STITCHED) return product;
+          const kept = product.placements.filter((spot) => spot.technique !== STITCHED);
+          return {
+            ...product,
+            techniques: product.techniques.filter((item) => item.key !== STITCHED),
+            placements: withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []),
+          };
+        });
       return { products, total: catalog.length, offset, limit } satisfies CatalogPage;
     },
     async getProduct(productId) {
@@ -683,8 +765,12 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       // A house piece keeps to the colours the studio shows in sandbox too.
       const house = houseBlankByPrintfulId(productId);
       if (house) {
-        const variants = await houseVariants(house, productId, technique);
-        return { ...product, placements: labelsWithAreas(product.placements, variants), variants };
+        const { variants, stitch } = await houseVariants(house, productId);
+        const placements = liveSpots(house, product.placements, variants, stitch);
+        const techniques = product.techniques.filter(
+          (item) => item.key === house.technique || placements.some((spot) => spot.technique === item.key),
+        );
+        return { ...product, techniques, placements, variants };
       }
       const loaded = await loadVariants(productId, technique);
       return { ...product, variants: loaded.variants };

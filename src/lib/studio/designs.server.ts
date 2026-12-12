@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { isStitched } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { centsToDecimal } from "../pod/money.ts";
 import type { CatalogProduct } from "../pod/types.ts";
@@ -263,7 +264,11 @@ export async function saveDesign(
   const retailCents =
     priced?.unitCents ??
     variant.retailCents +
-      spotExtraCents(product, [placement.placement, ...extraSpots.filter((spot) => shownLayers(spot).length > 0).map((spot) => spot.placement)]);
+      spotExtraCents(product, [placement.placement, ...printingSpots.map((spot) => spot.placement)]);
+  // A piece already on the rack can't turn stitched by a later save: that would skip the
+  // publish step, where the stitch file fee will be shown. A hidden spot doesn't print.
+  if (existing?.status === "published" && [placement, ...printingSpots].some(isStitched))
+    throw new Error("This piece is already on the rack, so it can't take stitched spots. Remix it and stitch the copy.");
   const storeId = storeIdFor(userId);
   if (existing) {
     await sql`
@@ -377,6 +382,9 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   const spots = designSpots(row);
   if (spots.some((spot) => !spot.printFileId))
     throw new Error("Save the piece again so every spot has its print file.");
+  // Printful charges a one-time stitch file fee, and the step that shows it isn't in yet.
+  if (spots.some(isStitched))
+    throw new Error("Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.");
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
   const held = await sql<{ id: string }>`

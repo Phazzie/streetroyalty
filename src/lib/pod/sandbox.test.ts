@@ -67,9 +67,11 @@ describe("the sandbox catalog", () => {
       "longsleeve-block",
       "jogger-court",
       "tote-corner",
+      "cap-dad",
+      "beanie-cuffed",
     ]);
     const page = await provider.listProducts({ offset: 1, limit: 2 });
-    expect(page).toMatchObject({ total: 6, offset: 1, limit: 2 });
+    expect(page).toMatchObject({ total: 8, offset: 1, limit: 2 });
     expect(page.products.map((product) => product.id)).toEqual(["hoodie-pullover", "crew-sweat"]);
   });
 
@@ -508,11 +510,12 @@ describe("the neck labels in practice mode", () => {
   it("offers the hoodie both labels, with what each can't be printed with, and a print area for each", async () => {
     const hoodie = await provider.getProduct("hoodie-pullover");
     const spot = (key: string) => hoodie.placements.find((item) => item.placement === key);
-    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 99, conflicts: ["label_outside"] });
-    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 249, conflicts: ["back", "label_inside"] });
-    expect(spot("back")?.conflicts).toEqual(["label_outside"]);
-    // Spots with nothing to clash with carry no list, so other products are unchanged.
-    expect("conflicts" in (spot("front") ?? {})).toBe(false);
+    const stitched = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
+    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 99, conflicts: ["label_outside", ...stitched] });
+    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 249, conflicts: ["back", "label_inside", ...stitched] });
+    expect(spot("back")?.conflicts).toEqual(["label_outside", ...stitched]);
+    // The front clashes only with the stitched spots.
+    expect(spot("front")?.conflicts).toEqual(stitched);
     expect(hoodie.variants.length).toBeGreaterThan(0);
     for (const variant of hoodie.variants) {
       expect(variant.printAreas.find((area) => area.placement === "label_inside")).toMatchObject({ widthIn: 2.5, heightIn: 0.94 });
@@ -525,7 +528,7 @@ describe("the neck labels in practice mode", () => {
 
   it("offers the tee only the outside label, and the joggers and tote none", async () => {
     const tee = await provider.getProduct("tee-heavy");
-    expect(tee.placements.map((item) => item.placement)).toEqual(["front", "back", "sleeve_left", "sleeve_right", "label_outside"]);
+    expect(tee.placements.map((item) => item.placement)).toEqual(["front", "back", "sleeve_left", "sleeve_right", "label_outside", "embroidery_chest_left"]);
     for (const id of ["jogger-court", "tote-corner"]) {
       const product = await provider.getProduct(id);
       expect(product.placements.some((item) => /label/.test(item.placement) || item.conflicts)).toBe(false);
@@ -549,5 +552,45 @@ describe("the neck labels in practice mode", () => {
       expect(mockup.status).toBe("completed");
       expect(decode(mockup.mockupUrl ?? "")).toContain(placement === "label_inside" ? "INSIDE LABEL" : "OUTSIDE LABEL");
     }
+  });
+});
+
+describe("stitched spots in practice mode", () => {
+  const provider = createSandboxProvider();
+
+  it("offers the dad hat and the beanie, stitched, with a print area on every variant", async () => {
+    for (const [id, spots] of [
+      ["cap-dad", ["embroidery_front", "embroidery_back"]],
+      ["beanie-cuffed", ["embroidery_front"]],
+    ] as const) {
+      const product = await provider.getProduct(id);
+      expect(product.placements.map((item) => [item.placement, item.technique])).toEqual(spots.map((key) => [key, "embroidery"]));
+      expect(product.techniques).toEqual([{ key: "embroidery", title: "Embroidery", isDefault: true }]);
+      expect(product.type).toBe(id === "cap-dad" ? "Hat" : "Beanie");
+      expect(product.variants.length).toBeGreaterThan(10);
+      for (const variant of product.variants) {
+        for (const key of spots) expect(variant.printAreas.some((area) => area.placement === key), `${variant.id} ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("offers the hoodie a stitched left chest and wrists, each clashing with every printed spot", async () => {
+    const hoodie = await provider.getProduct("hoodie-pullover");
+    const printed = ["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"];
+    const stitched = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
+    for (const key of stitched) {
+      expect(hoodie.placements.find((item) => item.placement === key)).toMatchObject({ technique: "embroidery", conflicts: printed });
+    }
+    expect(hoodie.placements.find((item) => item.placement === "embroidery_chest_left")).toMatchObject({
+      title: "Left chest (stitched)",
+      extraWholesaleCents: 357,
+      extraRetailCents: applyMarkup(357, 2.2),
+    });
+    // The printed technique stays the default; embroidery is listed second.
+    expect(hoodie.techniques.map((item) => [item.key, item.isDefault])).toEqual([
+      ["dtg", true],
+      ["embroidery", false],
+    ]);
+    expect(placementExtraCents(houseBlank("hoodie-pullover"), ["embroidery_chest_left"])).toBe(357);
   });
 });

@@ -1124,3 +1124,325 @@ describe("the neck labels in live mode", () => {
     );
   });
 });
+
+describe("stitched spots in live mode", () => {
+  const hoodie = HOUSE_BLANKS.find((blank) => blank.printfulId === 380)!;
+  const handIds = houseVariantIds(hoodie).map(Number);
+  const file = [{ type: "file" }];
+  const STITCHED = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
+
+  /** Printful's 380 as its catalog listed it on 2026-12-12, cut to what matters here. */
+  function listing(change: (list: Record<string, unknown>[]) => Record<string, unknown>[] = (list) => list) {
+    return change([
+      { placement: "front", technique: "dtg", layers: file },
+      { placement: "back", technique: "dtg", layers: file },
+      { placement: "sleeve_left", technique: "dtg", layers: file, conflicting_placements: ["embroidery_wrist_left", "embroidery_wrist_right"] },
+      { placement: "sleeve_right", technique: "dtg", layers: file, conflicting_placements: ["embroidery_wrist_left", "embroidery_wrist_right"] },
+      { placement: "embroidery_chest_left", technique: "embroidery", layers: file, conflicting_placements: ["embroidery_chest_center"] },
+      { placement: "embroidery_wrist_left", technique: "embroidery", layers: file, conflicting_placements: ["sleeve_left", "sleeve_right"] },
+      { placement: "embroidery_wrist_right", technique: "embroidery", layers: file, conflicting_placements: ["sleeve_left", "sleeve_right"] },
+    ]);
+  }
+
+  const DIMS = [
+    { placement: "front", width: 12, height: 12 },
+    { placement: "back", width: 12, height: 16 },
+    { placement: "sleeve_left", width: 3, height: 12 },
+    { placement: "sleeve_right", width: 3, height: 12 },
+    { placement: "embroidery_chest_left", width: 4, height: 4 },
+    { placement: "embroidery_wrist_left", width: 2, height: 3 },
+    { placement: "embroidery_wrist_right", width: 2, height: 3 },
+  ];
+
+  /** Printful live for 380. Prices in dollars: DTG base, embroidery base (absent = none), spot surcharge. */
+  function live(options: {
+    placements?: Record<string, unknown>[];
+    dims?: (id: number) => typeof DIMS;
+    embroidery?: (id: number) => string | undefined;
+    spotPrice?: string;
+  } = {}) {
+    const { fetchImpl, calls } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) {
+        return {
+          json: {
+            data: handIds.map((id) => ({ id, size: "M", color: "Black", color_code: "#080808", placement_dimensions: options.dims?.(id) ?? DIMS })),
+            paging: { total: handIds.length },
+          },
+        };
+      }
+      if (call.url.includes("/prices")) {
+        return {
+          json: {
+            data: {
+              currency: "USD",
+              product: {
+                placements: [
+                  { id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50", discounted_price: options.spotPrice ?? "3.25" },
+                  { id: "embroidery_wrist_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" },
+                ],
+              },
+              variants: handIds.map((id) => {
+                const stitched = options.embroidery ? options.embroidery(id) : "27.75";
+                return {
+                  id,
+                  techniques: [
+                    { technique_key: "dtg", discounted_price: "26.50" },
+                    ...(stitched ? [{ technique_key: "embroidery", discounted_price: stitched }] : []),
+                  ],
+                };
+              }),
+            },
+            paging: { total: handIds.length },
+          },
+        };
+      }
+      if (call.url.includes("/availability")) return { json: { data: [], paging: { total: 0 } } };
+      return {
+        json: {
+          data: {
+            id: 380,
+            name: "Hoodie",
+            type: "T-SHIRT",
+            techniques: [{ key: "dtg", display_name: "DTG printing", is_default: true }, { key: "embroidery", display_name: "Embroidery" }],
+            placements: options.placements ?? listing(),
+          },
+        },
+      };
+    });
+    return { provider: createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 }), calls };
+  }
+
+  const spotOf = (product: { placements: { placement: string }[] }, key: string) =>
+    product.placements.find((item) => item.placement === key) as
+      | { placement: string; technique: string; extraWholesaleCents?: number; extraRetailCents?: number; conflicts?: string[] }
+      | undefined;
+
+  it("offers the left chest and wrists Printful lists, stitched, clashing with every printed spot both ways", async () => {
+    const product = await live().provider.getProduct("380");
+    assert.deepEqual(product.placements.map((item) => [item.placement, item.technique]), [
+      ["front", "dtg"],
+      ["back", "dtg"],
+      ["sleeve_left", "dtg"],
+      ["sleeve_right", "dtg"],
+      ["embroidery_chest_left", "embroidery"],
+      ["embroidery_wrist_left", "embroidery"],
+      ["embroidery_wrist_right", "embroidery"],
+    ]);
+    for (const key of STITCHED) assert.deepEqual(spotOf(product, key)?.conflicts, ["front", "back", "sleeve_left", "sleeve_right"], key);
+    for (const key of ["front", "back", "sleeve_left", "sleeve_right"]) assert.deepEqual(spotOf(product, key)?.conflicts, STITCHED, key);
+    // The studio draws a hoodie, not Printful's T-SHIRT, and lists both techniques, DTG first.
+    assert.equal(product.type, "Hoodie");
+    assert.deepEqual(product.techniques.map((item) => [item.key, item.isDefault]), [["dtg", true], ["embroidery", false]]);
+  });
+
+  it("leaves out a wrist Printful doesn't list, or lists for another technique, and every conflict with it", async () => {
+    for (const change of [
+      (list: Record<string, unknown>[]) => list.filter((item) => item.placement !== "embroidery_wrist_left"),
+      (list: Record<string, unknown>[]) => list.map((item) => (item.placement === "embroidery_wrist_left" ? { ...item, technique: "dtg" } : item)),
+      (list: Record<string, unknown>[]) => list.map((item) => (item.placement === "embroidery_wrist_left" ? { ...item, layers: [{ type: "text" }] } : item)),
+    ]) {
+      const product = await live({ placements: listing(change) }).provider.getProduct("380");
+      assert.equal(spotOf(product, "embroidery_wrist_left"), undefined);
+      assert.equal(product.placements.some((item) => item.conflicts?.includes("embroidery_wrist_left")), false);
+      assert.ok(spotOf(product, "embroidery_wrist_right"));
+    }
+  });
+
+  it("leaves out a stitched spot one in-stock variant has no print area for", async () => {
+    const product = await live({
+      dims: (id) => (id === handIds[2] ? DIMS.filter((area) => area.placement !== "embroidery_chest_left") : DIMS),
+    }).provider.getProduct("380");
+    assert.equal(spotOf(product, "embroidery_chest_left"), undefined);
+    assert.equal(product.placements.some((item) => item.conflicts?.includes("embroidery_chest_left")), false);
+  });
+
+  it("prices a stitched spot at the most of our surcharge, Printful's, and what embroidery costs over DTG", async () => {
+    const chest = async (options: Parameters<typeof live>[0]) => spotOf(await live(options).provider.getProduct("380"), "embroidery_chest_left");
+    // Ours wins: $3.57 against Printful's $3.25 and a $1.25 gap.
+    assert.deepEqual([(await chest({}))?.extraWholesaleCents, (await chest({}))?.extraRetailCents], [357, applyMarkup(357, 2)]);
+    // Printful's live surcharge wins.
+    assert.equal((await chest({ spotPrice: "4.10" }))?.extraWholesaleCents, 410);
+    // The gap wins, on the one variant where embroidery costs most: $31.00 - $26.50.
+    const gap = await chest({ embroidery: (id) => (id === handIds[4] ? "31.00" : "27.75") });
+    assert.equal(gap?.extraWholesaleCents, 450);
+    // The wrists that Printful gives no surcharge for still carry the gap.
+    const product = await live({ embroidery: (id) => (id === handIds[4] ? "31.00" : "27.75") }).provider.getProduct("380");
+    assert.equal(spotOf(product, "embroidery_wrist_right")?.extraWholesaleCents, 450);
+    // With no embroidery price to compare, no stitched spot at all, and nothing clashes with one.
+    const none = await live({ embroidery: () => undefined }).provider.getProduct("380");
+    assert.equal(none.placements.some((item) => item.technique === "embroidery"), false);
+    assert.equal(none.placements.some((item) => item.conflicts), false);
+    assert.deepEqual(none.techniques.map((item) => item.key), ["dtg"]);
+    // One in-stock variant with no embroidery price: its stitch cost is unknown, so no stitched spot.
+    const partial = await live({ embroidery: (id) => (id === handIds[2] ? undefined : "27.75") }).provider.getProduct("380");
+    assert.equal(partial.placements.some((item) => item.technique === "embroidery"), false);
+  });
+
+  it("lists no stitched spot on a top when no variants are read, but keeps a hat's", async () => {
+    const { fetchImpl } = mockFetch((call) => {
+      const id = Number(call.url.match(/catalog-products\/(\d+)/)?.[1]);
+      return id === 206
+        ? { json: { data: { id, type: "EMBROIDERY", techniques: [{ key: "embroidery", is_default: true }], placements: [{ placement: "embroidery_front", technique: "embroidery", layers: file }] } } }
+        : { json: { data: { id, type: "T-SHIRT", techniques: [{ key: "dtg", is_default: true }], placements: listing() } } };
+    });
+    const page = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl }).listProducts({ limit: 24 });
+    const byId = Object.fromEntries(page.products.map((item) => [item.id, item]));
+    assert.equal(byId["380"]?.placements.some((item) => item.technique === "embroidery"), false);
+    assert.equal(byId["380"]?.placements.some((item) => item.conflicts), false);
+    assert.deepEqual(byId["206"]?.placements.map((item) => item.placement), ["embroidery_front"]);
+  });
+
+  it("sells the dad hat in live mode: stitched, in stock by Printful's embroidery list, drawn as a hat", async () => {
+    const cap = HOUSE_BLANKS.find((blank) => blank.printfulId === 206)!;
+    const ids = [...houseVariantIds(cap).map(Number), 99901];
+    const { fetchImpl } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) {
+        return {
+          json: {
+            data: ids.map((id) => ({
+              id,
+              size: "One size",
+              color: id === 99901 ? "Purple" : "Black",
+              color_code: id === 99901 ? "#5b2a86" : "#181717",
+              placement_dimensions: [
+                { placement: "embroidery_front", width: 4, height: 1.75 },
+                { placement: "embroidery_back", width: 2, height: 1 },
+              ],
+            })),
+          },
+        };
+      }
+      if (call.url.includes("/prices")) {
+        return { json: { data: { currency: "USD", variants: ids.map((id) => ({ id, techniques: [{ technique_key: "embroidery", discounted_price: "16.50" }] })) } } };
+      }
+      if (call.url.includes("/availability")) {
+        // Embroidery only, no DTG entry at all.
+        return {
+          json: { data: ids.map((id) => ({ catalog_variant_id: id, techniques: [{ technique: "embroidery", selling_regions: [{ name: "usa", availability: "in stock" }] }] })) },
+        };
+      }
+      return {
+        json: {
+          data: {
+            id: 206,
+            name: "Classic Dad Hat",
+            type: "EMBROIDERY",
+            techniques: [{ key: "embroidery", display_name: "Embroidery", is_default: true }, { key: "dtfilm" }],
+            placements: [
+              { placement: "embroidery_front", technique: "embroidery", layers: file, conflicting_placements: ["embroidery_front_large"] },
+              { placement: "embroidery_back", technique: "embroidery", layers: file },
+              { placement: "mockup", technique: "embroidery", layers: file },
+            ],
+          },
+        },
+      };
+    });
+    const product = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 }).getProduct("206");
+    assert.equal(product.type, "Hat");
+    assert.deepEqual(product.techniques.map((item) => item.key), ["embroidery"]);
+    assert.deepEqual(
+      product.placements.map((item) => [item.placement, item.technique, item.extraWholesaleCents ?? 0]),
+      [
+        ["embroidery_front", "embroidery", 0],
+        ["embroidery_back", "embroidery", 350],
+      ],
+    );
+    // Every colour in stock, the one Printful added past the hand list too.
+    assert.ok(product.variants.some((item) => item.id === "99901" && item.inStock));
+    assert.ok(product.variants.every((item) => item.inStock && item.wholesaleCents === 1650));
+  });
+
+  it("never sells a hat at another technique's price: no embroidery price, no price at all", async () => {
+    const { fetchImpl } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) {
+        return { json: { data: [{ id: 7854, size: "One size", color: "Black", color_code: "#181717", placement_dimensions: [{ placement: "embroidery_front", width: 4, height: 1.75 }] }] } };
+      }
+      if (call.url.includes("/prices")) {
+        return { json: { data: { currency: "USD", variants: [{ id: 7854, techniques: [{ technique_key: "dtfilm", discounted_price: "9.00" }] }] } } };
+      }
+      if (call.url.includes("/availability")) return { json: { data: [] } };
+      return { json: { data: { id: 206, type: "EMBROIDERY", techniques: [{ key: "embroidery", is_default: true }], placements: [{ placement: "embroidery_front", technique: "embroidery", layers: file }] } } };
+    });
+    const product = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl }).getProduct("206");
+    assert.deepEqual(product.variants.map((item) => [item.id, item.wholesaleCents, item.retailCents]), [["7854", null, null]]);
+  });
+
+  it("offers no stitched spot on a house top served from synced rows without stitched areas, and prices one from rows with them", async () => {
+    const { fetchImpl } = mockFetch(() => ({
+      json: { data: { id: 380, name: "Hoodie", techniques: [{ key: "dtg", is_default: true }], placements: listing() } },
+    }));
+    const rows = (stitched: boolean) =>
+      handIds.map((id, index) => ({
+        id: String(id),
+        size: "M",
+        color: "Black",
+        hex: "#080808",
+        cents: 2650,
+        areas: [
+          { placement: "front", widthIn: 12, heightIn: 12 },
+          { placement: "back", widthIn: 12, heightIn: 16 },
+          ...(stitched ? DIMS.slice(4).map((area) => ({ placement: area.placement, widthIn: area.width, heightIn: area.height })) : []),
+        ],
+        ...(stitched ? { stitchCents: index === 1 ? 3100 : 2775 } : {}),
+      }));
+    const provider = (stitched: boolean) =>
+      createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl,
+        pieces: {
+          piece: async () => ({
+            summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
+            variants: rows(stitched),
+            ...(stitched ? { stitchSpotCents: { embroidery_chest_left: 325 } } : {}),
+          }),
+          productForVariant: async () => null,
+        },
+      });
+    const old = await provider(false).getProduct("380");
+    assert.equal(old.placements.some((item) => item.technique === "embroidery"), false);
+    const fresh = await provider(true).getProduct("380");
+    assert.deepEqual(STITCHED.map((key) => spotOf(fresh, key)?.extraWholesaleCents), [450, 450, 450]);
+  });
+
+  it("orders a stitched piece with one file layer a spot, each at its own area, and no thread or puff options", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { id: 59, status: "draft" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    await provider.createDraftOrder({
+      externalId: "ord-5",
+      shippingMethod: "STANDARD",
+      currency: "USD",
+      recipient: { name: "Ada", address1: "1 Main", city: "Austin", stateCode: "TX", countryCode: "US", zip: "78701" },
+      items: [
+        {
+          externalId: "item-5",
+          variantId: "10779",
+          quantity: 1,
+          retailCents: 9000,
+          name: "Hoodie",
+          placement: "embroidery_chest_left",
+          technique: "embroidery",
+          fileUrl: "https://shop.example/c",
+          files: [
+            { placement: "embroidery_chest_left", url: "https://shop.example/c", area: { placement: "embroidery_chest_left", widthIn: 4, heightIn: 4, dpi: 150 } },
+            { placement: "embroidery_wrist_left", url: "https://shop.example/w", area: { placement: "embroidery_wrist_left", widthIn: 2, heightIn: 3, dpi: 150 } },
+          ],
+        },
+      ],
+    });
+    const item = (calls[0]?.body as { order_items: Record<string, unknown>[] }).order_items[0]!;
+    assert.deepEqual(item.placements, [
+      {
+        placement: "embroidery_chest_left",
+        technique: "embroidery",
+        layers: [{ type: "file", url: "https://shop.example/c", position: { width: 4, height: 4, top: 0, left: 0 } }],
+      },
+      {
+        placement: "embroidery_wrist_left",
+        technique: "embroidery",
+        layers: [{ type: "file", url: "https://shop.example/w", position: { width: 2, height: 3, top: 0, left: 0 } }],
+      },
+    ]);
+    const body = JSON.stringify(calls[0]?.body);
+    for (const word of ["layer_options", "placement_options", "thread_colors", "3d_puff", "unlimited_color"]) assert.equal(body.includes(word), false, word);
+  });
+});
