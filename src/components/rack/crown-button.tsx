@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Crown } from "@/components/site/shell";
+import { MakerCrown } from "@/components/makers/maker-crown";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/cn";
 import { toggleCrown } from "@/lib/social/api";
@@ -33,11 +33,16 @@ const STYLE = `
 }
 `;
 
-/** Tap to crown a piece, tap again to take it back. Shows the change at once and undoes it if the save fails. */
+/**
+ * Tap to cosign a piece, tap again to take it back. Shows the change at once and undoes it
+ * if the save fails. The word is always there beside the count, so the count never reads as
+ * views; the bigger button also wears the maker's mark, which stamps down on a cosign.
+ */
 export function CrownButton({
   designId,
   crowns,
   crowned,
+  handle,
   size = "sm",
   className,
   onChange,
@@ -45,6 +50,8 @@ export function CrownButton({
   designId: string;
   crowns: number;
   crowned: boolean;
+  /** The maker's handle, for their mark on the bigger button. The site's mark without one. */
+  handle?: string;
   size?: "sm" | "md";
   className?: string;
   onChange?: (next: { crowned: boolean; crowns: number }) => void;
@@ -83,20 +90,24 @@ export function CrownButton({
       if (reason instanceof Error && reason.message === "Unauthorized") {
         void navigate({ to: "/login" });
       } else {
-        setProblem("The crown did not save. Try again.");
+        setProblem("Your cosign did not save. Try again.");
       }
     } finally {
       busy.current = false;
     }
   }
 
+  const count = `${state.crowns} ${state.crowns === 1 ? "cosign" : "cosigns"}`;
+  // The small one keeps one word, so a press never pushes it over the card's badge.
+  const word = state.crowned && size === "md" ? "Cosigned" : "Cosign";
+  // The spoken name starts with the words on the button, so voice control can press it.
   const label = state.crowned
-    ? `Take your crown back. ${state.crowns} ${state.crowns === 1 ? "crown" : "crowns"}`
-    : `Crown this piece. ${state.crowns} ${state.crowns === 1 ? "crown" : "crowns"}`;
+    ? `${word} ${state.crowns}: ${count}, yours included. Press to take yours back.`
+    : `${word} ${state.crowns}: ${count}. Press to add yours.`;
 
   return (
     <span className={cn("inline-flex flex-col items-end gap-1", className)}>
-      {/* One copy in the page however many crowns are on it. */}
+      {/* One copy in the page however many buttons are on it. */}
       <style href="sr-crown-button" precedence="default">
         {STYLE}
       </style>
@@ -115,13 +126,17 @@ export function CrownButton({
           state.crowned ? "bg-accent text-accent-fg" : "bg-surface text-fg hover:bg-sunk",
         )}
       >
-        <Crown className={cn("crb-mark", size === "md" ? "h-5 w-7" : "h-4 w-5")} />
+        {size === "md" ? <MakerCrown handle={handle ?? ""} size={28} className="crb-mark" /> : null}
+        <span
+          className={cn(
+            "inline-block tracking-wide uppercase",
+            size === "md" ? "text-xs" : "crb-mark text-[0.7rem]",
+          )}
+        >
+          {word}
+        </span>{" "}
+        {/* The space keeps the word and the count apart for anything reading the text. */}
         <span>{state.crowns}</span>
-        {size === "md" ? (
-          <span className="text-xs tracking-wide uppercase">
-            {state.crowned ? "Crowned" : "Crown it"}
-          </span>
-        ) : null}
         {[-50, -16, 16, 50].map((turn) => (
           <span
             key={turn}

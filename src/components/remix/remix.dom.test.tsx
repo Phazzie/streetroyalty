@@ -37,7 +37,6 @@ vi.mock("@/lib/social/remix-api", () => ({
   pieceFamily: mocks.pieceFamily,
 }));
 vi.mock("@/lib/auth/use-current-user", () => ({ useCurrentUserState: () => mocks.session }));
-vi.mock("@/components/site/shell", () => ({ Crown: () => null }));
 
 const { RemixButton } = await import("../rack/remix-button.tsx");
 const { FamilyTree, FamilyTreeView } = await import("../rack/family-tree.tsx");

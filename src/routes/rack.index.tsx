@@ -16,7 +16,8 @@ import type { MakerRef, RackPiece, RackSort } from "@/lib/social/types";
 
 const SORTS: { id: RackSort; label: string; hint: string }[] = [
   { id: "fresh", label: "Fresh", hint: "Newest first." },
-  { id: "crowned", label: "Crowned", hint: "Most crowns first." },
+  // The search value stays "crowned" so old links still pick it.
+  { id: "crowned", label: "Most cosigned", hint: "Most cosigns first." },
   { id: "following", label: "Following", hint: "Only makers you follow." },
 ];
 
@@ -73,7 +74,7 @@ function RackPage() {
 
   const signedOutFollowing = sort === "following" && !isPending && !user;
 
-  // Everyone with a piece showing, most crowned first, so the rack reads as people and not only products.
+  // Everyone with a piece showing, most cosigned first, so the rack reads as people and not only products.
   const makers = useMemo(() => {
     const seen = new Map<string, { maker: MakerRef; pieces: number; crowns: number }>();
     for (const piece of pieces ?? []) {
@@ -94,7 +95,7 @@ function RackPage() {
       <h1 className="mt-3 font-display text-4xl leading-none">The rack</h1>
       <p className="mt-2 mb-4 max-w-xl text-muted">
         Pieces made in the studio and published by their makers. Each one prints after checkout.
-        Crown the ones you rate.
+        Cosign the ones you rate.
       </p>
       <form
         className="mb-4 flex flex-wrap gap-2"
@@ -147,7 +148,7 @@ function RackPage() {
       </form>
       {ai.showSignIn ? (
         <div className="mb-4">
-          <SignInCall>Sign in and the crown reads the search. The words you typed still match.</SignInCall>
+          <SignInCall>Sign in and AI reads the search. The words you typed still match.</SignInCall>
         </div>
       ) : null}
       <div role="group" aria-label="Sort the rack" className="mb-2 flex flex-wrap gap-2">
@@ -196,7 +197,7 @@ function RackPage() {
       ) : null}
       {source ? (
         <p className="mb-4 text-sm text-muted">
-          Matched with {source === "ai" ? "the crown" : "the words you typed"}.
+          {source === "ai" ? "Matched by AI." : "Matched with the words you typed."}
         </p>
       ) : null}
       {error ? <p className="border-2 border-accent p-4">{error}</p> : null}

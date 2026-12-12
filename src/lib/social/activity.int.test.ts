@@ -94,7 +94,7 @@ describe("a maker's activity", () => {
     const feed = await listActivity("ada", NOW);
     expect(feed.map((item) => item.kind)).toEqual(["crown", "follow", "remix", "battle", "scan"]);
     expect(sentences(feed)).toEqual([
-      "Bo Second crowned Do Better Hoodie.",
+      "Bo Second cosigned Do Better Hoodie.",
       "Someone started following you.",
       "Bo Second remixed Do Better Hoodie into Do Better Again.",
       "Do Better Hoodie won 1 battle.",
@@ -122,7 +122,7 @@ describe("a maker's activity", () => {
     // cy has no maker page. An account name can be the front of an email, so it is never shown.
     expect(crowned?.parts).toEqual([
       { text: "Someone" },
-      { text: " crowned " },
+      { text: " cosigned " },
       { text: "Do Better Hoodie", to: "piece", slug: hoodie.slug },
       { text: "." },
     ]);
@@ -282,8 +282,8 @@ describe("a maker's activity", () => {
     expect(feed).toHaveLength(ACTIVITY_LIMIT);
     expect(ACTIVITY_LIMIT).toBe(40);
     expect(feed.every((item) => item.kind === "crown")).toBe(true);
-    expect(sentence(feed[0] as ActivityItem)).toBe("fan-44 crowned Do Better Hoodie.");
-    expect(sentence(feed[39] as ActivityItem)).toBe("fan-5 crowned Do Better Hoodie.");
+    expect(sentence(feed[0] as ActivityItem)).toBe("fan-44 cosigned Do Better Hoodie.");
+    expect(sentence(feed[39] as ActivityItem)).toBe("fan-5 cosigned Do Better Hoodie.");
     expect(new Set(feed.map((item) => item.id)).size).toBe(ACTIVITY_LIMIT);
   });
 

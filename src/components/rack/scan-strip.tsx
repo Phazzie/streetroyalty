@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { Crown } from "@/components/site/shell";
+import { MakerCrown } from "@/components/makers/maker-crown";
 import { countTagScan, tagScans } from "@/lib/social/scans-api";
 
 /**
  * Sits at the top of a rack piece. Someone who arrived by scanning the piece's tag
  * (`?via=tag`) gets a welcome and is counted once per browser tab. Everyone sees how
  * many times the piece has been scanned out in the street, once that is above zero.
+ * With the maker's handle it wears their mark.
  */
-export function ScanStrip({ slug }: { slug: string }) {
+export function ScanStrip({ slug, handle }: { slug: string; handle?: string }) {
   const [viaTag, setViaTag] = useState(false);
   const [total, setTotal] = useState(0);
 
@@ -49,7 +50,7 @@ export function ScanStrip({ slug }: { slug: string }) {
       className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-2 border-accent bg-surface px-3 py-2"
       role={viaTag ? "status" : undefined}
     >
-      <Crown className="h-4 w-auto shrink-0 text-fg" />
+      {handle ? <MakerCrown handle={handle} size={28} /> : null}
       {viaTag ? (
         <p className="font-display text-sm tracking-wide uppercase">You scanned a fit.</p>
       ) : null}

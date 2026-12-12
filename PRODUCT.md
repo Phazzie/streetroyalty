@@ -58,7 +58,7 @@ who do not dress by anybody's rules. **(derived wording)**
 - With no Printful or Stripe keys the studio runs in sandbox and says so.
 - Sign-in, saved designs, carts and orders need a database.
 - The "Created with Grok" badge and Grok's platform files stay in place (see `AGENTS.md`).
-- Vocabulary in use: the lab, the studio, the rack, the cart, the crown, a look, a piece.
+- Vocabulary in use: the lab, the studio, the rack, the cart, a cosign (the like), a look, a piece, a mark. The crown is gone; the AI is Claude.
 
 ## Brand Commitments
 

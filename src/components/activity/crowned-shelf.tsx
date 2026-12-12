@@ -4,7 +4,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { myShelf, type ShelfPiece } from "@/lib/social/activity-api";
 
 /**
- * The pieces you crowned, hung on a rail that slides sideways.
+ * The pieces you cosigned, hung on a rail that slides sideways.
  * Slide it and they swing, the way clothes do when you push along a rack.
  * It fetches for itself and draws nothing for someone who is signed out.
  */
@@ -242,9 +242,9 @@ export function CrownedShelf() {
       <style>{STYLES}</style>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="tag">Your crowns</p>
+          <p className="tag">Your cosigns</p>
           <h2 id="sr-shelf-title" className="mt-3 font-display text-2xl leading-none">
-            Crowned by you
+            Cosigned by you
           </h2>
         </div>
         {edges.back || edges.more ? (
@@ -284,7 +284,7 @@ export function CrownedShelf() {
 
       {load.state === "error" ? (
         <div className="mt-5 border-2 border-accent bg-surface p-4" role="status">
-          <p>Your crowns did not load.</p>
+          <p>Your cosigns did not load.</p>
           <button type="button" className="chip chip-on mt-3" onClick={() => void fetchShelf()}>
             Try again
           </button>
@@ -293,7 +293,7 @@ export function CrownedShelf() {
 
       {load.state === "ready" && load.pieces.length === 0 ? (
         <div className="empty-state mt-5">
-          <p>No crowns given yet. Crown a piece on the rack and it hangs here.</p>
+          <p>No cosigns yet. Cosign a piece on the rack and it hangs here.</p>
           <Link to="/rack" className="chip chip-on mt-3">
             Go to the rack
           </Link>
@@ -305,7 +305,7 @@ export function CrownedShelf() {
           ref={scroller}
           className="sr-shelf-scroll -mx-4 mt-4"
           role="region"
-          aria-label={`Pieces you crowned, ${load.pieces.length}. Slides sideways.`}
+          aria-label={`Pieces you cosigned, ${load.pieces.length}. Slides sideways.`}
           tabIndex={0}
         >
           <ul className="sr-shelf-rail">

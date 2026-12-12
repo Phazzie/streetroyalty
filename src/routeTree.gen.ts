@@ -49,6 +49,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
 import { Route as ApiHealthClaudeRouteImport } from './routes/api/health/claude'
+import { Route as ApiMarksHandleRouteImport } from './routes/api/marks/$handle'
 import { Route as ApiPrintFilesIdRouteImport } from './routes/api/print-files/$id'
 import { Route as ApiWebhooksPrintfulRouteImport } from './routes/api/webhooks/printful'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
@@ -253,6 +254,11 @@ const ApiHealthClaudeRoute = ApiHealthClaudeRouteImport.update({
   path: '/api/health/claude',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMarksHandleRoute = ApiMarksHandleRouteImport.update({
+  id: '/api/marks/$handle',
+  path: '/api/marks/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPrintFilesIdRoute = ApiPrintFilesIdRouteImport.update({
   id: '/api/print-files/$id',
   path: '/api/print-files/$id',
@@ -310,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
+  '/api/marks/$handle': typeof ApiMarksHandleRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -354,6 +361,7 @@ export interface FileRoutesByTo {
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
+  '/api/marks/$handle': typeof ApiMarksHandleRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -400,6 +408,7 @@ export interface FileRoutesById {
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
+  '/api/marks/$handle': typeof ApiMarksHandleRoute
   '/api/print-files/$id': typeof ApiPrintFilesIdRoute
   '/api/webhooks/printful': typeof ApiWebhooksPrintfulRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
@@ -447,6 +456,7 @@ export interface FileRouteTypes {
     | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/health/claude'
+    | '/api/marks/$handle'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -491,6 +501,7 @@ export interface FileRouteTypes {
     | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/health/claude'
+    | '/api/marks/$handle'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -536,6 +547,7 @@ export interface FileRouteTypes {
     | '/api/cron/catalog'
     | '/api/dev/seed'
     | '/api/health/claude'
+    | '/api/marks/$handle'
     | '/api/print-files/$id'
     | '/api/webhooks/printful'
     | '/api/webhooks/stripe'
@@ -579,6 +591,7 @@ export interface RootRouteChildren {
   ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiHealthClaudeRoute: typeof ApiHealthClaudeRoute
+  ApiMarksHandleRoute: typeof ApiMarksHandleRoute
   ApiPrintFilesIdRoute: typeof ApiPrintFilesIdRoute
   ApiWebhooksPrintfulRoute: typeof ApiWebhooksPrintfulRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
@@ -866,6 +879,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthClaudeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/marks/$handle': {
+      id: '/api/marks/$handle'
+      path: '/api/marks/$handle'
+      fullPath: '/api/marks/$handle'
+      preLoaderRoute: typeof ApiMarksHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/print-files/$id': {
       id: '/api/print-files/$id'
       path: '/api/print-files/$id'
@@ -952,6 +972,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiHealthClaudeRoute: ApiHealthClaudeRoute,
+  ApiMarksHandleRoute: ApiMarksHandleRoute,
   ApiPrintFilesIdRoute: ApiPrintFilesIdRoute,
   ApiWebhooksPrintfulRoute: ApiWebhooksPrintfulRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,

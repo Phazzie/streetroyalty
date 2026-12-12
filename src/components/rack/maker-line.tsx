@@ -3,7 +3,7 @@ import { MakerCrown } from "@/components/makers/maker-crown";
 import { cn } from "@/lib/cn";
 import type { MakerRef } from "@/lib/social/types";
 
-/** Who made it, with their own crown, linked to their page. */
+/** Who made it, with their own mark, linked to their page. */
 export function MakerLine({
   maker,
   size = "sm",

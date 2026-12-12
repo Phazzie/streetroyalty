@@ -160,7 +160,7 @@ export async function listActivity(
       kind: "crown",
       when: iso(row.at),
       rollup: false,
-      parts: [who, { text: " crowned " }, piece(row.title, row.slug), { text: "." }],
+      parts: [who, { text: " cosigned " }, piece(row.title, row.slug), { text: "." }],
     });
   }
 
