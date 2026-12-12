@@ -348,7 +348,7 @@ function compose(options: {
   const hex = garmentHex(options.colorHex);
   const tones = palette(hex);
   const drawing: Drawing = drawGarment(options.shape, options.view, options.placement);
-  const window = fitWindow(drawing.window, options.printArea);
+  const window = fitWindow(drawing.window, options.printArea, drawing.windowInches);
   const { camera } = drawing;
   const fallbackInk = tones.trim;
 
@@ -484,7 +484,7 @@ export function garmentStage(input: {
   const shape = resolveShape(input?.shape);
   const view = resolveView(shape, input?.placement);
   const drawing = drawGarment(shape, view, input?.placement);
-  const window = fitWindow(drawing.window, input?.printArea);
+  const window = fitWindow(drawing.window, input?.printArea, drawing.windowInches);
   const src = toDataUrl(
     compose({
       shape,

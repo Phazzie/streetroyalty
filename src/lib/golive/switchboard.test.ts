@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEE_SETTINGS, MONEY_SETTINGS } from "../made/money-settings.ts";
+import { PRINTFUL_WEBHOOK_EVENTS } from "../pod/webhook-events.ts";
 import {
   MONEY_VARIABLES,
   SERVICES,
@@ -334,6 +335,13 @@ describe("the checklist", () => {
     );
     const service = new Set(SERVICES.flatMap((item) => item.variables.map((variable) => variable.name)));
     for (const item of MONEY_VARIABLES) expect(service.has(item.name)).toBe(false);
+  });
+
+  it("names every Printful event Connect webhooks asks for, holds included", () => {
+    const printing = SERVICES.find((item) => item.id === "printing");
+    const line = printing?.steps.find((step) => step.includes("order_put_hold_approval")) ?? "";
+    for (const event of PRINTFUL_WEBHOOK_EVENTS) expect(line).toContain(event);
+    expect(line).toContain("shipment_remove_hold");
   });
 
   it("keeps the house voice: no exclamation marks, every line ends", () => {

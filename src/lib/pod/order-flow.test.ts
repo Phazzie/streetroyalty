@@ -4,6 +4,7 @@ import { createSandboxProvider } from "./sandbox.ts";
 import { signPrintfulBody } from "./signature.ts";
 import {
   parsePrintfulEvent,
+  holdChange,
   assertFulfillmentAllowed,
   assertLivePaymentHasPrinter,
   canTransition,
@@ -576,4 +577,77 @@ describe("reading a Printful notice", () => {
     const plain = parsePrintfulEvent(JSON.stringify({ type: "order_failed", data: { order: { id: 7 } } }));
     assert.equal(plain.failureReason, undefined);
   });
+
+  it("reads when Printful says it happened, and falls back to now when it can't", () => {
+    const at = parsePrintfulEvent(JSON.stringify({ type: "order_put_hold", occurred_at: "2026-12-12T10:00:00Z", data: {} }));
+    assert.equal(at.occurredAt, "2026-12-12T10:00:00.000Z");
+    for (const occurred of [undefined, "", "soon", 1765533600, "12345"]) {
+      const before = Date.now();
+      const read = parsePrintfulEvent(JSON.stringify({ type: "order_put_hold", occurred_at: occurred, data: {} }));
+      assert.ok(Date.parse(read.occurredAt) >= before, `${String(occurred)} falls back to now`);
+    }
+  });
+
+  it("keeps an approval sheet link only when it is https on printful.com", () => {
+    const linkOf = (...sheets: unknown[]) =>
+      parsePrintfulEvent(
+        JSON.stringify({
+          type: "order_put_hold_approval",
+          data: { reason: "Check the stitch file", approval_files: sheets.map((approval_sheet) => ({ approval_sheet })), order: { id: 7 } },
+        }),
+      ).holdLink;
+    assert.equal(linkOf("https://www.printful.com/dashboard/approval/123"), "https://www.printful.com/dashboard/approval/123");
+    assert.equal(linkOf("https://printful.com/a.pdf"), "https://printful.com/a.pdf");
+    assert.equal(linkOf("javascript:alert(1)"), undefined);
+    assert.equal(linkOf("http://www.printful.com/a.pdf"), undefined);
+    assert.equal(linkOf("https://printful.com.evil.example/a.pdf"), undefined);
+    assert.equal(linkOf("https://evilprintful.com/a.pdf"), undefined);
+    assert.equal(linkOf("https://user@printful.com/a.pdf"), undefined);
+    assert.equal(linkOf(42, "not a url", "https://www.printful.com/second"), "https://www.printful.com/second");
+    assert.equal(parsePrintfulEvent(JSON.stringify({ type: "order_put_hold", data: { approval_files: "nope" } })).holdLink, undefined);
+  });
+
+  it("reads an empty tracking number as none, so it never wipes a real one", () => {
+    const held = parsePrintfulEvent(
+      JSON.stringify({ type: "shipment_put_hold", data: { shipment: { id: 3, tracking_number: "", tracking_url: "" }, order: { id: 7 } } }),
+    );
+    assert.equal(held.trackingNumber, undefined);
+    assert.equal(held.trackingUrl, undefined);
+  });
 });
+
+describe("which Printful notices hold or let go of an order", () => {
+  const event = (type: string, providerStatus?: string) => ({ id: type, type, occurredAt: "2026-12-12T10:00:00.000Z", providerStatus });
+
+  it("holds on every hold notice, whatever status it carries", () => {
+    for (const type of ["order_put_hold", "order_put_hold_approval", "shipment_put_hold", "shipment_put_hold_approval"]) {
+      for (const status of [undefined, "onhold", "pending", "inprocess", "fulfilled", "canceled"]) {
+        assert.equal(holdChange(event(type, status)), "hold", `${type} ${String(status)}`);
+      }
+    }
+  });
+
+  it("holds on an order update that says onhold", () => {
+    assert.equal(holdChange(event("order_updated", "onhold")), "hold");
+    assert.equal(holdChange(event("order_created", "on_hold")), "hold");
+  });
+
+  it("lets go on a hold's end, a shipment, or a status the order never comes back from", () => {
+    for (const type of ["order_remove_hold", "shipment_remove_hold", "shipment_sent", "shipment_delivered", "order_canceled"]) {
+      assert.equal(holdChange(event(type)), "release", type);
+    }
+    assert.equal(holdChange(event("order_updated", "fulfilled")), "release");
+    assert.equal(holdChange(event("order_updated", "canceled")), "release");
+  });
+
+  it("leaves a hold alone on anything else, including an order still being made", () => {
+    // A shipment can be held while its order reads inprocess, so that status never lets go.
+    for (const status of ["inprocess", "partial", "pending", "draft", "failed", undefined]) {
+      assert.equal(holdChange(event("order_updated", status)), null, String(status));
+    }
+    assert.equal(holdChange(event("order_failed", "failed")), null);
+    assert.equal(holdChange(event("shipment_canceled")), null);
+    assert.equal(holdChange(event("mockup_task_finished")), null);
+  });
+});
+

@@ -44,6 +44,18 @@ describe("garment drawings stay the same", () => {
     expect(hashes).toMatchSnapshot();
   });
 
+  it("the hoodie with no cords, which GARMENT_SHAPES leaves out", () => {
+    const hashes: Record<string, string> = { flat: hash(garmentFlatSvg("hoodienocords", "#f4f4f4")) };
+    for (const colorHex of ["#0a0a0b", "#f2ece4", "#7a3b2e"]) {
+      for (const placement of ["front", "back"]) {
+        hashes[`hoodienocords ${colorHex} ${placement}`] = hash(
+          garmentMockupMarkup({ shape: "hoodienocords", colorHex, placement, layers }),
+        );
+      }
+    }
+    expect(hashes).toMatchSnapshot();
+  });
+
   it("normalises colour spellings only", () => {
     expect(normalise('<a fill="#FFF" href="url(#f)"/><b fill="#000000"/>')).toBe(
       '<a fill="#ffffff" href="url(#f)"/><b fill="#000000"/>',

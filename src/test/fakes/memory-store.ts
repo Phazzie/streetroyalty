@@ -21,6 +21,10 @@ export type MemoryStore = OrderStore & {
   claims: Map<string, number>;
   /** Stripe's side of each order: its page, payment, refunds and dispute. */
   money: Map<string, OrderMoney>;
+  /** Printful's holds, by Printful's own event times (ms). */
+  holds: Map<string, { heldAt?: number; clearedAt?: number; reason: string | null; link: string | null }>;
+  /** Held now: the last hold is newer than the last release. */
+  isHeld(id: string): boolean;
 };
 
 export type OrderMoney = {
@@ -46,6 +50,11 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
   const claims = new Map<string, number>();
   const taxes = new Map<string, number>();
   const money = new Map<string, OrderMoney>();
+  const holds: MemoryStore["holds"] = new Map();
+  const isHeld = (id: string) => {
+    const hold = holds.get(id);
+    return hold?.heldAt != null && (hold.clearedAt == null || hold.clearedAt < hold.heldAt);
+  };
   const moneyOf = (id: string): OrderMoney => {
     const known = money.get(id) ?? { refundedCents: 0, handled: false, disputes: new Map() };
     money.set(id, known);
@@ -65,6 +74,8 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     claims,
     taxes,
     money,
+    holds,
+    isHeld,
     async getOrder(id) {
       const order = orders.get(id);
       if (!order) return null;
@@ -114,7 +125,15 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     async applyProviderUpdate(id, patch) {
       const order = orders.get(id);
       if (!order) return;
-      if (patch.status && canTransition(order.status, patch.status)) order.status = patch.status;
+      if (patch.status && canTransition(order.status, patch.status)) {
+        // A cancel after the shop handled the order is news: it goes back on the rail.
+        const known = money.get(id);
+        const owed = order.totalCents + (taxes.get(id) ?? 0);
+        if (patch.status === "canceled" && order.status !== "canceled" && order.paymentStatus === "paid" && known && known.refundedCents < owed) {
+          known.handled = false;
+        }
+        order.status = patch.status;
+      }
     },
     async hasEvent(id) {
       return events.includes(id);
@@ -178,6 +197,29 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
           : statuses.length > 0
             ? "won"
             : undefined;
+    },
+    async applyHold(id, hold) {
+      const order = orders.get(id);
+      if (!order || order.paymentStatus !== "paid") return;
+      const at = Date.parse(hold.at);
+      const known = holds.get(id) ?? { reason: null, link: null };
+      const open = isHeld(id);
+      if (known.clearedAt != null && known.clearedAt >= at) return;
+      if (known.heldAt != null && known.heldAt > at && !open) return;
+      // An open hold keeps its words and sheet unless a newer notice brings its own; a notice no
+      // newer than the hold only fills in blanks.
+      const fillOnly = open && (known.heldAt ?? at) >= at;
+      holds.set(id, {
+        ...known,
+        heldAt: Math.max(known.heldAt ?? at, at),
+        reason: fillOnly || (open && !hold.reason) ? known.reason || hold.reason : hold.reason,
+        link: fillOnly || (open && !hold.link) ? (known.link ?? hold.link ?? null) : (hold.link ?? null),
+      });
+    },
+    async clearHold(id, at) {
+      if (!orders.has(id)) return;
+      const known = holds.get(id) ?? { reason: null, link: null };
+      holds.set(id, { ...known, clearedAt: Math.max(known.clearedAt ?? -Infinity, Date.parse(at)) });
     },
   };
 }

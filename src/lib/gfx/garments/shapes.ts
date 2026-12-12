@@ -9,7 +9,19 @@
 export const CX = 240;
 
 export type GarmentShape =
-  "tee" | "longsleeve" | "crew" | "hoodie" | "trackjacket" | "jogger" | "tote" | "hat" | "beanie";
+  | "tee"
+  | "longsleeve"
+  | "crew"
+  | "hoodie"
+  | "ziphoodie"
+  | "trackjacket"
+  | "jogger"
+  | "shorts"
+  | "tote"
+  | "hat"
+  | "beanie"
+  /** The hoodie with no drawcords or eyelets, for a hood made without them. */
+  | "hoodienocords";
 
 export type GarmentView = "front" | "back" | "sleeve_left" | "sleeve_right";
 
@@ -46,6 +58,12 @@ export type Drawing = {
   folds: string[];
   lights: string[];
   window: PrintWindow;
+  /**
+   * How many inches wide the drawn window stands for. A real print area smaller than that
+   * is drawn smaller, at the same scale; a larger one is drawn at the window's size. Left
+   * out, the window takes a real area's proportions at its drawn size.
+   */
+  windowInches?: number;
   /**
    * Turns and zooms the whole table about a point of the drawing. `at` is where that
    * point lands in the picture; left out, it lands in the middle.
@@ -132,12 +150,16 @@ const win = (x: number, y: number, w: number, h: number, rot = 0): PrintWindow =
 
 /* ------------------------------------------------------------------ tops */
 
-type TopKind = "tee" | "longsleeve" | "crew" | "hoodie" | "trackjacket";
+type TopKind = "tee" | "longsleeve" | "crew" | "hoodie" | "ziphoodie" | "trackjacket";
 
-function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
+/** The hoodie's front print is 12 inches wide across its 113 units. */
+const HOOD_FRONT_IN = 12;
+
+function top(kind: TopKind, view: GarmentView, placement = "", cords = true): Drawing {
   const back = view === "back";
   const long = kind !== "tee";
-  const hood = kind === "hoodie";
+  const zip = kind === "ziphoodie";
+  const hood = kind === "hoodie" || zip;
   const jacket = kind === "trackjacket";
   const ribHem = kind === "crew" || hood || jacket;
 
@@ -324,11 +346,17 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
   // Neck.
   if (hood) {
     if (back) {
-      under.push({
-        kind: "seam",
-        d: line([CX, 78], [{ to: [CX, 172] }]),
-      });
-      under.push({ kind: "stitch", d: line([CX + 4, 82], [{ to: [CX + 4, 170] }]) });
+      if (zip) {
+        // A three-panel hood: a strip runs over the crown, sewn in down each side of it.
+        under.push({ kind: "seam", d: both([CX + 12, 80], [{ to: [CX + 12, 172] }]) });
+        under.push({ kind: "stitch", d: both([CX + 16, 84], [{ to: [CX + 16, 170] }]) });
+      } else {
+        under.push({
+          kind: "seam",
+          d: line([CX, 78], [{ to: [CX, 172] }]),
+        });
+        under.push({ kind: "stitch", d: line([CX + 4, 82], [{ to: [CX + 4, 170] }]) });
+      }
       under.push({
         kind: "seam",
         d: line([186, 158], [{ to: [294, 158], q: [CX, 184] }]),
@@ -363,7 +391,7 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
       under.push({ kind: "band", d: opening, width: 9, tone: "base" });
       under.push({ kind: "stitch", d: opening });
       // Eyelets, and the cords that hang from them.
-      for (const side1 of [-1, 1]) {
+      for (const side1 of cords ? [-1, 1] : []) {
         const ex = CX + side1 * 15;
         under.push({ kind: "fill", d: circle(ex, 216, 3.4), tone: "metal" });
         under.push({ kind: "fill", d: circle(ex, 216, 1.7), tone: "inner" });
@@ -394,14 +422,31 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
           },
         ],
       );
-      over.push({ kind: "drop", d: cordR + cordL, width: 5 });
-      over.push({ kind: "band", d: cordR + cordL, width: 3.4, tone: "cord" });
-      over.push({
-        kind: "band",
-        d: `M304 272l.4 9M175 282l-.5 9`,
-        width: 4,
-        tone: "metal",
-      });
+      if (cords) {
+        over.push({ kind: "drop", d: cordR + cordL, width: 5 });
+        over.push({ kind: "band", d: cordR + cordL, width: 3.4, tone: "cord" });
+        over.push({
+          kind: "band",
+          d: `M304 272l.4 9M175 282l-.5 9`,
+          width: 4,
+          tone: "metal",
+        });
+      }
+      if (zip) {
+        // The zip runs from the foot of the hood to the hem, as the track jacket's does,
+        // its pull parked at the top.
+        over.push({ kind: "drop", d: line([CX + 3, 206], [{ to: [CX + 3, hemY + 4] }]), width: 5 });
+        over.push({
+          kind: "band",
+          d: line([CX, 203], [{ to: [CX, hemY + 6] }]),
+          width: 5,
+          tone: "inner",
+        });
+        over.push({ kind: "stitch", d: line([CX - 6, 212], [{ to: [CX - 6, hemY - 22] }]) });
+        over.push({ kind: "stitch", d: line([CX + 6, 212], [{ to: [CX + 6, hemY - 22] }]) });
+        over.push({ kind: "rib", d: line([CX, 205], [{ to: [CX, hemY + 6] }]), width: 3 });
+        over.push({ kind: "fill", d: rect(CX - 3.5, 207, 7, 16), tone: "metal" });
+      }
     }
   } else if (jacket) {
     if (back) {
@@ -547,7 +592,29 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     });
   }
 
-  if (hood && !back) {
+  if (zip && !back) {
+    // The kangaroo pocket comes in two halves, one each side of the zip, below the print.
+    const top1 = 352;
+    const start: P = [CX + 8, top1];
+    const edge: Seg[] = [
+      { to: [298, top1] },
+      { to: [326, 392] },
+      { to: [326, hemY - 20] },
+      { to: [CX + 8, hemY - 19] },
+    ];
+    under.push({ kind: "drop", d: both([300, top1 + 2], [{ to: [329, 394] }]), width: 9 });
+    for (const d of [`${line(start, edge)}Z`, `${mirrored(start, edge)}Z`]) {
+      under.push({ kind: "fill", d, tone: "base" });
+      under.push({ kind: "seam", d });
+    }
+    under.push({
+      kind: "stitch",
+      d: both(
+        [CX + 8, top1 + 4],
+        [{ to: [296, top1 + 4] }, { to: [322, 393] }, { to: [322, hemY - 22] }],
+      ),
+    });
+  } else if (hood && !back) {
     // The pouch pocket: slanted hand openings, sewn flat along the top.
     const pocket = sym(
       [CX, 338],
@@ -713,6 +780,7 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
   // Where the print goes.
   let window: PrintWindow;
   let camera: Drawing["camera"] = null;
+  let windowInches: number | undefined;
   let label = back ? "BACK" : "FRONT";
   if (placement === "label_inside" && !back) {
     // The neck label, where only the wearer sees it: Printful's 2.5 by 0.94 inch strip.
@@ -728,13 +796,15 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     // Just under the back collar, 3 by 3 inches.
     const y = hood ? 182 : 172;
     window = win(CX - 16, y, 32, 32);
+    windowInches = 3;
     camera = { x: CX, y: y + 10, zoom: 4, rot: 0 };
     label = "OUTSIDE LABEL";
   } else if (placement === "embroidery_chest_left" && !back && !jacket) {
     // A stitched logo on the wearer's left chest, 4 by 4 inches: a third of the front print
     // wide, half its width off the centre line. A hoodie's sits lower and a little in, so
     // the cord laid across that side passes above it.
-    const front = frontWindow(kind);
+    // The zip hoodie's logo is the hoodie's 4 inches, not a third of its wider front.
+    const front = frontWindow(zip ? "hoodie" : kind);
     const size = front.w / 3;
     const x = CX + size * (hood ? 0.4 : 0.5);
     const y = front.y + (hood ? 30 : 12);
@@ -779,6 +849,7 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     window = long ? win(183.5, hood ? 196 : 188, 113, 150) : win(177, 188, 126, 168);
   } else {
     window = frontWindow(kind);
+    if (hood) windowInches = zip ? 13 : HOOD_FRONT_IN;
   }
 
   // Fill the table: the whole garment, a little larger, centred.
@@ -794,6 +865,7 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     folds,
     lights,
     window,
+    ...(windowInches ? { windowInches } : {}),
     camera,
     label,
     captionRight: !long && view === "sleeve_left",
@@ -804,6 +876,11 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
 function frontWindow(kind: TopKind): PrintWindow {
   if (kind === "tee") return win(177, 204, 126, 168);
   if (kind === "hoodie") return win(183.5, 220, 113, 113);
+  if (kind === "ziphoodie") {
+    // Printful centres a 13 inch square on it, drawn at the hoodie's scale.
+    const w = (113 * 13) / HOOD_FRONT_IN;
+    return win(CX - w / 2, 220, w, w);
+  }
   if (kind === "crew") return win(183.5, 208, 113, 132);
   // A chest hit on the wearer's left, clear of the zip.
   if (kind === "trackjacket") return win(264, 204, 50, 50);
@@ -1018,6 +1095,172 @@ function jogger(view: GarmentView, rightLeg = false): Drawing {
     camera: { x: CX, y: 326, zoom: 0.94, rot: 0 },
     label: back ? "BACK" : "FRONT",
   };
+}
+
+/* ---------------------------------------------------------------- shorts */
+
+function shorts(view: GarmentView, placement = ""): Drawing {
+  const back = view === "back";
+  const rightSide = /right/i.test(placement);
+  // Wide legs that stop above the knee, the hem a touch lower on the inside leg.
+  const sil = sym(
+    [CX, 140],
+    [
+      { to: [330, 140] },
+      { to: [334, 175] },
+      {
+        to: [358, 384],
+        c: [
+          [346, 230],
+          [356, 320],
+        ],
+      },
+      { to: [252, 398], q: [306, 396] },
+      {
+        to: [CX, 318],
+        c: [
+          [248, 362],
+          [243, 334],
+        ],
+      },
+    ],
+  );
+  const under: Part[] = [
+    // The elastic waistband, stitched through in two rows.
+    { kind: "rib", d: line([152, 157], [{ to: [328, 157] }]), width: 33 },
+    { kind: "seam", d: line([153, 175], [{ to: [327, 175] }]) },
+    { kind: "stitch", d: line([154, 150], [{ to: [326, 150] }]) },
+    { kind: "stitch", d: line([154, 164], [{ to: [326, 164] }]) },
+    // The rise.
+    { kind: "seam", d: line([CX, 175], [{ to: [CX, 318] }]) },
+    { kind: "stitch", d: line([CX + 4, 178], [{ to: [CX + 4, 306] }]) },
+    // Outside leg seam.
+    {
+      kind: "stitch",
+      d: both(
+        [337, 196],
+        [
+          {
+            to: [354, 372],
+            c: [
+              [345, 250],
+              [352, 320],
+            ],
+          },
+        ],
+      ),
+    },
+    // A plain turned hem: two rows just inside the edge.
+    { kind: "stitch", d: both([356, 375], [{ to: [252, 389], q: [305, 387] }]) },
+    { kind: "stitch", d: both([356, 371], [{ to: [252, 385], q: [305, 383] }]) },
+  ];
+  const over: Part[] = [];
+  if (back) {
+    // One patch pocket, on the wearer's right: the viewer's right from behind.
+    const patch = `M266 182h46v40l-23 9l-23 -9Z`;
+    under.push({ kind: "drop", d: `M268 226l21 8l21 -8`, width: 6 });
+    under.push({ kind: "fill", d: patch, tone: "base" });
+    under.push({ kind: "seam", d: patch });
+    under.push({ kind: "stitch", d: `M269 186h40v34l-20 7.5l-20 -7.5Z` });
+  } else {
+    // Side hand pockets, a fly, and the drawcord.
+    const slash: Seg[] = [
+      {
+        to: [343, 236],
+        c: [
+          [304, 204],
+          [322, 226],
+        ],
+      },
+    ];
+    under.push({
+      kind: "drop",
+      d: both(
+        [300, 177],
+        slash.map((s) => shift(s, -2, 3)),
+      ),
+      width: 8,
+    });
+    under.push({ kind: "seam", d: both([298, 175], slash) });
+    under.push({
+      kind: "stitch",
+      d: both(
+        [294, 177],
+        slash.map((s) => shift(s, -4, 2)),
+      ),
+    });
+    under.push({ kind: "stitch", d: `M246 177C247 222 246 250 240 266` });
+    for (const side1 of [-1, 1]) {
+      under.push({ kind: "fill", d: circle(CX + side1 * 9, 157, 3.2), tone: "metal" });
+      under.push({ kind: "fill", d: circle(CX + side1 * 9, 157, 1.6), tone: "inner" });
+    }
+    const cords = `M249 158C254 177 246 196 251 218M231 158C227 179 235 200 229 226`;
+    over.push({ kind: "drop", d: cords, width: 5 });
+    over.push({ kind: "band", d: cords, width: 3.4, tone: "cord" });
+    over.push({ kind: "band", d: `M251 218l.5 8M229 226l-.5 8`, width: 4, tone: "metal" });
+  }
+  const folds = [
+    // Drag lines from the crotch, the legs rolling away at the sides, a bend above the hem.
+    both(
+      [CX + 6, 306],
+      [
+        {
+          to: [296, 282],
+          c: [
+            [262, 302],
+            [282, 292],
+          ],
+        },
+      ],
+    ),
+    both([341, 204], [{ to: [352, 366], q: [351, 290] }]),
+    both(
+      [286, 344],
+      [
+        {
+          to: [338, 356],
+          c: [
+            [300, 342],
+            [324, 348],
+          ],
+        },
+      ],
+    ),
+  ];
+  const lights = [
+    both(
+      [CX + 12, 322],
+      [
+        {
+          to: [300, 314],
+          c: [
+            [266, 322],
+            [286, 319],
+          ],
+        },
+      ],
+    ),
+    both([300, 196], [{ to: [326, 300], q: [328, 240] }]),
+  ];
+
+  let window: PrintWindow;
+  let camera: Drawing["camera"] = { x: CX, y: 272, zoom: 1.4, rot: 0 };
+  let label = back ? "BACK" : "FRONT";
+  if (/corner/i.test(placement)) {
+    // A stitched logo low on the front of the leg, just above the hem, 4 by 4 inches at the
+    // legs' 9 units an inch. The wearer's left is the viewer's right.
+    const size = 36;
+    const cx = rightSide ? 2 * CX - 302 : 302;
+    window = win(cx - size / 2, 350 - size / 2, size, size);
+    // Close in, with the hem and the side of the leg still in the picture.
+    camera = { x: cx, y: 356, zoom: 4, rot: 0 };
+    label = rightSide ? "RIGHT CORNER" : "LEFT CORNER";
+  } else {
+    // The upper leg, 7 by 8 inches. From the back the wearer's left leg is on the viewer's left.
+    const left = back ? win(153, 236, 63, 72) : win(264, 236, 63, 72);
+    window = rightSide ? win(2 * CX - left.x - left.w, left.y, left.w, left.h) : left;
+  }
+  return { sil, silBands: [], behind: [], under, over, folds, lights, window, camera, label };
 }
 
 /* ------------------------------------------------------------------ tote */
@@ -1386,8 +1629,10 @@ export const GARMENT_SHAPES: readonly GarmentShape[] = [
   "longsleeve",
   "crew",
   "hoodie",
+  "ziphoodie",
   "trackjacket",
   "jogger",
+  "shorts",
   "tote",
   "hat",
   "beanie",
@@ -1399,6 +1644,7 @@ export function resolveShape(shape: string): GarmentShape {
     .toLowerCase()
     .replace(/[^a-z]/g, "");
   if ((GARMENT_SHAPES as readonly string[]).includes(name)) return name as GarmentShape;
+  if (name === "hoodienocords") return "hoodienocords";
   if (name.includes("hood")) return "hoodie";
   if (name.includes("track") || name.includes("jacket")) return "trackjacket";
   if (name.includes("long")) return "longsleeve";
@@ -1414,7 +1660,12 @@ export function resolveShape(shape: string): GarmentShape {
 export function resolveView(shape: GarmentShape, placement: string): GarmentView {
   const name = String(placement ?? "").toLowerCase();
   if (name.includes("back") || name === "label_outside") return "back";
-  const sleeved = shape !== "jogger" && shape !== "tote" && shape !== "hat" && shape !== "beanie";
+  const sleeved =
+    shape !== "jogger" &&
+    shape !== "shorts" &&
+    shape !== "tote" &&
+    shape !== "hat" &&
+    shape !== "beanie";
   // A wrist is the end of a sleeve, drawn on that sleeve.
   if (sleeved && (name.includes("sleeve") || name.includes("wrist"))) {
     return name.includes("right") ? "sleeve_right" : "sleeve_left";
@@ -1427,5 +1678,7 @@ export function drawGarment(shape: GarmentShape, view: GarmentView, placement = 
   if (shape === "beanie") return beanie(view);
   if (shape === "tote") return tote(view);
   if (shape === "jogger") return jogger(view, /right/i.test(placement));
+  if (shape === "shorts") return shorts(view, placement);
+  if (shape === "hoodienocords") return top("hoodie", view, placement, false);
   return top(shape, view, placement);
 }

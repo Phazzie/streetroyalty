@@ -144,6 +144,10 @@ export function printfulEvent(input: {
   status?: string;
   trackingNumber?: string;
   at?: string;
+  /** Printful's own words, as data.reason. */
+  reason?: string;
+  /** Approval sheet links, as data.approval_files[].approval_sheet. */
+  approvalFiles?: string[];
 }): SignedWebhook {
   const raw = JSON.stringify({
     type: input.type,
@@ -153,6 +157,15 @@ export function printfulEvent(input: {
       shipment: input.trackingNumber
         ? { id: `ship-${input.trackingNumber}`, tracking_number: input.trackingNumber }
         : undefined,
+      ...(input.reason === undefined ? {} : { reason: input.reason }),
+      ...(input.approvalFiles === undefined
+        ? {}
+        : {
+            approval_files: input.approvalFiles.map((sheet, index) => ({
+              confirm_hash: `hash-${index}`,
+              approval_sheet: sheet,
+            })),
+          }),
     },
   });
   return { raw, signature: signPrintfulBody(raw, PRINTFUL_WEBHOOK_SECRET) };

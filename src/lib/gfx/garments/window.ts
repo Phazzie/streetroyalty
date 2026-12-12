@@ -9,10 +9,15 @@ function size(value: unknown): number {
  * Reshapes the drawn print area to a blank's real one. A chest or back area keeps its
  * top edge and its centre line, so the print still rides high. A sleeve area keeps its
  * centre. It never grows more than a quarter taller than the drawn one.
+ *
+ * `inches`, when the drawing gives one, is how wide the drawn window is in real inches:
+ * a smaller real area is then drawn at its real size on the same scale. It is never drawn
+ * bigger than the window it would get without it.
  */
 export function fitWindow(
   window: PrintWindow,
   area: { widthIn: number; heightIn: number } | undefined,
+  inches?: number,
 ): PrintWindow {
   const wide = size(area?.widthIn);
   const tall = size(area?.heightIn);
@@ -24,6 +29,12 @@ export function fitWindow(
   if (h > most) {
     h = most;
     w = h * ratio;
+  }
+  const scale = inches !== undefined && inches > 0 ? window.w / inches : 0;
+  if (scale > 0) {
+    const real = Math.min(1, (wide * scale) / w, (tall * scale) / h);
+    w *= real;
+    h *= real;
   }
   return {
     x: window.x + (window.w - w) / 2,
