@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { BrandChoices } from "@/lib/brand/brand-choices";
 import { GARMENTS_MAX, blanksByPiece, pickedGarments, toggle, type KitDraft } from "./brand-draft";
-import { Group, Refusal, Swatch, SwatchGrid } from "./sheet-parts";
+import { Group, Refusal, Swatch, SwatchGrid, Toggle } from "./sheet-parts";
 
 type Props = {
   draft: KitDraft;
@@ -24,21 +24,40 @@ function useFlip({ draft, setDraft }: Props) {
   return { flip, refusal };
 }
 
-/** The colours picked, or "Every colour" when none are. */
+/**
+ * The colours picked, or "Every colour" when none are. A picked colour the choices can't
+ * show right now (only the live catalog knew it) stays as a chip by its code, to drop.
+ */
 export function PickedBlanks(props: Props) {
   const picked = pickedGarments(props.draft.garmentColors, props.choices);
+  const away = props.draft.garmentColors.filter(
+    (code) => !props.choices.garments.some((g) => g.code === code),
+  );
   const { flip } = useFlip(props);
   return (
-    <div>
-      {picked.length === 0 ? (
+    <div className="grid gap-3">
+      {picked.length === 0 && away.length === 0 ? (
         <p className="font-display text-2xl leading-none uppercase">Every colour</p>
-      ) : (
+      ) : null}
+      {picked.length > 0 ? (
         <SwatchGrid>
           {picked.map((g) => (
             <Swatch key={g.code} colour={g} kind="cloth" on onPick={() => flip(g.code)} />
           ))}
         </SwatchGrid>
-      )}
+      ) : null}
+      {away.length > 0 ? (
+        <Group label="Not in the printer's list right now">
+          <div className="flex flex-wrap gap-2">
+            {away.map((code) => (
+              <Toggle key={code} on onClick={() => flip(code)}>
+                {code.replace(/[-_]/g, " ")}
+              </Toggle>
+            ))}
+          </div>
+          <p className="text-sm text-muted">Still saved with your brand. Tap one to drop it.</p>
+        </Group>
+      ) : null}
     </div>
   );
 }

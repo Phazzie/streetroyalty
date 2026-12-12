@@ -298,6 +298,24 @@ describe("the brand sheet", () => {
     ).toBe(true);
   });
 
+  it("keeps a saved blank the fallback list lacks as a chip by its code, to drop", async () => {
+    // The printer timed out, so the choices are the house list; "neon-plaid" isn't on it.
+    open(storeWith({}, { garmentColors: ["neon-plaid", "black"] }));
+    const away = group("Not in the printer's list right now");
+    const plaid = within(away).getByRole("button", { name: "neon plaid" });
+    expect(plaid.getAttribute("aria-pressed")).toBe("true");
+    expect(within(group("Your blanks")).queryByText("Every colour")).toBeNull();
+    fireEvent.click(plaid);
+    expect(screen.queryByRole("group", { name: "Not in the printer's list right now" })).toBeNull();
+    expect((await save()).kit.garmentColors).toEqual(["black"]);
+    cleanup();
+    // With only the missing one picked, the section still shows it, not "Every colour".
+    open(storeWith({}, { garmentColors: ["neon-plaid"] }));
+    expect(within(group("Your blanks")).queryByText("Every colour")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "neon plaid" }));
+    expect(within(group("Your blanks")).getByText("Every colour")).toBeTruthy();
+  });
+
   it("counts only the blanks not picked yet behind Show all", () => {
     open(storeWith({}, { garmentColors: ["black"] }));
     expect(screen.getByRole("button", { name: "Show all 2" })).toBeTruthy();
