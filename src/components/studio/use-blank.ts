@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PieceShelf } from "@/lib/pod/piece-cards";
 import type { CatalogProduct, PrintArea } from "@/lib/pod/types";
 import { getCatalogProduct, listCatalog } from "@/lib/studio/api";
+import { allPieces } from "@/lib/studio/pieces-api";
 import {
   colorSwatches,
   keepPlacement,
@@ -9,10 +11,12 @@ import {
   type CatalogCard,
 } from "@/lib/studio/blanks";
 import { studioErrorText } from "@/lib/studio/notes";
+import { withHousePhotos } from "@/lib/studio/piece-filter";
 import type { DesignState } from "@/components/studio/use-design";
 
 /**
- * The blank under the design: the catalog, the picked blank, its colour and size.
+ * The blank under the design: the house shelf, every piece on the picker, the picked
+ * blank, its colour and size.
  * Changing blank keeps the spot when the new blank has it.
  */
 export function useBlank({
@@ -29,6 +33,9 @@ export function useBlank({
 }) {
   const { setPlacement, placement, pick, setPick } = design;
   const [catalog, setCatalog] = useState<CatalogCard[]>([]);
+  // Every piece All pieces shows, on its shelves. Empty until read, or if it can't be:
+  // the picker then offers the house shelf.
+  const [allShelves, setAllShelves] = useState<PieceShelf[]>([]);
   // The full detail of the picked blank. The pick itself lives with the design, so undo
   // can bring it back; this follows it.
   const [product, setProduct] = useState<CatalogProduct | null>(null);
@@ -86,6 +93,18 @@ export function useBlank({
       .catch((error) => note.current(studioErrorText(error)));
   }, [chooseProduct, designId, pieceId]);
 
+  useEffect(() => {
+    let live = true;
+    void allPieces()
+      .then((list) => {
+        if (live) setAllShelves(list.shelves);
+      })
+      .catch((error) => console.error("studio picker", error));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // Undo or redo can put the design back on another blank: fetch that blank's detail to match.
   useEffect(() => {
     if (!pick.productId || pick.productId === product?.id) return;
@@ -114,6 +133,8 @@ export function useBlank({
     ];
   }, [catalog, product]);
 
+  const shelves = useMemo(() => withHousePhotos(allShelves, catalog), [allShelves, catalog]);
+
   const variant = product?.variants.find((item) => item.id === variantId) ?? null;
   const colors = colorSwatches(product);
   const sizes = sizesInColor(product, variant);
@@ -123,6 +144,7 @@ export function useBlank({
 
   return {
     catalog: offered,
+    shelves,
     product,
     chooseProduct,
     variantId,
