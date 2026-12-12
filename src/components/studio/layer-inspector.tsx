@@ -3,7 +3,9 @@ import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { INKS } from "@/lib/studio/inks";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
-import type { AlignKind } from "@/lib/studio/layer-edits";
+import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
+import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
+import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 
 export type { AlignKind };
 
@@ -37,7 +39,7 @@ function Swatches({
           onClick={() => onPick(undefined)}
           className={`relative size-9 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
         >
-          <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-pink" />
+          <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
       ) : null}
       {INKS.map((item) => (
@@ -81,6 +83,7 @@ function Slider({
   step,
   unit,
   onChange,
+  disabled,
 }: {
   id: string;
   label: string;
@@ -90,6 +93,7 @@ function Slider({
   step: number;
   unit: string;
   onChange: (value: number) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1">
@@ -102,13 +106,14 @@ function Slider({
           min={unit === "%" ? min * 100 : min}
           max={unit === "%" ? max * 100 : max}
           step={unit === "%" ? 1 : step}
+          disabled={disabled}
           onChange={(event) => {
             const raw = Number(event.target.value);
             if (!Number.isFinite(raw)) return;
             const next = unit === "%" ? raw / 100 : raw;
             onChange(Math.min(max, Math.max(min, next)));
           }}
-          className="h-8 w-16 border-2 border-line bg-cream px-1 text-right text-sm text-fg"
+          className="h-8 w-16 border-2 border-line bg-sunk px-1 text-right text-sm text-fg"
         />
       </div>
       <input
@@ -118,9 +123,34 @@ function Slider({
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
+  );
+}
+
+function LookToggle({
+  label,
+  on,
+  icon,
+  onClick,
+}: {
+  label: string;
+  on: boolean;
+  icon: LookIconName;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`chip min-h-11 justify-start gap-2 px-3 ${on ? "chip-on" : ""}`}
+    >
+      <LookIcon name={icon} />
+      {label}
+    </button>
   );
 }
 
@@ -165,6 +195,7 @@ export function LayerInspector({
   full: boolean;
 }) {
   const want = area.dpi || 150;
+  const still = layer.locked === true;
   const printedIn = layer.type === "image" ? 0.52 * layer.scale * area.widthIn : 0;
   return (
     <div className="flex flex-col gap-4">
@@ -185,7 +216,7 @@ export function LayerInspector({
                     aria-checked={on}
                     aria-label={font.name}
                     onClick={() => onPatch({ font: font.name })}
-                    className={`flex min-h-12 flex-col items-start justify-center overflow-hidden border-2 px-2 py-1 text-left ${on ? "border-accent bg-cream" : "border-line bg-surface hover:border-ink"}`}
+                    className={`flex min-h-12 flex-col items-start justify-center overflow-hidden border-2 px-2 py-1 text-left ${on ? "border-accent bg-sunk" : "border-line bg-surface hover:border-ink"}`}
                   >
                     <span
                       className="block w-full truncate text-lg leading-tight"
@@ -265,7 +296,7 @@ export function LayerInspector({
           {dpi != null ? (
             <div
               role="status"
-              className={`border-2 p-3 text-sm ${dpi >= want ? "border-lime" : dpi >= want * 0.6 ? "border-amber" : "border-pink"}`}
+              className={`border-2 p-3 text-sm ${dpi >= want ? "border-fg" : dpi >= want * 0.6 ? "border-warn" : "border-accent"}`}
             >
               <p className="font-display text-xs tracking-wider uppercase">
                 {dpi >= want ? "Prints sharp" : dpi >= want * 0.6 ? "A little soft" : "Will print blurry"} · {dpi} DPI
@@ -283,7 +314,8 @@ export function LayerInspector({
           {imageTools}
         </>
       )}
-      <div className="flex flex-col gap-2">
+      {/* A locked layer stays put: placing, sizing and turning wait until it is unlocked. */}
+      <div className={`flex flex-col gap-2 ${still ? "opacity-40" : ""}`}>
         <Label>Place it</Label>
         <div className="grid grid-cols-7 gap-1" role="group" aria-label="Align">
           {ALIGN.map((item) => (
@@ -292,8 +324,9 @@ export function LayerInspector({
               type="button"
               title={item.label}
               aria-label={item.label}
+              disabled={still}
               onClick={() => onAlign(item.kind)}
-              className="flex h-11 items-center justify-center border-2 border-line bg-surface hover:border-ink"
+              className="flex h-11 items-center justify-center border-2 border-line bg-surface hover:border-ink disabled:hover:border-line"
             >
               <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
                 <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -309,6 +342,7 @@ export function LayerInspector({
           max={3}
           step={0.01}
           unit="%"
+          disabled={still}
           onChange={(scale) => onPatch({ scale })}
         />
         <Slider
@@ -319,15 +353,51 @@ export function LayerInspector({
           max={180}
           step={1}
           unit="°"
+          disabled={still}
           onChange={(rotation) => onPatch({ rotation })}
         />
         <div className="flex flex-wrap gap-1.5">
           {[-15, 0, 15, 90].map((angle) => (
-            <button key={angle} type="button" className="chip" onClick={() => onPatch({ rotation: angle })}>
+            <button key={angle} type="button" className="chip" disabled={still} onClick={() => onPatch({ rotation: angle })}>
               {angle}°
             </button>
           ))}
         </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label>Look</Label>
+        <Slider
+          id="layer-opacity"
+          label="Opacity"
+          value={layerOpacity(layer)}
+          min={MIN_OPACITY}
+          max={1}
+          step={0.01}
+          unit="%"
+          onChange={(opacity) => onPatch(opacityPatch(opacity))}
+        />
+        <div className="grid grid-cols-2 gap-1.5">
+          <LookToggle label="Mirror" icon="flipX" on={layer.flipX === true} onClick={() => onPatch(togglePatch(layer, "flipX"))} />
+          <LookToggle label="Upside down" icon="flipY" on={layer.flipY === true} onClick={() => onPatch(togglePatch(layer, "flipY"))} />
+          <LookToggle
+            label="Lock"
+            icon={layer.locked ? "locked" : "unlocked"}
+            on={layer.locked === true}
+            onClick={() => onPatch(togglePatch(layer, "locked"))}
+          />
+          <LookToggle
+            label="Hide"
+            icon={layer.hidden ? "hidden" : "shown"}
+            on={layer.hidden === true}
+            onClick={() => onPatch(togglePatch(layer, "hidden"))}
+          />
+        </div>
+        {layer.locked || layer.hidden ? (
+          <p className="text-xs text-muted">
+            {layer.locked ? "Locked: it stays put on the piece. " : ""}
+            {layer.hidden ? "Hidden: it stays in the design but does not print." : ""}
+          </p>
+        ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="chip justify-center" disabled={full} onClick={onDuplicate}>

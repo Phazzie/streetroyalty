@@ -76,6 +76,7 @@ export function Editor({
               run={chat.applyDesignOps}
               drawArt={chat.drawArt}
               cheyBlankId={chat.demoBlankId}
+              kit={studio.kit}
             />
           </div>
         ) : null}

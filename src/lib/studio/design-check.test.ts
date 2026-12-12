@@ -216,6 +216,12 @@ describe("the design check stays quiet when nothing is wrong", () => {
     expect(issues).toMatchObject([{ kind: "empty", level: "fail" }]);
   });
 
+  it("counts hidden layers as nothing: no problems from them, and all hidden is empty", () => {
+    const dark = words({ id: "dark", color: "#111111", hidden: true });
+    expect(check([words(), dark, picture({ hidden: true })]).issues).toEqual([]);
+    expect(check([dark]).issues).toMatchObject([{ kind: "empty", level: "fail" }]);
+  });
+
   it("finds no seam in a tee front, and the pocket only on a tall hoodie front", () => {
     expect(areaSeams({ shape: "tee", placement: "front", printArea: TEE })).toEqual([]);
     expect(areaSeams({ shape: "hoodie", placement: "front", printArea: { widthIn: 12, heightIn: 12 } })).toEqual([]);

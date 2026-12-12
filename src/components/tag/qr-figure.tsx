@@ -1,14 +1,15 @@
 import { useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { encodeQr, qrSvg } from "@/lib/qr";
+import { COLOR } from "@/lib/tokens";
 
 /** The crown tag for a link, drawn inline so it stays sharp on screen and on paper. */
 export function QrFigure({
   url,
   label,
   stitched = true,
-  dark = "#17101f",
-  light = "#fffaf2",
+  dark = COLOR.tagInk,
+  light = COLOR.tagPaper,
   className,
 }: {
   url: string;

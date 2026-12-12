@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { DesignLayer } from "@/lib/pod/types";
-import { useLookOver } from "./use-look-over";
+import { lookFacts, useLookOver } from "./use-look-over";
 
 /** Claude's answer is held until the test lets it go, so the piece can change while it waits. */
 let answer: (value: unknown) => void = () => {};
@@ -86,5 +86,22 @@ describe("Claude's look-over never lands on a piece that changed while it looked
     expect(view.applyListing).not.toHaveBeenCalled();
     expect(view.result.current.issues).toEqual([]);
     expect(view.result.current.note).toMatch(/piece changed while Claude looked/);
+  });
+});
+
+describe("what Claude is told", () => {
+  it("leaves hidden layers out, since they do not print", () => {
+    const facts = lookFacts({
+      piece: "Heavyweight Tee",
+      color: "Black",
+      title: "Night shift",
+      spots: [
+        { placement: "front", title: "Front", layers: [word("SHOWN"), { ...word("SECRET"), id: "w2", hidden: true }], area: AREA, seams: [] },
+      ],
+      images: [],
+      found: [],
+    });
+    expect(JSON.stringify(facts)).not.toContain("SECRET");
+    expect(facts.spots[0]?.layers.map((layer) => layer.id)).toEqual(["w1"]);
   });
 });

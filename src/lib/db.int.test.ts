@@ -35,6 +35,7 @@ describe("the database handle", () => {
       "0028_ai_budgets.sql",
       "0029_app_secrets.sql",
       "0030_delete_dec4_test_data.sql",
+      "0031_store_kit.sql",
     ]);
   });
 

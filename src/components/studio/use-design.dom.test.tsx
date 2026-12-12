@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SETTLE_MS } from "@/lib/studio/history";
-import { useDesign } from "./use-design";
+import { STARTER_LAYER, useDesign } from "./use-design";
 import { useLayerActions } from "./use-layer-actions";
 
 /**
@@ -26,6 +26,67 @@ describe("a design held without a screen", () => {
     expect(result.current.design.layers.map((layer) => layer.id)).toEqual(["tagline"]);
     expect(result.current.design.active?.id).toBe("tagline");
     expect(result.current.design.canUndo).toBe(false);
+  });
+
+  it("opens a fresh piece on YOUR NAME", () => {
+    const { result } = renderHook(useBareStudio);
+    expect(result.current.design.layers).toEqual([{ ...STARTER_LAYER, text: "YOUR NAME" }]);
+  });
+
+  it("puts the designer's name on the starter before any touch, and that is no undo step", () => {
+    const { result } = renderHook(useBareStudio);
+    let named = false;
+    act(() => {
+      named = result.current.design.nameStarter("MOTH & RUST");
+    });
+    expect(named).toBe(true);
+    expect(result.current.design.layers).toEqual([{ ...STARTER_LAYER, text: "MOTH & RUST" }]);
+    act(() => vi.advanceTimersByTime(SETTLE_MS + 10));
+    expect(result.current.design.canUndo).toBe(false);
+    // Once only: the starter no longer reads as it opened.
+    act(() => {
+      named = result.current.design.nameStarter("SOMEONE ELSE");
+    });
+    expect(named).toBe(false);
+    expect(result.current.design.layers[0]).toMatchObject({ text: "MOTH & RUST" });
+  });
+
+  it("never names the starter once the designer has touched the piece", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.design.arm());
+    act(() => result.current.design.patchAnywhere("tagline", { x: 0.2 }));
+    act(() => {
+      result.current.design.nameStarter("MOTH & RUST");
+    });
+    expect(result.current.design.layers[0]).toMatchObject({ text: "YOUR NAME", x: 0.2 });
+  });
+
+  it("never names the starter after an edit, even one made before the first touch", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.design.patchAnywhere("tagline", { text: "MINE" }));
+    act(() => {
+      result.current.design.nameStarter("MOTH & RUST");
+    });
+    expect(result.current.design.layers[0]).toMatchObject({ text: "MINE" });
+  });
+
+  it("never names the starter once the layers were replaced, by a landed look or a loaded design", () => {
+    const { result } = renderHook(useBareStudio);
+    const loaded = { ...STARTER_LAYER, id: "saved", text: "SAVED" };
+    act(() => result.current.design.setLayers([loaded]));
+    act(() => {
+      result.current.design.nameStarter("MOTH & RUST");
+    });
+    expect(result.current.design.layers).toEqual([loaded]);
+  });
+
+  it("never names the starter when another spot already has art", () => {
+    const { result } = renderHook(useBareStudio);
+    act(() => result.current.design.setSpotLayers({ back: [{ ...STARTER_LAYER, id: "b" }] }));
+    act(() => {
+      result.current.design.nameStarter("MOTH & RUST");
+    });
+    expect(result.current.design.layers[0]).toMatchObject({ text: "YOUR NAME" });
   });
 
   it("adds words as one undo step and takes them back", () => {

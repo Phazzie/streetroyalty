@@ -1,5 +1,6 @@
 import { PLATFORM } from "../brand/platform.ts";
 import { formatMoney } from "../pod/money.ts";
+import { COLOR, FONT } from "../tokens.ts";
 
 /** What an order email needs to say. */
 export type OrderMail = {
@@ -43,14 +44,14 @@ export function emailPage(lines: {
     .map((line) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5">${line}</p>`)
     .join("");
   const button = lines.button
-    ? `<p style="margin:22px 0"><a href="${escapeHtml(lines.button.href)}" style="display:inline-block;background:#e0182d;color:#f2ece4;font-weight:700;text-decoration:none;padding:12px 20px;text-transform:uppercase;letter-spacing:.08em;font-size:13px">${escapeHtml(lines.button.label)}</a></p>`
+    ? `<p style="margin:22px 0"><a href="${escapeHtml(lines.button.href)}" style="display:inline-block;background:${COLOR.accentDeco};color:${COLOR.paper};font-weight:700;text-decoration:none;padding:12px 20px;text-transform:uppercase;letter-spacing:.08em;font-size:13px">${escapeHtml(lines.button.label)}</a></p>`
     : "";
-  return `<!doctype html><html><body style="margin:0;background:#0a0a0b;color:#f2ece4;font-family:Helvetica,Arial,sans-serif">
+  return `<!doctype html><html><body style="margin:0;background:${COLOR.night};color:${COLOR.paper};font-family:${FONT.email}">
 <div style="max-width:560px;margin:0 auto;padding:32px 22px">
-<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">${escapeHtml(PLATFORM.name)}</p>
+<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:${COLOR.accentDeco}">${escapeHtml(PLATFORM.name)}</p>
 <h1 style="margin:0 0 18px;font-size:30px;line-height:1.05;font-style:italic;text-transform:uppercase">${escapeHtml(lines.heading)}</h1>
 ${body}${button}
-<p style="margin:28px 0 0;font-size:13px;color:#8d8d94">Reply to this email if something's wrong. A person reads it.</p>
+<p style="margin:28px 0 0;font-size:13px;color:${COLOR.quiet}">Reply to this email if something's wrong. A person reads it.</p>
 </div></body></html>`;
 }
 
@@ -174,7 +175,7 @@ export function shopAlertEmail(alert: ShopAlert): Rendered {
         `<strong>Buyer:</strong> ${escapeHtml(buyer)}`,
         items.map(escapeHtml).join("<br>"),
         `<strong>Total: ${escapeHtml(total)}</strong>`,
-        `<span style="color:#8d8d94">What went wrong: ${escapeHtml(alert.reason || "No note.")}</span>`,
+        `<span style="color:${COLOR.quiet}">What went wrong: ${escapeHtml(alert.reason || "No note.")}</span>`,
       ],
       button: boardUrl ? { label: "Open shop orders", href: boardUrl } : undefined,
     }),

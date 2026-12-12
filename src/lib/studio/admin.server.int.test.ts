@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
-import { runsShop } from "./admin.server.ts";
+import { ownedEmail, runsShop } from "./admin.server.ts";
 
 const OWNER = "owner@example.com";
 
@@ -46,6 +46,22 @@ describe("who runs the shop before mail is set up", () => {
   it("is still never someone whose email is not on the list", async () => {
     await person("other", { verified: false, providers: ["credential"], email: "else@example.com" });
     expect(await runsShop("other")).toBe(false);
+  });
+});
+
+describe("whose email is really theirs", () => {
+  it("is any account's own email before mail is set up, even a password account nobody confirmed", async () => {
+    await person("pw", { verified: false, providers: ["credential"], email: "pw@example.com" });
+    expect(await ownedEmail("pw")).toBe("pw@example.com");
+    expect(await ownedEmail("nobody")).toBeNull();
+  });
+
+  it("is only a confirmed or vouched-for email once mail is on", async () => {
+    mailOn();
+    await person("pw", { verified: false, providers: ["credential"], email: "pw@example.com" });
+    await person("google", { verified: false, providers: ["grok-google"], email: "g@example.com" });
+    expect(await ownedEmail("pw")).toBeNull();
+    expect(await ownedEmail("google")).toBe("g@example.com");
   });
 });
 

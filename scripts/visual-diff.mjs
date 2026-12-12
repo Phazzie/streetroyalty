@@ -18,6 +18,9 @@
  *   --pages /,/rack       only these paths (default: the list below)
  *   --max-pixels 50       differing pixels a page may have before it counts as changed
  *   --out <dir>           where pictures and the report go (default screenshots/visual-diff)
+ *   --mask <selectors>    also blank these elements on both sides, one CSS selector list
+ *
+ * Opt-in pages (not in the default run): @first-tag, the first rack piece's tag page.
  *
  * Both copies render in the same browser on the same machine, so an unchanged page differs
  * by 0 pixels; the small allowances only absorb rounding. Moving parts are frozen, and
@@ -32,6 +35,10 @@ import { chromium } from "playwright";
 
 const NOT_FOUND_PATH = "/this-page-does-not-exist";
 const FIRST_PIECE = "@first-piece";
+const FIRST_TAG = "@first-tag";
+
+/** Report labels for the pages that are looked up on each side. */
+const LABELS = { [FIRST_PIECE]: "first piece on the rack", [FIRST_TAG]: "first piece's tag" };
 
 const DEFAULT_PAGES = [
   "/",
@@ -59,11 +66,19 @@ const VIEWPORTS = [
 export const CHANNEL_TOLERANCE = 2;
 const SCROLL_STEPS = 40;
 
-const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}
-[data-visual-mask]{visibility:hidden!important}`;
+/** What is blanked on both sides: anything marked data-visual-mask, plus `--mask`. */
+export function maskSelector(mask) {
+  return mask ? `[data-visual-mask], ${mask}` : "[data-visual-mask]";
+}
+
+/** Freezes moving parts and hides the masked elements; `visibility` keeps the layout. */
+export function freezeStyle(mask) {
+  return `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}
+:is(${maskSelector(mask)}){visibility:hidden!important}`;
+}
 
 export function parseArgs(argv) {
-  const args = { maxPixels: 50, out: "screenshots/visual-diff", pages: null, base: "", head: "" };
+  const args = { maxPixels: 50, out: "screenshots/visual-diff", pages: null, base: "", head: "", mask: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
     const value = argv[i + 1];
@@ -72,12 +87,15 @@ export function parseArgs(argv) {
     else if (key === "--max-pixels") args.maxPixels = Number(value);
     else if (key === "--out") args.out = value;
     else if (key === "--pages") args.pages = (value ?? "").split(",").map((page) => page.trim()).filter(Boolean);
-    else throw new Error(`Unknown option ${key}. Options: --base, --head, --pages, --max-pixels, --out.`);
+    // One selector list, commas and quotes included: never split.
+    else if (key === "--mask") args.mask = (value ?? "").trim();
+    else throw new Error(`Unknown option ${key}. Options: --base, --head, --pages, --max-pixels, --out, --mask.`);
     if (value === undefined) throw new Error(`${key} needs a value.`);
     i += 1;
   }
   if (!args.base || !args.head) throw new Error("Give both --base and --head URLs.");
   if (args.pages && !args.pages.length) throw new Error("--pages lists no pages.");
+  if (argv.includes("--mask") && !args.mask) throw new Error("--mask lists no selectors.");
   if (!Number.isInteger(args.maxPixels) || args.maxPixels < 0)
     throw new Error("--max-pixels must be a whole number of 0 or more.");
   return args;
@@ -150,8 +168,8 @@ function withTimeout(promise, ms, what) {
   ]).finally(() => clearTimeout(timer));
 }
 
-async function settle(page) {
-  await page.addStyleTag({ content: FREEZE });
+async function settle(page, mask) {
+  await page.addStyleTag({ content: freezeStyle(mask) });
   await withTimeout(
     page.evaluate(async (steps) => {
       await document.fonts.ready;
@@ -205,13 +223,13 @@ async function openSide(browser, viewport) {
   return { context, page, errors };
 }
 
-async function shoot(side, url) {
+async function shoot(side, url, mask) {
   side.errors.page = 0;
   side.errors.console = 0;
   const response = await side.page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await side.page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
-  await settle(side.page);
-  const masks = await side.page.locator("[data-visual-mask]").count();
+  await settle(side.page, mask);
+  const masks = await side.page.locator(maskSelector(mask)).count();
   const png = await side.page.screenshot({ fullPage: true, animations: "disabled" });
   return { png, status: response?.status() ?? 0, masks, pageErrors: side.errors.page, consoleErrors: side.errors.console };
 }
@@ -222,6 +240,11 @@ async function firstPiece(side, origin) {
   const link = side.page.locator('a[href^="/rack/"]:not([href="/rack/"])').first();
   await link.waitFor({ timeout: 20_000 }).catch(() => {});
   return (await link.count()) ? link.getAttribute("href") : null;
+}
+
+/** A piece's tag page, from its rack link: /rack/<slug> becomes /tag/<slug>. */
+export function tagPath(piecePath) {
+  return piecePath.replace(/^\/rack\//, "/tag/");
 }
 
 /** Compares two PNGs on a blank page, away from either app's own scripts. */
@@ -287,7 +310,7 @@ async function main() {
       for (const path of paths) {
         // Each copy seeds its own practice pieces with their own ids, so the first piece on
         // the rack is looked up on each side and the two are compared.
-        const label = path === FIRST_PIECE ? "first piece on the rack" : path;
+        const label = LABELS[path] ?? path;
         const name = `${viewport.name}-${slug(label)}`;
         const row = {
           viewport: viewport.name,
@@ -304,21 +327,25 @@ async function main() {
         try {
           let basePath = path;
           let headPath = path;
-          if (path === FIRST_PIECE) {
+          if (path === FIRST_PIECE || path === FIRST_TAG) {
             basePath = await firstPiece(base, args.base);
             headPath = await firstPiece(head, args.head);
             if (!basePath || !headPath)
               throw new Error(`no piece on the rack (base ${basePath ?? "none"}, head ${headPath ?? "none"})`);
+            if (path === FIRST_TAG) {
+              basePath = tagPath(basePath);
+              headPath = tagPath(headPath);
+            }
           }
-          let before = await shoot(base, new URL(basePath, args.base).href);
-          let after = await shoot(head, new URL(headPath, args.head).href);
+          let before = await shoot(base, new URL(basePath, args.base).href, args.mask);
+          let after = await shoot(head, new URL(headPath, args.head).href, args.mask);
           let result = await compare(blank, before.png, after.png);
           if (result.differ > args.maxPixels && result.sizes[0] === result.sizes[1]) {
             // Text can rasterise a shade differently on a cold first load (fonts still
             // arriving), so take both shots once more. A real change survives the retake.
             row.retaken = true;
-            before = await shoot(base, new URL(basePath, args.base).href);
-            after = await shoot(head, new URL(headPath, args.head).href);
+            before = await shoot(base, new URL(basePath, args.base).href, args.mask);
+            after = await shoot(head, new URL(headPath, args.head).href, args.mask);
             result = await compare(blank, before.png, after.png);
           }
           Object.assign(row, {
@@ -355,7 +382,7 @@ async function main() {
   const report = [
     `# Picture check`,
     ``,
-    `Base ${redact(args.base)}, head ${redact(args.head)}. A page counts as changed past ${args.maxPixels} differing pixels, on a status other than expected, on a height change, or on new errors.`,
+    `Base ${redact(args.base)}, head ${redact(args.head)}.${args.mask ? ` Also masked: \`${args.mask}\`.` : ""} A page counts as changed past ${args.maxPixels} differing pixels, on a status other than expected, on a height change, or on new errors.`,
     ``,
     `${changed.length} of ${rows.length} page shots changed (${expected} expected).`,
     ``,

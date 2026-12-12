@@ -1,5 +1,6 @@
 import type { DesignLayer } from "@/lib/pod/types";
 import { ink } from "@/lib/studio/inks";
+import { clampOpacity, type LayerLook } from "@/lib/studio/layers";
 import type { ImageFacts } from "@/lib/studio/preflight";
 import { layerReach } from "@/lib/studio/preflight";
 import type { PrintArea } from "@/lib/pod/types";
@@ -74,6 +75,28 @@ export function restackLayers(layers: DesignLayer[], id: string, towardsFront: b
   const next = [...layers];
   [next[at], next[to]] = [next[to]!, next[at]!];
   return next;
+}
+
+/** Alt with the up or down arrow in the layer list: true moves towards the front. Null for any other key. */
+export function restackFromKey(key: string, alt: boolean): boolean | null {
+  if (!alt) return null;
+  if (key === "ArrowUp") return true;
+  if (key === "ArrowDown") return false;
+  return null;
+}
+
+/** Turns a flip, the lock or hide on or off. Off takes the key away, as older layers had none. */
+export function togglePatch(
+  layer: LayerLook,
+  key: "flipX" | "flipY" | "locked" | "hidden",
+): Partial<DesignLayer> {
+  return { [key]: layer[key] === true ? undefined : true };
+}
+
+/** Opacity held at a quarter or more. Full comes off the layer, so it saves as it did before. */
+export function opacityPatch(value: number): Partial<DesignLayer> {
+  const opacity = clampOpacity(value);
+  return { opacity: opacity >= 1 ? undefined : opacity };
 }
 
 /** The change that lines a layer up against the print area's edges or middle, or fits it across. */

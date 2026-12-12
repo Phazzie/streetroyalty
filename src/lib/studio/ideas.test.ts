@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { contrastRatio } from "../contrast.ts";
+import { WARN_CONTRAST } from "./preflight.ts";
 import {
   houseIdeas,
   ideaPrompt,
@@ -127,7 +129,7 @@ describe("reading Claude's cards", () => {
       },
     ],
   });
-  const cards = parseIdeas(`Here you go:\n${raw}`, [tee, hoodie]);
+  const cards = parseIdeas(`Here you go:\n${raw}`, [tee, hoodie], { id: "chey-society" });
 
   it("keeps only cards on offered pieces with something on them", () => {
     expect(cards.map((card) => card.title)).toEqual(["Night crest", "Tiger"]);
@@ -151,6 +153,13 @@ describe("reading Claude's cards", () => {
     expect(tiger.by).toBe("claude");
   });
 
+  it("drops a stamp the designer's kit doesn't offer", () => {
+    const plain = parseIdeas(raw, [tee, hoodie]);
+    expect(plain.map((card) => card.title)).toEqual(["Night crest", "Tiger"]);
+    expect(plain[0]!.ops.map((op) => op.op)).toEqual(["add_text"]);
+    expect(parseIdeas(raw, [tee, hoodie], { id: "" })[0]!.ops.map((op) => op.op)).toEqual(["add_text"]);
+  });
+
   it("gives nothing for an answer with no cards", () => {
     expect(parseIdeas("no idea", [tee])).toEqual([]);
     expect(parseIdeas('{"cards":"nope"}', [tee])).toEqual([]);
@@ -169,6 +178,31 @@ describe("free house cards", () => {
       expect(card.by).toBe("house");
       expect(card.art).toBeNull();
     }
+  });
+
+  it("puts no stamp and no Chicago on any card for a kit without stamps", () => {
+    for (let seed = 0; seed <= 5; seed += 1) {
+      for (const idea of ["", "no days off", "a tiger with flames for my brother"]) {
+        for (const card of houseIdeas([tee, hoodie, cap], idea, seed)) {
+          expect(card.ops.some((op) => op.op === "add_stamp")).toBe(false);
+          expect(`${card.title} ${card.pitch}`).not.toMatch(/chicago|\bskyline\b|\bstar\b/i);
+          expect(card.ops.length).toBeGreaterThan(0);
+          for (const op of card.ops) {
+            if (op.op !== "add_text") continue;
+            expect(contrastRatio(op.color!, card.color.hex), `${card.title} on ${card.color.name}`).toBeGreaterThanOrEqual(
+              WARN_CONTRAST,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the crest's star and the tour shirt's skyline for Chey Society's designer", () => {
+    const stamps = houseIdeas([tee, hoodie], "", 0, "", { id: "chey-society" }).flatMap((card) =>
+      card.ops.flatMap((op) => (op.op === "add_stamp" ? [op.stamp] : [])),
+    );
+    expect(stamps).toEqual(["chicago-star", "chicago-skyline"]);
   });
 
   it("puts short words of the designer's on every card", () => {

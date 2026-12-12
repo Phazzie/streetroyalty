@@ -6,6 +6,7 @@ import type { SaveState } from "@/components/studio/use-save";
 import { isUnauthorized } from "@/lib/ai/access";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { issuesVerdict, sortIssues, type DesignIssue } from "@/lib/studio/design-check";
+import { shownLayers } from "@/lib/studio/layers";
 import { lookOver as askLookOver } from "@/lib/studio/look-over-api";
 import { textFit, type ImageFacts } from "@/lib/studio/preflight";
 import type { LookFacts } from "@/lib/studio/look-over";
@@ -42,7 +43,8 @@ export function lookFacts(input: {
       title: spot.title,
       widthIn: spot.area.widthIn,
       heightIn: spot.area.heightIn,
-      layers: spot.layers.map((layer) => {
+      // Hidden layers do not print, so Claude never hears of them.
+      layers: shownLayers(spot).map((layer) => {
         if (layer.type === "text") {
           const fit = textFit(layer, spot.area);
           return {
@@ -104,13 +106,13 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   latest.current = { key, listing: listingNow };
 
   async function run() {
-    if (busy.current || !product || spots.every((spot) => spot.layers.length === 0)) return;
+    if (busy.current || !product || spots.every((spot) => shownLayers(spot).length === 0)) return;
     busy.current = true;
     setLooking(true);
     setNote("");
     const asked = { key, listing: listingNow };
     try {
-      const printing = spots.filter((spot) => spot.layers.length > 0).slice(0, MAX_LOOK_SPOTS);
+      const printing = spots.filter((spot) => shownLayers(spot).length > 0).slice(0, MAX_LOOK_SPOTS);
       const pictures = [];
       for (const spot of printing) {
         pictures.push(
