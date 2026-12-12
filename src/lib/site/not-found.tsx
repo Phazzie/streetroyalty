@@ -11,7 +11,7 @@ export function NotFoundPage() {
     <SiteShell>
       <section className="mx-auto grid w-full max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 md:grid-cols-[1.2fr_1fr] md:py-28">
         <div>
-          <p className="eyebrow text-accent">404</p>
+          <p className="eyebrow text-sm text-accent">404</p>
           <h1 className="display mt-3 text-7xl sm:text-8xl lg:text-9xl">Nothing here.</h1>
           <p className="mt-6 max-w-md text-lg text-muted">
             That link doesn't go anywhere. The rack is a good place to start.

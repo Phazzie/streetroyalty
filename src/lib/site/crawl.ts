@@ -59,6 +59,8 @@ export function robotsTxt(origin: string): string {
   return [
     "User-agent: *",
     "Allow: /",
+    // Piece pictures (7.12b) live under /api/ but are public; the longer rule wins.
+    "Allow: /api/pieces/",
     ...KEPT_OUT.map((path) => `Disallow: ${path}`),
     "",
     `Sitemap: ${origin}/sitemap.xml`,
@@ -96,14 +98,14 @@ function entry(loc: string, lastmod?: Date): string {
   return `<url><loc>${escapeXml(loc)}</loc>${when}</url>`;
 }
 
-/** The site's pages, then its makers, then pieces newest first, cut at SITEMAP_LIMIT. */
+/** The site's pages, then pieces newest first, then makers, cut at SITEMAP_LIMIT. */
 export function sitemapXml(origin: string, data: SitemapData): string {
   const urls = [
     ...SITEMAP_PAGES.map((path) => entry(`${origin}${path}`)),
-    ...data.makers.map((handle) => entry(`${origin}/m/${segment(handle)}`)),
     ...data.pieces.map((piece) =>
       entry(`${origin}/rack/${segment(piece.slug)}`, piece.updatedAt),
     ),
+    ...data.makers.map((handle) => entry(`${origin}/m/${segment(handle)}`)),
   ].slice(0, SITEMAP_LIMIT);
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

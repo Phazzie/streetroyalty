@@ -24,7 +24,9 @@ describe("the missing-page view", () => {
   it("says nothing is here, inside the site's shell, with two ways back", () => {
     render(<NotFoundPage />);
     const shell = screen.getByTestId("site-shell");
-    expect(shell.textContent).toContain("404");
+    // The kicker is read, not decoration: 14px, above the eyebrow's 11.5px.
+    expect(screen.getByText("404").className).toContain("text-sm");
+    expect(shell.textContent).toContain("Nothing here.");
     expect(screen.getByRole("heading", { level: 1, name: "Nothing here." })).toBeTruthy();
     expect(
       screen.getByText("That link doesn't go anywhere. The rack is a good place to start."),
