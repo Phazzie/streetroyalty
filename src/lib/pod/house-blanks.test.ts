@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
-import { ALL_LAUNCH_PIECES } from "../label/launch.ts";
+import { ALL_LAUNCH_PIECES, printName } from "../label/launch.ts";
 import {
   HOUSE_BLANKS,
+  houseAreas,
   houseBlank,
   houseVariantIds,
   placementExtraCents,
@@ -118,6 +119,20 @@ describe("the house pieces", () => {
     for (const blank of HOUSE_BLANKS) {
       const sizes = Object.fromEntries(blank.placements.map((item) => [item.placement, [item.widthIn, item.heightIn]]));
       assert.deepEqual(sizes, catalog[blank.printfulId], blank.id);
+    }
+  });
+
+  it("keeps the label's stored print files at the size of their spot's print area", () => {
+    // The launch pieces' files are rendered ahead (scripts/label/render-launch.mjs); a
+    // print size change here needs them rendered again, or Printful gets the old shape.
+    for (const piece of ALL_LAUNCH_PIECES) {
+      const blank = houseBlank(piece.blank)!;
+      for (const spot of piece.spots) {
+        const area = houseAreas(blank).find((item) => item.placement === spot.placement)!;
+        const png = readFileSync(new URL(`../label/prints/${printName(piece, spot.placement)}`, import.meta.url));
+        const size = [png.readUInt32BE(16), png.readUInt32BE(20)];
+        assert.deepEqual(size, [area.widthIn * area.dpi, area.heightIn * area.dpi], printName(piece, spot.placement));
+      }
     }
   });
 
