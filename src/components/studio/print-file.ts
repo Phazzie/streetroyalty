@@ -98,8 +98,11 @@ function draw(
   images: (HTMLImageElement | null)[],
   floor = 240,
 ): string {
-  const width = Math.max(floor, targetWidth);
-  const height = Math.max(floor, targetHeight);
+  // Small areas grow to the floor on their short edge, both edges together, so the file
+  // keeps the area's shape (a 2.5 x 0.94 inch label stays a strip).
+  const grow = Math.max(1, floor / Math.max(1, Math.min(targetWidth, targetHeight)));
+  const width = Math.round(targetWidth * grow);
+  const height = Math.round(targetHeight * grow);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

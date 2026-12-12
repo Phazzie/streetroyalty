@@ -38,8 +38,9 @@ const DAY = 24 * 60 * 60 * 1000;
 /**
  * Bumped whenever the rules for reading a piece's details change, so every piece is read
  * again on the next runs instead of waiting a week. 2: stock and print-size checks.
+ * 3: label print areas.
  */
-const DETAIL_VERSION = 2;
+const DETAIL_VERSION = 3;
 const LIST_EVERY = 20 * 60 * 60 * 1000;
 const DETAIL_EVERY = 7 * DAY;
 const MIN_GAP = 30 * 60 * 1000;

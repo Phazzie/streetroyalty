@@ -8,7 +8,7 @@
 import { getSql } from "../db.ts";
 import { houseBlank, houseBlankByPrintfulId, printfulVariantFor } from "../pod/house-blanks.ts";
 import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "../pod/printful.ts";
-import type { PrintArea } from "../pod/types.ts";
+import type { CatalogProduct, PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
 import { syncedPieces } from "../pod/index.ts";
@@ -94,24 +94,27 @@ export async function makePhotoMockup(
     ? input.variantId
     : printfulVariantFor(input.variantId);
   if (!variantId) throw new Error("Pick a colour and size first.");
+  const provider = providerFor(deps);
+  // Printful's own product: its print areas, and the neck labels it really offers.
+  let product: CatalogProduct | null = null;
+  try {
+    product = await provider.getProduct(String(blank.printfulId));
+  } catch {
+    product = null;
+  }
+  // A label is asked for only once Printful's product has offered it (printful.ts checks).
+  const offered = new Set((product?.placements ?? []).map((spot) => spot.placement));
   const spots = await readSpots(
     userId,
     input.spots,
-    blank.placements.map((spot) => spot.placement),
+    blank.placements.map((spot) => spot.placement).filter((key) => !/^label_/.test(key) || offered.has(key)),
   );
   const urls = spots.map((spot) => ({ ...spot, url: fileUrl(spot.fileId) }));
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
   }
-  const provider = providerFor(deps);
   // Printful's own print areas, so the art lands where the print file puts it.
-  let areas: PrintArea[] = [];
-  try {
-    const product = await provider.getProduct(String(blank.printfulId));
-    areas = product.variants.find((item) => item.id === variantId)?.printAreas ?? [];
-  } catch {
-    areas = [];
-  }
+  const areas: PrintArea[] = product?.variants.find((item) => item.id === variantId)?.printAreas ?? [];
   const set = await provider.createPhotoSet({
     productId: String(blank.printfulId),
     variantId,

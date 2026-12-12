@@ -134,10 +134,10 @@ export function spotTitle(placement: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : "Print";
 }
 
-/** Labels are printed inside the collar, not designed, so they are never a spot. */
 /**
- * Placements Printful lists that are not a spot a designer prints on: neck and sleeve
- * labels, and "mockup", the placement Printful uses only to draw mockups.
+ * Placements Printful lists that this catalog never makes a spot: neck and sleeve labels,
+ * and "mockup", the placement Printful uses only to draw mockups. The house tops offer the
+ * neck labels by hand (house-blanks.ts), so readVariants still keeps their print areas.
  */
 function isLabel(placement: string): boolean {
   return /label/.test(placement) || placement === "mockup";
@@ -329,6 +329,9 @@ export type CatalogPieceVariant = {
 /** A printable piece with everything the studio needs to design on it and order it. */
 export type CatalogPiece = { summary: CatalogSummary; variants: CatalogPieceVariant[] };
 
+/** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
+const LABEL_AREAS = new Set(["label_inside", "label_outside"]);
+
 export function readVariants(input: unknown, prices: CatalogPrices, spots: readonly CatalogSpot[]): CatalogPieceVariant[] {
   const wanted = new Set(spots.map((spot) => spot.placement));
   return list(input).flatMap((entry) => {
@@ -344,6 +347,19 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
       if (!wanted.has(placement) || !(widthIn > 0) || !(heightIn > 0)) return [];
       return [{ placement, widthIn, heightIn }];
     });
+    // The labels go after the spots, whatever order Printful sends, so the first area stays
+    // the same. Printful lists the inside label five times; its own label strip is the smallest.
+    const labels: CatalogPieceVariant["areas"] = [];
+    for (const area of list(item.placement_dimensions)) {
+      const dims = record(area);
+      const placement = str(dims?.placement);
+      const widthIn = Number(dims?.width);
+      const heightIn = Number(dims?.height);
+      if (wanted.has(placement) || !LABEL_AREAS.has(placement) || !(widthIn > 0) || !(heightIn > 0)) continue;
+      const at = labels.findIndex((label) => label.placement === placement);
+      if (at < 0) labels.push({ placement, widthIn, heightIn });
+      else if (heightIn < labels[at]!.heightIn) labels[at] = { placement, widthIn, heightIn };
+    }
     const image = str(item.image);
     return [
       {
@@ -354,7 +370,7 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
         hex: str(item.color_code),
         ...(image ? { imageUrl: image } : {}),
         cents,
-        areas,
+        areas: [...areas, ...labels],
       },
     ];
   });
