@@ -3,8 +3,9 @@
  * keyline so the lashes read on black) and the night skyline the page stands on.
  */
 
-export function CheyMark({ className, title = "Chey Society" }: { className?: string; title?: string }) {
-  return <img src="/chey/chy-eye.svg" alt={title} width={492} height={330} className={className} />;
+/** Her eye. The picture and its name come from her kit. */
+export function CheyMark({ src, title, className }: { src: string; title: string; className?: string }) {
+  return <img src={src} alt={title} width={492} height={330} className={className} />;
 }
 
 type Tower = { x: number; w: number; h: number; cap?: "spire" | "twin" | "step" | "point" };
