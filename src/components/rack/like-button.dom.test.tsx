@@ -79,7 +79,7 @@ describe("the like button", () => {
     const button = screen.getByRole("button", { name: "Cosign 3: 3 cosigns, yours included. Press to take yours back." });
     expect(button.getAttribute("aria-pressed")).toBe("true");
     // The small button keeps one word, so it never grows over the card's badge.
-    expect(button.textContent).toBe("Cosign3");
+    expect(button.textContent).toBe("Cosign 3");
     expect(button.getAttribute("data-fresh")).toBe("true");
     expect(mocks.toggleCrown).toHaveBeenCalledWith({ data: { designId: "d1", want: true } });
     await act(async () => settle({ crowned: true, crowns: 3 }));
@@ -114,9 +114,8 @@ describe("the like button", () => {
         );
         const button = screen.getByRole("button");
         const shown = (button.textContent ?? "").replace(/\s+/g, " ").trim();
-        expect(shown).toMatch(/^Cosign(ed)? ?3$/);
-        const words = shown.replace(/(\D)(\d)/, "$1 $2");
-        expect(button.getAttribute("aria-label")?.startsWith(words)).toBe(true);
+        expect(shown).toMatch(/^Cosign(ed)? 3$/);
+        expect(button.getAttribute("aria-label")?.startsWith(shown)).toBe(true);
         unmount();
       }
     }
