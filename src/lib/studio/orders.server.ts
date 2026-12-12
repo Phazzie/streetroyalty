@@ -51,6 +51,7 @@ import {
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
 import { recordSaleSplits } from "../stores/stores.server.ts";
+import { PublicError } from "../errors.ts";
 
 /**
  * Printful statuses an order never leaves. Printful's notices can arrive out of order, so
@@ -95,7 +96,7 @@ async function closeCheckout(
     state = await expireCheckoutSession(order.sessionId, { secretKey });
   } catch (error) {
     console.error("stripe checkout close failed", error instanceof Error ? error.message : error);
-    throw new Error(TRY_AGAIN_MESSAGE);
+    throw new PublicError(TRY_AGAIN_MESSAGE);
   }
   if (state !== "expired") return state;
   const sql = await getSql();
@@ -168,7 +169,7 @@ async function assertFenceHeld(userId: string, fence: number): Promise<void> {
     where user_id = ${userId} and gen = ${fence}
     returning gen
   `;
-  if (held.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
+  if (held.length === 0) throw new PublicError(TRY_AGAIN_MESSAGE);
 }
 
 export async function startCheckout(
@@ -206,7 +207,7 @@ export async function startCheckout(
     })),
   });
   const rate = rates.find((item) => item.id === input.shippingMethod);
-  if (!rate) throw new Error("Pick a shipping method from the quote.");
+  if (!rate) throw new PublicError("Pick a shipping method from the quote.");
   const subtotalCents = sumCents(lines);
   const totalCents = subtotalCents + rate.rateCents;
   const idempotencyKey = checkoutAttemptKey(userId, lines, rate.id, recipient);
@@ -214,7 +215,7 @@ export async function startCheckout(
   const claim = await claimCheckout(userId, idempotencyKey, orderId, close);
   if (!claim.owner) {
     const replay = claim.replay ?? (await waitForReplay(userId, idempotencyKey));
-    if (!replay) throw new Error("Checkout did not start.");
+    if (!replay) throw new PublicError(TRY_AGAIN_MESSAGE);
     return replay.mode === "stripe"
       ? {
           mode: "stripe" as const,
@@ -350,7 +351,7 @@ export async function startCheckout(
         and exists (select 1 from checkout_fences where user_id = ${userId} and gen = ${fence})
       returning id
     `;
-    if (published.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
+    if (published.length === 0) throw new PublicError(TRY_AGAIN_MESSAGE);
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
     await releaseCheckout(userId, idempotencyKey, orderId).catch(() => undefined);
@@ -701,12 +702,12 @@ export function dbStore(sql: Sql): OrderStore {
 
 export async function completeSandboxPayment(userId: string, orderId: string) {
   const config = readStudioConfig();
-  if (config.paymentsMode !== "sandbox") throw new Error("Sandbox payment is off.");
+  if (config.paymentsMode !== "sandbox") throw new PublicError("Sandbox payment is off.");
   const sql = await getSql();
   const rows = await sql<{
     id: string;
   }>`select id from orders where id = ${orderId} and user_id = ${userId}`;
-  if (!rows[0]) throw new Error("Order not found.");
+  if (!rows[0]) throw new PublicError("Order not found.", 404);
   const result = await fulfillPaidOrder(dbStore(sql), getPodProvider(), {
     orderId,
     paid: true,
@@ -715,7 +716,10 @@ export async function completeSandboxPayment(userId: string, orderId: string) {
   });
   // A second click while the first is still going in is not a failure. The first one finishes the job.
   if (!result.ok && result.reason === IN_PROGRESS) return { orderId, status: "submitted" };
-  if (!result.ok) throw new Error(`Payment could not submit the print order (${result.reason}).`);
+  if (!result.ok) {
+    console.error("[sandbox-pay] the print order did not start", { orderId, reason: result.reason });
+    throw new PublicError("Your payment went through, but the print order didn't start. Try again from your orders page.");
+  }
   await dbStore(sql).clearPurchasedLines(orderId);
   return { orderId, status: "submitted" };
 }
@@ -725,12 +729,12 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
   if (config.paymentsMode === "sandbox") throw new Error("Stripe is not configured.");
   const secret = readStripeSecret(config.paymentsMode);
   const session = await retrieveCheckoutSession(sessionId, { secretKey: secret });
-  if (!session.orderId) throw new Error("That payment is not tied to an order.");
+  if (!session.orderId) throw new PublicError("That payment is not tied to an order.");
   const sql = await getSql();
   const rows = await sql<{
     id: string;
   }>`select id from orders where id = ${session.orderId} and user_id = ${userId}`;
-  if (!rows[0]) throw new Error("Order not found.");
+  if (!rows[0]) throw new PublicError("Order not found.", 404);
   await recordPaidTax(dbStore(sql), session.orderId, session);
   if (session.paymentIntentId) await dbStore(sql).recordPaymentIntent(session.orderId, session.paymentIntentId);
   const result = await settleCardPayment(dbStore(sql), getPodProvider(), {

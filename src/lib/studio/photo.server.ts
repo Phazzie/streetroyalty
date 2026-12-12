@@ -13,6 +13,7 @@ import type { CatalogProduct, PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
 import { syncedPieces } from "../pod/index.ts";
+import { PublicError } from "../errors.ts";
 
 export type PhotoResult = {
   taskId: string;
@@ -30,7 +31,7 @@ export function photoMockupsReady(env: NodeJS.ProcessEnv = process.env): boolean
 function providerFor(deps: Deps): PrintfulProvider {
   if (deps.provider) return deps.provider;
   const apiKey = process.env.PRINTFUL_API_KEY?.trim();
-  if (!apiKey) throw new Error("Real photos switch on once the shop's Printful key is set.");
+  if (!apiKey) throw new PublicError("Real photos switch on once the shop's Printful key is set.");
   return createPrintfulProvider({
     apiKey,
     storeId: process.env.PRINTFUL_STORE_ID?.trim() || undefined,
@@ -47,15 +48,15 @@ async function readSpots(
   input: unknown,
   allowed: readonly string[],
 ): Promise<{ placement: string; fileId: string }[]> {
-  if (!Array.isArray(input) || input.length === 0) throw new Error("Put art on a spot first.");
+  if (!Array.isArray(input) || input.length === 0) throw new PublicError("Put art on a spot first.");
   const seen = new Set<string>();
   const spots: { placement: string; fileId: string }[] = [];
   for (const entry of input.slice(0, 8)) {
     const record = (entry ?? {}) as Record<string, unknown>;
     const placement = String(record.placement ?? "");
     const fileId = String(record.printFileId ?? "");
-    if (!allowed.includes(placement)) throw new Error("That spot is not on this piece.");
-    if (!fileId) throw new Error("A spot is missing its print file.");
+    if (!allowed.includes(placement)) throw new PublicError("That spot is not on this piece.");
+    if (!fileId) throw new PublicError("A spot is missing its print file.");
     if (seen.has(placement)) continue;
     seen.add(placement);
     spots.push({ placement, fileId });
@@ -65,7 +66,7 @@ async function readSpots(
     const owned = await sql<{ id: string }>`
       select id from print_files where id = ${spot.fileId} and user_id = ${userId} limit 1
     `;
-    if (!owned[0]) throw new Error("That print file is not yours.");
+    if (!owned[0]) throw new PublicError("That print file is not yours.");
   }
   return spots;
 }
@@ -87,14 +88,14 @@ export async function makePhotoMockup(
   deps: Deps = {},
 ): Promise<PhotoResult> {
   if (!deps.provider && !photoMockupsReady()) {
-    throw new Error("Real photos switch on once the shop's Printful key and public address are set.");
+    throw new PublicError("Real photos switch on once the shop's Printful key and public address are set.");
   }
   const blank = await photoTarget(input.productId);
-  if (!blank) throw new Error("Real photos are for pieces the shop can print.");
+  if (!blank) throw new PublicError("Real photos are for pieces the shop can print.");
   const variantId = /^\d+$/.test(input.variantId)
     ? input.variantId
     : printfulVariantFor(input.variantId);
-  if (!variantId) throw new Error("Pick a colour and size first.");
+  if (!variantId) throw new PublicError("Pick a colour and size first.");
   const provider = providerFor(deps);
   // Printful's own product: its print areas, and the neck labels it really offers.
   let product: CatalogProduct | null = null;
@@ -114,7 +115,7 @@ export async function makePhotoMockup(
   );
   // One task, one technique: a stitched spot is embroidered, the rest printed the blank's way.
   const techniques = new Set(spots.map((spot) => (isStitched(spot) ? STITCHED : blank.technique)));
-  if (techniques.size > 1) throw new Error("Printful makes a piece stitched or printed, not both. Clear one.");
+  if (techniques.size > 1) throw new PublicError("Printful makes a piece stitched or printed, not both. Clear one.");
   const urls = spots.map((spot) => ({ ...spot, url: fileUrl(spot.fileId) }));
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
@@ -131,6 +132,7 @@ export async function makePhotoMockup(
       area: areas.find((area) => area.placement === spot.placement),
     })),
   });
+  // Printful's own reason stays in the log; the designer reads a plain sentence.
   if (set.status === "failed") throw new Error(set.error || "Printful could not make the photos.");
   return { taskId: set.taskId, status: set.status, photos: set.photos };
 }
@@ -138,7 +140,7 @@ export async function makePhotoMockup(
 /** Asks Printful again about a task that was still rendering. */
 export async function checkPhotoMockup(taskId: string, deps: Deps = {}): Promise<PhotoResult> {
   const id = String(taskId ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("That photo job is not one of ours.");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new PublicError("That photo job is not one of ours.");
   const set = await providerFor(deps).getPhotoSet(id);
   if (set.status === "failed") throw new Error(set.error || "Printful could not make the photos.");
   return { taskId: set.taskId, status: set.status, photos: set.photos };

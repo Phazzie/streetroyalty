@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { addToCart, listCart } from "./cart.server.ts";
 import { generateMockup, publishDesign } from "./designs.server.ts";
+import { FALLBACK, withPublicErrors } from "../errors.ts";
 import {
   collectsTax,
   connectWebhooks,
@@ -201,6 +202,34 @@ describe("live checkout", () => {
     await expect(startCheckout("ada", STANDARD)).rejects.toThrow(/APP_PUBLIC_URL/);
     expect(printful.orders.size).toBe(0);
     expect(seenTo("api.stripe.com")).toEqual([]);
+  });
+});
+
+describe("what the shopper reads when checkout fails", () => {
+  const begin = () => withPublicErrors("checkout", FALLBACK.checkout, () => startCheckout("ada", STANDARD));
+
+  it("says checkout didn't start when Stripe answers an HTML error page, and undoes the draft and order", async () => {
+    await cartWithTee();
+    server.use(http.post(STRIPE, () => new HttpResponse("<html>502 Bad Gateway</html>", { status: 502 })));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(begin()).rejects.toMatchObject({ name: "PublicError", message: FALLBACK.checkout });
+
+    const [draft] = [...printful.orders.values()];
+    expect(draft?.status).toBe("canceled");
+    const sql = await getSql();
+    expect(await sql`select status from orders`).toEqual([{ status: "canceled" }]);
+  });
+
+  it("never names a setting to the shopper when the public address is missing", async () => {
+    await cartWithTee();
+    process.env.APP_PUBLIC_URL = "http://192.168.1.20:8080";
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const thrown = await begin().catch((error: unknown) => error);
+
+    expect(thrown).toMatchObject({ message: FALLBACK.checkout });
+    expect(String((thrown as Error).message)).not.toMatch(/APP_PUBLIC_URL/);
   });
 });
 

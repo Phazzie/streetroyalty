@@ -16,6 +16,7 @@ import {
 } from "./garment-bridge.ts";
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { pricePiece } from "../stores/price.server.ts";
+import { PublicError } from "../errors.ts";
 
 export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick another one from All pieces.";
 
@@ -32,17 +33,17 @@ async function assertOrderable(productId: string): Promise<void> {
   const templateId = resolveTemplateId(productId);
   if (templateId) {
     if (!isPlacementBound(printerNow(), templateId)) {
-      throw new Error("This blank is not bound to the printer yet.");
+      throw new PublicError("This blank is not bound to the printer yet.");
     }
     return;
   }
   // Beyond the house blanks, only a piece the catalog sync found printable: DTG spots,
   // priced variants, still listed by Printful. Embroidery and all-over pieces never are.
   const { catalogPiece } = await import("../pod/catalog.server.ts");
-  if (!(await catalogPiece(productId))) throw new Error(PIECE_NOT_PRINTABLE);
+  if (!(await catalogPiece(productId))) throw new PublicError(PIECE_NOT_PRINTABLE);
   const product = await getPodProvider().getProduct(productId);
   const techniques = product.techniques.map((item) => item.key);
-  if (!isPrintfulPlacementProduct(productId, techniques)) throw new Error(PIECE_NOT_PRINTABLE);
+  if (!isPrintfulPlacementProduct(productId, techniques)) throw new PublicError(PIECE_NOT_PRINTABLE);
 }
 
 export async function addToCart(userId: string, designId: string, variantId: string): Promise<void> {
@@ -50,13 +51,13 @@ export async function addToCart(userId: string, designId: string, variantId: str
   const rows = await sql<DesignRow>`select * from designs where id = ${designId}`;
   const design = rows[0];
   if (!design || !canBuyDesign({ ownerId: design.user_id, status: design.status }, userId)) {
-    throw new Error("That piece is not for sale.");
+    throw new PublicError("That piece is not for sale.");
   }
   const templateId = design.template_id ?? design.product_id;
   await assertOrderable(templateId);
   const printer = printerNow();
   const catalogId = catalogIdFor(printer, templateId, design.provider_catalog_id);
-  if (!catalogId) throw new Error("This blank is not bound to the printer yet.");
+  if (!catalogId) throw new PublicError("This blank is not bound to the printer yet.");
   const product = await getPodProvider().getProduct(catalogId);
   const variant = findVariant(product, printer, variantId);
   const saved = findVariant(product, printer, design.variant_id);
@@ -64,9 +65,9 @@ export async function addToCart(userId: string, designId: string, variantId: str
     !variant ||
     (saved?.colorCode && variant.colorCode && saved.colorCode !== variant.colorCode)
   ) {
-    throw new Error("Pick a size in this color.");
+    throw new PublicError("Pick a size in this color.");
   }
-  if (!variant.inStock) throw new Error("That size is out of stock right now. Pick another.");
+  if (!variant.inStock) throw new PublicError("That size is out of stock right now. Pick another.");
   const id = crypto.randomUUID();
   await sql`
     insert into cart_items (
@@ -139,7 +140,7 @@ export async function cartRows(userId: string): Promise<CartJoin[]> {
   for (const row of rows) {
     // A maker can take a piece down after someone bagged it. The bag still shows it, so it can be removed.
     if (!canBuyDesign({ ownerId: row.user_id, status: row.status }, userId)) {
-      throw new Error(`"${row.title}" is no longer for sale. Remove it from your bag to check out.`);
+      throw new PublicError(`"${row.title}" is no longer for sale. Remove it from your bag to check out.`);
     }
     await assertOrderable(rowTemplate(row));
   }
@@ -206,19 +207,19 @@ function offShape(pixels: { width: number; height: number } | undefined, area: {
 
 export async function priceCart(userId: string) {
   const rows = await cartRows(userId);
-  if (rows.length === 0) throw new Error("The cart is empty.");
+  if (rows.length === 0) throw new PublicError("The cart is empty.");
   const provider = getPodProvider();
   const printer = printerNow();
   const products = new Map<string, CatalogProduct>();
   const lines = [];
   for (const row of rows) {
-    if (!row.print_file_id) throw new Error(`${row.title} is missing a print file.`);
+    if (!row.print_file_id) throw new PublicError(`${row.title} is missing a print file.`);
     // Live orders of a stitched piece wait for the stitch file fee step, so the shop is never
     // billed a fee nobody pays back. Refused before Printful is asked anything.
-    if (readPodMode(process.env) === "live" && designSpots(row).some(isStitched)) throw new Error("Stitched pieces aren't on sale yet.");
+    if (readPodMode(process.env) === "live" && designSpots(row).some(isStitched)) throw new PublicError("Stitched pieces aren't on sale yet.");
     const templateId = rowTemplate(row);
     const catalogId = catalogIdFor(printer, templateId, row.provider_catalog_id ?? row.product_id);
-    if (!catalogId) throw new Error(`${row.title} is not bound to this printer yet.`);
+    if (!catalogId) throw new PublicError(`${row.title} is not bound to this printer yet.`);
     let product = products.get(catalogId);
     if (!product) {
       product = await provider.getProduct(catalogId);
@@ -226,14 +227,14 @@ export async function priceCart(userId: string) {
     }
     const variant = findVariant(product, printer, row.cart_variant_id);
     if (!variant || variant.retailCents == null)
-      throw new Error(`${row.title} is not available in that size.`);
-    if (!variant.inStock) throw new Error(`${row.title} is out of stock in that size.`);
+      throw new PublicError(`${row.title} is not available in that size.`);
+    if (!variant.inStock) throw new PublicError(`${row.title} is out of stock in that size.`);
     const area =
       variant.printAreas.find((item) => item.placement === row.placement) ?? variant.printAreas[0];
     // A piece prints every spot that has art, each from its own file.
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
-      throw new Error(`${row.title} is missing a print file. Open it in the studio and save it again.`);
+      throw new PublicError(`${row.title} is missing a print file. Open it in the studio and save it again.`);
     // A stitched spot, the main one included, is made only where Printful stitches it today,
     // at today's stitched price.
     const stitched = spots.filter(isStitched);
@@ -246,7 +247,7 @@ export async function priceCart(userId: string) {
     // The order line takes the row's technique, so it must match its spots.
     const techniqueOff = (stitched.length > 0) !== (row.technique === STITCHED);
     if (unmade || techniqueOff || (stitched.length > 0 && stitched.length < spots.length))
-      throw new Error(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
+      throw new PublicError(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
     // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
     // size prints today. Refuse it here, before pricing, rather than at Printful. The main
     // spot keeps its old fallback unless it is a label.
@@ -254,7 +255,7 @@ export async function priceCart(userId: string) {
       if (spot.placement === row.placement && !spot.placement.startsWith("label_")) continue;
       if (variant.printAreas.some((item) => item.placement === spot.placement)) continue;
       const name = product.placements.find((item) => item.placement === spot.placement)?.title ?? spot.placement;
-      throw new Error(
+      throw new PublicError(
         `${row.title} can't be printed on the ${name} in that size any more. Pick another size, or ask the maker to update the piece.`,
       );
     }
@@ -275,7 +276,7 @@ export async function priceCart(userId: string) {
       spots.length > 1 || spotFiles.some((file) => offShape(file.pixels, file.area)) ? spotFiles : undefined;
     // The designer's price, every printed spot, and never below the floor.
     const price = pricePiece(row, product, variant);
-    if (!price) throw new Error(`${row.title} is not available in that size.`);
+    if (!price) throw new PublicError(`${row.title} is not available in that size.`);
     lines.push({
       designId: row.id,
       title: row.title,

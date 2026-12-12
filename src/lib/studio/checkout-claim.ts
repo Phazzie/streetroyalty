@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { PublicError } from "../errors.ts";
 
 const HOLD_MS = 30 * 60 * 1000;
 
@@ -27,8 +28,8 @@ export function assertClosed(
   state: "expired" | "complete" | "open",
   paidMessage = ALREADY_PAID_MESSAGE,
 ): void {
-  if (state === "complete") throw new Error(paidMessage);
-  if (state === "open") throw new Error(TRY_AGAIN_MESSAGE);
+  if (state === "complete") throw new PublicError(paidMessage);
+  if (state === "open") throw new PublicError(TRY_AGAIN_MESSAGE);
 }
 
 export type CheckoutReplay =
@@ -95,7 +96,7 @@ export async function claimCheckout(
   // refunded or sorted it out, or it shipped, the same bag again is a new order.
   const paid = held && (held.paid || held.status === "paid" || held.status === "submitted");
   if (held && !open && paid && !held.handled && !SETTLED.includes(held.status)) {
-    throw new Error(ALREADY_PAID_MESSAGE);
+    throw new PublicError(ALREADY_PAID_MESSAGE);
   }
   // Printful can cancel or fail an unpaid draft without anyone closing its Stripe page.
   if (held && !open && held.page_live && held.payment_session_id && close) {
