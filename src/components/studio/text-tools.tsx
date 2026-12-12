@@ -125,7 +125,7 @@ export function BendTools({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
           <button
             key={preset.name}
             type="button"
-            className="chip"
+            className="chip disabled:opacity-40"
             title={preset.note}
             disabled={lines && preset.fx.arc !== 0}
             // On several lines a flat preset leaves the stored bend for when it is one line again.
@@ -135,17 +135,19 @@ export function BendTools({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
           </button>
         ))}
       </div>
-      <Slider
-        id="layer-arc"
-        label="Arc"
-        value={layer.arc ?? 0}
-        min={-120}
-        max={120}
-        step={1}
-        unit="°"
-        disabled={lines}
-        onChange={(arc) => onPatch({ arc })}
-      />
+      <div className={lines ? "opacity-40" : undefined}>
+        <Slider
+          id="layer-arc"
+          label="Arc"
+          value={layer.arc ?? 0}
+          min={-120}
+          max={120}
+          step={1}
+          unit="°"
+          disabled={lines}
+          onChange={(arc) => onPatch({ arc })}
+        />
+      </div>
       {lines ? <p className="text-xs text-muted">Bend works on one line.</p> : null}
       <Slider
         id="layer-tracking"
