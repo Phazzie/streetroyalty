@@ -9,7 +9,7 @@ import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 
 export type { AlignKind };
 
-function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
+export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
     <label htmlFor={htmlFor} className="font-display text-[0.68rem] tracking-[0.14em] text-muted uppercase">
       {children}
@@ -17,16 +17,21 @@ function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string })
   );
 }
 
-function Swatches({
+/** The studio's inks as swatches, 40px so a thumb finds them. `free` adds the "Any colour" picker. */
+export function Swatches({
   value,
   onPick,
   label,
   none,
+  noneLabel = "No outline",
+  free = true,
 }: {
   value: string | undefined;
   onPick: (hex: string | undefined) => void;
   label: string;
   none?: boolean;
+  noneLabel?: string;
+  free?: boolean;
 }) {
   const custom = value && !INKS.some((item) => item.hex === value.toLowerCase());
   return (
@@ -34,10 +39,10 @@ function Swatches({
       {none ? (
         <button
           type="button"
-          aria-label="No outline"
+          aria-label={noneLabel}
           aria-pressed={!value}
           onClick={() => onPick(undefined)}
-          className={`relative size-9 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
+          className={`relative size-10 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
         >
           <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
@@ -49,32 +54,34 @@ function Swatches({
           aria-label={item.name}
           aria-pressed={value?.toLowerCase() === item.hex}
           onClick={() => onPick(item.hex)}
-          className={`size-9 border-2 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
+          className={`size-10 border-2 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
           style={{ background: item.hex }}
         />
       ))}
-      <label
-        className={`relative size-9 cursor-pointer border-2 ${custom ? "border-accent" : "border-line"}`}
-        style={{
-          background: custom
-            ? value
-            : "conic-gradient(#ff2d95, #ffb020, #d6ff3c, #3df0ff, #7c5cff, #ff2d95)",
-        }}
-        title="Any colour"
-      >
-        <span className="sr-only">Any colour</span>
-        <input
-          type="color"
-          value={value ?? "#ffffff"}
-          onChange={(event) => onPick(event.target.value)}
-          className="absolute inset-0 cursor-pointer opacity-0"
-        />
-      </label>
+      {free ? (
+        <label
+          className={`relative size-10 cursor-pointer border-2 ${custom ? "border-accent" : "border-line"}`}
+          style={{
+            background: custom
+              ? value
+              : "conic-gradient(#ff2d95, #ffb020, #d6ff3c, #3df0ff, #7c5cff, #ff2d95)",
+          }}
+          title="Any colour"
+        >
+          <span className="sr-only">Any colour</span>
+          <input
+            type="color"
+            value={value ?? "#ffffff"}
+            onChange={(event) => onPick(event.target.value)}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      ) : null}
     </div>
   );
 }
 
-function Slider({
+export function Slider({
   id,
   label,
   value,
@@ -177,6 +184,7 @@ export function LayerInspector({
   textField,
   lineHelper,
   imageTools,
+  shapeTools,
   full,
 }: {
   layer: DesignLayer;
@@ -192,6 +200,8 @@ export function LayerInspector({
   textField?: ReactNode;
   lineHelper?: ReactNode;
   imageTools?: ReactNode;
+  /** For a shape: its kind, ink, fill, border and stretch. */
+  shapeTools?: ReactNode;
   full: boolean;
 }) {
   const want = area.dpi || 150;
@@ -291,6 +301,8 @@ export function LayerInspector({
             </label>
           </div>
         </>
+      ) : layer.type === "shape" ? (
+        shapeTools
       ) : (
         <>
           {dpi != null ? (

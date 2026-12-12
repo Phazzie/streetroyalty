@@ -7,7 +7,9 @@ import {
   insertAfter,
   newId,
   newImageLayer,
+  newShapeLayer,
   newTextLayer,
+  nextShapeInk,
   nextTextInk,
   nudgePatch,
   patchLayers,
@@ -17,11 +19,12 @@ import {
 } from "@/lib/studio/layer-edits";
 import { studioErrorText } from "@/lib/studio/notes";
 import type { ImageFacts } from "@/lib/studio/preflight";
+import type { ShapeKind } from "@/lib/studio/shapes";
 import { MAX_LAYERS } from "@/lib/studio/validate";
 import type { DesignState } from "@/components/studio/use-design";
 
 /**
- * Everything the designer does to the layers of the spot on screen: add words or art,
+ * Everything the designer does to the layers of the spot on screen: add words, shapes or art,
  * change, copy, drop, restack and line up a layer. No layout here; the screen only
  * calls these.
  */
@@ -59,6 +62,16 @@ export function useLayerActions({
       textRef.current?.focus();
       textRef.current?.select();
     }, 30);
+  }
+
+  /** Sticks a shape on top of the stack and picks it. One undo takes it off again. */
+  function addShape(kind: ShapeKind) {
+    if (layers.length >= MAX_LAYERS) return;
+    arm();
+    const id = newId("shape");
+    const ink = nextShapeInk(layers);
+    setLayers((current) => (current.length >= MAX_LAYERS ? current : [...current, newShapeLayer(id, kind, ink)]));
+    setSelected(id);
   }
 
   /**
@@ -132,7 +145,7 @@ export function useLayerActions({
     patchLayer(active.id, alignPatch(kind, active, area, factsFor(active.id)));
   }
 
-  return { textRef, atLayerLimit, patchLayer, addText, addArt, onUpload, duplicate, drop, restack, align };
+  return { textRef, atLayerLimit, patchLayer, addText, addShape, addArt, onUpload, duplicate, drop, restack, align };
 }
 
 export type LayerActions = ReturnType<typeof useLayerActions>;

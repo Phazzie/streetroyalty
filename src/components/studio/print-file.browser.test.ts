@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { measureLayer, renderPreview, renderPrintFile } from "@/components/studio/print-file";
 import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
+import { THIN_LINE_IN } from "@/lib/studio/design-check.ts";
 import { layerReach } from "@/lib/studio/preflight.ts";
 import { SHAPE_KINDS, SHAPE_SHARE, type ShapeKind } from "@/lib/studio/shapes.ts";
 import { TEXT_PRESETS, isFlatText } from "@/lib/studio/textfx.ts";
@@ -559,9 +560,8 @@ describe("shapes in the print file", () => {
   });
 
   it("holds ink in a line 5 pixels thick at 150 DPI, flat and turned", async () => {
-    // Printful's DTG floor, 5 px at 150 DPI. A line at stretch 120, 1/30 inch thick on a 12 inch area.
-    const floorIn = 5 / 150;
-    const scale = (floorIn * 120) / (TEE_FRONT.widthIn * SHAPE_SHARE);
+    // The print check's floor, Printful's 5 px at 150 DPI. A line at stretch 120, that thick on a 12 inch area.
+    const scale = (THIN_LINE_IN * 120) / (TEE_FRONT.widthIn * SHAPE_SHARE);
     for (const rotation of [0, 45]) {
       const data = await pixels(await renderPrintFile(TEE_FRONT, [shape("line", { stretch: 120, scale, rotation })]));
       const cx = data.width / 2;

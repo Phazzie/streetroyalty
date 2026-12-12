@@ -7,6 +7,7 @@ import {
   designIssues,
   issuesVerdict,
   SMALL_LETTER_IN,
+  THIN_LINE_IN,
   verdictLine,
   type CheckInput,
   type DesignIssue,
@@ -351,5 +352,75 @@ describe("the design check names spots Printful won't print together", () => {
     expect(clean([{ ...spot([words()], BACK, "hoodie"), title: "Back" }, { ...spot([words({ id: "w9" })], OUTSIDE, "hoodie"), title: "Outside label" }])).toEqual([]);
     expect(clean([at(BACK, "Back", ["label_outside"], []), at(OUTSIDE, "Outside label", ["back"])])).toEqual([]);
     expect(clean([at(BACK, "Back", ["label_outside"]), at(INSIDE, "Inside label", [])])).toEqual([]);
+  });
+});
+
+describe("the thin-line check", () => {
+  const SLEEVE: PrintArea = { placement: "sleeve_right", widthIn: 3.5, heightIn: 12, dpi: 150 };
+  const shape = (patch: Partial<Extract<DesignLayer, { type: "shape" }>> = {}): DesignLayer => ({
+    id: "s1",
+    type: "shape",
+    shape: "line",
+    color: "#ffffff",
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+    ...patch,
+  });
+  const thin = (layers: DesignLayer[], area: PrintArea = TEE) =>
+    check(layers, { area }).issues.filter((issue) => issue.kind === "thin-line");
+
+  it("uses Printful's floor: 5 pixels at 150 DPI", () => {
+    expect(THIN_LINE_IN).toBe(5 / 150);
+  });
+
+  it("warns on a line at the smallest size on a sleeve, and its fix clears the rule", () => {
+    const { input, issues } = check([shape({ scale: 0.15 })], { area: SLEEVE });
+    const found = issues.find((issue) => issue.kind === "thin-line");
+    expect(found).toMatchObject({ level: "warn", title: "Line too thin to print", layer: "s1", spot: "sleeve_right" });
+    expect(found?.say).toBe("The line prints only 0.02 inches thick. Lines that thin break up on the press.");
+    expect(found?.fix?.label).toBe("Make it thicker");
+    expect(found?.fix?.ops).toHaveLength(1);
+    expect(found?.fix?.ops[0]).toMatchObject({ op: "edit", layer: "s1" });
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "thin-line")).toEqual([]);
+    // It asks for no more than it needs: a quarter over the floor.
+    const scale = (found!.fix!.ops[0] as { scale: number }).scale;
+    expect(scale).toBeGreaterThan(0.15);
+    expect(scale).toBeLessThan(0.4);
+  });
+
+  it("never warns on a solid star, or on a hidden thin line", () => {
+    expect(thin([shape({ shape: "star", scale: 0.15 })], SLEEVE)).toEqual([]);
+    expect(thin([shape({ scale: 0.15, hidden: true })], SLEEVE)).toEqual([]);
+    expect(thin([shape()])).toEqual([]);
+  });
+
+  it("warns for the visible half of a small circle's sticker border", () => {
+    const [found] = thin([shape({ shape: "circle", scale: 0.15, stroke: "#111111" })], SLEEVE);
+    expect(found?.say).toMatch(/^The circle's sticker border shows only 0\.0\d inches\. Lines that thin break up on the press\.$/);
+    expect(thin([shape({ shape: "circle", scale: 0.15 })], SLEEVE)).toEqual([]);
+  });
+
+  it("warns for a thin outline, and gives no fix when even the biggest size is too thin", () => {
+    const [outline] = thin([shape({ shape: "rect", outline: true, stretch: 4, scale: 0.15 })], SLEEVE);
+    expect(outline?.say).toMatch(/^The rectangle's outline prints only 0\.0\d inches thick\./);
+    expect(outline?.fix).toBeDefined();
+    // Stretch 120 on a sleeve: even at size 3 the line is about 0.035 inches, under a quarter over the floor.
+    const [hopeless] = thin([shape({ stretch: 120, scale: 1 })], SLEEVE);
+    expect(hopeless?.say).not.toContain(" 0 inches");
+    expect(hopeless?.fix).toBeUndefined();
+    // Size 3 would do on a long line, but it would run off the sleeve, and the clip fix would shrink it back.
+    const [tooLong] = thin([shape({ stretch: 100, scale: 1 })], SLEEVE);
+    expect(tooLong).toBeDefined();
+    expect(tooLong?.fix).toBeUndefined();
+  });
+
+  it("never fails a piece, and sorts after tiny words", () => {
+    const { issues } = check([shape({ scale: 0.15 }), words({ id: "w2", text: "hi", scale: 0.15, y: 0.2 })], { area: SLEEVE });
+    expect(issues.filter((issue) => issue.kind === "thin-line").every((issue) => issue.level === "warn")).toBe(true);
+    const kinds = issues.filter((issue) => issue.level === "warn").map((issue) => issue.kind);
+    if (kinds.includes("tiny-words")) expect(kinds.indexOf("tiny-words")).toBeLessThan(kinds.indexOf("thin-line"));
   });
 });

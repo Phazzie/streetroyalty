@@ -11,7 +11,7 @@ import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
 import { shownLayers } from "./layers.ts";
-import { layerName } from "./shapes.ts";
+import { layerName, shapeBorderInk, shapeBorderWidth, shapeBox, shapeOutlineWidth } from "./shapes.ts";
 import { clashPairs } from "./print-spots.ts";
 import { MAX_LAYERS } from "./validate.ts";
 import {
@@ -29,6 +29,7 @@ export type IssueKind =
   | "clash"
   | "contrast"
   | "tiny-words"
+  | "thin-line"
   | "blurry"
   | "seam"
   | "clip"
@@ -80,6 +81,13 @@ export const TINY_LETTER_IN = 0.15;
 const THIN_SQUEEZE = 0.5;
 /** Letters a fix aims for. */
 const GOOD_LETTER_IN = 0.45;
+/**
+ * Lines thinner than this break up on the press. Printful's design guide
+ * (https://www.printful.com/printful-design-guide) asks for DTG lines "at least 5 px thick"
+ * in files of 150 DPI, which is 1/30 inch. Kept in inches so it stays put if the print
+ * file's DPI goes up.
+ */
+export const THIN_LINE_IN = 5 / 150;
 /** Off centre by more than this share of the width looks crooked. */
 const OFF_CENTRE = 0.05;
 /** Room kept between art and a seam, or the edge, as a share of the area. */
@@ -261,6 +269,52 @@ function smallWordsIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | n
   };
 }
 
+/**
+ * The thinnest stroke a shape prints, in inches, and what it is: a line's own thickness,
+ * an outline, or the half of a sticker border that shows outside the fill. Null when the
+ * shape has none (a solid star, say).
+ */
+function thinnestStroke(layer: Extract<DesignLayer, { type: "shape" }>, area: PrintArea) {
+  const { w, h } = shapeBox(layer, Math.max(0.01, area.widthIn));
+  const strokes: { inches: number; what: "line" | "outline" | "border" }[] = [];
+  if (layer.shape === "line") strokes.push({ inches: Math.min(w, h), what: "line" });
+  else if (layer.outline === true) strokes.push({ inches: shapeOutlineWidth(w, h), what: "outline" });
+  if (shapeBorderInk(layer)) strokes.push({ inches: shapeBorderWidth(w, h) / 2, what: "border" });
+  return strokes.sort((a, b) => a.inches - b.inches)[0] ?? null;
+}
+
+function thinLineIssue(layer: DesignLayer, spot: SpotToCheck): DesignIssue | null {
+  if (layer.type !== "shape") return null;
+  const thinnest = thinnestStroke(layer, spot.area);
+  if (!thinnest || thinnest.inches >= THIN_LINE_IN) return null;
+  // Two decimals: the check's own inches() would round this to "0 inches".
+  const hundredths = Math.round(thinnest.inches * 100) / 100;
+  const size = hundredths < 0.01 ? "under 0.01 inches" : `only ${hundredths.toFixed(2)} inches`;
+  const name = describe(layer);
+  const say =
+    thinnest.what === "border"
+      ? `${name}'s sticker border shows ${size}.`
+      : thinnest.what === "outline"
+        ? `${name}'s outline prints ${size} thick.`
+        : `${name} prints ${size} thick.`;
+  // Every stroke grows with the size, so aim a quarter past the floor and round up. No fix
+  // when that size can't fit the area: the clip fix would only shrink it back.
+  const scale = Math.ceil(((layer.scale * THIN_LINE_IN * 1.25) / Math.max(1e-6, thinnest.inches)) * 100) / 100;
+  const reach = layerReach({ ...layer, scale }, spot.area);
+  const fits = scale <= 3 && reach.x <= 0.5 - CLEAR / 2 && reach.y <= 0.5 - CLEAR / 2;
+  return {
+    id: `thin-line:${spot.placement}:${layer.id}`,
+    kind: "thin-line",
+    level: "warn",
+    spot: spot.placement,
+    layer: layer.id,
+    title: "Line too thin to print",
+    say: `${say} Lines that thin break up on the press.`,
+    fix: fits ? { label: "Make it thicker", ops: [{ op: "edit", layer: layer.id, scale }] } : undefined,
+    by: "rules",
+  };
+}
+
 function blurryIssue(layer: DesignLayer, spot: SpotToCheck, facts?: ImageFacts): DesignIssue | null {
   if (layer.type !== "image") return null;
   // A picture whose size can't be read hasn't been checked, so it never passes as clean.
@@ -407,7 +461,7 @@ function offCentreIssue(spot: SpotToCheck, facts: Map<string, ImageFacts>): Desi
   };
 }
 
-const ORDER: IssueKind[] = ["empty", "clash", "contrast", "seam", "blurry", "tiny-words", "clip", "off-centre", "eye"];
+const ORDER: IssueKind[] = ["empty", "clash", "contrast", "seam", "blurry", "tiny-words", "thin-line", "clip", "off-centre", "eye"];
 
 /** Every problem the free checks find, worst first. */
 export function designIssues(input: CheckInput): DesignIssue[] {
@@ -448,6 +502,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
       for (const issue of [
         contrastIssue(layer, spot, input.garmentHex),
         smallWordsIssue(layer, spot),
+        thinLineIssue(layer, spot),
         blurryIssue(layer, spot, image),
         seamIssue(layer, spot, input.shape, image),
         clipIssue(layer, spot, image),
