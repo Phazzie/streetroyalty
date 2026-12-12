@@ -36,6 +36,9 @@ export function QrFigure({
   return (
     <div
       className={cn("[&>svg]:block [&>svg]:h-auto [&>svg]:w-full", className)}
+      // The code holds the site's own address, which differs between two copies of the
+      // site, so the picture check (scripts/visual-diff.mjs) blanks it.
+      data-visual-mask=""
       // The string comes from qrSvg, which escapes everything it is given.
       dangerouslySetInnerHTML={{ __html: svg }}
     />
