@@ -47,7 +47,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
           Add text
         </Button>
         <label
-          className={`inline-flex h-12 items-center justify-center rounded-md border-2 border-ink bg-surface px-4 font-bold ${atLayerLimit ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-cream"}`}
+          className={`inline-flex h-12 items-center justify-center rounded-md border-2 border-ink bg-surface px-4 font-bold ${atLayerLimit ? "pointer-events-none opacity-50" : "cursor-pointer hover:bg-sunk"}`}
         >
           Upload art
           <input
@@ -106,7 +106,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                   <span className={`truncate text-sm ${hidden ? "line-through" : ""}`}>{name}</span>
                   {hidden ? <span className="sr-only">, hidden</span> : null}
                   {softIds.has(layer.id) ? (
-                    <span className="ml-auto shrink-0 bg-pink px-1 text-[0.6rem] font-bold text-white uppercase">Soft</span>
+                    <span className="ml-auto shrink-0 bg-accent-deco px-1 text-[0.6rem] font-bold text-white uppercase">Soft</span>
                   ) : null}
                 </button>
                 <RowButton

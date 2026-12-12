@@ -391,10 +391,10 @@ export function DesignStage({
           style={{ borderColor: "color-mix(in srgb, currentColor 55%, transparent)", color: inkFor(colorHex) }}
         />
         {guides.x ? (
-          <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-pink" />
+          <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-accent-deco" />
         ) : null}
         {guides.y ? (
-          <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-px bg-pink" />
+          <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-px bg-accent-deco" />
         ) : null}
         {layers.map((layer) => {
           const box = boxes.get(layer.id);
@@ -410,7 +410,7 @@ export function DesignStage({
               onPointerDown={(event) => onLayerDown(event, layer.id)}
               onDoubleClick={() => onOpen?.(layer.id)}
               onFocus={() => onSelect(layer.id)}
-              className={`absolute touch-none outline-none ${layer.locked ? "cursor-default" : "cursor-move"} ${soft ? "outline-2 outline-dashed outline-pink" : ""}`}
+              className={`absolute touch-none outline-none ${layer.locked ? "cursor-default" : "cursor-move"} ${soft ? "outline-2 outline-dashed outline-accent-deco" : ""}`}
               style={{
                 left: `${layer.x * 100}%`,
                 top: `${layer.y * 100}%`,
@@ -420,7 +420,7 @@ export function DesignStage({
               }}
             >
               {soft ? (
-                <span className="absolute -top-5 left-0 bg-pink px-1 font-display text-[0.6rem] tracking-wider text-white uppercase">
+                <span className="absolute -top-5 left-0 bg-accent-deco px-1 font-display text-[0.6rem] tracking-wider text-white uppercase">
                   Soft
                 </span>
               ) : null}

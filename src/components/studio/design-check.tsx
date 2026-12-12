@@ -8,8 +8,8 @@ import { shownLayers } from "@/lib/studio/layers";
 import { cleanTags } from "@/lib/studio/look-over";
 
 const TONE: Record<DesignIssue["level"], string> = {
-  warn: "border-amber",
-  fail: "border-pipe",
+  warn: "border-warn",
+  fail: "border-accent",
 };
 const GLYPH: Record<DesignIssue["level"], string> = { warn: "!", fail: "✕" };
 
@@ -39,7 +39,7 @@ export function IssueList({
         {shown.map((issue) => (
           <li key={issue.id} className={`check-item border-l-4 bg-bg py-2 pr-2 pl-3 ${TONE[issue.level]}`}>
             <p className="flex items-baseline gap-2 font-display text-xs tracking-wide uppercase">
-              <span aria-hidden="true" className={issue.level === "fail" ? "text-pipe" : "text-amber"}>
+              <span aria-hidden="true" className={issue.level === "fail" ? "text-accent" : "text-warn"}>
                 {GLYPH[issue.level]}
               </span>
               <span className="min-w-0 flex-1">
@@ -135,7 +135,7 @@ export function ListingFields({ studio }: { studio: Studio }) {
         rows={3}
         placeholder={plainListing.description}
         onChange={(event) => setBlurb(event.target.value)}
-        className="w-full border-2 border-ink bg-cream p-2 text-sm text-fg placeholder:text-subtle"
+        className="w-full border-2 border-ink bg-sunk p-2 text-sm text-fg placeholder:text-subtle"
       />
       <label className="text-sm text-muted" htmlFor={`${id}-tags`}>
         Tags
@@ -150,7 +150,7 @@ export function ListingFields({ studio }: { studio: Studio }) {
           setTags(cleanTags(tagText));
           setTagText(null);
         }}
-        className="h-12 w-full border-2 border-ink bg-cream px-3 text-sm text-fg placeholder:text-subtle"
+        className="h-12 w-full border-2 border-ink bg-sunk px-3 text-sm text-fg placeholder:text-subtle"
       />
       <p className="text-xs text-subtle">Left empty, the grey words go up. Shoppers search by the tags.</p>
     </div>

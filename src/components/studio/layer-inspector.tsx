@@ -38,7 +38,7 @@ function Swatches({
           onClick={() => onPick(undefined)}
           className={`relative size-9 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
         >
-          <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-pink" />
+          <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
       ) : null}
       {INKS.map((item) => (
@@ -109,7 +109,7 @@ function Slider({
             const next = unit === "%" ? raw / 100 : raw;
             onChange(Math.min(max, Math.max(min, next)));
           }}
-          className="h-8 w-16 border-2 border-line bg-cream px-1 text-right text-sm text-fg"
+          className="h-8 w-16 border-2 border-line bg-sunk px-1 text-right text-sm text-fg"
         />
       </div>
       <input
@@ -228,7 +228,7 @@ export function LayerInspector({
                     aria-checked={on}
                     aria-label={font.name}
                     onClick={() => onPatch({ font: font.name })}
-                    className={`flex min-h-12 flex-col items-start justify-center overflow-hidden border-2 px-2 py-1 text-left ${on ? "border-accent bg-cream" : "border-line bg-surface hover:border-ink"}`}
+                    className={`flex min-h-12 flex-col items-start justify-center overflow-hidden border-2 px-2 py-1 text-left ${on ? "border-accent bg-sunk" : "border-line bg-surface hover:border-ink"}`}
                   >
                     <span
                       className="block w-full truncate text-lg leading-tight"
@@ -308,7 +308,7 @@ export function LayerInspector({
           {dpi != null ? (
             <div
               role="status"
-              className={`border-2 p-3 text-sm ${dpi >= want ? "border-lime" : dpi >= want * 0.6 ? "border-amber" : "border-pink"}`}
+              className={`border-2 p-3 text-sm ${dpi >= want ? "border-accent-deco" : dpi >= want * 0.6 ? "border-warn" : "border-accent-deco"}`}
             >
               <p className="font-display text-xs tracking-wider uppercase">
                 {dpi >= want ? "Prints sharp" : dpi >= want * 0.6 ? "A little soft" : "Will print blurry"} · {dpi} DPI
