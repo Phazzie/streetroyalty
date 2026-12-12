@@ -10,7 +10,7 @@ import { getMyStore } from "@/lib/stores/api";
 
 export const Route = createFileRoute("/store")({
   component: StorePage,
-  head: () => ({ meta: [{ title: "Your store" }] }),
+  head: () => ({ meta: [{ title: "Your brand" }] }),
 });
 
 type Loaded = {
@@ -48,13 +48,12 @@ function StorePage() {
 
   return (
     <StudioShell current="/me">
-      <p className="tag">Your store</p>
+      <p className="tag">Your brand</p>
       <h1 className="mt-3 font-display text-4xl leading-none">
-        {loaded ? loaded.store.name : "Your store"}
+        {loaded ? loaded.store.name : "Your brand"}
       </h1>
       <p className="mt-3 max-w-2xl text-muted">
-        Dress your store page, set your prices, and see what you've earned. Your look only shows on
-        your own store page.
+        Your name, mark, inks, blanks, type and voice. Your store page and hang tags wear it.
       </p>
       {!isPending && !user ? (
         <div className="empty-state mt-6">
@@ -70,7 +69,22 @@ function StorePage() {
         </div>
       ) : null}
       {user && !loaded && !error ? <p className="mt-6 text-muted">Opening your store…</p> : null}
-      {loaded ? <StoreEditor store={loaded.store} shop={loaded.shop} /> : null}
+      {loaded ? (
+        <StoreEditor
+          store={loaded.store}
+          shop={loaded.shop}
+          // A name or handle save moves the heading and the store link with it.
+          onProfile={(maker) =>
+            setLoaded(
+              (current) =>
+                current && {
+                  store: { ...current.store, name: maker.name, handle: maker.handle },
+                  shop: { ...current.shop, maker: { ...current.shop.maker, ...maker } },
+                },
+            )
+          }
+        />
+      ) : null}
     </StudioShell>
   );
 }
