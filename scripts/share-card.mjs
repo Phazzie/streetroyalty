@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Draws the site's share card, public/og.jpg: the lipstick CHY mark on the night, set like
- * a print proof (crop marks, the brand's ink swatches) with a strip of red tape across it.
+ * a print proof (crop marks, the brand's ink swatches) with a strip of bone tape across it.
+ * The mark, the name and the tape's words fit the centre square, for square link previews.
  * Everything is code and the repo's own files, no generated picture, so it can be re-made.
  *
  *   node scripts/share-card.mjs            # writes public/og.jpg
@@ -25,6 +26,15 @@ const FILL_RED = "#d01229";
 const TEXT_RED = "#ff3b4f";
 const STEEL = "#9a9aa1";
 const LINE = "#2a2a2e";
+/** Red as text on bone, as the site's paper bands set it. */
+const PAPER_RED = "#c40f27";
+
+/**
+ * The logo file draws its mark from about 3.8% to 97.7% of its width. This size and offset
+ * put the drawn mark in the middle of the card, 570 px wide, well inside the centre square.
+ */
+export const MARK_WIDTH = 606;
+export const MARK_LEFT = Math.round(WIDTH / 2 - ((0.038 + 0.977) / 2) * MARK_WIDTH);
 
 function file(path) {
   return readFileSync(join(ROOT, path));
@@ -62,26 +72,35 @@ export function cardHtml() {
 html, body { width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden; background: ${NIGHT}; }
 .card { position: relative; width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden;
   background:
-    radial-gradient(ellipse 480px 280px at 830px 230px, rgba(208, 18, 41, 0.3), transparent 70%),
-    radial-gradient(ellipse 900px 520px at 600px 280px, transparent 50%, rgba(0, 0, 0, 0.85) 100%),
+    radial-gradient(ellipse 340px 220px at 760px 230px, rgba(208, 18, 41, 0.26), transparent 70%),
+    radial-gradient(ellipse 760px 470px at 600px 300px, transparent 45%, rgba(0, 0, 0, 0.85) 100%),
     ${NIGHT}; }
 .grain { position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: screen; }
 .marks { position: absolute; inset: 0; stroke: ${BONE}; stroke-width: 1.5; opacity: 0.55; fill: none; }
-.mark { position: absolute; left: 50%; top: 70px; width: 900px; transform: translateX(-50%); }
-.society { position: absolute; left: 0; right: 0; top: 424px; text-align: center;
-  font: 900 46px/1 "Shoulders", sans-serif; letter-spacing: 0.62em; text-indent: 0.62em;
+/* Everything that says the name sits inside the centre square (x 285 to 915), so a square
+   preview keeps the whole mark, the name and the tape's words. */
+.mark { position: absolute; left: ${MARK_LEFT}px; top: 96px; width: ${MARK_WIDTH}px; }
+.society { position: absolute; left: 0; right: 0; top: 368px; text-align: center;
+  font: 900 40px/1 "Shoulders", sans-serif; letter-spacing: 0.62em; text-indent: 0.62em;
   text-transform: uppercase; color: ${BONE}; }
-.tape { position: absolute; left: -40px; top: 544px; width: 1280px; height: 72px;
-  transform: rotate(-2.4deg); transform-origin: left top; background: ${FILL_RED};
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-  display: flex; align-items: center; gap: 34px; padding-left: 92px; white-space: nowrap;
-  font: italic 900 38px/1 "Cond", sans-serif; font-stretch: 62%; text-transform: uppercase;
-  letter-spacing: 0.02em; color: ${BONE}; }
-.tape i { font-style: normal; opacity: 0.55; }
-.label { position: absolute; top: 42px; display: flex; align-items: center; gap: 16px; font: 900 17px/1 "Shoulders", sans-serif;
-  letter-spacing: 0.32em; text-transform: uppercase; color: ${STEEL}; }
-.label b { color: ${TEXT_RED}; font-weight: 900; }
-.inks { display: flex; gap: 5px; }
+/* Bone masking tape, not red: the lipstick keeps the only red in the middle of the card. */
+.tape { position: absolute; left: -40px; top: 448px; width: 1280px; height: 66px;
+  transform: rotate(-2.4deg); background: ${BONE};
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  display: flex; align-items: center; justify-content: center; gap: 18px; white-space: nowrap;
+  font: italic 900 32px/1 "Cond", sans-serif; font-stretch: 62%; text-transform: uppercase;
+  letter-spacing: 0.02em; color: ${NIGHT}; }
+.tape i { font-style: normal; color: ${PAPER_RED}; }
+.url { position: absolute; left: 0; right: 0; top: 548px; text-align: center;
+  font: 900 19px/1 "Shoulders", sans-serif; letter-spacing: 0.34em; text-indent: 0.34em;
+  text-transform: uppercase; color: ${STEEL}; }
+.side { position: absolute; top: 50%; font: 900 16px/1 "Shoulders", sans-serif;
+  letter-spacing: 0.4em; text-transform: uppercase; color: ${STEEL}; white-space: nowrap;
+  display: flex; align-items: center; gap: 18px; width: max-content; }
+.side b { color: ${TEXT_RED}; }
+.left { left: 92px; transform: translate(-50%, -50%) rotate(-90deg); }
+.inks { position: absolute; right: 83px; top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 6px; }
 .inks span { width: 18px; height: 18px; border: 1.5px solid ${LINE}; }
 </style></head><body>
 <div class="card">
@@ -90,13 +109,12 @@ html, body { width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden; backgroun
     <rect width="100%" height="100%" filter="url(#g)"/>
   </svg>
   <svg class="marks" width="${WIDTH}" height="${HEIGHT}">${cropMarks(28, 26)}</svg>
-  <div class="label" style="left: 64px">
-    <span class="inks"><span style="background:${NIGHT}"></span><span style="background:${FILL_RED}"></span><span style="background:${BONE}"></span><span style="background:${STEEL}"></span></span>
-    <span>Ink proof <b>/</b> No. 001</span>
-  </div>
+  <p class="side left">Ink proof <b>/</b> No. 001</p>
+  <div class="inks" aria-hidden="true"><span style="background:${NIGHT}"></span><span style="background:${FILL_RED}"></span><span style="background:${BONE}"></span><span style="background:${STEEL}"></span></div>
   <img class="mark" src="${logo}" alt="">
   <p class="society">Society</p>
-  <div class="tape">Black. Red. <i>/</i> Made when you order it. <i>/</i> cheysociety.com</div>
+  <div class="tape">Black. Red. <i>/</i> Made when you order it.</div>
+  <p class="url">cheysociety.com</p>
 </div>
 </body></html>`;
 }

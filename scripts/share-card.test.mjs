@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardHtml } from "./share-card.mjs";
+import { cardHtml, MARK_LEFT, MARK_WIDTH } from "./share-card.mjs";
 
 describe("the share card", () => {
   const html = cardHtml();
@@ -14,6 +14,13 @@ describe("the share card", () => {
     expect(html).toContain("#ff3b4f");
     expect(html).toContain("#f2ece4");
     expect(html).not.toMatch(/STREET ROYALTY|OUTFIT LAB/i);
+  });
+
+  it("keeps the whole drawn mark inside the centre square that square previews show", () => {
+    const left = MARK_LEFT + 0.038 * MARK_WIDTH;
+    const right = MARK_LEFT + 0.977 * MARK_WIDTH;
+    expect(left).toBeGreaterThanOrEqual(285 + 24);
+    expect(right).toBeLessThanOrEqual(915 - 24);
   });
 
   it("names the shop and says how it works", () => {

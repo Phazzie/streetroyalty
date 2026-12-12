@@ -58,6 +58,12 @@ describe("robots.txt", () => {
     }
   });
 
+  it("still lets crawlers fetch piece pictures under /api/pieces/", () => {
+    expect(lines).toContain("Allow: /api/pieces/");
+    // Crawlers follow the longest matching rule, so the narrower Allow beats Disallow: /api/.
+    expect("Allow: /api/pieces/".length).toBeGreaterThan("Disallow: /api/".length);
+  });
+
   it("points at the sitemap by its full address", () => {
     expect(lines).toContain("Sitemap: https://cheysociety.com/sitemap.xml");
   });
@@ -94,12 +100,21 @@ describe("sitemap.xml", () => {
     expect(locs).toContain("https://cheysociety.com/rack/salt&pepper");
   });
 
+  it("lists pieces before makers, so makers never push pieces out", () => {
+    const xml = sitemapXml(origin, {
+      pieces: [{ slug: "night-bus", updatedAt: new Date("2026-12-01T10:00:00Z") }],
+      makers: ["ada"],
+    });
+    expect(xml.indexOf("/rack/night-bus")).toBeLessThan(xml.indexOf("/m/ada"));
+  });
+
   it("stops at its limit, keeping the site's pages and the newest pieces", () => {
     const pieces = Array.from({ length: SITEMAP_LIMIT + 10 }, (_, index) => ({
       slug: `p${index}`,
       updatedAt: new Date(Date.UTC(2026, 0, 1) - index * 1000),
     }));
     const xml = sitemapXml(origin, { pieces, makers: ["ada"] });
+    expect(xml).not.toContain("/m/ada</loc>");
     const count = xml.match(/<url>/g)?.length ?? 0;
     expect(count).toBe(SITEMAP_LIMIT);
     expect(xml).toContain("/rack/p0</loc>");
