@@ -1423,9 +1423,15 @@ describe("stitched spots in live mode", () => {
     assert.equal(none.placements.some((item) => item.technique === "embroidery"), false);
     assert.equal(none.placements.some((item) => item.conflicts), false);
     assert.deepEqual(none.techniques.map((item) => item.key), ["dtg"]);
-    // One in-stock variant with no embroidery price: its stitch cost is unknown, so no stitched spot.
+    // One in-stock variant with no embroidery price: the stitched spots stay, priced from the
+    // others, and that size loses its stitched print areas, so the studio and the cart refuse it there.
     const partial = await live({ embroidery: (id) => (id === handIds[2] ? undefined : "27.75") }).provider.getProduct("380");
-    assert.equal(partial.placements.some((item) => item.technique === "embroidery"), false);
+    assert.deepEqual(partial.placements.filter((item) => item.technique === "embroidery").map((item) => item.placement), STITCHED);
+    assert.equal(spotOf(partial, "embroidery_chest_left")?.extraWholesaleCents, 357);
+    const unpriced = partial.variants.find((variant) => variant.id === String(handIds[2]));
+    assert.deepEqual(unpriced?.printAreas.map((area) => area.placement), ["front", "back", "sleeve_left", "sleeve_right"]);
+    const priced = partial.variants.find((variant) => variant.id === String(handIds[3]));
+    assert.ok(priced?.printAreas.some((area) => area.placement === "embroidery_chest_left"));
   });
 
   it("lists no stitched spot on a top when no variants are read, but keeps a hat's", async () => {

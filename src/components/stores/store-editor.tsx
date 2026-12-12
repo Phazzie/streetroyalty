@@ -184,15 +184,21 @@ function PriceRow({
   );
 }
 
-/** Refunds and disputes, said only when there is some. */
-export function MoneyBack({ earnings }: { earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents"> }) {
-  if (earnings.takenBackCents <= 0 && earnings.disputedCents <= 0) return null;
+/** Refunds, disputes and stitch file fees, said only when there is some. */
+export function MoneyBack({
+  earnings,
+}: {
+  earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents"> & { stitchFeesCents?: number };
+}) {
+  const fees = earnings.stitchFeesCents ?? 0;
+  if (earnings.takenBackCents <= 0 && earnings.disputedCents <= 0 && fees <= 0) return null;
   return (
     <ul className="mt-2 text-sm text-muted">
       {earnings.takenBackCents > 0 ? <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li> : null}
       {earnings.disputedCents > 0 ? (
         <li>Held while a buyer disputes a charge: {formatMoney(earnings.disputedCents)}</li>
       ) : null}
+      {fees > 0 ? <li>Stitch file fees taken: {formatMoney(fees)}</li> : null}
     </ul>
   );
 }

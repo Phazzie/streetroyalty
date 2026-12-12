@@ -301,6 +301,14 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "userAgent: text",
     "userId: text",
   ],
+  "stitch_fees": [
+    "accepted_at: timestamp with time zone",
+    "design_id: text",
+    "fee_cents: integer",
+    "maker_id: text",
+    "placement: text",
+    "print_file_id: text",
+  ],
   "stores": [
     "created_at: timestamp with time zone",
     "id: text",

@@ -130,6 +130,8 @@ export type Earnings = {
   takenBackCents: number;
   /** Paid sales held while a buyer disputes the charge. Won gives them back. */
   disputedCents: number;
+  /** Stitch file fees taken from what stitched pieces earned, already off owedCents. */
+  stitchFeesCents: number;
   payouts: "record";
 };
 
@@ -143,15 +145,24 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   // line's owed maker cents (4.3b's stitch fee) gets the same numbers. It applies to waiting
   // lines too: a refund shrinks them, a lost dispute or full refund empties them, an open
   // dispute holds them. sale_splits is never edited.
+  //
+  // Stitch file fees (stitch_fees, one row per stitched file the designer agreed to): a row
+  // is due once its file was really ordered, by an owed order of that piece made at or after
+  // the agreement and before the next agreement for the same spot. An order refunded in full
+  // before it went to print never reached Printful, so it makes nothing due. Each piece pays
+  // its due fees out of its own owed cents from its first due agreement on, never more than
+  // it earned and never from another piece. A refunded or lost first sale keeps its fee due:
+  // Printful stitched the file, so the piece's next sales cover it.
   const rows = await sql<{
     bucket: string;
     cents: number | string;
     taken: number | string;
     disputed: number | string;
     pieces: number | string;
+    fees: number | string;
   }>`
     with lines as (
-      select s.maker_cents, s.quantity, o.status, o.payment_status, o.dispute_status, o.refunded_cents,
+      select s.design_id, o.created_at, s.maker_cents, s.quantity, o.status, o.payment_status, o.dispute_status, o.refunded_cents,
         -- What the charge took; orders refunded before charged_cents existed fall back to the order.
         greatest(coalesce(o.charged_cents, o.total_cents + o.tax_cents), 0) as paid
       from sale_splits s
@@ -177,8 +188,33 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
         end as kept,
         case when dispute_status = 'open' then maker_cents else 0 end as held
       from priced
+    ),
+    agreed as (
+      select f.design_id, f.fee_cents, f.accepted_at,
+        lead(f.accepted_at) over (partition by f.design_id, f.placement order by f.accepted_at, f.print_file_id) as next_at
+      from stitch_fees f
+      where f.maker_id = ${ownerId}
+    ),
+    due as (
+      select a.design_id, sum(a.fee_cents) as fee, min(a.accepted_at) as since
+      from agreed a
+      where exists (
+        select 1 from ruled r
+        where r.design_id = a.design_id and r.bucket = 'owed'
+          and not (r.refunded_in_full and r.status = 'paid')
+          and r.created_at >= a.accepted_at and (a.next_at is null or r.created_at < a.next_at)
+      )
+      group by a.design_id
+    ),
+    fees as (
+      select coalesce(sum(least(d.fee, (
+        select coalesce(sum(r.kept), 0) from ruled r
+        where r.design_id = d.design_id and r.bucket = 'owed' and r.created_at >= d.since
+      ))), 0) as cents
+      from due d
     )
     select bucket,
+      (select cents from fees) as fees,
       coalesce(sum(kept), 0) as cents,
       coalesce(sum(maker_cents - kept - held), 0) as taken,
       coalesce(sum(held), 0) as disputed,
@@ -188,14 +224,17 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   `;
   const owed = rows.find((row) => row.bucket === "owed");
   const waiting = rows.find((row) => row.bucket === "waiting");
+  const owedCents = Number(owed?.cents ?? 0);
+  const stitchFeesCents = Math.min(Number(rows[0]?.fees ?? 0), owedCents);
   return {
-    owedCents: Number(owed?.cents ?? 0),
+    owedCents: owedCents - stitchFeesCents,
     practice,
     piecesSold: Number(owed?.pieces ?? 0),
     waitingCents: Number(waiting?.cents ?? 0),
     // Taken back from what was owed; a waiting line that shrinks was never owed.
     takenBackCents: Number(owed?.taken ?? 0),
     disputedCents: Number(owed?.disputed ?? 0) + Number(waiting?.disputed ?? 0),
+    stitchFeesCents,
     payouts: readStoreSettings().payouts,
   };
 }

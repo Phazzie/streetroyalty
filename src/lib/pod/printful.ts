@@ -557,7 +557,10 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    * charges. We charge the DTG base plus a surcharge a spot; Printful charges its embroidery
    * base plus its surcharge for each spot after the first. So the surcharge is the largest of
    * the hand surcharge, Printful's live one, and the most the embroidery base costs over the
-   * DTG base on any in-stock variant. If any in-stock variant lacks either price, no stitched spot.
+   * DTG base on any in-stock variant Printful stitches. A variant with no embroidery price has
+   * lost its stitched print areas (unstitchedSizes), so it doesn't count for a stitched spot:
+   * the studio and the cart refuse that size instead. If no in-stock variant has both prices,
+   * no stitched spot.
    */
   function liveSpots(
     house: HouseBlank,
@@ -566,17 +569,18 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     stitch: StitchPrices,
   ): CatalogPlacement[] {
     const selling = variants.filter((variant) => variant.inStock);
-    const sized = (placement: string) =>
-      selling.length > 0 && selling.every((variant) => variant.printAreas.some((area) => area.placement === placement));
-    // Every variant a shopper can pick needs both prices, or its stitch cost is unknown.
-    const gaps = selling.map((variant) => {
-      const stitched = stitch.variants.get(variant.id);
-      return stitched == null || variant.wholesaleCents == null ? null : stitched - variant.wholesaleCents;
-    });
-    const gap = gaps.length > 0 && gaps.every((item) => item != null) ? Math.max(...(gaps as number[])) : null;
+    // On a printed top, the sizes a stitched spot is offered on are the ones Printful stitches.
+    const stitchable =
+      house.technique === STITCHED
+        ? selling
+        : selling.filter((variant) => stitch.variants.has(variant.id) && variant.wholesaleCents != null);
+    const sized = (placement: string, among: readonly CatalogVariant[]) =>
+      among.length > 0 && among.every((variant) => variant.printAreas.some((area) => area.placement === placement));
+    const gaps = stitchable.map((variant) => (stitch.variants.get(variant.id) ?? 0) - (variant.wholesaleCents ?? 0));
+    const gap = gaps.length > 0 ? Math.max(...gaps) : null;
     const kept = spots.flatMap((spot) => {
       const hand = house.placements.find((item) => item.placement === spot.placement);
-      if (hand && gated(hand) && !sized(spot.placement)) return [];
+      if (hand && gated(hand) && !sized(spot.placement, spot.technique === STITCHED ? stitchable : selling)) return [];
       if (house.technique === STITCHED || spot.technique !== STITCHED) {
         const own = (spot.technique === STITCHED ? stitch.spots : stitch.printed).get(spot.placement);
         if (!hand?.extraCents || own == null || own <= hand.extraCents) return [spot];
@@ -588,6 +592,20 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     });
     if (kept.length === spots.length) return kept;
     return withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []);
+  }
+
+  /**
+   * A printed top's sizes Printful gives no embroidery price lose their stitched print areas,
+   * so a stitched spot can't be saved or bought in that size. A stitched blank (a hat) is
+   * priced by embroidery already, so it keeps them.
+   */
+  function unstitchedSizes(house: HouseBlank, variants: CatalogVariant[], stitch: StitchPrices): CatalogVariant[] {
+    if (house.technique === STITCHED) return variants;
+    return variants.map((variant) =>
+      stitch.variants.has(variant.id)
+        ? variant
+        : { ...variant, printAreas: variant.printAreas.filter((area) => !isStitched({ placement: area.placement })) },
+    );
   }
 
   /**
@@ -789,8 +807,9 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       // A house piece keeps to the colours the studio shows in sandbox too.
       const house = houseBlankByPrintfulId(productId);
       if (house) {
-        const { variants, stitch } = await houseVariants(house, productId);
-        const placements = liveSpots(house, product.placements, variants, stitch);
+        const read = await houseVariants(house, productId);
+        const variants = unstitchedSizes(house, read.variants, read.stitch);
+        const placements = liveSpots(house, product.placements, variants, read.stitch);
         const techniques = product.techniques.filter(
           (item) => item.key === house.technique || placements.some((spot) => spot.technique === item.key),
         );

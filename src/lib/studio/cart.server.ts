@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { isHouseMaker } from "../brand/house.ts";
 import { isStitched, STITCHED } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
@@ -213,9 +214,20 @@ export async function priceCart(userId: string) {
   const lines = [];
   for (const row of rows) {
     if (!row.print_file_id) throw new Error(`${row.title} is missing a print file.`);
-    // Live orders of a stitched piece wait for the stitch file fee step, so the shop is never
-    // billed a fee nobody pays back. Refused before Printful is asked anything.
-    if (readPodMode(process.env) === "live" && designSpots(row).some(isStitched)) throw new Error("Stitched pieces aren't on sale yet.");
+    // Live, a designer's stitched piece sells only once its maker agreed to every stitched
+    // file's fee when publishing, so the shop is never billed a fee nobody pays back.
+    // Refused before Printful is asked anything. A house store pays its own.
+    if (readPodMode(process.env) === "live" && !isHouseMaker(row.user_id)) {
+      const files = designSpots(row).filter(isStitched).map((spot) => spot.printFileId ?? "");
+      if (files.length > 0) {
+        const sql = await getSql();
+        const agreed = await sql<{ print_file_id: string }>`
+          select print_file_id from stitch_fees where design_id = ${row.id}
+        `;
+        if (files.some((file) => !agreed.some((item) => item.print_file_id === file)))
+          throw new Error(`Publish ${row.title} first. That is where you agree to the stitch file fee.`);
+      }
+    }
     const templateId = rowTemplate(row);
     const catalogId = catalogIdFor(printer, templateId, row.provider_catalog_id ?? row.product_id);
     if (!catalogId) throw new Error(`${row.title} is not bound to this printer yet.`);
