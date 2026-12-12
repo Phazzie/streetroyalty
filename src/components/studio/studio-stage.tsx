@@ -5,6 +5,7 @@ import { DesignStage, type StageView } from "@/components/studio/design-stage";
 import { PhotoView } from "@/components/studio/photo-view";
 import { Note } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
+import { isStitched, STITCH_TIP } from "@/lib/pod/embroidery";
 
 /**
  * The piece itself, in the middle of the desktop studio: the view tabs, undo and redo,
@@ -162,8 +163,15 @@ export function StagePanel({ studio }: { studio: Studio }) {
           </span>
         </div>
       ) : null}
+      <StitchTip spot={product?.placements.find((item) => item.placement === placement)} />
     </section>
   );
+}
+
+/** One plain line under the spots while a stitched spot is picked. */
+export function StitchTip({ spot }: { spot?: { placement: string; technique: string } }) {
+  if (!spot || !isStitched(spot)) return null;
+  return <p className="border-t-2 border-line px-3 py-2 text-xs text-muted">{STITCH_TIP}</p>;
 }
 
 function IconButton({
