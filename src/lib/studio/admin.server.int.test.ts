@@ -5,8 +5,8 @@ import { GRANDFATHER_CUTOFF, provenEmail, runsShop } from "./admin.server.ts";
 
 const OWNER = "owner@example.com";
 /** An account made the day before the cutoff, and one made the day after. */
-const BEFORE = "2026-12-12T00:00:00Z";
-const AFTER = "2026-12-14T00:00:00Z";
+const BEFORE = "2026-12-11T00:00:00Z";
+const AFTER = "2026-12-13T00:00:00Z";
 
 async function person(
   id: string,
@@ -41,8 +41,9 @@ function mailOn() {
 }
 
 describe("the grandfather cutoff", () => {
-  it("is midnight UTC on Dec 13 2026, written into the code", () => {
-    expect(GRANDFATHER_CUTOFF).toBe("2026-12-13T00:00:00Z");
+  it("is midnight UTC on Dec 12 2026, written into the code, already past", () => {
+    expect(GRANDFATHER_CUTOFF).toBe("2026-12-12T00:00:00Z");
+    expect(Date.parse(GRANDFATHER_CUTOFF)).toBeLessThan(Date.now());
   });
 });
 

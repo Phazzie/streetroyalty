@@ -6,9 +6,10 @@ import { isStudioAdmin } from "./admin.ts";
  * Accounts made before this moment keep counting for the shop's own lists (admins, house
  * designers) without a confirmed email, but only while account mail is off. Before then
  * nothing could confirm a password account, so the shop's owner and Cheyenne may still be
- * unconfirmed. Delete this once both have confirmed their emails.
+ * unconfirmed. It is in the past on purpose: a cutoff still ahead would let anyone sign up
+ * with an unclaimed listed email until it passed. Delete this once both have confirmed.
  */
-export const GRANDFATHER_CUTOFF = "2026-12-13T00:00:00Z";
+export const GRANDFATHER_CUTOFF = "2026-12-12T00:00:00Z";
 
 /**
  * The account's email when it is proven: `"emailVerified"` is true (a link we sent was

@@ -150,9 +150,10 @@ describe("a bigger share for the people on the list", () => {
     process.env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD = "0.2";
     const sql = await getSql();
     await sql`
-      insert into "user" ("id", "name", "email", "emailVerified")
-      values ('claimer', 'claimer', 'chey@cheysociety.com', false)
+      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+      values ('claimer', 'claimer', 'chey@cheysociety.com', false, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')
     `;
+    // Made before the shop's grandfather cutoff, with mail off: the AI share still won't count it.
     expect(await callsUntilRefused("claimer")).toBe(13);
   });
 });

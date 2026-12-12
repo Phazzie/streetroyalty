@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { gateToken } from "./gate";
+import { GATE_ORIGIN, gateToken } from "./gate";
 
 /** The header the Grok gate signs a viewer in with (src/lib/auth/gate-identity.server.ts). */
 const GATE_IDENTITY_HEADER = "x-grok-identity";
@@ -145,13 +145,25 @@ const SHOP_EMAIL = "shop-e2e@example.com";
  * server, so the account may already exist; the gate signs it back in.
  */
 export async function signInAsShop(page: Page): Promise<void> {
+  type Session = { user?: { email?: string; emailVerified?: boolean } } | null;
+  const got: { session: Session } = { session: null };
   await expect(async () => {
     const answer = await page.request.get("/api/auth/get-session", {
       headers: { [GATE_IDENTITY_HEADER]: await gateToken("e2e-shop", SHOP_EMAIL) },
     });
     expect(answer.ok(), `get-session answered ${answer.status()}`).toBe(true);
-    const session = (await answer.json()) as { user?: { email?: string; emailVerified?: boolean } } | null;
-    expect(session?.user?.email).toBe(SHOP_EMAIL);
-    expect(session?.user?.emailVerified, "the shop account's email is proven").toBe(true);
-  }).toPass({ timeout: 50_000, intervals: [3000] });
+    got.session = (await answer.json()) as Session;
+  }).toPass({ timeout: 30_000, intervals: [3000] });
+  // No session means the server didn't trust the stand-in gate. Fail now, with the reason,
+  // rather than time out on a page that only admins see.
+  const user = got.session?.user;
+  if (!user) {
+    throw new Error(
+      `the preview did not accept the stand-in gate's sign-in. It needs GROK_GATE_ORIGIN=${GATE_ORIGIN}: ` +
+        "stop the preview that is already running and let Playwright start it, or start yours with that setting " +
+        "and E2E_GATE_PORT (see e2e/gate.ts).",
+    );
+  }
+  expect(user.email).toBe(SHOP_EMAIL);
+  expect(user.emailVerified, "the shop account's email is proven").toBe(true);
 }

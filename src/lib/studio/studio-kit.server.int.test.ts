@@ -23,8 +23,8 @@ const CHEY = {
 };
 
 /** A day after the grandfather cutoff in admin.server.ts, unless a test says otherwise. */
-const AFTER = "2026-12-14T00:00:00Z";
-const BEFORE = "2026-12-12T00:00:00Z";
+const AFTER = "2026-12-13T00:00:00Z";
+const BEFORE = "2026-12-11T00:00:00Z";
 
 async function person(
   id: string,

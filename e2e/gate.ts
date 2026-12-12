@@ -48,6 +48,17 @@ export default async function startGate(): Promise<(() => Promise<void>) | undef
   return () => new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
+/**
+ * The audience the server checks (gateTokenAudience in src/lib/auth/gate-identity.server.ts):
+ * "preview" without GROK_PROJECT_ID, else app:<id>. The preview Playwright starts inherits
+ * this shell's GROK_PROJECT_ID, so reading it here keeps the two in step. A preview started
+ * by hand must have the same GROK_PROJECT_ID (or none) as the shell running the journeys.
+ */
+function gateAudience(): string {
+  const project = process.env.GROK_PROJECT_ID?.trim();
+  return project ? `app:${project}` : "preview";
+}
+
 /** A gate identity token for this email, as the x-grok-identity header carries it. */
 export async function gateToken(sub: string, email: string): Promise<string> {
   const raw = process.env[KEY_ENV];
@@ -58,8 +69,7 @@ export async function gateToken(sub: string, email: string): Promise<string> {
     .setProtectedHeader({ alg: "EdDSA", kid: jwk.kid })
     .setSubject(sub)
     .setIssuer(GATE_ORIGIN)
-    // A preview server has no GROK_PROJECT_ID, so it expects the preview audience.
-    .setAudience("preview")
+    .setAudience(gateAudience())
     .setIssuedAt()
     .setExpirationTime("5m")
     .sign(key);

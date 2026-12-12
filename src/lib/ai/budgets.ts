@@ -2,6 +2,10 @@
 
 export const AI_BUDGETS_ONLY = "Only the people who run the shop can see AI budgets.";
 
+/** Vouching would hand admin or a house kit to whoever typed the email, so these prove themselves. */
+export const VOUCH_LISTED =
+  "This email is on the shop's admin or house designer list, so it has to prove itself: sign in through Grok, or turn on account mail and use the emailed link.";
+
 export type AiBudgetRow = {
   email: string;
   /** The person's own daily budget, in dollars. */

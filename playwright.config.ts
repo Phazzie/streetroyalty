@@ -48,6 +48,8 @@ export default defineConfig({
     : {
         command: "node scripts/with-app-env.mjs vite preview --host 127.0.0.1 --port 8081",
         url: baseURL,
+        // A preview already on 8081 is reused as it is. Started without GROK_GATE_ORIGIN, the shop
+        // journeys can't sign in (signInAsShop says so): stop it and let Playwright start one.
         reuseExistingServer: true,
         timeout: 120_000,
         env: {
