@@ -235,7 +235,8 @@ export async function loadProduct(
   const catalogId = catalogIdFor(printer, productId, productId);
   if (!catalogId) throw new PublicError("That garment is not bound to this printer yet.");
   const product = await getPodProvider().getProduct(catalogId);
-  const templateId = resolveTemplateId(product.id) ?? resolveTemplateId(productId);
+  const templateId =
+    resolveTemplateId(product.id, printer) ?? resolveTemplateId(productId, printer);
   return { ...product, id: templateId ?? product.id, podMode: mode };
 }
 

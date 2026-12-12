@@ -36,13 +36,16 @@ export function findVariant(
 /**
  * Template id for a stored product id: a house blank id, or a Printful catalog id of a
  * house blank. An id we have never named returns null so a raw Printful catalog id can
- * still be looked up on its own.
+ * still be looked up on its own. In practice mode a Printful catalog id stays the synced
+ * piece it was saved on: a product that joined the house list later (943, the full-zip
+ * hoodie) keeps its saved Printful sizes, which the house piece's practice ids don't have.
  */
-export function resolveTemplateId(id: string): string | null {
+export function resolveTemplateId(id: string, printer?: PrinterId): string | null {
   if (!id) return null;
   if (isSandboxPlacementProduct(id)) return id;
   const sandbox = templateForProduct("sandbox", id);
   if (sandbox && isSandboxPlacementProduct(sandbox)) return sandbox;
+  if (printer === "sandbox") return null;
   const live = templateForProduct("printful", id);
   if (live && isSandboxPlacementProduct(live)) return live;
   return null;
@@ -58,11 +61,11 @@ export function catalogIdFor(
   id: string,
   storedCatalogId?: string | null,
 ): string | null {
-  const templateId = resolveTemplateId(id);
+  const templateId = resolveTemplateId(id, provider);
   if (templateId) return productForTemplate(provider, templateId);
   const stored = storedCatalogId?.trim();
-  if (stored && !resolveTemplateId(stored)) return stored;
-  if (id && !resolveTemplateId(id)) return id;
+  if (stored && !resolveTemplateId(stored, provider)) return stored;
+  if (id && !resolveTemplateId(id, provider)) return id;
   return null;
 }
 

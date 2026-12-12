@@ -56,7 +56,7 @@ function printerNow(): PrinterId {
 /** Load the printer's product for a template id or an unmapped catalog id. */
 export async function openCatalog(productId: string) {
   const printer = printerNow();
-  const templateId = resolveTemplateId(productId);
+  const templateId = resolveTemplateId(productId, printer);
   const catalogId = templateId ? catalogIdFor(printer, templateId) : productId;
   if (!catalogId) throw new Error("That garment is not bound to this printer yet.");
   const provider = getPodProvider();

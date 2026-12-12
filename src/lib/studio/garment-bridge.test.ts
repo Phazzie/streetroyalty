@@ -25,6 +25,21 @@ describe("house blanks and printer catalog ids", () => {
     expect(catalogIdFor("printful", "", "71")).toBe("71");
   });
 
+  it("keeps a practice piece saved on a Printful id on that synced piece, and maps it to the house piece live", () => {
+    // Pieces made on the synced full-zip hoodie before it joined the house list carry
+    // Printful's ids (943, 24251): practice mode still opens them as that synced piece.
+    expect(resolveTemplateId("943", "sandbox")).toBeNull();
+    expect(catalogIdFor("sandbox", "943")).toBe("943");
+    expect(catalogLookupId("sandbox", "943", "943")).toBe("943");
+    expect(resolveTemplateId("943", "printful")).toBe("hoodie-zip");
+    expect(resolveTemplateId("943")).toBe("hoodie-zip");
+    expect(catalogIdFor("printful", "943")).toBe("943");
+    expect(catalogIdFor("printful", "hoodie-zip")).toBe("943");
+    // A house id is a house id in either mode.
+    expect(resolveTemplateId("hoodie-zip", "sandbox")).toBe("hoodie-zip");
+    expect(catalogIdFor("sandbox", "hoodie-zip")).toBe("hoodie-zip");
+  });
+
   it("orders a house blank only where the printer binds it", () => {
     expect(isPlacementBound("sandbox", "tee-heavy")).toBe(true);
     expect(isPlacementBound("printful", "hoodie-pullover")).toBe(true);
