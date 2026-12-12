@@ -1,5 +1,5 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
-import { compareSizes, sameSize } from "./catalog-rules.ts";
+import { compareSizes, readAvailability, sameSize } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
@@ -308,8 +308,9 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    * A house piece's sizes and colours. Read from the shop's synced copy of the catalog when
    * it has the piece: that copy has every page, real prices and real US stock, and costs no
    * Printful call. A hand-listed size the copy leaves out is out of stock there, so it stays
-   * on the picker as sold out. Without the copy, every page is read live. Either way every
-   * other colour and size Printful sells is offered too, so a piece on one still opens.
+   * on the picker as sold out. Without the copy, every page is read live, with Printful's US
+   * availability list. Either way every other colour and size Printful can print and sell is
+   * offered too, so a piece on one still opens.
    */
   async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
     const piece = await syncedPiece(productId);
@@ -345,8 +346,18 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const hand = house.colors.map((color) =>
       Object.values(color.variants).flatMap((known) => byId.get(String(known.id)) ?? []),
     );
-    // Printful's own pages carry no US stock and may miss a price: only what can be sold.
-    const sellable = loaded.variants.filter((variant) => variant.inStock && variant.wholesaleCents != null);
+    // Printful's variant pages carry no US stock, so the other colours are offered only once
+    // the availability list (the one the catalog sync reads) says Printful can print them by
+    // DTG in the USA. If that list can't be read, only the hand-listed colours are offered.
+    const inStock = await everyPage(
+      `/v2/catalog-products/${encodeURIComponent(productId)}/availability`,
+      (payload) => asArray(payload).length,
+    )
+      .then((pages) => readAvailability(pages.flatMap(asArray)))
+      .catch(() => new Set<string>());
+    const sellable = loaded.variants.filter(
+      (variant) => variant.inStock && variant.wholesaleCents != null && inStock.has(variant.id),
+    );
     return everyColour(house, hand, sellable, loaded.named);
   }
 

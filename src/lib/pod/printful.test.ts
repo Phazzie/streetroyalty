@@ -289,9 +289,20 @@ describe("printful client", () => {
         ...hand.map((id) => ({ ...variant, id: Number(id), color: "Black", color_code: "#1b1b1c" })),
         ...extra.map((row) => ({ name: "Tee", placement_dimensions: variant.placement_dimensions, ...row })),
       ];
-      const priced = [...hand, "900001", "900002", "900004", "900005", "900006"];
+      const priced = [...hand, "900001", "900002", "900004", "900005", "900006", "900007"];
+      // 900007 is priced and named but Printful can't print it in the USA, so it isn't offered.
+      rows.push({ name: "Tee", placement_dimensions: variant.placement_dimensions, id: 900_007, size: "M", color: "Bay", color_code: "#b6c3a4" });
+      const printable = ["900001", "900002", "900003", "900004", "900005", "900006"];
+      const availability = [
+        ...printable.map((id) => ({
+          catalog_variant_id: Number(id),
+          techniques: [{ technique: "dtg", selling_regions: [{ name: "usa", availability: "in stock" }] }],
+        })),
+        { catalog_variant_id: 900_007, techniques: [{ technique: "dtg", selling_regions: [{ name: "usa", availability: "out of stock" }] }] },
+      ];
       const { fetchImpl } = mockFetch((call) => {
         if (call.url.includes("/catalog-variants")) return { json: { data: rows, paging: { total: rows.length } } };
+        if (call.url.includes("/availability")) return { json: { data: availability, paging: { total: availability.length } } };
         if (call.url.includes("/prices")) {
           return {
             json: {
@@ -326,7 +337,49 @@ describe("printful client", () => {
             ["900001", "XL", 1560],
           ],
         );
-        for (const id of ["900003", "900004", "900005", "900006"]) assert.equal(ids.includes(id), false, `${id} offered`);
+        for (const id of ["900003", "900004", "900005", "900006", "900007"]) assert.equal(ids.includes(id), false, `${id} offered`);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("offers only the hand-listed colours live when Printful's availability can't be read", async () => {
+      const hand = houseVariantIds(tee);
+      const rows = [
+        ...hand.map((id) => ({ ...variant, id: Number(id), color: "Black", color_code: "#1b1b1c" })),
+        { name: "Tee", placement_dimensions: variant.placement_dimensions, id: 900_001, size: "XL", color: "Bay", color_code: "#b6c3a4" },
+      ];
+      const { fetchImpl } = mockFetch((call) => {
+        if (call.url.includes("/catalog-variants")) return { json: { data: rows, paging: { total: rows.length } } };
+        if (call.url.includes("/availability")) return { status: 503, json: { error: { message: "down" } } };
+        if (call.url.includes("/prices")) {
+          return {
+            json: {
+              data: {
+                currency: "USD",
+                variants: [...hand, "900001"].map((id) => ({ id: Number(id), techniques: [{ technique_key: "dtg", price: "15.60" }] })),
+              },
+            },
+          };
+        }
+        return { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } };
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const provider = createPrintfulProvider({
+          apiKey: "pk_test",
+          fetchImpl,
+          pieces: {
+            piece: async () => {
+              throw new Error("db down");
+            },
+            productForVariant: async () => null,
+          },
+        });
+        const product = await provider.getProduct("586");
+        const ids = product.variants.map((item) => item.id);
+        for (const id of hand) assert.ok(ids.includes(id), `hand-listed ${id} went missing`);
+        assert.equal(ids.includes("900001"), false);
       } finally {
         warn.mockRestore();
       }
