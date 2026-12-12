@@ -175,6 +175,11 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "status: text",
     "updated_at: timestamp with time zone",
   ],
+  "order_files": [
+    "design_id: text",
+    "order_id: text",
+    "print_file_id: text",
+  ],
   "orders": [
     "cancel_alerted_at: timestamp with time zone",
     "charged_cents: integer",
@@ -300,6 +305,15 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "updatedAt: timestamp with time zone",
     "userAgent: text",
     "userId: text",
+  ],
+  "stitch_fees": [
+    "accepted_at: timestamp with time zone",
+    "design_id: text",
+    "ended_at: timestamp with time zone",
+    "fee_cents: integer",
+    "maker_id: text",
+    "placement: text",
+    "print_file_id: text",
   ],
   "stores": [
     "created_at: timestamp with time zone",

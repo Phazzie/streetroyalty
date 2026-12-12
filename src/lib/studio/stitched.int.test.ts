@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addToCart, priceCart } from "./cart.server.ts";
 import { getDesign, publishDesign, saveDesign, storePrintFile } from "./designs.server.ts";
 import { getSql } from "../db.ts";
+import { stitchFeeRefusal } from "../pod/embroidery.ts";
 import { applyMarkup } from "../pod/money.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
@@ -46,7 +47,7 @@ describe("a stitched piece", () => {
     ).rejects.toThrow("Printful prints the Front or the Left chest (stitched), not both. Clear one.");
   });
 
-  it("saves the left chest and a wrist as embroidery, priced with both stitched surcharges, and can't be published yet", async () => {
+  it("saves the left chest and a wrist as embroidery, priced with both stitched surcharges, and can't be published without the fee agreed", async () => {
     const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
     const design = await saveDesign(
       "ada",
@@ -61,9 +62,7 @@ describe("a stitched piece", () => {
     // M black is $30.50 wholesale; each stitched spot adds $3.57, marked up.
     expect(again.retailCents).toBe(applyMarkup(3050, 2.2) + 2 * applyMarkup(357, 2.2));
 
-    await expect(publishDesign("ada", design.id)).rejects.toThrow(
-      "Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.",
-    );
+    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2));
 
     // Its maker can still buy it in practice mode, one file a stitched spot.
     await addToCart("ada", design.id, "hoodie-pullover-black-m");
@@ -74,14 +73,14 @@ describe("a stitched piece", () => {
       ["embroidery_wrist_left", 2, 3],
     ]);
 
-    // Live, it waits for the stitch file fee step before Printful is asked anything.
+    // Live, it waits for its maker to agree the stitch file fee before Printful is asked anything.
     Object.assign(process.env, {
       POD_MODE: "live",
       PRINTFUL_API_KEY: "pf_test_key",
       PRINTFUL_STORE_ID: "1",
       APP_PUBLIC_URL: "https://streetroyalty.com",
     });
-    await expect(priceCart("ada")).rejects.toThrow("Stitched pieces aren't on sale yet.");
+    await expect(priceCart("ada")).rejects.toThrow("Publish Quiet hoodie first. That is where you agree to the stitch file fee.");
   });
 
   it("refuses at the cart a stitched spot the piece can't make today, the main spot included", async () => {
@@ -120,7 +119,7 @@ describe("a stitched piece", () => {
         ...hoodie("embroidery_chest_left", [{ placement: "embroidery_wrist_left", layers: word("W"), printFileId: wrist }]),
         id: design.id,
       }),
-    ).rejects.toThrow("This piece is already on the rack, so it can't take stitched spots. Remix it and stitch the copy.");
+    ).rejects.toThrow("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
     expect((await getDesign("ada", design.id)).technique).toBe("dtg");
   });
 

@@ -24,6 +24,14 @@ describe("money taken back or held on a designer's earnings", () => {
     expect(screen.queryByText(/Taken back/)).toBeNull();
   });
 
+  it("shows the stitch file fees taken, only when above zero", () => {
+    render(<MoneyBack earnings={{ takenBackCents: 0, disputedCents: 0, stitchFeesCents: 650 }} />);
+    expect(screen.getByText("Stitch file fees taken: $6.50")).toBeTruthy();
+    cleanup();
+    render(<MoneyBack earnings={{ takenBackCents: 100, disputedCents: 0, stitchFeesCents: 0 }} />);
+    expect(screen.queryByText(/Stitch file fees/)).toBeNull();
+  });
+
   it("shows both when both are above zero", () => {
     render(<MoneyBack earnings={{ takenBackCents: 100, disputedCents: 200 }} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(2);

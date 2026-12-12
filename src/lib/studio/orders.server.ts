@@ -374,6 +374,7 @@ async function runCheckout(
         unitCents: line.unitCents,
         makingCents: line.makingCents,
         makerId: line.makerId,
+        printFileIds: line.printFileIds,
       })),
       rate.rateCents,
     );

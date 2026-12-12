@@ -4,6 +4,7 @@ import type { BlankState } from "@/components/studio/use-blank";
 import type { DesignState } from "@/components/studio/use-design";
 import type { PhotoState } from "@/components/studio/use-photos";
 import type { StudioStatus } from "@/components/studio/use-studio-status";
+import { stitchFeeRefusal, stitchQuoteCents } from "@/lib/pod/embroidery";
 import { addCollection, cartAdd, keepSpotFile, myCollections, myDesign, publishPiece, savePiece } from "@/lib/studio/api";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { studioErrorText } from "@/lib/studio/notes";
@@ -56,6 +57,10 @@ export function useSave({
   const [savedId, setSavedId] = useState(designId);
   const [collectionId, setCollectionId] = useState("");
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
+  // The stitch file fee the designer ticked to agree to. It counts only while it is still
+  // today's quote: a stitched spot added or cleared since asks for a new tick.
+  const [agreedFeeCents, setAgreedFeeCents] = useState(0);
+  const stitchFeeCents = stitchQuoteCents(spots);
 
   useEffect(() => {
     void myCollections()
@@ -271,6 +276,12 @@ export function useSave({
           );
           return;
         }
+        // A stitched piece waits for its maker to agree the stitch file fee, before any save.
+        if (stitchFeeCents > 0 && agreedFeeCents !== stitchFeeCents) {
+          setNote(stitchFeeRefusal());
+          showStitchFee();
+          return;
+        }
         setNote("Putting it on the rack.");
         const key = designVisualKey({
           productId: product.id,
@@ -290,7 +301,7 @@ export function useSave({
         if (!body) return;
         const id = keptId(await savePiece({ data: body }));
         setSavedId(id);
-        await publishPiece({ data: { designId: id } });
+        await publishPiece({ data: { designId: id, ...(stitchFeeCents > 0 ? { stitchFeeCents: agreedFeeCents } : {}) } });
         setNote("On the shop rack.");
         goTo("/rack");
       } catch (error) {
@@ -350,9 +361,37 @@ export function useSave({
     onSave,
     onPublish,
     onCart,
+    /** Printful's stitch file fee for this piece's stitched spots, 0 for a printed piece. */
+    stitchFeeCents,
+    agreedFeeCents,
+    setAgreedFeeCents,
     /** The piece's id once saved, "" until then. */
     savedId,
   };
+}
+
+/**
+ * Brings the stitch file fee notice into view and puts focus on its tick, when Publish was
+ * pressed without it. The first one on screen: the landed bar's, else the Keep it panel's.
+ * Its bottom, where the tick is, lands just above the phone's save bar: on a phone the
+ * stage stays pinned at the top and covers anything brought to the middle.
+ */
+function showStitchFee() {
+  if (typeof document === "undefined") return;
+  // After the refusal note has rendered: on a phone it grows the pinned stage above.
+  requestAnimationFrame(() => requestAnimationFrame(bringStitchFeeIntoView));
+}
+
+function bringStitchFeeIntoView() {
+  const notices = [...document.querySelectorAll<HTMLElement>("[data-stitch-fee]")];
+  const notice = notices.find((item) => item.getClientRects().length > 0) ?? notices[0];
+  if (!notice) return;
+  // Left where it is when its first line and its tick are already on screen and uncovered.
+  const box = notice.getBoundingClientRect();
+  const shows = (x: number, y: number) => notice.contains(document.elementFromPoint?.(x, y) ?? null);
+  if (!(shows(box.left + 8, box.top + 8) && shows(box.left + 8, box.bottom - 8)))
+    notice.scrollIntoView?.({ block: "end", behavior: "smooth" });
+  notice.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus({ preventScroll: true });
 }
 
 export type SaveState = ReturnType<typeof useSave>;
