@@ -1,50 +1,12 @@
 import type { Page } from "@playwright/test";
 import { measureTargets, SKIP, smallTargets, TARGETS } from "../scripts/tap-targets.mjs";
 import { DEFAULT_PAGES } from "../scripts/visual-diff.mjs";
-import { expect, interactive, test } from "./fixtures";
+import { expect, interactive, publishTee, signUp, test, writesData } from "./fixtures";
 
 /**
  * On a phone every link, button and control is at least 44px to tap (DESIGN.md). Measured
  * in the real browser at 390 wide. A text link inside a sentence is the one exception.
  */
-
-/** Small targets in files this check doesn't own yet. Remove a line when its control grows. */
-const KNOWN: Record<string, string[]> = {
-  "/contact": ["chey@cheysociety.com"],
-  // Size chips (studio-panels.tsx), the layer row's buttons and the AI art summary (studio-layers.tsx).
-  "/studio?open=editor": [
-    "S",
-    "M",
-    "L",
-    "XL",
-    "Hide YOUR NAME",
-    "Lock YOUR NAME",
-    "Bring forward",
-    "Send back",
-    "Make art with AI",
-  ],
-};
-
-/**
- * Ink swatches stay 40px for now: at 44 a row of them wraps onto a third line at 390 wide,
- * even with the gap a step smaller, and that is the lead's call.
- */
-const SWATCHES = [
-  "Lime",
-  "Hot pink",
-  "White",
-  "Black",
-  "Cream",
-  "Lilac",
-  "Mint",
-  "Cyan",
-  "Orange",
-  "Red",
-  "Gold",
-  "Royal",
-  "No outline",
-  "Any colour",
-];
 
 /** These keep their drawn size and a pad grows their hit area; they are hit-tested below. */
 const PADDED: Record<string, string[]> = {
@@ -65,11 +27,7 @@ async function offenders(page: Page, path: string) {
     targets: TARGETS,
     skip: SKIP,
   });
-  const known = [
-    ...(KNOWN[path] ?? []),
-    ...(PADDED[path] ?? []),
-    ...(path.startsWith("/studio") ? SWATCHES : []),
-  ];
+  const known = PADDED[path] ?? [];
   const small = smallTargets(targets).filter((item) => !item.inline && !known.includes(item.text));
   return { small, scrollWidth };
 }
@@ -211,4 +169,37 @@ test("fields use the body face, so digits read clearly", async ({ page }) => {
     .locator('input[type="email"]')
     .evaluate((el) => getComputedStyle(el).fontFamily);
   expect(face).toMatch(/^"?Outfit/);
+});
+
+test.describe("signed in", () => {
+  writesData();
+
+  test("the gallery, bag, checkout, orders, store and your page have no small targets", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await signUp(page, "taps");
+    const title = `Tap Tee ${Date.now()}`;
+    await publishTee(page, title);
+    await page.getByRole("link", { name: title }).click();
+    await page.getByRole("button", { name: "L", exact: true }).click();
+    await page.getByRole("button", { name: /add to (cart|bag)/i }).click();
+    await page.waitForURL("**/cart");
+    for (const path of [
+      "/cart",
+      "/checkout",
+      "/gallery",
+      "/orders",
+      "/store",
+      "/me",
+      "/studio?open=editor",
+    ]) {
+      await page.goto(path);
+      if (path.startsWith("/studio")) await interactive(page, '[role="button"][aria-label="Turn"]');
+      else await interactive(page, "main");
+      const { small, scrollWidth } = await offenders(page, path);
+      expect(small, path).toEqual([]);
+      expect(scrollWidth, path).toBe(390);
+    }
+  });
 });

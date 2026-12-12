@@ -276,7 +276,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
         <p className="text-sm text-muted">Tap a layer on the piece or in the list to change it.</p>
       ) : null}
       <details className="mt-4 border-t-2 border-line pt-3">
-        <summary className="cursor-pointer font-display text-xs tracking-wide uppercase">Make art with AI</summary>
+        <summary className="cursor-pointer font-display text-xs tracking-wide uppercase max-sm:py-3.5">Make art with AI</summary>
         <div className="mt-3">
           <ArtMaker
             full={atLayerLimit}
@@ -312,7 +312,7 @@ function RowButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-10 shrink-0 items-center justify-center border-l-2 border-line disabled:opacity-30 ${pressed ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
+      className={`flex w-11 shrink-0 items-center sm:w-10 justify-center border-l-2 border-line disabled:opacity-30 ${pressed ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
     >
       {children}
     </button>

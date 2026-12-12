@@ -142,7 +142,7 @@ function PieceCard({
         <span>{onRack ? "On the rack" : "Draft"}</span> · {formatMoney(design.retailCents)}
       </p>
       {onRack ? (
-        <Link to="/rack/$slug" params={{ slug: design.slug }} className="mt-1 self-start text-sm text-fg underline underline-offset-2">
+        <Link to="/rack/$slug" params={{ slug: design.slug }} className="mt-1 self-start text-sm text-fg underline underline-offset-2 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
           See it on the rack
         </Link>
       ) : null}

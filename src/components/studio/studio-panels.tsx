@@ -99,7 +99,7 @@ export function PiecePanel({ studio }: { studio: Studio }) {
               arm();
               setVariantId(item.id);
             }}
-            className={`chip ${item.id === variantId ? "chip-on" : ""}`}
+            className={`chip max-sm:min-w-11 ${item.id === variantId ? "chip-on" : ""}`}
           >
             {item.size}
           </button>

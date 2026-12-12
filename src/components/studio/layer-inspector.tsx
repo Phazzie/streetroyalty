@@ -47,7 +47,7 @@ export function Swatches({
           aria-label={noneLabel}
           aria-pressed={!value}
           onClick={() => onPick(undefined)}
-          className={`relative size-10 overflow-hidden border-2 bg-surface ${!value ? "border-accent" : "border-line"}`}
+          className={`relative size-11 overflow-hidden border-2 bg-surface sm:size-10 ${!value ? "border-accent" : "border-line"}`}
         >
           <span className="absolute top-1/2 left-1/2 h-0.5 w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-accent-deco" />
         </button>
@@ -59,13 +59,13 @@ export function Swatches({
           aria-label={item.name}
           aria-pressed={value?.toLowerCase() === item.hex}
           onClick={() => onPick(item.hex)}
-          className={`size-10 border-2 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
+          className={`size-11 border-2 sm:size-10 ${value?.toLowerCase() === item.hex ? "border-accent ring-2 ring-accent/40" : "border-line"}`}
           style={{ background: item.hex }}
         />
       ))}
       {free ? (
         <label
-          className={`relative size-10 cursor-pointer border-2 ${custom ? "border-accent" : "border-line"}`}
+          className={`relative size-11 cursor-pointer border-2 sm:size-10 ${custom ? "border-accent" : "border-line"}`}
           style={{
             background: custom
               ? value
