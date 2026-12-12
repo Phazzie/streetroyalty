@@ -179,6 +179,21 @@ describe("the wrist windows", () => {
   });
 });
 
+describe("wrist and chest names on pieces that never offer them", () => {
+  it("still reads a wrist in capitals as a wrist", () => {
+    expect(draw("hoodie", "Embroidery_Wrist_Left").label).toBe("LEFT WRIST");
+  });
+
+  it("falls back to that top's own sleeve or front window, never off the cloth", () => {
+    expect(draw("tee", "embroidery_wrist_left").label).toBe("LEFT SLEEVE");
+    expect(draw("longsleeve", "embroidery_wrist_right").label).toBe("RIGHT WRIST");
+    expect(draw("trackjacket", "embroidery_wrist_left").window.w).toBe(
+      draw("trackjacket", "sleeve_left").window.w,
+    );
+    expect(draw("trackjacket", "embroidery_chest_left").label).toBe("FRONT");
+  });
+});
+
 describe("the beanie", () => {
   it("puts its front window on the cuff, centred, in the area's 5 by 1.75 shape", () => {
     const front = draw("beanie", "embroidery_front");

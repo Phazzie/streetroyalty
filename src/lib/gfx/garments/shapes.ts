@@ -743,7 +743,7 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     camera = { x: x + size * 0.35, y: y + size / 2 - 8, zoom: 4, rot: 0 };
     label = "LEFT CHEST";
   } else if (
-    /wrist/.test(placement) &&
+    /wrist/i.test(placement) &&
     long &&
     !jacket &&
     (view === "sleeve_left" || view === "sleeve_right")
