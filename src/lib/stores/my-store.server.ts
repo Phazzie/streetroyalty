@@ -1,7 +1,11 @@
 import { askClaude, claudeReady } from "../ai/claude.server.ts";
 import { admit, remaining } from "../ai/guard.server.ts";
-import { storeKit, storeOwner } from "../brand/store-kit.ts";
-import { getSql } from "../db.ts";
+import { pickCodes, pickExtras, type BrandChoices } from "../brand/brand-choices.ts";
+import { brandChoices, type BrandChoicesRead } from "../brand/brand-choices.server.ts";
+import { isStoreFront } from "../brand/fronts.ts";
+import { kitWithLook, parseKit, type BrandKit } from "../brand/kit.ts";
+import { storeKit, storeOwner, type StoreOwner } from "../brand/store-kit.ts";
+import { getSql, type Sql } from "../db.ts";
 import { ensureProfile } from "../social/makers.server.ts";
 import type { DesignRow } from "../studio/shared.server.ts";
 import {
@@ -9,7 +13,9 @@ import {
   describePrompt,
   describeSystemPrompt,
   DESCRIBE_MAX,
+  FONTS,
   parseDescribedLook,
+  type Font,
   type StoreLook,
 } from "./look.ts";
 import { livePriceRules } from "./price.server.ts";
@@ -46,6 +52,12 @@ export type MyStore = {
   earnings: Earnings;
   /** The store rules and the card fee in use, so the price box counts what the server does. */
   rules: Required<PriceRules>;
+  /** The whole brand kit, with the look's fields in it. */
+  kit: BrandKit;
+  /** Why the kit can't be edited here: a house shop's ships with the site, or newer code saved it. */
+  kitLocked: "house" | "newer" | null;
+  /** The inks, blank colours and spots the kit may pick from. */
+  choices: BrandChoices;
 };
 
 async function myPieces(ownerId: string): Promise<StorePiece[]> {
@@ -78,16 +90,35 @@ async function myPieces(ownerId: string): Promise<StorePiece[]> {
 export async function myStore(ownerId: string): Promise<MyStore> {
   const profile = await ensureProfile(ownerId);
   const store = await ensureStore(ownerId);
-  const [pieces, earnings] = await Promise.all([myPieces(ownerId), earningsFor(ownerId)]);
+  const [pieces, earnings, { choices }] = await Promise.all([
+    myPieces(ownerId),
+    earningsFor(ownerId),
+    brandChoices(),
+  ]);
+  const read = storeKit(store, storeOwner(ownerId, store.name, profile));
   return {
     handle: profile.handle,
     name: profile.display_name,
     kind: store.kind,
-    look: storeKit(store, storeOwner(ownerId, store.name, profile)).look,
+    look: read.look,
     pieces,
     earnings,
     rules: livePriceRules(),
+    kit: read.kit,
+    kitLocked: read.house ? "house" : read.refused ? "newer" : null,
+    choices,
   };
+}
+
+/** The look with its lead pieces kept to the owner's own pieces on the rack. */
+async function withOwnLead(sql: Sql, ownerId: string, look: StoreLook): Promise<StoreLook> {
+  if (look.lead.length === 0) return look;
+  const owned = await sql<{ id: string }>`
+    select id from designs
+    where user_id = ${ownerId} and status = 'published' and id = any(string_to_array(${look.lead.join(",")}, ','))
+  `;
+  const mine = new Set(owned.map((row) => row.id));
+  return { ...look, lead: look.lead.filter((id) => mine.has(id)) };
 }
 
 /**
@@ -95,18 +126,10 @@ export async function myStore(ownerId: string): Promise<MyStore> {
  * beside it, except for a house shop (its kit is its file) or a kit too new for this code.
  */
 export async function saveLook(ownerId: string, input: unknown): Promise<StoreLook> {
-  const look = cleanLook(input);
   const profile = await ensureProfile(ownerId);
   const store = await ensureStore(ownerId);
   const sql = await getSql();
-  if (look.lead.length > 0) {
-    const owned = await sql<{ id: string }>`
-      select id from designs
-      where user_id = ${ownerId} and status = 'published' and id = any(string_to_array(${look.lead.join(",")}, ','))
-    `;
-    const mine = new Set(owned.map((row) => row.id));
-    look.lead = look.lead.filter((id) => mine.has(id));
-  }
+  const look = await withOwnLead(sql, ownerId, cleanLook(input));
   const lookJson = JSON.stringify(look);
   const next = storeKit(
     { look_json: lookJson, kit_json: store.kit_json },
@@ -128,6 +151,116 @@ export async function saveLook(ownerId: string, input: unknown): Promise<StoreLo
     where id = ${store.id} and owner_id = ${ownerId}
   `;
   return look;
+}
+
+/** The brand fields the editor sends. A field left out, or of the wrong kind, keeps the kit's. */
+export type KitFields = {
+  extra?: unknown;
+  garmentColors?: unknown;
+  typeBody?: unknown;
+  tagline?: unknown;
+  avoidWords?: unknown;
+  markSpots?: unknown;
+  front?: unknown;
+};
+
+export type KitSaveInput = { look?: unknown; kit?: KitFields };
+
+export type KitSave = {
+  look: StoreLook;
+  /** Read back from the row after the save. */
+  kit: BrandKit;
+  /** False when only the look was written: a house shop, or a kit newer code wrote. */
+  kitSaved: boolean;
+};
+
+/**
+ * The next kit from the current one and the editor's fields. Colours, blank colours and
+ * spots must be real ones from the choices (names from the list); when the choices couldn't
+ * all be read, what the kit already holds is still allowed. The look's fields come from the look.
+ */
+function nextKit(
+  current: BrandKit,
+  fields: KitFields,
+  look: StoreLook,
+  { choices, complete }: BrandChoicesRead,
+): BrandKit {
+  const kept = complete ? null : current;
+  const extra = Array.isArray(fields.extra)
+    ? pickExtras(fields.extra, choices, kept?.palette.extra)
+    : current.palette.extra;
+  const garmentColors = Array.isArray(fields.garmentColors)
+    ? pickCodes(fields.garmentColors, [
+        ...choices.garments.map((garment) => garment.code),
+        ...(kept?.garmentColors ?? []),
+      ])
+    : current.garmentColors;
+  const markSpots = Array.isArray(fields.markSpots)
+    ? pickCodes(fields.markSpots, [
+        ...choices.spots.map((spot) => spot.placement),
+        ...(kept?.rules.markSpots ?? []),
+      ])
+    : current.rules.markSpots;
+  const kit = parseKit(
+    {
+      ...current,
+      palette: { ...current.palette, extra },
+      garmentColors,
+      voice: {
+        tagline: typeof fields.tagline === "string" ? fields.tagline : current.voice.tagline,
+        avoidWords: Array.isArray(fields.avoidWords) ? fields.avoidWords : current.voice.avoidWords,
+      },
+      rules: { ...current.rules, markSpots },
+      front: isStoreFront(fields.front) ? fields.front : current.front,
+    },
+    "user",
+  );
+  const withLook = kitWithLook(kit, look);
+  // After the look, which would otherwise set a body face that matched the old headline.
+  const body = fields.typeBody;
+  return typeof body === "string" && Object.hasOwn(FONTS, body)
+    ? { ...withLook, type: { ...withLook.type, body: body as Font } }
+    : withLook;
+}
+
+async function rereadKit(sql: Sql, storeId: string, owner: StoreOwner): Promise<BrandKit> {
+  const rows = await sql<{ look_json: string | null; kit_json: string | null }>`
+    select look_json, kit_json from stores where id = ${storeId} and owner_id = ${owner.id}
+  `;
+  return storeKit(rows[0] ?? null, owner).kit;
+}
+
+/**
+ * Saves the owner's look and brand kit together. The look is handled as saveLook handles
+ * it. A house shop (its kit is its file) or a kit too new for this code gets its look only.
+ */
+export async function saveKit(ownerId: string, input: KitSaveInput): Promise<KitSave> {
+  const profile = await ensureProfile(ownerId);
+  const store = await ensureStore(ownerId);
+  const sql = await getSql();
+  const look = await withOwnLead(sql, ownerId, cleanLook(input?.look));
+  const lookJson = JSON.stringify(look);
+  const owner = storeOwner(ownerId, store.name, profile);
+  const current = storeKit(store, owner);
+  if (!current.house && !current.refused) {
+    const fields = input?.kit && typeof input.kit === "object" ? input.kit : {};
+    const next = nextKit(current.kit, fields, look, await brandChoices());
+    // Only over the kit_json read above, as saveLook does.
+    const saved = await sql<{ id: string }>`
+      update stores
+      set look_json = ${lookJson}, kit_json = ${JSON.stringify(next)}, updated_at = now()
+      where id = ${store.id} and owner_id = ${ownerId}
+        and kit_json is not distinct from ${store.kit_json}
+      returning id
+    `;
+    if (saved.length > 0)
+      return { look, kit: await rereadKit(sql, store.id, owner), kitSaved: true };
+  }
+  await sql`
+    update stores set look_json = ${lookJson}, updated_at = now()
+    where id = ${store.id} and owner_id = ${ownerId}
+  `;
+  return { look, kit: await rereadKit(sql, store.id, owner), kitSaved: false };
 }
 
 export type DescribeResult =

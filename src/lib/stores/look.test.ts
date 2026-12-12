@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio } from "../contrast.ts";
+import { INKS } from "../studio/inks.ts";
 import {
   ACCENT_MIN_CONTRAST,
   BANNER_MAX,
   DEFAULT_LOOK,
   GROUNDS,
+  accentReads,
   cleanLook,
+  describeSystemPrompt,
+  inkAccent,
   isPlainLook,
   lookVars,
   parseDescribedLook,
@@ -92,5 +96,33 @@ describe("reading Claude's described look", () => {
   it("returns nothing for an answer that isn't a look", () => {
     expect(parseDescribedLook("Sorry, I can't help with that.", DEFAULT_LOOK)).toBeNull();
     expect(parseDescribedLook("{not json}", DEFAULT_LOOK)).toBeNull();
+  });
+});
+
+describe("Claude picks the accent from the real inks", () => {
+  const inkHexes: string[] = INKS.map((ink) => ink.hex);
+
+  it("is shown every ink by name and hex", () => {
+    const prompt = describeSystemPrompt();
+    for (const ink of INKS) expect(prompt).toContain(`${ink.name} ${ink.hex}`);
+    expect(prompt).not.toContain("one #rrggbb colour");
+  });
+
+  it("gets an off-list accent back as the nearest ink that reads on the ground", () => {
+    const look = parseDescribedLook('{"ground":"night","accent":"#e0182d"}', DEFAULT_LOOK);
+    expect(look?.accent).toBe("#e3262f");
+    expect(inkAccent("#FF2D90", "night")).toBe("#ff2d95");
+  });
+
+  it("never lands on an ink too faint for the ground, nor on a colour that isn't an ink", () => {
+    for (const ground of Object.keys(GROUNDS) as Ground[]) {
+      for (const asked of ["#ffffff", "#111111", "#d6ff3c", "#3b0d17", "nope", ""]) {
+        const accent = inkAccent(asked, ground);
+        expect(inkHexes).toContain(accent);
+        expect(accentReads(accent, ground)).toBe(true);
+      }
+    }
+    // Black ink is too faint on night, so the nearest one that reads stands in.
+    expect(inkAccent("#111111", "night")).not.toBe("#111111");
   });
 });
