@@ -335,6 +335,21 @@ export function kitWithLook(kit: BrandKit, look: StoreLook): BrandKit {
   };
 }
 
+/**
+ * A kit with a look's fields put in, the way kitFromLook fills them: mark, ground, ink,
+ * accent, fonts and the store block. Everything a look doesn't hold stays the kit's.
+ */
+export function kitWithLook(kit: BrandKit, look: StoreLook): BrandKit {
+  const ground = GROUNDS[look.ground];
+  return {
+    ...kit,
+    marks: { ...kit.marks, primary: look.logo },
+    palette: { ...kit.palette, ground: ground.hex, ink: ground.ink, accent: look.accent },
+    type: { display: look.font, body: look.font },
+    store: storeOf(look),
+  };
+}
+
 /** A kit back to the store look the store page reads. Cleaned, so it is always safe. */
 export function lookFromKit(kit: BrandKit): StoreLook {
   return cleanLook({
