@@ -37,7 +37,7 @@ const STYLES = `
   top: 0.5rem;
   height: 6px;
   background: var(--color-ink);
-  box-shadow: 0 3px 0 var(--color-pipe);
+  box-shadow: 0 3px 0 var(--color-accent);
 }
 .sr-shelf-item {
   position: relative;
@@ -283,7 +283,7 @@ export function CrownedShelf() {
       ) : null}
 
       {load.state === "error" ? (
-        <div className="mt-5 border-2 border-pipe bg-surface p-4" role="status">
+        <div className="mt-5 border-2 border-accent bg-surface p-4" role="status">
           <p>Your crowns did not load.</p>
           <button type="button" className="chip chip-on mt-3" onClick={() => void fetchShelf()}>
             Try again

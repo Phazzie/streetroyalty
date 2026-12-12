@@ -56,7 +56,7 @@ function CartPage() {
           <SignInCall next="/cart">The cart lives on your account. Sign in to fill it.</SignInCall>
         </div>
       ) : null}
-      {error ? <p className="mb-4 border-2 border-pipe p-4">{error}</p> : null}
+      {error ? <p className="mb-4 border-2 border-accent p-4">{error}</p> : null}
       {lines && lines.length === 0 ? <p className="empty-state">Nothing in the bag. The shop is open.</p> : null}
       <ul className="flex flex-col gap-3">
         {(lines ?? []).map((line) => (

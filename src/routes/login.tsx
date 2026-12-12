@@ -134,9 +134,9 @@ function LoginPage() {
               {mode !== "forgot" ? (
                 <Input aria-label="Password" type="password" placeholder="Password" value={password} minLength={8} onChange={(event) => setPassword(event.target.value)} required />
               ) : null}
-              {error ? <p className="text-sm text-pipe">{error}</p> : null}
+              {error ? <p className="text-sm text-accent">{error}</p> : null}
               {sent ? (
-                <p role="status" className="border-2 border-pipe bg-surface px-3 py-2 text-sm">
+                <p role="status" className="border-2 border-accent bg-surface px-3 py-2 text-sm">
                   {sent}
                 </p>
               ) : null}

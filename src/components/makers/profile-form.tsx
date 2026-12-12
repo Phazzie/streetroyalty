@@ -140,7 +140,7 @@ export function ProfileForm({
           maxLength={BIO_MAX}
           aria-invalid={!bioCheck.ok}
           aria-describedby="me-bio-help"
-          className="w-full rounded-md border-2 border-ink bg-cream px-3 py-2 text-base text-fg outline-none placeholder:text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink"
+          className="w-full rounded-md border-2 border-ink bg-sunk px-3 py-2 text-base text-fg outline-none placeholder:text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink"
           placeholder="What you make, in a line or two."
           onChange={(event) => {
             setBio(event.target.value);
@@ -153,7 +153,9 @@ export function ProfileForm({
       </label>
 
       <div role="status" className="min-h-6 text-sm">
-        {error ? <span className="border-2 border-pipe bg-surface px-3 py-2">{error}</span> : null}
+        {error ? (
+          <span className="border-2 border-accent bg-surface px-3 py-2">{error}</span>
+        ) : null}
         {saved && !error ? "Saved." : null}
       </div>
 
