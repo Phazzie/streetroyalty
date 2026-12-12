@@ -3,6 +3,8 @@ import {
   CLAIM_HOLD_MS,
   HOLDABLE,
   canTransition,
+  chargeRefundedInFull,
+  type DisputeStatus,
   type FulfillmentOrder,
   type OrderStatus,
   type OrderStore,
@@ -17,6 +19,20 @@ export type MemoryStore = OrderStore & {
   events: string[];
   /** When each order was claimed for printing. Tests rewind this to let a claim go stale. */
   claims: Map<string, number>;
+  /** Stripe's side of each order: its page, payment, refunds and dispute. */
+  money: Map<string, OrderMoney>;
+};
+
+export type OrderMoney = {
+  sessionId?: string;
+  paymentIntentId?: string;
+  chargedCents?: number;
+  refundedCents: number;
+  handled: boolean;
+  /** Derived from `disputes`: lost if any is lost, else open if any is open, else won. */
+  disputeStatus?: DisputeStatus;
+  /** One entry per Stripe dispute on the charge. */
+  disputes: Map<string, { status: DisputeStatus; createdAt?: number }>;
 };
 
 /**
@@ -29,26 +45,41 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
   const events: string[] = [];
   const claims = new Map<string, number>();
   const taxes = new Map<string, number>();
+  const money = new Map<string, OrderMoney>();
+  const moneyOf = (id: string): OrderMoney => {
+    const known = money.get(id) ?? { refundedCents: 0, handled: false, disputes: new Map() };
+    money.set(id, known);
+    return known;
+  };
+  /** The same stop rule as the SQL claim: handled, any refund, or an open or lost dispute. */
+  const stopped = (id: string) => {
+    const known = money.get(id);
+    return Boolean(
+      known &&
+        (known.handled || known.refundedCents > 0 || known.disputeStatus === "open" || known.disputeStatus === "lost"),
+    );
+  };
   return {
     orders,
     events,
     claims,
     taxes,
+    money,
     async getOrder(id) {
       const order = orders.get(id);
-      return order ? { ...order } : null;
+      if (!order) return null;
+      return stopped(id) ? { ...order, stopped: true } : { ...order };
     },
     async findByExternalId(externalId) {
-      const order = orders.get(externalId);
-      return order ? { ...order } : null;
+      return this.getOrder(externalId);
     },
     async findByProviderOrderId(providerOrderId) {
       const order = [...orders.values()].find((item) => item.providerOrderId === providerOrderId);
-      return order ? { ...order } : null;
+      return order ? this.getOrder(order.id) : null;
     },
     async claimForPrint(id) {
       const order = orders.get(id);
-      if (!order) return false;
+      if (!order || stopped(id)) return false;
       const held = claims.get(id);
       const stale = order.status === "paid" && held != null && Date.now() - held >= CLAIM_HOLD_MS;
       if (!CLAIMABLE.includes(order.status) && !stale) return false;
@@ -62,6 +93,8 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
       if (!order) return;
       order.status = "submitted";
       order.paymentStatus = "paid";
+      const known = money.get(id);
+      if (known && known.refundedCents > 0) known.handled = false;
     },
     async markFulfillmentFailed(id) {
       const order = orders.get(id);
@@ -91,6 +124,60 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     },
     async clearPurchasedLines(orderId) {
       events.push(`cart:${orderId}`);
+    },
+    async recordPaymentIntent(id, paymentIntentId) {
+      if (!orders.has(id)) return;
+      const known = moneyOf(id);
+      known.paymentIntentId ??= paymentIntentId;
+    },
+    async findByPaymentIntent(paymentIntentId) {
+      const id = [...money.entries()].find(([, known]) => known.paymentIntentId === paymentIntentId)?.[0];
+      return id ? this.getOrder(id) : null;
+    },
+    async expireCheckout(id, sessionId) {
+      const order = orders.get(id);
+      if (!order || order.status !== "awaiting_payment" || order.paymentStatus !== "unpaid") return false;
+      const page = money.get(id)?.sessionId;
+      if (page && page !== sessionId) return false;
+      order.status = "canceled";
+      return true;
+    },
+    async recordRefund(id, refund) {
+      const order = orders.get(id);
+      if (!order) return;
+      const known = moneyOf(id);
+      const full = chargeRefundedInFull(
+        { ...refund, amountRefundedCents: Math.max(known.refundedCents, refund.amountRefundedCents) },
+        known.chargedCents,
+      );
+      known.chargedCents = refund.chargeAmountCents ?? known.chargedCents ??
+        (refund.refundedInFull ? refund.amountRefundedCents : undefined);
+      known.refundedCents = Math.max(known.refundedCents, refund.amountRefundedCents);
+      if (!full) return;
+      if (!IN_THE_PRINTERS_HANDS.includes(order.status)) known.handled = true;
+      if (order.paymentStatus === "unpaid" && HOLDABLE.includes(order.status)) {
+        order.status = "needs_review";
+        order.paymentStatus = "paid";
+      }
+    },
+    async recordDispute(id, dispute) {
+      if (!orders.has(id)) return;
+      const known = moneyOf(id);
+      const row = known.disputes.get(dispute.disputeId);
+      if (!row) {
+        known.disputes.set(dispute.disputeId, { status: dispute.status, createdAt: dispute.createdAt });
+      } else {
+        if (dispute.status !== "open" && row.status !== "lost") row.status = dispute.status;
+        row.createdAt ??= dispute.createdAt;
+      }
+      const statuses = [...known.disputes.values()].map((entry) => entry.status);
+      known.disputeStatus = statuses.includes("lost")
+        ? "lost"
+        : statuses.includes("open")
+          ? "open"
+          : statuses.length > 0
+            ? "won"
+            : undefined;
     },
   };
 }
