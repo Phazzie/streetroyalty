@@ -39,7 +39,9 @@ export const ideaCards = createServerFn({ method: "POST" })
       console.error("idea cards: pieces", error);
     }
     const pieces = ideas.promptPieces(
-      shelves(summaries, readMarkup(process.env)).flatMap((shelf) => shelf.pieces),
+      shelves(summaries, readMarkup(process.env), { labels: process.env.POD_MODE?.trim().toLowerCase() === "sandbox" }).flatMap(
+        (shelf) => shelf.pieces,
+      ),
       data.pieceId,
     );
     if (pieces.length === 0) return { ok: false, kind: "missed" };

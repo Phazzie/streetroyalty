@@ -7,6 +7,7 @@ import {
   readStripeSecret,
   stripeKeyMismatch,
 } from "./index.ts";
+import { houseBlank, placementExtraCents } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, clampMarkup, formatMoney, moneyToCents } from "./money.ts";
 import {
   buildMockupSvg,
@@ -498,5 +499,55 @@ describe("money", () => {
     expect(formatMoney(Number.NaN)).toBe("$0");
     expect(formatMoney(500, "not-a-currency")).toBe("$5");
     expect(formatMoney(595, "not-a-currency")).toBe("$5.95");
+  });
+});
+
+describe("the neck labels in practice mode", () => {
+  const provider = createSandboxProvider();
+
+  it("offers the hoodie both labels, with what each can't be printed with, and a print area for each", async () => {
+    const hoodie = await provider.getProduct("hoodie-pullover");
+    const spot = (key: string) => hoodie.placements.find((item) => item.placement === key);
+    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 99, conflicts: ["label_outside"] });
+    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 249, conflicts: ["back", "label_inside"] });
+    expect(spot("back")?.conflicts).toEqual(["label_outside"]);
+    // Spots with nothing to clash with carry no list, so other products are unchanged.
+    expect("conflicts" in (spot("front") ?? {})).toBe(false);
+    expect(hoodie.variants.length).toBeGreaterThan(0);
+    for (const variant of hoodie.variants) {
+      expect(variant.printAreas.find((area) => area.placement === "label_inside")).toMatchObject({ widthIn: 2.5, heightIn: 0.94 });
+      expect(variant.printAreas.find((area) => area.placement === "label_outside")).toMatchObject({ widthIn: 3, heightIn: 3 });
+      // The front stays first, so anything that falls back to the first area still gets the front.
+      expect(variant.printAreas[0]?.placement).toBe("front");
+    }
+    expect(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"])).toBe(99);
+  });
+
+  it("offers the tee only the outside label, and the joggers and tote none", async () => {
+    const tee = await provider.getProduct("tee-heavy");
+    expect(tee.placements.map((item) => item.placement)).toEqual(["front", "back", "sleeve_left", "sleeve_right", "label_outside"]);
+    for (const id of ["jogger-court", "tote-corner"]) {
+      const product = await provider.getProduct(id);
+      expect(product.placements.some((item) => /label/.test(item.placement) || item.conflicts)).toBe(false);
+    }
+  });
+
+  it("draws a label spot with its own print area", async () => {
+    const hoodie = await provider.getProduct("hoodie-pullover");
+    const variant = hoodie.variants[0]!;
+    for (const placement of ["label_inside", "label_outside"]) {
+      const mockup = await provider.createMockup({
+        productId: hoodie.id,
+        variantId: variant.id,
+        placement,
+        technique: "dtg",
+        colorHex: variant.colorHex,
+        productType: hoodie.type,
+        layers: [WORD],
+        printArea: variant.printAreas.find((area) => area.placement === placement),
+      });
+      expect(mockup.status).toBe("completed");
+      expect(decode(mockup.mockupUrl ?? "")).toContain(placement === "label_inside" ? "INSIDE LABEL" : "OUTSIDE LABEL");
+    }
   });
 });

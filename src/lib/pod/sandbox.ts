@@ -46,7 +46,7 @@ type Blank = {
   description: string;
   technique: string;
   techniqueTitle: string;
-  placements: { placement: string; title: string; extraCents: number }[];
+  placements: { placement: string; title: string; extraCents: number; conflicts?: string[] }[];
   areas: PrintArea[];
   colors: {
     code: string;
@@ -74,6 +74,7 @@ function houseBlanks(): Blank[] {
       placement: item.placement,
       title: item.title,
       extraCents: item.extraCents,
+      ...(item.conflicts?.length ? { conflicts: [...item.conflicts] } : {}),
     })),
     areas: houseAreas(blank),
     colors: blank.colors.map((item) => ({
@@ -147,6 +148,7 @@ function toProduct(blank: Blank, markup: number, withVariants: boolean): Catalog
             extraWholesaleCents: placement.extraCents,
           }
         : {}),
+      ...(placement.conflicts?.length ? { conflicts: [...placement.conflicts] } : {}),
     })),
     colors: blank.colors.map((color) => ({ code: color.code, name: color.name, hex: color.hex })),
     sizes: blank.sizes.map((size) => size.name),
