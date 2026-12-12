@@ -6,6 +6,7 @@
  * printed spot goes in one task, so the photos show the whole piece.
  */
 import { getSql } from "../db.ts";
+import { isStitched, STITCHED } from "../pod/embroidery.ts";
 import { houseBlank, houseBlankByPrintfulId, printfulVariantFor } from "../pod/house-blanks.ts";
 import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "../pod/printful.ts";
 import type { CatalogProduct, PrintArea } from "../pod/types.ts";
@@ -72,7 +73,7 @@ async function readSpots(
 /** The Printful product behind a piece: a house blank, or a piece the catalog sync found printable. */
 async function photoTarget(
   productId: string,
-): Promise<{ printfulId: string | number; technique: string; placements: { placement: string }[] } | null> {
+): Promise<{ printfulId: string | number; technique: string; placements: { placement: string; technique?: string }[] } | null> {
   const house = houseBlank(productId) ?? houseBlankByPrintfulId(productId);
   if (house) return house;
   const { catalogPiece } = await import("../pod/catalog.server.ts");
@@ -102,13 +103,18 @@ export async function makePhotoMockup(
   } catch {
     product = null;
   }
-  // A label is asked for only once Printful's product has offered it (printful.ts checks).
+  // A label or a stitched spot is asked for only once Printful's product has offered it (printful.ts checks).
   const offered = new Set((product?.placements ?? []).map((spot) => spot.placement));
   const spots = await readSpots(
     userId,
     input.spots,
-    blank.placements.map((spot) => spot.placement).filter((key) => !/^label_/.test(key) || offered.has(key)),
+    blank.placements
+      .filter((spot) => !(/^label_/.test(spot.placement) || isStitched(spot)) || offered.has(spot.placement))
+      .map((spot) => spot.placement),
   );
+  // One task, one technique: a stitched spot is embroidered, the rest printed the blank's way.
+  const techniques = new Set(spots.map((spot) => (isStitched(spot) ? STITCHED : blank.technique)));
+  if (techniques.size > 1) throw new Error("Printful makes a piece stitched or printed, not both. Clear one.");
   const urls = spots.map((spot) => ({ ...spot, url: fileUrl(spot.fileId) }));
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
@@ -118,7 +124,7 @@ export async function makePhotoMockup(
   const set = await provider.createPhotoSet({
     productId: String(blank.printfulId),
     variantId,
-    technique: blank.technique,
+    technique: [...techniques][0] ?? blank.technique,
     spots: urls.map((spot) => ({
       placement: spot.placement,
       url: spot.url,

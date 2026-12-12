@@ -10,6 +10,8 @@ import {
   type CatalogPiece,
   type CatalogSummary,
 } from "./catalog-rules.ts";
+import { isStitched } from "./embroidery.ts";
+import { houseBlankByPrintfulId } from "./house-blanks.ts";
 
 export type { CatalogPiece } from "./catalog-rules.ts";
 
@@ -38,9 +40,9 @@ const DAY = 24 * 60 * 60 * 1000;
 /**
  * Bumped whenever the rules for reading a piece's details change, so every piece is read
  * again on the next runs instead of waiting a week. 2: stock and print-size checks.
- * 3: label print areas.
+ * 3: label print areas. 4: stitched areas and prices on house pieces.
  */
-const DETAIL_VERSION = 3;
+const DETAIL_VERSION = 4;
 const LIST_EVERY = 20 * 60 * 60 * 1000;
 const DETAIL_EVERY = 7 * DAY;
 const MIN_GAP = 30 * 60 * 1000;
@@ -211,7 +213,9 @@ async function readList(reader: CatalogReader, now: Date, report: SyncReport): P
 async function readDetail(reader: CatalogReader, productId: string, base: CatalogSummary, now: Date): Promise<void> {
   const sql = await getSql();
   const prices = readPrices(await reader.prices(productId));
-  const listed = readVariants(await reader.variants(productId), prices, base.spots);
+  // A house top keeps its stitched spots' areas and prices, which the studio offers by hand.
+  const stitched = (houseBlankByPrintfulId(productId)?.placements ?? []).filter(isStitched).map((spot) => spot.placement);
+  const listed = readVariants(await reader.variants(productId), prices, base.spots, stitched);
   const inStock = listed.length > 0 ? readAvailability(await reader.availability(productId)) : new Set<string>();
   const variants = listed.filter((variant) => inStock.has(variant.id));
   if (variants.length === 0) {
@@ -230,7 +234,16 @@ async function readDetail(reader: CatalogReader, productId: string, base: Catalo
     `;
     return;
   }
-  const detail: CatalogPiece & { v: number } = { summary, variants, v: DETAIL_VERSION };
+  const stitchSpotCents = Object.fromEntries(stitched.flatMap((key) => {
+    const cents = prices.stitchSpots.get(key);
+    return cents == null ? [] : [[key, cents]];
+  }));
+  const detail: CatalogPiece & { v: number } = {
+    summary,
+    variants,
+    ...(stitched.length > 0 ? { stitchSpotCents } : {}),
+    v: DETAIL_VERSION,
+  };
   await sql`
     update pod_catalog set detail_json = ${JSON.stringify(detail)}, detailed_at = ${now}
     where product_id = ${productId}

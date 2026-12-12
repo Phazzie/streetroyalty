@@ -52,7 +52,7 @@ export const ENTRIES: Entry[] = [
     id: "embroidery",
     short: "Embroidery",
     name: "Stitched with thread",
-    body: "A machine stitches the design in thread, one colour at a time. It is raised, tough and lasts. Tiny words and soft fades do not stitch well, so keep it bold. The studio does not offer it.",
+    body: "A machine stitches the design in thread, one colour at a time. It is raised, tough and lasts. Tiny words and soft fades do not stitch well, so keep it bold. The studio stitches the left chest, the wrists, the dad hat and the beanie.",
     drawing:
       "A needle carrying thread goes down through cloth in a hoop and leaves a row of stitches.",
     group: "method",

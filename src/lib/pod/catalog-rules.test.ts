@@ -134,6 +134,35 @@ describe("prices and variants", () => {
     expect(prices.titles.get("back")).toBe("Back");
   });
 
+  it("keeps embroidery prices in their own maps, for a house top's stitched spots", () => {
+    expect(prices.stitchSpots.get("embroidery_chest_left")).toBe(395);
+    expect(prices.stitchVariants.get("7101")).toBe(1550);
+    expect(prices.stitchVariants.get("7104")).toBe(1700);
+    // The DTG maps hold no embroidery.
+    expect([...prices.spots.keys()]).toEqual(["front", "back", "sleeve_left"]);
+    expect(prices.variants.get("7101")).toBe(1250);
+  });
+
+  it("keeps a house top's stitched areas after the spots and labels, with each variant's embroidery price", () => {
+    const data = catalogVariants(71).data.map((row) => ({
+      ...row,
+      placement_dimensions: [
+        { placement: "embroidery_chest_left", width: 4, height: 4 },
+        ...row.placement_dimensions,
+        { placement: "label_outside", width: 3, height: 3 },
+      ],
+    }));
+    const read = readVariants(data, prices, summary.spots, ["embroidery_chest_left", "embroidery_wrist_left"]);
+    expect(read[0]?.areas.map((area) => area.placement)).toEqual(["front", "back", "sleeve_left", "label_outside", "embroidery_chest_left"]);
+    expect(read[0]?.areas.at(-1)).toEqual({ placement: "embroidery_chest_left", widthIn: 4, heightIn: 4 });
+    expect(read.map((variant) => variant.stitchCents)).toEqual([1550, 1550, 1650, 1700]);
+    for (const [index, variant] of read.entries()) expect(variant.areas[0]).toEqual(variants[index]?.areas[0]);
+    // Without stitched spots nothing changes: no area, no price.
+    expect(readVariants(data, prices, summary.spots).every((variant) => variant.stitchCents === undefined)).toBe(true);
+    expect(readVariants(data, prices, summary.spots, [])).toEqual(readVariants(data, prices, summary.spots));
+    expect(pricedSummary(summary, prices, read)).toEqual(pricedSummary(summary, prices, readVariants(data, prices, summary.spots)));
+  });
+
   it("keeps each variant's print areas for the studio's spots only", () => {
     expect(variants).toHaveLength(4);
     expect(variants[0]).toMatchObject({ id: "7101", size: "S", color: "Black", hex: "#0c0c0c", cents: 1250 });
@@ -218,6 +247,15 @@ describe("prices and variants", () => {
       ]).size,
     ).toBe(0);
     expect(readAvailability(null).size).toBe(0);
+  });
+
+  it("reads another technique's stock when asked", () => {
+    const list = [
+      { catalog_variant_id: 1, techniques: [{ technique: "embroidery", selling_regions: [{ name: "usa", availability: "in stock" }] }] },
+      { catalog_variant_id: 2, techniques: [{ technique: "dtg", selling_regions: [{ name: "usa", availability: "in stock" }] }] },
+    ];
+    expect([...readAvailability(list, "embroidery")]).toEqual(["1"]);
+    expect([...readAvailability(list)]).toEqual(["2"]);
   });
 
   it("reads nothing from a shape it doesn't know", () => {

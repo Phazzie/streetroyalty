@@ -4,6 +4,7 @@
  * shop's markup already on every price.
  */
 import { PIECE_GROUPS, groupFor, shapeForGroup, sizeRange, type CatalogSummary, type PieceGroup } from "./catalog-rules.ts";
+import { isStitched, STITCHED } from "./embroidery.ts";
 import { HOUSE_BLANKS, blankDrawShape, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 
@@ -34,9 +35,10 @@ function houseGroup(blank: HouseBlank): PieceGroup {
 }
 
 /**
- * `labels` shows the neck label spots. Practice mode always prints them; live mode offers
- * them only after checking Printful's product (printful.ts), which a card never reads, so
- * live cards leave them off.
+ * `labels` shows the neck label spots and a printed top's stitched spots. Practice mode
+ * always offers them; live mode offers them only after reading Printful's product and
+ * prices (printful.ts), which a card never reads, so live cards leave them off. A hat's
+ * own stitched spots always show.
  */
 export function houseCard(blank: HouseBlank, markup: number, labels = false): PieceCard {
   const cents = blank.colors.flatMap((color) => Object.values(color.variants).map((variant) => variant.cents));
@@ -47,7 +49,9 @@ export function houseCard(blank: HouseBlank, markup: number, labels = false): Pi
     maker: blank.model,
     group: houseGroup(blank),
     shape: blankDrawShape(blank),
-    spots: blank.placements.filter((spot) => labels || !/^label_/.test(spot.placement)).map((spot) => ({
+    spots: blank.placements
+      .filter((spot) => labels || (!/^label_/.test(spot.placement) && (blank.technique === STITCHED || !isStitched(spot))))
+      .map((spot) => ({
       placement: spot.placement,
       title: spot.title,
       extraCents: spot.extraCents > 0 ? applyMarkup(spot.extraCents, markup) : 0,

@@ -165,6 +165,42 @@ describe("real photo mockups", () => {
     expect(checked.sent[0]?.spots.map((spot) => spot.placement)).toEqual(["front", "label_inside"]);
   });
 
+  it("ask for a stitched piece's photos as embroidery, only on stitched spots Printful offered, never mixed with print", async () => {
+    const chest = await storePrintFile("ada", pngDataUrl(600, 600));
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    const front = await storePrintFile("ada", pngDataUrl(1800, 1800));
+    const ask = (provider: PrintfulProvider, spots: { placement: string; printFileId: string }[]) =>
+      makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider });
+    const offered = (keys: string[]) =>
+      ({ placements: keys.map((placement) => ({ placement })), variants: [] }) as unknown as CatalogProduct;
+    const stitched = [
+      { placement: "embroidery_chest_left", printFileId: chest },
+      { placement: "embroidery_wrist_left", printFileId: wrist },
+    ];
+
+    const checked = fakePrintful({ product: offered(["front", "embroidery_chest_left", "embroidery_wrist_left"]) });
+    await ask(checked.provider, stitched);
+    expect(checked.sent[0]).toMatchObject({ technique: "embroidery", productId: "380" });
+    expect(checked.sent[0]?.spots.map((spot) => spot.placement)).toEqual(["embroidery_chest_left", "embroidery_wrist_left"]);
+
+    // A stitched spot Printful's product didn't offer is refused.
+    const unchecked = fakePrintful({ product: offered(["front", "embroidery_chest_left"]) });
+    await expect(ask(unchecked.provider, stitched)).rejects.toThrow(/not on this piece/);
+    // So is a stitched spot beside a printed one.
+    await expect(ask(checked.provider, [{ placement: "front", printFileId: front }, stitched[0]!])).rejects.toThrow(/stitched or printed/);
+    expect(unchecked.sent).toHaveLength(0);
+    expect(checked.sent).toHaveLength(1);
+
+    // The dad hat is stitched on every spot.
+    const cap = fakePrintful({ product: offered(["embroidery_front"]) });
+    await makePhotoMockup(
+      "ada",
+      { productId: "cap-dad", variantId: "cap-dad-black-one-size", spots: [{ placement: "embroidery_front", printFileId: chest }] },
+      { provider: cap.provider },
+    );
+    expect(cap.sent[0]).toMatchObject({ technique: "embroidery", productId: "206", variantId: "7854" });
+  });
+
   it("still ask for photos when Printful's product details do not load", async () => {
     const front = await storePrintFile("ada", pngDataUrl(600, 800));
     const { provider, sent } = fakePrintful({ product: new Error("down") });
