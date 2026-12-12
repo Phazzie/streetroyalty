@@ -89,9 +89,10 @@ export function usePhotos({
     let result = await photoMockup({
       data: { productId: product.id, variantId: variant.id, spots: sent },
     });
-    for (let tries = 0; result.status === "pending" && tries < 12; tries += 1) {
-      await wait(2500);
-      result = await photoMockupStatus({ data: { taskId: result.taskId } });
+    // Every 5 s for half a minute. Only the person who asked can check, so the ticket goes too.
+    for (let tries = 0; result.status === "pending" && tries < 6; tries += 1) {
+      await wait(5000);
+      result = await photoMockupStatus({ data: { taskId: result.taskId, ticket: result.ticket } });
     }
     if (result.photos.length === 0) return null;
     // The spot on screen first, so the rack shows what the maker was looking at.

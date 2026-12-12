@@ -5,7 +5,9 @@
  * whenever the shop has a Printful key, even while orders still run in sandbox. Every
  * printed spot goes in one task, so the photos show the whole piece.
  */
+import { createHmac } from "node:crypto";
 import { getSql } from "../db.ts";
+import { usageSalt } from "../ai/salt.ts";
 import { isStitched, STITCHED } from "../pod/embroidery.ts";
 import { houseBlank, houseBlankByPrintfulId, printfulVariantFor } from "../pod/house-blanks.ts";
 import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "../pod/printful.ts";
@@ -13,15 +15,25 @@ import type { CatalogProduct, PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
 import { syncedPieces } from "../pod/index.ts";
-import { PublicError } from "../errors.ts";
+import { FALLBACK, PublicError } from "../errors.ts";
+import { safeEqualText } from "../pod/signature.ts";
+import { assertPhotoAllowed, assertPhotoPollAllowed } from "./photo-limit.ts";
 
 export type PhotoResult = {
   taskId: string;
+  /** Proves the job is the caller's: the status check asks for it back. */
+  ticket: string;
   status: PhotoSet["status"];
   photos: { placement: string; url: string }[];
 };
 
-type Deps = { provider?: PrintfulProvider };
+/** `at` is the moment the caps count under; tests pass their own clock. */
+type Deps = { provider?: PrintfulProvider; at?: Date };
+
+/** A keyed hash of who asked and which job, so no row is needed to check a poll. */
+export function photoTicket(userId: string, taskId: string): string {
+  return createHmac("sha256", usageSalt()).update(`photo|${userId}|${taskId}`).digest("hex");
+}
 
 /** True when the server can ask Printful for photos: it has a key, and a public address Printful can fetch files from. */
 export function photoMockupsReady(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -97,21 +109,10 @@ export async function makePhotoMockup(
     : printfulVariantFor(input.variantId);
   if (!variantId) throw new PublicError("Pick a colour and size first.");
   const provider = providerFor(deps);
-  // Printful's own product: its print areas, and the neck labels it really offers.
-  let product: CatalogProduct | null = null;
-  try {
-    product = await provider.getProduct(String(blank.printfulId));
-  } catch {
-    product = null;
-  }
-  // A label or a stitched spot is asked for only once Printful's product has offered it (printful.ts checks).
-  const offered = new Set((product?.placements ?? []).map((spot) => spot.placement));
   const spots = await readSpots(
     userId,
     input.spots,
-    blank.placements
-      .filter((spot) => !(/^label_/.test(spot.placement) || isStitched(spot)) || offered.has(spot.placement))
-      .map((spot) => spot.placement),
+    blank.placements.map((spot) => spot.placement),
   );
   // One task, one technique: a stitched spot is embroidered, the rest printed the blank's way.
   const techniques = new Set(spots.map((spot) => (isStitched(spot) ? STITCHED : blank.technique)));
@@ -120,8 +121,33 @@ export async function makePhotoMockup(
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
   }
-  // Printful's own print areas, so the art lands where the print file puts it.
-  const areas: PrintArea[] = product?.variants.find((item) => item.id === variantId)?.printAreas ?? [];
+  // Counted only now, so a request that fails its own checks uses nothing.
+  await assertPhotoAllowed(userId, deps.at);
+  // Printful's own product: its print areas, and the neck labels it really offers.
+  let product: CatalogProduct;
+  try {
+    product = await provider.getProduct(String(blank.printfulId));
+  } catch (error) {
+    console.error("photo mockup: product", {
+      printfulId: String(blank.printfulId),
+      message: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+    });
+    throw new PublicError(FALLBACK.photos, 503);
+  }
+  // A label or a stitched spot is asked for only once Printful's product has offered it (printful.ts checks).
+  const offered = new Set(product.placements.map((spot) => spot.placement));
+  const gated = blank.placements.filter((spot) => /^label_/.test(spot.placement) || isStitched(spot));
+  if (spots.some((spot) => gated.some((item) => item.placement === spot.placement) && !offered.has(spot.placement))) {
+    throw new PublicError("That spot is not on this piece.");
+  }
+  // Printful's own print areas, so the art lands where the print file puts it. With no area
+  // Printful would guess where the art goes, so nothing is sent.
+  const areas: PrintArea[] = product.variants.find((item) => item.id === variantId)?.printAreas ?? [];
+  const missing = spots.find((spot) => !areas.some((area) => area.placement === spot.placement));
+  if (missing) {
+    console.error("photo mockup: no print area", { printfulId: String(blank.printfulId), placement: missing.placement });
+    throw new PublicError(FALLBACK.photos, 503);
+  }
   const set = await provider.createPhotoSet({
     productId: String(blank.printfulId),
     variantId,
@@ -134,14 +160,24 @@ export async function makePhotoMockup(
   });
   // Printful's own reason stays in the log; the designer reads a plain sentence.
   if (set.status === "failed") throw new Error(set.error || "Printful could not make the photos.");
-  return { taskId: set.taskId, status: set.status, photos: set.photos };
+  return { taskId: set.taskId, ticket: photoTicket(userId, set.taskId), status: set.status, photos: set.photos };
 }
 
-/** Asks Printful again about a task that was still rendering. */
-export async function checkPhotoMockup(taskId: string, deps: Deps = {}): Promise<PhotoResult> {
-  const id = String(taskId ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new PublicError("That photo job is not one of ours.");
-  const set = await providerFor(deps).getPhotoSet(id);
+/** Asks Printful again about a task that was still rendering. Only the person who asked can. */
+export async function checkPhotoMockup(
+  userId: string,
+  input: { taskId: string; ticket?: string },
+  deps: Deps = {},
+): Promise<PhotoResult> {
+  const id = String(input.taskId ?? "").trim();
+  const ticket = String(input.ticket ?? "");
+  // A job that isn't theirs reads the same as one that never was.
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !safeEqualText(ticket, photoTicket(userId, id))) {
+    throw new PublicError(FALLBACK.photos, 404);
+  }
+  const provider = providerFor(deps);
+  await assertPhotoPollAllowed(userId, deps.at);
+  const set = await provider.getPhotoSet(id);
   if (set.status === "failed") throw new Error(set.error || "Printful could not make the photos.");
-  return { taskId: set.taskId, status: set.status, photos: set.photos };
+  return { taskId: id, ticket, status: set.status, photos: set.photos };
 }

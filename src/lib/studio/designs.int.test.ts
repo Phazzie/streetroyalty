@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { printFileToken, SANDBOX_PRINT_SECRET } from "../pod/print-access.ts";
 import {
@@ -16,6 +17,7 @@ import {
 import { authorizePrintFile } from "./shared.server.ts";
 import { catalogIdFor } from "./garment-bridge.ts";
 import { truncateAll } from "../../test/db.ts";
+import { server } from "../../test/msw/server.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { TEE, seedDesign, seedUser } from "../../test/seed.ts";
 
@@ -143,6 +145,58 @@ describe("saving a design", () => {
   });
 });
 
+describe("a Printful photo as the rack picture", () => {
+  const PHOTO = "https://printful-upload.s3-accelerate.amazonaws.com/tmp/abc/front.jpg";
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+  const DIDNT_SAVE = "The Printful photo didn't save. Shoot it again, or save with the drawn mockup.";
+
+  async function storedMockups(): Promise<(string | null)[]> {
+    const sql = await getSql();
+    const rows = await sql<{ mockup_url: string | null }>`select mockup_url from designs order by created_at`;
+    return rows.map((row) => row.mockup_url);
+  }
+
+  it("is saved as the site's own copy, never the link", async () => {
+    server.use(http.get(PHOTO, () => new HttpResponse(JPEG, { headers: { "content-type": "image/jpeg" } })));
+    const saved = await saveDesign("ada", { ...BASE, mockupUrl: PHOTO });
+    const copy = `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}`;
+    expect(saved.mockupUrl).toBe(copy);
+    expect(await storedMockups()).toEqual([copy]);
+  });
+
+  it("refuses a picture from anywhere else", async () => {
+    await expect(saveDesign("ada", { ...BASE, mockupUrl: "https://example.com/a.png" })).rejects.toThrow(
+      "Mockup has to be a picture from the studio.",
+    );
+    expect(await storedMockups()).toEqual([]);
+  });
+
+  it.each([
+    ["a 404", () => new HttpResponse("gone", { status: 404 })],
+    ["a page instead of a picture", () => new HttpResponse("<html></html>", { headers: { "content-type": "text/html" } })],
+    ["a redirect", () => new HttpResponse(null, { status: 302, headers: { location: "https://example.com/x.jpg" } })],
+    [
+      "more than 1,400,000 bytes",
+      () => new HttpResponse(new Uint8Array(1_400_001), { headers: { "content-type": "image/jpeg" } }),
+    ],
+  ])("fails the save with nothing stored on %s", async (_name, answer) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.use(http.get(PHOTO, answer), http.get("https://example.com/x.jpg", () => new HttpResponse(JPEG, { headers: { "content-type": "image/jpeg" } })));
+    const failure = await saveDesign("ada", { ...BASE, mockupUrl: PHOTO }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "PublicError", message: DIDNT_SAVE, status: 502 });
+    expect(await storedMockups()).toEqual([]);
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it("leaves an existing piece's picture alone when the copy fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const draft = await seedDesign("ada");
+    server.use(http.get(PHOTO, () => new HttpResponse("gone", { status: 404 })));
+    await expect(saveDesign("ada", { ...BASE, id: draft.id, title: "Renamed", mockupUrl: PHOTO })).rejects.toThrow(DIDNT_SAVE);
+    expect(await getDesign("ada", draft.id)).toMatchObject({ title: "Crown Tee", mockupUrl: draft.mockupUrl });
+  });
+});
+
 describe("collections", () => {
   it("counts the designs in each, per person", async () => {
     const summer = await createCollection("ada", "  Summer  ");
@@ -180,6 +234,29 @@ describe("publishing", () => {
     const page = await getShopDesign(draft.slug);
     expect(page.sizes.map((size) => size.label)).toEqual(["S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
     expect(page.sizes.every((size) => size.variantId.startsWith("tee-heavy-black-"))).toBe(true);
+  });
+
+  it("says so when Printful's product can't be read, and keeps the saved size", async () => {
+    const draft = await seedDesign("ada", { published: true });
+    const healthy = await getShopDesign(draft.slug);
+    expect("sizesMissing" in healthy).toBe(false);
+
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    process.env.POD_MODE = "live";
+    process.env.PRINTFUL_API_KEY = "pf_test";
+    process.env.PRINTFUL_STORE_ID = "1";
+    process.env.APP_PUBLIC_URL = "https://streetroyalty.com";
+    server.use(
+      http.get("https://api.printful.com/*", () => HttpResponse.json({ error: { message: "Down" } }, { status: 500 })),
+    );
+    const page = await getShopDesign(draft.slug);
+    expect(page.sizesMissing).toBe(true);
+    expect(page.sizes).toEqual([
+      { variantId: draft.variantId, label: draft.sizeLabel, retailCents: draft.retailCents, makingCents: null },
+    ]);
+    const lines = logged.mock.calls.filter(([what]) => what === "shop piece: product");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.[1]).toMatchObject({ slug: draft.slug });
   });
 
   it("refuses to publish someone else's design", async () => {
