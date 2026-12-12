@@ -38,6 +38,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const { StartScreen } = await import("./start-screen.tsx");
+const { forgetAllPieces } = await import("@/lib/studio/pieces-cache");
 
 const tee = {
   id: "house-tee",
@@ -88,7 +89,9 @@ function renderStart() {
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  forgetAllPieces();
   mocks.session = { user: null, isPending: false };
+  mocks.allPieces.mockReset();
   mocks.allPieces.mockResolvedValue({ shelves: SHELVES, count: 2 });
   mocks.ideaCards.mockReset();
   mocks.loadPixels.mockReset();
@@ -101,6 +104,24 @@ afterEach(() => {
 });
 
 describe("the start screen", () => {
+  it("reads the catalog once for two mounts in a tab, and again after a failed read", async () => {
+    mocks.allPieces.mockReset();
+    mocks.allPieces
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ shelves: SHELVES, count: 2 });
+    renderStart();
+    await waitFor(() => expect(mocks.allPieces).toHaveBeenCalledTimes(1));
+    cleanup();
+    renderStart();
+    await waitFor(() => expect(mocks.allPieces).toHaveBeenCalledTimes(2));
+    cleanup();
+    renderStart();
+    cleanup();
+    renderStart();
+    await act(async () => {});
+    expect(mocks.allPieces).toHaveBeenCalledTimes(2);
+  });
+
   it("offers the three ways in and a way past it", async () => {
     const { onSkip } = renderStart();
     expect(screen.getByRole("heading", { name: /Start with what you/ })).toBeTruthy();

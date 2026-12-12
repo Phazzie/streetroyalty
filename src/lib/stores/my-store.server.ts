@@ -6,7 +6,16 @@ import { isStoreFront } from "../brand/fronts.ts";
 import { kitWithLook, parseKit, type BrandKit } from "../brand/kit.ts";
 import { storeKit, storeOwner, type StoreOwner } from "../brand/store-kit.ts";
 import { getSql, type Sql } from "../db.ts";
+import { getPodProvider, readPodMode } from "../pod/index.ts";
+import type { CatalogProduct, PodProvider } from "../pod/types.ts";
 import { ensureProfile } from "../social/makers.server.ts";
+import { DATA_MARKER, pictureAddress } from "../social/picture.ts";
+import {
+  activePrinter,
+  catalogLookupId,
+  findVariant,
+  type PrinterId,
+} from "../studio/garment-bridge.ts";
 import type { DesignRow } from "../studio/shared.server.ts";
 import {
   cleanLook,
@@ -18,10 +27,9 @@ import {
   type Font,
   type StoreLook,
 } from "./look.ts";
-import { livePriceRules } from "./price.server.ts";
+import { livePriceRules, pricePiece, type PiecePrice } from "./price.server.ts";
 import type { PriceRules } from "./pricing.ts";
 import {
-  basePrice,
   earningsFor,
   ensureStore,
   type Earnings,
@@ -60,30 +68,104 @@ export type MyStore = {
   choices: BrandChoices;
 };
 
-async function myPieces(ownerId: string): Promise<StorePiece[]> {
-  const sql = await getSql();
-  const rows = await sql<DesignRow>`
-    select * from designs where user_id = ${ownerId} and status = 'published'
-    order by updated_at desc limit 60
+/**
+ * Every column pricing reads, and only a marker in place of a data-URL picture: the list
+ * links each picture by its own address (pictureAddress), so the picture never leaves the
+ * database here.
+ */
+export async function myRows(sql: Sql, ownerId: string): Promise<DesignRow[]> {
+  return sql<DesignRow>`
+    select id, user_id, collection_id, title, slug, status, product_id, product_name,
+      product_type, variant_id, variant_label, color_name, color_hex, size_label, placement,
+      technique, layers_json, print_file_id, retail_cents, currency, provider_product_id,
+      template_id, provider, provider_catalog_id, provider_variant_id, garment_json,
+      spots_json, set_id, blurb, tags_json, store_id, price_delta_cents, updated_at,
+      case when left(mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else mockup_url end
+        as mockup_url
+    from designs where user_id = ${ownerId} and status = 'published'
+    order by updated_at desc, id desc limit 60
   `;
-  return Promise.all(
-    rows.map(async (row) => {
-      const price = await basePrice(row).catch(() => null);
-      return {
-        id: row.id,
-        title: row.title,
-        slug: row.slug,
-        mockupUrl: row.mockup_url,
-        colorHex: row.color_hex,
-        productName: row.product_name,
-        sizeLabel: row.size_label,
-        priceCents: price?.unitCents ?? null,
-        siteCents: price?.siteCents ?? null,
-        floorCents: price?.floorCents ?? null,
-        makingCents: price?.makingCents ?? null,
-      };
+}
+
+/**
+ * Each row's price, from one catalog read per product however many pieces share it. A
+ * product that can't be read is logged once and leaves its pieces unpriced, as before.
+ */
+async function pricesFor(rows: DesignRow[]): Promise<Map<string, PiecePrice | null>> {
+  const prices = new Map<string, PiecePrice | null>();
+  if (rows.length === 0) return prices;
+  let printer: PrinterId;
+  let provider: PodProvider;
+  try {
+    printer = activePrinter(readPodMode(process.env));
+    provider = getPodProvider();
+  } catch (error) {
+    // No printer set up: every price stays empty, as when each lookup failed on its own.
+    console.error("store prices", { lookup: null, message: messageOf(error) });
+    return prices;
+  }
+  const groups = new Map<string, DesignRow[]>();
+  for (const row of rows) {
+    let lookup: string | null = null;
+    try {
+      lookup = catalogLookupId(printer, row.template_id ?? row.product_id, row.provider_catalog_id);
+    } catch (error) {
+      console.error("store prices", { id: row.id, message: messageOf(error) });
+    }
+    if (lookup) groups.set(lookup, [...(groups.get(lookup) ?? []), row]);
+  }
+  await Promise.all(
+    [...groups].map(async ([lookup, group]) => {
+      let product: CatalogProduct;
+      try {
+        product = await provider.getProduct(lookup);
+      } catch (error) {
+        console.error("store prices", { lookup, message: messageOf(error) });
+        return;
+      }
+      for (const row of group) {
+        try {
+          prices.set(row.id, priceWith(row, product, printer));
+        } catch (error) {
+          // A row saved under older rules (no layers, say) can't be priced. Only it goes blank.
+          console.error("store prices", { id: row.id, message: messageOf(error) });
+        }
+      }
     }),
   );
+  return prices;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** What basePrice works out, from a product already read. Null when there's no price. */
+function priceWith(row: DesignRow, product: CatalogProduct, printer: PrinterId): PiecePrice | null {
+  const variant = findVariant(product, printer, row.variant_id);
+  return variant ? pricePiece(row, product, variant) : null;
+}
+
+async function myPieces(ownerId: string): Promise<StorePiece[]> {
+  const sql = await getSql();
+  const rows = await myRows(sql, ownerId);
+  const prices = await pricesFor(rows);
+  return rows.map((row) => {
+    const price = prices.get(row.id) ?? null;
+    return {
+      id: row.id,
+      title: row.title,
+      slug: row.slug,
+      mockupUrl: pictureAddress(row.id, row.mockup_url, row.updated_at),
+      colorHex: row.color_hex,
+      productName: row.product_name,
+      sizeLabel: row.size_label,
+      priceCents: price?.unitCents ?? null,
+      siteCents: price?.siteCents ?? null,
+      floorCents: price?.floorCents ?? null,
+      makingCents: price?.makingCents ?? null,
+    };
+  });
 }
 
 /** Everything the "Your store" page needs, for the signed-in owner only. */

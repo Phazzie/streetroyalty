@@ -94,6 +94,7 @@ vi.mock("@/lib/studio/pieces-api", () => pieces);
 const { useDesign } = await import("./use-design");
 const { useBlank } = await import("./use-blank");
 const { BlanksPanel } = await import("./studio-panels");
+const { forgetAllPieces } = await import("@/lib/studio/pieces-cache");
 
 const chosen = vi.fn();
 
@@ -122,6 +123,7 @@ const shownIds = () =>
 describe("the blank picker", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    forgetAllPieces();
     api.listCatalog.mockResolvedValue({
       products: HOUSE.map((id) => ({
         id,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PieceShelf } from "@/lib/pod/piece-cards";
 import type { CatalogProduct, PrintArea } from "@/lib/pod/types";
 import { getCatalogProduct, listCatalog } from "@/lib/studio/api";
-import { allPieces } from "@/lib/studio/pieces-api";
+import { loadAllPieces } from "@/lib/studio/pieces-cache";
 import {
   colorSwatches,
   keepPlacement,
@@ -95,7 +95,7 @@ export function useBlank({
 
   useEffect(() => {
     let live = true;
-    void allPieces()
+    void loadAllPieces()
       .then((list) => {
         if (live) setAllShelves(list.shelves);
       })

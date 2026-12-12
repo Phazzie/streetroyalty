@@ -9,15 +9,22 @@ export const allPieces = createServerFn({ method: "GET" }).handler(async () => {
     import("../pod/index.ts"),
   ]);
   let summaries: Awaited<ReturnType<typeof listPieces>> = [];
+  let complete = true;
   try {
     summaries = await listPieces();
   } catch (error) {
     // The house pieces still show if the catalog can't be read.
     console.error("all pieces", error);
+    complete = false;
   }
   // The neck labels show on the cards in practice mode only; live mode checks them per piece.
   const list = shelves(summaries, readMarkup(process.env), { labels: process.env.POD_MODE?.trim().toLowerCase() === "sandbox" });
-  return { shelves: list, count: list.reduce((sum, shelf) => sum + shelf.pieces.length, 0) };
+  return {
+    shelves: list,
+    count: list.reduce((sum, shelf) => sum + shelf.pieces.length, 0),
+    /** False when only the house pieces came back because the catalog couldn't be read. */
+    complete,
+  };
 });
 
 async function requireAdmin(userId: string): Promise<void> {
