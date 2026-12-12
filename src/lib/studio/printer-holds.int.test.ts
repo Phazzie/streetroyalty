@@ -296,6 +296,24 @@ describe("a paid order Printful cancels", () => {
     expect(await rail()).toEqual([]);
   });
 
+  it("stays on the rail when a delayed draft update from before the cancel lands after it", async () => {
+    await order("c7", "submitted");
+    await post("c7", "order_canceled", "2026-12-01T11:00:00Z", { status: "canceled" });
+    await post("c7", "order_created", "2026-12-01T09:00:00Z", { status: "draft" });
+    expect(await rail()).toEqual([["c7", "canceled"]]);
+    await post("c7", "order_updated", "2026-12-01T10:00:00Z", { status: "pending" });
+    expect((await listShopOrders("boss")).stuck[0]?.providerStatus).toBe("canceled");
+  });
+
+  it("keeps a printer failure off the retry button when a delayed draft update lands after it", async () => {
+    await order("c8", "submitted");
+    await post("c8", "order_failed", "2026-12-01T10:00:00Z", { status: "failed", reason: "Bad file" });
+    await post("c8", "order_created", "2026-12-01T09:00:00Z", { status: "draft" });
+    expect(await rail()).toEqual([["c8", "printer"]]);
+    // Printful has it: sending it again would print it twice.
+    await expect(retryFulfillment("boss", "c8")).rejects.toThrow(/Printful already has this order/);
+  });
+
   it("still tells the shop when an earlier failure was already emailed", async () => {
     await order("c2", "submitted");
     await post("c2", "order_failed", "2026-12-01T10:00:00Z", { status: "failed", reason: "Bad file" });

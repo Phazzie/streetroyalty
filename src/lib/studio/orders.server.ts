@@ -52,6 +52,13 @@ import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
 import { recordSaleSplits } from "../stores/stores.server.ts";
 
+/**
+ * Printful statuses an order never leaves. Printful's notices can arrive out of order, so
+ * a late one must not turn a canceled or fulfilled order back into a draft or pending one,
+ * or an order Printful already has back into a draft: the board and the retry guard read it.
+ */
+const PRINTER_FINAL = ["canceled", "cancelled", "order_canceled", "fulfilled", "shipped"].join(",");
+
 const TAX_CHECK_MS = 5 * 60 * 1000;
 type TaxCheck = { key: string; at: number; active: boolean };
 const TAX_CACHE = "__srStripeTax";
@@ -485,7 +492,14 @@ export function dbStore(sql: Sql): OrderStore {
             when ${next}::text is not null and status = any(string_to_array(${from}, ',')) then ${next}::text
             else status
           end,
-          provider_status = coalesce(${patch.providerStatus ?? null}, provider_status),
+          provider_status = case
+            when ${patch.providerStatus ?? null}::text is null then provider_status
+            when lower(coalesce(provider_status, '')) = any(string_to_array(${PRINTER_FINAL}, ','))
+              and lower(${patch.providerStatus ?? null}::text) <> all(string_to_array(${PRINTER_FINAL}, ',')) then provider_status
+            when lower(${patch.providerStatus ?? null}::text) = 'draft' and lower(coalesce(provider_status, '')) not in ('', 'draft')
+              then provider_status
+            else ${patch.providerStatus ?? null}::text
+          end,
           -- Every expression here reads the row as it was, so this only fires on the move into failed.
           failure_reason = case
             when ${next}::text = 'failed' and status <> 'failed' and status = any(string_to_array(${from}, ','))
