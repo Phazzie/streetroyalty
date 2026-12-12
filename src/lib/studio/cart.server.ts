@@ -18,6 +18,7 @@ import {
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { PublicError } from "../errors.ts";
+import { DATA_MARKER, pictureAddress } from "../social/picture.ts";
 
 export const PIECE_NOT_PRINTABLE = "This piece can't be printed right now. Pick another one from All pieces.";
 
@@ -116,10 +117,22 @@ type CartJoin = DesignRow & {
   quantity: number;
 };
 
+/**
+ * Every column pricing and checkout read (the same list as my-store's myRows), and only the
+ * data-URL marker in place of a picture, so a bag of kept Printful photos stays small.
+ */
 async function readCartRows(userId: string): Promise<CartJoin[]> {
   const sql = await getSql();
   return sql<CartJoin>`
-    select d.*, c.id as cart_id, c.variant_id as cart_variant_id, c.variant_label as cart_variant_label, c.quantity
+    select d.id, d.user_id, d.collection_id, d.title, d.slug, d.status, d.product_id,
+      d.product_name, d.product_type, d.variant_id, d.variant_label, d.color_name, d.color_hex,
+      d.size_label, d.placement, d.technique, d.layers_json, d.print_file_id, d.retail_cents,
+      d.currency, d.provider_product_id, d.template_id, d.provider, d.provider_catalog_id,
+      d.provider_variant_id, d.garment_json, d.spots_json, d.set_id, d.blurb, d.tags_json,
+      d.store_id, d.price_delta_cents, d.updated_at,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url,
+      c.id as cart_id, c.variant_id as cart_variant_id, c.variant_label as cart_variant_label, c.quantity
     from cart_items c
     join designs d on d.id = c.design_id
     where c.user_id = ${userId}
@@ -169,18 +182,22 @@ export async function listCart(userId: string): Promise<CartLine[]> {
       /* Catalog lookups can fail in the cart view. Checkout prices the order again. */
     }
   }
-  return rows.map((row) => ({
-    id: row.cart_id,
-    designId: row.id,
-    title: row.title,
-    slug: row.slug,
-    mockupUrl: row.mockup_url,
-    variantId: row.cart_variant_id,
-    variantLabel: row.cart_variant_label,
-    quantity: Number(row.quantity),
-    unitCents: prices.get(row.cart_id) ?? Number(row.retail_cents),
-    forSale: canBuyDesign({ ownerId: row.user_id, status: row.status }, userId),
-  }));
+  return rows.map((row) => {
+    const forSale = canBuyDesign({ ownerId: row.user_id, status: row.status }, userId);
+    return {
+      id: row.cart_id,
+      designId: row.id,
+      title: row.title,
+      slug: row.slug,
+      // A piece taken down since it was bagged shows no picture: the cart draws a blank square.
+      mockupUrl: forSale ? pictureAddress(row.id, row.mockup_url, row.updated_at) : null,
+      variantId: row.cart_variant_id,
+      variantLabel: row.cart_variant_label,
+      quantity: Number(row.quantity),
+      unitCents: prices.get(row.cart_id) ?? Number(row.retail_cents),
+      forSale,
+    };
+  });
 }
 
 /** The pixel size of stored print files, read from the start of each file. */

@@ -343,10 +343,13 @@ describe("the queue", () => {
     });
     expect(maker?.piece).toBeNull();
 
-    // Nothing in the queue names a user id or a design id.
+    // Nothing in the queue names a user id, and a design id only inside its picture's address.
+    expect(big?.piece?.mockupUrl).toMatch(new RegExp(`^/api/pieces/${hoodie.id}/picture\\?v=\\d+$`));
+    expect(small?.piece?.mockupUrl).toMatch(new RegExp(`^/api/pieces/${tee.id}/picture\\?v=\\d+$`));
     const flat = JSON.stringify(queue);
-    expect(flat).not.toContain(hoodie.id);
-    expect(flat).not.toContain(tee.id);
+    const bare = flat.replace(/\/api\/pieces\/[^/]+\/picture\?v=\d+/g, "");
+    expect(bare).not.toContain(hoodie.id);
+    expect(bare).not.toContain(tee.id);
     expect(flat).not.toMatch(/"(reporter_id|target_id|user_id|userId|targetId)"/);
   });
 

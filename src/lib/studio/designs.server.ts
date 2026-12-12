@@ -47,6 +47,7 @@ import {
   storeKindFor,
 } from "../stores/stores.server.ts";
 import { PublicError } from "../errors.ts";
+import { DATA_MARKER, pictureAddress } from "../social/picture.ts";
 
 function printerNow(): PrinterId {
   return activePrinter(readPodMode(process.env));
@@ -85,16 +86,30 @@ export async function createCollection(userId: string, name: string): Promise<Co
   return { id, name: trimmed, count: 0 };
 }
 
+/**
+ * A list's summary, with its picture as a link. The list selects only what summary() reads,
+ * and the data-URL marker in place of the picture, so no picture leaves the database here.
+ */
+function listed(row: DesignRow): DesignSummary {
+  return { ...summary(row), mockupUrl: pictureAddress(row.id, row.mockup_url, row.updated_at) };
+}
+
 export async function listDesigns(userId: string): Promise<DesignSummary[]> {
   const sql = await getSql();
   const rows = await sql<DesignRow>`
-    select d.*, c.name as collection_name
+    select d.id, d.user_id, d.collection_id, d.title, d.slug, d.status, d.product_id,
+      d.product_name, d.product_type, d.variant_id, d.variant_label, d.color_name, d.color_hex,
+      d.size_label, d.placement, d.technique, d.retail_cents, d.currency, d.template_id,
+      d.provider, d.blurb, d.tags_json, d.updated_at,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url,
+      c.name as collection_name
     from designs d
     left join collections c on c.id = d.collection_id
     where d.user_id = ${userId}
     order by d.updated_at desc
   `;
-  return rows.map(summary);
+  return rows.map(listed);
 }
 
 export async function getDesign(userId: string, designId: string): Promise<DesignRecord> {
@@ -619,9 +634,14 @@ export async function deleteDraft(userId: string, designId: string): Promise<{ d
 export async function listShop(): Promise<DesignSummary[]> {
   const sql = await getSql();
   const rows = await sql<DesignRow>`
-    select * from designs where status = 'published' order by updated_at desc limit 60
+    select id, user_id, collection_id, title, slug, status, product_id, product_name,
+      product_type, variant_id, variant_label, color_name, color_hex, size_label, placement,
+      technique, retail_cents, currency, template_id, provider, blurb, tags_json, updated_at,
+      case when left(mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else mockup_url end
+        as mockup_url
+    from designs where status = 'published' order by updated_at desc limit 60
   `;
-  return rows.map(summary);
+  return rows.map(listed);
 }
 
 export async function getShopDesign(slug: string): Promise<ShopPiece> {
