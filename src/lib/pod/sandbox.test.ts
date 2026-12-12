@@ -394,6 +394,9 @@ describe("sandbox orders", () => {
       await provider.syncProduct({ externalId: "d1", name: "Tee", variants: [], existingId: "77" }),
     ).toEqual({ id: "77" });
     expect((await provider.registerWebhooks("https://x.test/hook")).secretHex).toBeUndefined();
+    expect((await provider.registerWebhooks("https://x.test/hook")).events).toEqual(
+      expect.arrayContaining(["order_put_hold_approval", "order_remove_hold", "shipment_remove_hold"]),
+    );
   });
 });
 

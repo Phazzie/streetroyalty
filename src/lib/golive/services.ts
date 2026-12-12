@@ -5,6 +5,7 @@
  * instructions only. No setting's value is ever in here.
  */
 import { FEE_SETTINGS } from "../stores/pricing.ts";
+import { PRINTFUL_WEBHOOK_EVENTS } from "../pod/webhook-events.ts";
 
 export type ServiceId =
   "admins" | "database" | "signin" | "payments" | "printing" | "pictures";
@@ -194,6 +195,7 @@ export const SERVICES: ServiceSpec[] = [
       "Make up a long random string for PRINT_FILE_SIGNING_SECRET.",
       "Set APP_PUBLIC_URL to your site's address.",
       "Redeploy, then open Orders on this site and press Connect webhooks. The site keeps Printful's signing key itself, so there is nothing to copy.",
+      `Connect webhooks signs the site up for these Printful events: ${PRINTFUL_WEBHOOK_EVENTS.join(", ")}. Printful only learns a new list when you press it, so press it again after an update adds one.`,
     ],
   },
   {

@@ -6,7 +6,15 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { formatMoney } from "@/lib/pod/money";
 import { markOrderHandled, retryPrint, shopOrders } from "@/lib/studio/api";
 import type { ShopOrder, ShopOrderBoard } from "@/lib/studio/models";
-import { SHOP_ONLY, mailLink, shortOrderId, webLink } from "@/lib/studio/shop-orders";
+import {
+  CANCELED_WORDS,
+  DISPUTED_CANCEL_WORDS,
+  HELD_WORDS,
+  SHOP_ONLY,
+  mailLink,
+  shortOrderId,
+  webLink,
+} from "@/lib/studio/shop-orders";
 
 type Phase =
   | { name: "loading" }
@@ -33,12 +41,41 @@ const JAM: Record<Stuck, { word: string; color: string; what: string }> = {
     color: "var(--color-accent-deco)",
     what: "Paid, but the amount did not match the order, so it was held. Refund it in Stripe, then mark it handled.",
   },
+  canceled: {
+    word: "Canceled at Printful",
+    color: "var(--color-flare)",
+    what: CANCELED_WORDS,
+  },
+  held: {
+    word: "Held at Printful",
+    color: "var(--color-accent-deco)",
+    what: HELD_WORDS,
+  },
+  refunded: {
+    word: "Refunded, still at Printful",
+    color: "var(--color-wine-red)",
+    what: "The money went back in Stripe (a refund or a dispute), but Printful still has the order. Don't approve anything there: cancel it if it hasn't started, then mark it handled.",
+  },
   stalled: {
     word: "Stalled",
     color: "var(--color-wine-red)",
     what: "Paid, and a send to the printer started but never finished. Send it again.",
   },
 };
+
+/** Said before a ticket comes off the rail. A hold comes back on its own if Printful holds it again. */
+function settleWarning(stuck: Stuck): string {
+  if (stuck === "held") {
+    return "Only take it off the rail once it is sorted out in the Printful dashboard. If Printful holds it again, it comes back.";
+  }
+  if (stuck === "refunded") {
+    return "Only take it off the rail once it is canceled at Printful, or it has started and you have sorted it out with the buyer.";
+  }
+  return "Only take it off the rail once it is dealt with: refunded in Stripe, or sorted out with the buyer. Nothing is sent to the printer.";
+}
+
+/** Tickets whose order Printful already has, so its own order number helps find it there. */
+const AT_PRINTFUL: Stuck[] = ["printer", "canceled", "held", "refunded"];
 
 /** "stuck 3 hours" / "3 hours ago", or plain "just now". */
 function since(iso: string, lead: string): string {
@@ -139,9 +176,16 @@ export function ShopOrdersBoard() {
         ) : null}
       </div>
       <p className="mt-2 max-w-xl text-muted">
-        Paid orders that did not make it to the printer hang on the rail, oldest first. The buyer
-        sees a plain note that you are on it. They never see the printer's error.
+        Paid orders that did not make it to the printer, or that Printful is holding or canceled,
+        hang on the rail, oldest first. The buyer sees a plain note that you are on it. They never
+        see the printer's words.
       </p>
+      {phase.name === "open" && !phase.board.mailOn ? (
+        <p className="mt-3 max-w-xl border-l-4 border-accent pl-3 text-sm">
+          Email alerts are off: no mail sender is set, so this page is the only place stuck orders
+          show up.
+        </p>
+      ) : null}
       <p role="status" aria-live="polite" className="sr-only">
         {said}
       </p>
@@ -210,8 +254,12 @@ function Ticket({
   const number = shortOrderId(order.id);
   const canPrint = order.stuck === "failed" || order.stuck === "stalled";
   const mail = mailLink(order.buyerEmail, `Your order ${number}`);
-  const canSettle =
-    order.stuck === "failed" || order.stuck === "printer" || order.stuck === "needs_review";
+  const canSettle = order.stuck !== null && order.stuck !== "stalled";
+  const sheet = order.stuck === "held" ? webLink(order.holdLink) : null;
+  const note =
+    order.stuck === "held"
+      ? { label: "Printful said", text: order.holdReason }
+      : { label: order.stuck === "canceled" ? "Printful said" : "Printer said", text: order.failureReason };
 
   async function act(kind: "print" | "handled") {
     if (busy) return;
@@ -278,7 +326,9 @@ function Ticket({
       </header>
 
       <div className="grid gap-3 p-3">
-        <p className="text-sm">{jam.what}</p>
+        <p className="text-sm">
+          {order.stuck === "canceled" && order.disputed ? DISPUTED_CANCEL_WORDS : jam.what}
+        </p>
         <p className="text-sm">
           <span className="font-display text-[0.7rem] tracking-widest text-muted uppercase">
             Buyer{" "}
@@ -308,13 +358,31 @@ function Ticket({
             </li>
           ))}
         </ul>
-        {order.failureReason ? (
+        {order.printfulOrderId && AT_PRINTFUL.includes(order.stuck ?? "failed") ? (
+          <p className="text-sm">
+            <span className="font-display text-[0.7rem] tracking-widest text-muted uppercase">
+              Printful No.{" "}
+            </span>
+            <span className="break-all tabular-nums">{order.printfulOrderId}</span>
+          </p>
+        ) : null}
+        {note.text ? (
           <p className="paper sr-so-note border-2 border-ink p-3 text-sm break-words">
             <span className="block font-display text-[0.7rem] tracking-widest uppercase">
-              Printer said
+              {note.label}
             </span>
-            {order.failureReason}
+            {note.text}
           </p>
+        ) : null}
+        {sheet ? (
+          <a
+            className="inline-flex min-h-11 items-center justify-self-start font-display text-sm tracking-wide uppercase underline decoration-2 underline-offset-4"
+            href={sheet}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open approval sheet
+          </a>
         ) : null}
       </div>
 
@@ -326,10 +394,7 @@ function Ticket({
         ) : null}
         {asking ? (
           <div>
-            <p className="mb-3">
-              Only take it off the rail once it is dealt with: refunded in Stripe, or sorted out
-              with the buyer. Nothing is sent to the printer.
-            </p>
+            <p className="mb-3">{settleWarning(order.stuck ?? "failed")}</p>
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button
                 autoFocus
@@ -362,7 +427,9 @@ function Ticket({
                 disabled={busy || Boolean(stamp)}
                 onClick={() => setAsking(true)}
               >
-                {order.stuck === "needs_review" ? "I refunded it" : "Mark handled"}
+                {order.stuck === "needs_review" || (order.stuck === "canceled" && !order.disputed)
+                  ? "I refunded it"
+                  : "Mark handled"}
               </Button>
             ) : null}
           </div>

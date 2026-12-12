@@ -59,8 +59,12 @@ export type ProviderEvent = {
   providerStatus?: string;
   trackingNumber?: string;
   trackingUrl?: string;
-  /** Printful's own words when it fails an order. */
+  /** Printful's own words when it fails, cancels or holds an order. */
   failureReason?: string;
+  /** When Printful says it happened (ISO), or when it arrived if that can't be read. Holds settle by it. */
+  occurredAt: string;
+  /** The first approval sheet link, kept only when it is https on printful.com. For the shop only. */
+  holdLink?: string;
 };
 
 export interface OrderStore {
@@ -117,6 +121,15 @@ export interface OrderStore {
     id: string,
     dispute: { status: DisputeStatus; disputeId: string; /** The dispute's own created time, ms. */ createdAt?: number },
   ): Promise<void>;
+  /**
+   * Printful held this paid order at `at` (ISO). It lands only when no older than the last hold and
+   * newer than the last release, so a late delivery never reopens a newer release. While a hold is
+   * open, a notice with no words or sheet keeps the ones it has. The shop is told, unless the hold
+   * is only an order status saying onhold: the hold notice itself brings the words for the email.
+   */
+  applyHold(id: string, hold: { at: string; reason: string; link?: string; statusOnly?: boolean }): Promise<void>;
+  /** A hold ended at `at`. The latest release is kept even when it arrives before its hold. */
+  clearHold(id: string, at: string): Promise<void>;
 }
 
 export type DisputeStatus = "open" | "won" | "lost";
@@ -342,11 +355,41 @@ export async function settleCardPayment(
   return result;
 }
 
+/** Printful's event time, or now when it is missing or not a date. */
+function eventTime(value: unknown): string {
+  const ms = typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? Date.parse(value) : NaN;
+  return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
+}
+
+/** The first approval sheet that is plain https on printful.com or one of its subdomains. */
+function approvalSheet(files: unknown): string | undefined {
+  if (!Array.isArray(files)) return undefined;
+  for (const file of files) {
+    const sheet: unknown = file && typeof file === "object" ? (file as { approval_sheet?: unknown }).approval_sheet : undefined;
+    if (typeof sheet !== "string" || !URL.canParse(sheet.trim())) continue;
+    const url = new URL(sheet.trim());
+    const host = url.hostname.toLowerCase();
+    const printful = host === "printful.com" || host.endsWith(".printful.com");
+    if (url.protocol === "https:" && printful && !url.username && !url.password) return url.href;
+  }
+  return undefined;
+}
+
+/** A value Printful sent, as text, or undefined when it is missing or empty. */
+function filled(value: unknown): string | undefined {
+  return value != null && value !== "" ? String(value) : undefined;
+}
+
 export function parsePrintfulEvent(rawBody: string): ProviderEvent {
   const body = JSON.parse(rawBody) as {
     type?: unknown;
     occurred_at?: unknown;
-    data?: { order?: Record<string, unknown>; shipment?: Record<string, unknown>; reason?: unknown };
+    data?: {
+      order?: Record<string, unknown>;
+      shipment?: Record<string, unknown>;
+      reason?: unknown;
+      approval_files?: unknown;
+    };
   };
   const type = String(body.type ?? "unknown");
   const order = body.data?.order ?? {};
@@ -361,10 +404,28 @@ export function parsePrintfulEvent(rawBody: string): ProviderEvent {
       order.external_id != null && order.external_id !== "" ? String(order.external_id) : undefined,
     providerOrderId: orderId || undefined,
     providerStatus: order.status != null ? String(order.status) : undefined,
-    trackingNumber: shipment.tracking_number != null ? String(shipment.tracking_number) : undefined,
-    trackingUrl: shipment.tracking_url != null ? String(shipment.tracking_url) : undefined,
+    trackingNumber: filled(shipment.tracking_number),
+    trackingUrl: filled(shipment.tracking_url),
     failureReason: typeof body.data?.reason === "string" && body.data.reason.trim() ? body.data.reason.trim() : undefined,
+    occurredAt: eventTime(body.occurred_at),
+    holdLink: approvalSheet(body.data?.approval_files),
   };
+}
+
+/** Printful put the order or one of its parcels on hold. These never end a hold, whatever status they carry. */
+const HOLD_NOTICES = ["order_put_hold", "order_put_hold_approval", "shipment_put_hold", "shipment_put_hold_approval"];
+/** A hold is over: Printful lifted it, a parcel went out, or the order was canceled. */
+const RELEASE_NOTICES = ["order_remove_hold", "shipment_remove_hold", "shipment_sent", "shipment_delivered", "order_canceled"];
+/** Order statuses with no way back to a hold. Not inprocess: a parcel can be held while its order reads that. */
+const PAST_ANY_HOLD = ["fulfilled", "canceled", "cancelled"];
+
+/** Whether a Printful notice puts a hold on, takes it off, or says nothing about holds. */
+export function holdChange(event: Pick<ProviderEvent, "type" | "providerStatus">): "hold" | "release" | null {
+  if (HOLD_NOTICES.includes(event.type)) return "hold";
+  const status = (event.providerStatus ?? "").toLowerCase();
+  if (RELEASE_NOTICES.includes(event.type) || PAST_ANY_HOLD.includes(status)) return "release";
+  const update = event.type === "order_created" || event.type === "order_updated";
+  return update && (status === "onhold" || status === "on_hold") ? "hold" : null;
 }
 
 export function statusFromProviderEvent(event: ProviderEvent): OrderStatus | null {
@@ -433,6 +494,18 @@ export async function processPrintfulWebhook(args: {
       trackingNumber: event.trackingNumber,
       trackingUrl: event.trackingUrl,
     });
+  }
+  // A hold sits beside the status, so the print, payment and earnings rules never see it.
+  const hold = holdChange(event);
+  if (hold === "hold") {
+    await args.store.applyHold(order.id, {
+      at: event.occurredAt,
+      reason: event.failureReason ?? "",
+      link: event.holdLink,
+      statusOnly: !HOLD_NOTICES.includes(event.type),
+    });
+  } else if (hold === "release") {
+    await args.store.clearHold(order.id, event.occurredAt);
   }
   await args.store.recordEvent(event.id, "printful", event.type);
   return { status: 200, body: { ok: true, orderId: order.id, status: next ?? order.status } };

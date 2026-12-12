@@ -5,7 +5,7 @@ import { SignInCall } from "@/components/ai/sign-in-call";
 import { isUnauthorized } from "@/lib/ai/access";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { formatMoney } from "@/lib/pod/money";
-import { confirmStripeReturn, linkWebhooks, myOrders, studioAccess } from "@/lib/studio/api";
+import { confirmStripeReturn, linkWebhooks, myOrders, shopOrders, studioAccess } from "@/lib/studio/api";
 import type { OrderSummary } from "@/lib/studio/models";
 import { returnNote } from "@/lib/studio/return-note";
 import { buyerOrderNote, webLink } from "@/lib/studio/shop-orders";
@@ -24,6 +24,8 @@ function OrdersPage() {
   const [note, setNote] = useState("");
   const [linking, setLinking] = useState(false);
   const [admin, setAdmin] = useState(false);
+  /** Paid orders on the shop's rail, so someone sees them here even with mail off. */
+  const [stuck, setStuck] = useState(0);
   const [signedOut, setSignedOut] = useState(false);
 
   function reload() {
@@ -40,7 +42,14 @@ function OrdersPage() {
 
   useEffect(() => {
     void studioAccess()
-      .then((access) => setAdmin(access.admin))
+      .then((access) => {
+        setAdmin(access.admin);
+        if (access.admin) {
+          void shopOrders()
+            .then((board) => setStuck(board.stuck.length))
+            .catch(() => setStuck(0));
+        }
+      })
       .catch(() => setAdmin(false));
   }, []);
 
@@ -63,8 +72,11 @@ function OrdersPage() {
         <h1 className="font-display text-4xl leading-none">Orders</h1>
         {admin ? (
           <div className="flex flex-wrap gap-2">
-            <Link to="/shop-orders" className="chip">
+            <Link to="/shop-orders" className="chip gap-2">
               Shop orders
+              {stuck > 0 ? (
+                <span className="bg-accent px-1.5 text-accent-fg tabular-nums">{stuck} stuck</span>
+              ) : null}
             </Link>
             <Link to="/budgets" className="chip">
               AI budgets
@@ -127,11 +139,8 @@ function OrdersPage() {
             </div>
             <p className="text-sm text-muted">
               {order.sandbox ? "Sandbox" : "Live"} · payment {order.paymentStatus}
-              {order.providerStatus ? ` · print ${order.providerStatus}` : ""}
             </p>
-            {buyerOrderNote(order.status) ? (
-              <p className="mt-2 text-sm">{buyerOrderNote(order.status)}</p>
-            ) : null}
+            {buyerOrderNote(order) ? <p className="mt-2 text-sm">{buyerOrderNote(order)}</p> : null}
             <ul className="mt-2 text-sm">
               {order.items.map((item, index) => (
                 <li key={`${order.id}-${index}`}>

@@ -3,6 +3,7 @@ import { compareSizes, DETAIL_VERSION, higherPriceRead, pricePaths, readAvailabi
 import { isStitched, STITCHED } from "./embroidery.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents, printfulPriceCents } from "./money.ts";
+import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogPlacement, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
 type FetchLike = typeof fetch;
@@ -947,17 +948,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       return { id };
     },
     async registerWebhooks(url: string): Promise<WebhookRegistration> {
-      const events = [
-        "order_created",
-        "order_updated",
-        "order_failed",
-        "order_canceled",
-        "order_put_hold",
-        "shipment_sent",
-        "shipment_delivered",
-        "shipment_canceled",
-        "mockup_task_finished",
-      ];
+      const events = [...PRINTFUL_WEBHOOK_EVENTS];
       const envelope = await request("/v2/webhooks", {
         method: "POST",
         body: {

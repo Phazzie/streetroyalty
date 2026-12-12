@@ -100,8 +100,10 @@ export type OrderSummary = {
   /** Stripe's running refund total for the charge. 0 when nothing was refunded. */
   refundedCents: number;
   shippingMethod: string;
-  providerOrderId: string | null;
-  providerStatus: string | null;
+  /** Printful is holding it. Printful's words, its order number and its status word stay with the shop. */
+  onHold: boolean;
+  /** Stripe refunded everything the buyer paid. */
+  refundedInFull: boolean;
   trackingNumber: string | null;
   trackingUrl: string | null;
   sandbox: boolean;
@@ -120,6 +122,14 @@ export type ShopOrder = {
   buyerEmail: string;
   failureReason: string | null;
   providerStatus: string | null;
+  /** Printful's own order number, so the shop can find it in the Printful dashboard. */
+  printfulOrderId: string | null;
+  /** Printful's words about the current hold. */
+  holdReason: string | null;
+  /** The approval sheet for the current hold, https on printful.com only. */
+  holdLink: string | null;
+  /** The buyer disputed the charge (open or lost), so the shop answers the dispute rather than refunding. */
+  disputed: boolean;
   trackingUrl: string | null;
   createdAt: string;
   updatedAt: string;
@@ -127,9 +137,17 @@ export type ShopOrder = {
   /**
    * Why it is on the board: the printer refused it ("failed"), Printful took it and
    * then reported it failed ("printer"), the money did not match ("needs_review"),
+   * Printful canceled it before it was refunded ("canceled"), Printful is holding it
+   * ("held"), money went back while Printful still has it ("refunded": refunded in full,
+   * or held after any refund or an open or lost dispute),
    * or a send to the printer died midway ("stalled").
    */
-  stuck: "failed" | "printer" | "needs_review" | "stalled" | null;
+  stuck: "failed" | "printer" | "needs_review" | "canceled" | "held" | "refunded" | "stalled" | null;
 };
 
-export type ShopOrderBoard = { stuck: ShopOrder[]; recent: ShopOrder[] };
+export type ShopOrderBoard = {
+  stuck: ShopOrder[];
+  recent: ShopOrder[];
+  /** A mail sender is set, so stuck orders are emailed too. When false the board is the only alert. */
+  mailOn: boolean;
+};
