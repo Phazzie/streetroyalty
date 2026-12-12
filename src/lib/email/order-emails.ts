@@ -1,7 +1,7 @@
 import { PLATFORM } from "../brand/platform.ts";
 import { formatMoney } from "../pod/money.ts";
 import { COLOR, FONT } from "../tokens.ts";
-import { CANCELED_WORDS, HELD_WORDS } from "../studio/shop-orders.ts";
+import { CANCELED_WORDS, DISPUTED_CANCEL_WORDS, HELD_WORDS } from "../studio/shop-orders.ts";
 
 /** What an order email needs to say. */
 export type OrderMail = {
@@ -142,6 +142,8 @@ export type ShopAlert = OrderMail & {
   buyerEmail: string;
   /** Printful's approval sheet for a hold, already checked to be https on printful.com. */
   link?: string | null;
+  /** The buyer disputed the charge (open or lost): a cancel asks for the dispute, not a refund. */
+  disputed?: boolean;
 };
 
 const ALERT_WORDS: Record<ShopAlert["status"], { subject: string; heading: string; what: string; said: string }> = {
@@ -185,7 +187,8 @@ export function shopAlertEmail(alert: ShopAlert): Rendered {
   const items = itemLines(alert);
   const total = formatMoney(alert.totalCents, alert.currency);
   const boardUrl = alert.origin ? `${alert.origin}/shop-orders` : "";
-  const words = ALERT_WORDS[alert.status];
+  const base = ALERT_WORDS[alert.status];
+  const words = alert.status === "canceled" && alert.disputed ? { ...base, what: DISPUTED_CANCEL_WORDS } : base;
   const buyer = [alert.name.trim(), alert.buyerEmail].filter(Boolean).join(", ") || "No name given";
   const said = `${words.said}: ${alert.reason || "No note."}`;
   const sheet = alert.link ? [`Open the approval sheet: ${alert.link}`] : [];

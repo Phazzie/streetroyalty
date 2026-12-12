@@ -218,6 +218,27 @@ describe("Printful's onhold update and its hold notice together", () => {
   });
 });
 
+describe("Printful's notices arriving out of step", () => {
+  it("never emails a stale hold on the notice that lifts it", async () => {
+    mail.on = false;
+    await order("s1", "submitted");
+    await post("s1", "order_put_hold_approval", "2026-12-01T10:00:00Z", { status: "onhold", reason: REASON, approvalFiles: [SHEET] });
+    mail.on = true;
+    await post("s1", "order_remove_hold", "2026-12-01T11:00:00Z", { status: "pending" });
+    expect(outbox).toEqual([]);
+    expect(await rail()).toEqual([]);
+  });
+
+  it("fills in the words and sheet from a hold notice that arrives after a newer bare onhold update", async () => {
+    await order("s2", "submitted");
+    await post("s2", "order_updated", "2026-12-01T10:00:01Z", { status: "onhold" });
+    await post("s2", "order_put_hold_approval", "2026-12-01T10:00:00Z", { status: "onhold", reason: REASON, approvalFiles: [SHEET] });
+    expect((await listShopOrders("boss")).stuck[0]).toMatchObject({ stuck: "held", holdReason: REASON, holdLink: SHEET });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]?.text).toContain(SHEET);
+  });
+});
+
 describe("a hold on an order whose money went back", () => {
   it.each([
     ["refunded in part", async (id: string) => dbStore(await getSql()).recordRefund(id, { amountRefundedCents: 500, chargeAmountCents: 3780 })],
@@ -253,6 +274,10 @@ describe("a paid order Printful cancels", () => {
     await dbStore(await getSql()).recordDispute("c6", { status: "open", disputeId: "dp_c6" });
     await post("c6", "order_canceled", "2026-12-01T10:00:00Z", { status: "canceled" });
     expect((await listShopOrders("boss")).stuck[0]).toMatchObject({ stuck: "canceled", disputed: true });
+    // The email says the same as the ticket: answer the dispute, don't refund on top of it.
+    expect(outbox.map((email) => email.subject)).toEqual(["[Test] Order C6 was canceled at Printful"]);
+    expect(outbox[0]?.text).toContain("answer the dispute in Stripe");
+    expect(outbox[0]?.text).not.toContain("Refund it in Stripe");
   });
 
   it("hangs on the rail and the shop hears once, until someone says they refunded it", async () => {

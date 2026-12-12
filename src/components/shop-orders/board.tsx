@@ -8,6 +8,7 @@ import { markOrderHandled, retryPrint, shopOrders } from "@/lib/studio/api";
 import type { ShopOrder, ShopOrderBoard } from "@/lib/studio/models";
 import {
   CANCELED_WORDS,
+  DISPUTED_CANCEL_WORDS,
   HELD_WORDS,
   SHOP_ONLY,
   mailLink,
@@ -72,10 +73,6 @@ function settleWarning(stuck: Stuck): string {
   }
   return "Only take it off the rail once it is dealt with: refunded in Stripe, or sorted out with the buyer. Nothing is sent to the printer.";
 }
-
-/** A printer cancel whose buyer disputed the charge: Stripe settles the money, so no refund on top. */
-const DISPUTED_CANCEL =
-  "The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.";
 
 /** Tickets whose order Printful already has, so its own order number helps find it there. */
 const AT_PRINTFUL: Stuck[] = ["printer", "canceled", "held", "refunded"];
@@ -330,7 +327,7 @@ function Ticket({
 
       <div className="grid gap-3 p-3">
         <p className="text-sm">
-          {order.stuck === "canceled" && order.disputed ? DISPUTED_CANCEL : jam.what}
+          {order.stuck === "canceled" && order.disputed ? DISPUTED_CANCEL_WORDS : jam.what}
         </p>
         <p className="text-sm">
           <span className="font-display text-[0.7rem] tracking-widest text-muted uppercase">

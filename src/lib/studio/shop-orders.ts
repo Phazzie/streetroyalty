@@ -27,6 +27,10 @@ export function buyerOrderNote(order: {
 export const HELD_WORDS =
   "The buyer paid and Printful took the order, then put it on hold. Nothing is made until it is sorted out in the Printful dashboard (approve the stitch sheet, fix the address, or check billing). It comes off the shop orders page when Printful lets it go.";
 
+/** A printer cancel whose buyer disputed the charge: Stripe settles the money, so no refund on top. */
+export const DISPUTED_CANCEL_WORDS =
+  "The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.";
+
 /** What a printer cancel of a paid order means, on the board and in the email. */
 export const CANCELED_WORDS =
   "The buyer paid, then Printful canceled the order. Nothing will ship. Refund it in Stripe, then mark it handled.";

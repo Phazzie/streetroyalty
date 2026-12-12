@@ -56,6 +56,12 @@ describe("email golden copies", () => {
         ).toMatchSnapshot();
       });
 
+      it("shop alert, canceled at Printful after the buyer disputed the charge", () => {
+        expect(
+          shopAlertEmail({ ...mail(sandbox), status: "canceled", reason: "", buyerEmail: "dre@example.com", disputed: true }),
+        ).toMatchSnapshot();
+      });
+
       it("shop alert, canceled at Printful", () => {
         expect(
           shopAlertEmail({

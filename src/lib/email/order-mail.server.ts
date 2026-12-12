@@ -128,6 +128,7 @@ type AlertRow = Row & {
   status: string;
   failure_reason: string | null;
   provider_status: string | null;
+  dispute_status: string | null;
 };
 
 /** Sends one alert to everyone who hears about stuck orders. True when at least one got it. */
@@ -174,7 +175,7 @@ export async function sendShopAlert(
           and lower(coalesce(provider_status, '')) not in ('', 'draft')
           and refunded_cents < total_cents + tax_cents)
       )
-      returning id, status, failure_reason, provider_status, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
+      returning id, status, failure_reason, provider_status, dispute_status, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
         tracking_url, tracking_number
     `;
     const row = rows[0];
@@ -192,6 +193,7 @@ export async function sendShopAlert(
             ? "printer"
             : "failed",
       reason: row.failure_reason ?? "",
+      disputed: row.dispute_status === "open" || row.dispute_status === "lost",
     });
     const { last, delivered } = await tellShop(orderId, rendered, send, env);
     // Nobody got it, so the next change to this order tries again. The board shows it meanwhile.

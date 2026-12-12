@@ -207,6 +207,8 @@ export async function markShopOrderHandled(userId: string, orderId: string) {
           update orders set hold_cleared_at = greatest(held_at, now())
           where id = ${orderId} and payment_status = 'paid'
             and held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)
+            -- Money that went back since the read makes it a refunded ticket, not a hold to end.
+            and refunded_cents = 0 and (dispute_status is null or dispute_status not in ('open', 'lost'))
           returning id
         `
       : kind && kind !== "stalled"

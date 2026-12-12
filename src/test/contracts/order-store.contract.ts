@@ -517,6 +517,25 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         expect(await harness.hold("ord-1")).toMatchObject({ reason: "Billing", link: sheet });
       });
 
+      it("lets an older notice fill in an open hold's blanks, never its newer words or a released hold", async () => {
+        await harness.seed(order("submitted"));
+        const sheet = "https://www.printful.com/dashboard/approval/4";
+        await harness.store.applyHold("ord-1", { at: T2, reason: "", statusOnly: true });
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Approve the stitch file", link: sheet });
+        expect(await harness.hold("ord-1")).toEqual({ held: true, reason: "Approve the stitch file", link: sheet });
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Older words", link: "https://www.printful.com/old" });
+        expect(await harness.hold("ord-1")).toMatchObject({ reason: "Approve the stitch file", link: sheet });
+        // The hold's own time never moves back: a release between the two still ends it.
+        await harness.store.clearHold("ord-1", "2026-12-01T22:00:00.000Z");
+        expect(await held()).toBe(true);
+
+        await harness.seed(order("submitted", "ord-2"));
+        await harness.store.applyHold("ord-2", { at: T2, reason: "", statusOnly: true });
+        await harness.store.clearHold("ord-2", T3);
+        await harness.store.applyHold("ord-2", { at: T1, reason: "Late", link: sheet });
+        expect(await harness.hold("ord-2")).toEqual({ held: false, reason: "", link: null });
+      });
+
       it("keeps the latest release when an older one arrives after it", async () => {
         await harness.seed(order("submitted"));
         await harness.store.applyHold("ord-1", { at: T1, reason: "Address" });

@@ -203,14 +203,17 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
       if (!order || order.paymentStatus !== "paid") return;
       const at = Date.parse(hold.at);
       const known = holds.get(id) ?? { reason: null, link: null };
-      if ((known.heldAt != null && known.heldAt > at) || (known.clearedAt != null && known.clearedAt >= at)) return;
-      // An open hold keeps its words and sheet unless this notice brings its own.
       const open = isHeld(id);
+      if (known.clearedAt != null && known.clearedAt >= at) return;
+      if (known.heldAt != null && known.heldAt > at && !open) return;
+      // An open hold keeps its words and sheet unless a newer notice brings its own; a notice no
+      // newer than the hold only fills in blanks.
+      const fillOnly = open && (known.heldAt ?? at) >= at;
       holds.set(id, {
         ...known,
         heldAt: Math.max(known.heldAt ?? at, at),
-        reason: open && !hold.reason ? known.reason : hold.reason,
-        link: open && !hold.link ? known.link : (hold.link ?? null),
+        reason: fillOnly || (open && !hold.reason) ? known.reason || hold.reason : hold.reason,
+        link: fillOnly || (open && !hold.link) ? (known.link ?? hold.link ?? null) : (hold.link ?? null),
       });
     },
     async clearHold(id, at) {

@@ -71,6 +71,29 @@ Shop orders: https://shop.example.com/shop-orders",
 }
 `;
 
+exports[`email golden copies > live > shop alert, canceled at Printful after the buyer disputed the charge 1`] = `
+{
+  "html": "<!doctype html><html><body style="margin:0;background:#0a0a0b;color:#f2ece4;font-family:Helvetica,Arial,sans-serif">
+<div style="max-width:560px;margin:0 auto;padding:32px 22px">
+<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">Chey Society</p>
+<h1 style="margin:0 0 18px;font-size:30px;line-height:1.05;font-style:italic;text-transform:uppercase">Printful canceled a paid order.</h1>
+<p style="margin:0 0 14px;font-size:16px;line-height:1.5">The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><strong>Buyer:</strong> Dre Moss, dre@example.com</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5">1 × Paid In Full Tee (L)<br>2 × Royal Leg Jogger (M)</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><strong>Total: $118</strong></p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><span style="color:#8d8d94">Printful said: No note.</span></p><p style="margin:22px 0"><a href="https://shop.example.com/shop-orders" style="display:inline-block;background:#e0182d;color:#f2ece4;font-weight:700;text-decoration:none;padding:12px 20px;text-transform:uppercase;letter-spacing:.08em;font-size:13px">Open shop orders</a></p>
+<p style="margin:28px 0 0;font-size:13px;color:#8d8d94">Reply to this email if something's wrong. A person reads it.</p>
+</div></body></html>",
+  "subject": "Order 0F5C2A9E was canceled at Printful",
+  "text": "The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.
+
+Buyer: Dre Moss, dre@example.com
+1 × Paid In Full Tee (L)
+2 × Royal Leg Jogger (M)
+Total: $118
+
+Printful said: No note.
+
+Shop orders: https://shop.example.com/shop-orders",
+}
+`;
+
 exports[`email golden copies > live > shop alert, failed 1`] = `
 {
   "html": "<!doctype html><html><body style="margin:0;background:#0a0a0b;color:#f2ece4;font-family:Helvetica,Arial,sans-serif">
@@ -223,6 +246,29 @@ exports[`email golden copies > sandbox > shop alert, canceled at Printful 1`] = 
 </div></body></html>",
   "subject": "[Test] Order 0F5C2A9E was canceled at Printful",
   "text": "The buyer paid, then Printful canceled the order. Nothing will ship. Refund it in Stripe, then mark it handled.
+
+Buyer: Dre Moss, dre@example.com
+1 × Paid In Full Tee (L)
+2 × Royal Leg Jogger (M)
+Total: $118
+
+Printful said: No note.
+
+Shop orders: https://shop.example.com/shop-orders",
+}
+`;
+
+exports[`email golden copies > sandbox > shop alert, canceled at Printful after the buyer disputed the charge 1`] = `
+{
+  "html": "<!doctype html><html><body style="margin:0;background:#0a0a0b;color:#f2ece4;font-family:Helvetica,Arial,sans-serif">
+<div style="max-width:560px;margin:0 auto;padding:32px 22px">
+<p style="margin:0 0 26px;font-weight:900;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#e0182d">Chey Society</p>
+<h1 style="margin:0 0 18px;font-size:30px;line-height:1.05;font-style:italic;text-transform:uppercase">Printful canceled a paid order.</h1>
+<p style="margin:0 0 14px;font-size:16px;line-height:1.5">The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><strong>Buyer:</strong> Dre Moss, dre@example.com</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5">1 × Paid In Full Tee (L)<br>2 × Royal Leg Jogger (M)</p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><strong>Total: $118</strong></p><p style="margin:0 0 14px;font-size:16px;line-height:1.5"><span style="color:#8d8d94">Printful said: No note.</span></p><p style="margin:22px 0"><a href="https://shop.example.com/shop-orders" style="display:inline-block;background:#e0182d;color:#f2ece4;font-weight:700;text-decoration:none;padding:12px 20px;text-transform:uppercase;letter-spacing:.08em;font-size:13px">Open shop orders</a></p>
+<p style="margin:28px 0 0;font-size:13px;color:#8d8d94">Reply to this email if something's wrong. A person reads it.</p>
+</div></body></html>",
+  "subject": "[Test] Order 0F5C2A9E was canceled at Printful",
+  "text": "The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.
 
 Buyer: Dre Moss, dre@example.com
 1 × Paid In Full Tee (L)
