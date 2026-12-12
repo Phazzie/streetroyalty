@@ -144,6 +144,13 @@ describe("old layers", () => {
   });
 });
 
+describe("rows without a type", () => {
+  it("still parse as text, as very old rows always have", () => {
+    const { type: _type, ...untyped } = word;
+    expect(parseLayers([untyped])).toStrictEqual(parseLayers([word]));
+  });
+});
+
 describe("layer looks", () => {
   it("keeps opacity, flips, lock and hide on pictures and words", () => {
     const [pic, text] = parseLayers([

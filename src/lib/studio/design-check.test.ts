@@ -196,6 +196,16 @@ describe("the design check's fixes never half-apply or pass what it didn't check
     expect(fixed.issues.filter((issue) => issue.kind === "clip")).toEqual([]);
   });
 
+  it("pulls a shape past the edge back inside, and names it", () => {
+    const badge: DesignLayer = { id: "b1", type: "shape", shape: "badge", color: "#d4a017", x: 0.9, y: 0.5, scale: 1.4, rotation: 0, stroke: "#ffffff" };
+    const { input, issues } = check([badge]);
+    const found = issues.find((issue) => issue.kind === "clip");
+    expect(found?.say).toMatch(/^The badge runs past the edge/);
+    expect(found?.fix?.label).toBe("Pull it inside");
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "clip")).toEqual([]);
+  });
+
   it("never calls a picture clean before its size is known", () => {
     const { issues } = check([picture()]);
     expect(issues.find((issue) => issue.kind === "blurry")).toMatchObject({ level: "warn", title: "Sharpness not checked" });

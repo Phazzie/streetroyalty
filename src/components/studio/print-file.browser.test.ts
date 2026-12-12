@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderPreview, renderPrintFile } from "@/components/studio/print-file";
+import { measureLayer, renderPreview, renderPrintFile } from "@/components/studio/print-file";
 import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
+import { layerReach } from "@/lib/studio/preflight.ts";
+import { SHAPE_KINDS, SHAPE_SHARE, type ShapeKind } from "@/lib/studio/shapes.ts";
 import { TEXT_PRESETS, isFlatText } from "@/lib/studio/textfx.ts";
 import {
   MAX_PRINT,
@@ -466,5 +468,151 @@ describe("layer looks in the print file", () => {
       { ...HALF, ...defaults },
     ]);
     expect(explicit).toBe(bare);
+  });
+});
+
+describe("shapes in the print file", () => {
+  const shape = (kind: ShapeKind, extra: Partial<Extract<DesignLayer, { type: "shape" }>> = {}): DesignLayer => ({
+    id: `s-${kind}`,
+    type: "shape",
+    shape: kind,
+    color: "#2b3fd6",
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+    ...extra,
+  });
+  const alpha = (data: ImageData, x: number, y: number) =>
+    data.data[(Math.round(y) * data.width + Math.round(x)) * 4 + 3] ?? 0;
+
+  /** Every inked pixel lies inside the box centred on cx, cy, grown by `grow` each side. */
+  function inkInside(data: ImageData, box: { left: number; right: number; top: number; bottom: number }) {
+    let inside = 0;
+    let outside = 0;
+    for (let y = 0; y < data.height; y += 1) {
+      for (let x = 0; x < data.width; x += 1) {
+        if ((data.data[(y * data.width + x) * 4 + 3] ?? 0) === 0) continue;
+        if (x + 1 > box.left && x < box.right && y + 1 > box.top && y < box.bottom) inside += 1;
+        else outside += 1;
+      }
+    }
+    return { inside, outside };
+  }
+
+  const measure = (layer: DesignLayer, width: number, height: number) => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    return measureLayer(ctx, width, height, layer);
+  };
+
+  for (const kind of SHAPE_KINDS) {
+    for (const look of [{}, { outline: true }, { stroke: "#ffffff" }] as const) {
+      it(`paints a ${kind} ${JSON.stringify(look)} only inside the box the stage measures`, async () => {
+        const layer = shape(kind, look);
+        const data = await pixels(await renderPrintFile(TEE_FRONT, [layer]));
+        const box = measure(layer, data.width, data.height);
+        const cx = 0.5 * data.width;
+        const cy = 0.5 * data.height;
+        const found = inkInside(data, { left: cx - box.w / 2 - 1, right: cx + box.w / 2 + 1, top: cy - box.h / 2 - 1, bottom: cy + box.h / 2 + 1 });
+        expect(found.inside).toBeGreaterThan(100);
+        expect(found.outside).toBe(0);
+        // And the box hugs the ink on at least one axis.
+        const ink = inkBox(data)!;
+        expect(Math.max(ink.width / box.w, ink.height / box.h)).toBeGreaterThan(0.95);
+      });
+    }
+  }
+
+  /** On the row through the middle, how many pixels each edge takes from clear to full ink. */
+  function edgeRamps(data: ImageData, y: number) {
+    const row = Array.from({ length: data.width }, (_, x) => alpha(data, x, y));
+    const firstFull = row.indexOf(255);
+    const lastFull = row.lastIndexOf(255);
+    let lastClearBefore = firstFull;
+    while (lastClearBefore > 0 && row[lastClearBefore] !== 0) lastClearBefore -= 1;
+    let firstClearAfter = lastFull;
+    while (firstClearAfter < row.length - 1 && row[firstClearAfter] !== 0) firstClearAfter += 1;
+    return { left: firstFull - lastClearBefore, right: firstClearAfter - lastFull, firstFull };
+  }
+
+  it("prints a circle as sharp as the real 150 DPI file can hold", async () => {
+    const front = slots.find((slot) => slot.area.placement === "front")!.area;
+    expect(front.dpi ?? 150).toBe(150);
+    const file = await renderPrintFile(front, [shape("circle")]);
+    expect(sizeOf(file).width).toBe(Math.round(front.widthIn * 150));
+    const data = await pixels(file);
+    const ramps = edgeRamps(data, data.height / 2);
+    expect(ramps.firstFull).toBeGreaterThan(0);
+    expect(ramps.left).toBeLessThanOrEqual(2);
+    expect(ramps.right).toBeLessThanOrEqual(2);
+    expect(printQualityWarning(sizeOf(file), front)).toBeNull();
+  });
+
+  it("has no size limit of its own: a 300 DPI file is just as sharp", async () => {
+    const area: PrintArea = { placement: "front", widthIn: 4, heightIn: 4, dpi: 300 };
+    const file = await renderPrintFile(area, [shape("circle")]);
+    expect(sizeOf(file).width).toBe(1200);
+    const ramps = edgeRamps(await pixels(file), 600);
+    expect(ramps.left).toBeLessThanOrEqual(2);
+    expect(ramps.right).toBeLessThanOrEqual(2);
+  });
+
+  it("holds ink in a line 5 pixels thick at 150 DPI, flat and turned", async () => {
+    // Printful's DTG floor, 5 px at 150 DPI. A line at stretch 120, 1/30 inch thick on a 12 inch area.
+    const floorIn = 5 / 150;
+    const scale = (floorIn * 120) / (TEE_FRONT.widthIn * SHAPE_SHARE);
+    for (const rotation of [0, 45]) {
+      const data = await pixels(await renderPrintFile(TEE_FRONT, [shape("line", { stretch: 120, scale, rotation })]));
+      const cx = data.width / 2;
+      const cy = data.height / 2;
+      const turn = (rotation * Math.PI) / 180;
+      // Walk across the line, square to it, through its middle.
+      let full = 0;
+      for (let step = -10; step <= 10; step += 1) {
+        if (alpha(data, cx - step * Math.sin(turn), cy + step * Math.cos(turn)) === 255) full += 1;
+      }
+      expect(full, `at ${rotation} degrees`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("paints a turned, flipped, bordered star only inside the reach the print check works out", async () => {
+    const star = shape("star", { rotation: 30, flipX: true, stroke: "#ffffff", x: 0.4, y: 0.6 });
+    const data = await pixels(await renderPrintFile(TEE_FRONT, [star]));
+    const reach = layerReach(star, TEE_FRONT);
+    const found = inkInside(data, {
+      left: (0.4 - reach.x) * data.width - 1,
+      right: (0.4 + reach.x) * data.width + 1,
+      top: (0.6 - reach.y) * data.height - 1,
+      bottom: (0.6 + reach.y) * data.height + 1,
+    });
+    expect(found.inside).toBeGreaterThan(1000);
+    expect(found.outside).toBe(0);
+  });
+
+  it("fades at opacity 0.5, turns over when flipped, and leaves nothing when hidden", async () => {
+    const solid = await pixels(await renderPrintFile(TEE_FRONT, [shape("badge", { stroke: "#ffffff" })]));
+    const faded = await pixels(await renderPrintFile(TEE_FRONT, [shape("badge", { stroke: "#ffffff", opacity: 0.5 })]));
+    let worst = 0;
+    for (let index = 3; index < solid.data.length; index += 4) {
+      worst = Math.max(worst, Math.abs((faded.data[index] ?? 0) - (solid.data[index] ?? 0) / 2));
+    }
+    expect(worst).toBeLessThanOrEqual(1.5);
+
+    const upright = await pixels(await renderPrintFile(TEE_FRONT, [shape("star")]));
+    const turned = await pixels(await renderPrintFile(TEE_FRONT, [shape("star", { flipY: true })]));
+    const top = inkBox(upright)!;
+    const topY = (top.cy * upright.height) - top.height / 2 + 3;
+    expect(alpha(upright, upright.width / 2, topY)).toBe(255);
+    expect(alpha(turned, turned.width / 2, topY)).toBe(0);
+
+    const empty = await renderPrintFile(TEE_FRONT, []);
+    expect(await renderPrintFile(TEE_FRONT, [shape("star", { hidden: true })])).toBe(empty);
+  });
+
+  it("makes a shape-only file the server takes without a sharpness warning", async () => {
+    const file = await renderPrintFile(TEE_FRONT, SHAPE_KINDS.map((kind, index) => shape(kind, { x: 0.2 + index * 0.15, scale: 0.4 })));
+    expect(parsePrintFile(file)).not.toBeNull();
+    expect(printQualityWarning(sizeOf(file), TEE_FRONT)).toBeNull();
   });
 });

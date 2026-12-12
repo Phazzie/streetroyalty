@@ -11,6 +11,7 @@ import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
 import { shownLayers } from "./layers.ts";
+import { layerName } from "./shapes.ts";
 import { clashPairs } from "./print-spots.ts";
 import { MAX_LAYERS } from "./validate.ts";
 import {
@@ -93,6 +94,7 @@ const inches = (value: number) => {
 const quote = (text: string) => `"${text.length > 24 ? `${text.slice(0, 23)}…` : text}"`;
 
 function describe(layer: DesignLayer): string {
+  if (layer.type === "shape") return `The ${layerName(layer).toLowerCase()}`;
   return layer.type === "text" ? quote(layer.text) : "The picture";
 }
 

@@ -257,7 +257,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export function briefLayer(layer: DesignLayer): LayerBrief {
   const base = { id: layer.id, x: round(layer.x), y: round(layer.y), scale: round(layer.scale), rotation: Math.round(layer.rotation) };
-  if (layer.type === "image") return { ...base, kind: "art" };
+  if (layer.type !== "text") return { ...base, kind: "art" };
   return {
     ...base,
     kind: "text",
