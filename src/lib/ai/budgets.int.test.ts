@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askClaude } from "./claude.server.ts";
 import { AI_BUDGETS_ONLY, VOUCH_LISTED } from "./budgets.ts";
-import { listAiBudgets, removeAiBudget, saveAiBudget, vouchForEmail } from "./budgets.server.ts";
+import { listAiBudgets, removeAiBudget, saveAiBudget, setAsideToday, vouchForEmail } from "./budgets.server.ts";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
 import { claudeMessage } from "../../test/fixtures/anthropic.ts";
@@ -114,7 +114,10 @@ describe("the AI budgets page", () => {
     expect(await callsUntilRefused("chey")).toBe(13);
 
     await expect(vouchForEmail("ana", "chey@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
+    expect(await setAsideToday()).toBe(0);
     const board = await vouchForEmail("owner", "CHEY@example.com");
+    // The vouch counts her $0.20 as kept at once, not a minute later.
+    expect(await setAsideToday()).toBe(200_000);
     if (!board) throw new Error("the board did not come back");
     expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
     // The rest of her $0.20: 25 calls in all.
@@ -142,5 +145,77 @@ describe("the AI budgets page", () => {
     ]);
     expect(VOUCH_LISTED).toMatch(/Grok/);
     expect(VOUCH_LISTED).toMatch(/account mail/);
+  });
+});
+
+describe("what is set aside from the site's day", () => {
+  async function unproven(id: string, email: string) {
+    const sql = await getSql();
+    await sql`insert into "user" ("id", "name", "email", "emailVerified") values (${id}, ${id}, ${email}, false)`;
+  }
+
+  it("counts proven budgets above the usual share, from the page and the setting", async () => {
+    await seedUser("bo");
+    await seedUser("cy");
+    await seedUser("dee");
+    await unproven("eve", "eve@example.com");
+    // Usual share is $0.10. Cy's is at it and Dee's under it: limits, not set-asides.
+    process.env.AI_CLAUDE_BUDGETS = "bo@example.com:2, cy@example.com:0.1, dee@example.com:0.05, eve@example.com:3, nobody@example.com:3";
+    await saveAiBudget("owner", "Ana@Example.com", 1.5);
+    // Cheyenne is on the default list, but no account uses her address here.
+    expect(await setAsideToday()).toBe(3_500_000);
+  });
+
+  it("counts an address once even when two proven accounts share it", async () => {
+    await seedUser("bo");
+    await seedUser("bo2", "BO@example.com");
+    process.env.AI_CLAUDE_BUDGETS = "bo@example.com:2";
+    expect(await setAsideToday()).toBe(2_000_000);
+  });
+
+  it("keeps Cheyenne's default $4 once her account is proven", async () => {
+    await seedUser("chey", "chey@cheysociety.com");
+    expect(await setAsideToday()).toBe(4_000_000);
+  });
+
+  it("keeps the answer for a minute, and a change on the page refreshes it at once", async () => {
+    expect(await setAsideToday()).toBe(0);
+    const sql = await getSql();
+    // A budget written behind the page's back waits for the minute to pass.
+    await sql`insert into ai_budgets (email, micro_usd) values ('ana@example.com', 1000000)`;
+    expect(await setAsideToday()).toBe(0);
+    const later = Date.now() + 61_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    expect(await setAsideToday()).toBe(1_000_000);
+    await saveAiBudget("owner", "ana@example.com", 2);
+    expect(await setAsideToday()).toBe(2_000_000);
+    await removeAiBudget("owner", "ana@example.com");
+    expect(await setAsideToday()).toBe(0);
+  });
+
+  it("throws when it can't read the accounts", async () => {
+    const sql = await getSql();
+    await sql`alter table "user" rename to user_away`;
+    try {
+      await expect(setAsideToday()).rejects.toThrow();
+    } finally {
+      await sql`alter table user_away rename to "user"`;
+    }
+  });
+
+  it("tells the board what is kept and what everyone else shares", async () => {
+    let board = await listAiBudgets("owner");
+    expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([0, 6.33, false]);
+    await saveAiBudget("owner", "ana@example.com", 4);
+    board = await listAiBudgets("owner");
+    expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([4, 2.33, false]);
+    await saveAiBudget("owner", "ana@example.com", 10);
+    board = await listAiBudgets("owner");
+    // At most two-thirds of the day is kept.
+    expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([4.22, 2.11, true]);
+    // With Claude off for everyone, nothing is said to be kept.
+    process.env.AI_CLAUDE_PERSON_DAILY_USD = "0";
+    board = await listAiBudgets("owner");
+    expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([0, 6.33, false]);
   });
 });
