@@ -1,5 +1,6 @@
 import { askClaude, claudeReady } from "../ai/claude.server.ts";
 import { admit, remaining } from "../ai/guard.server.ts";
+import { storeKit, storeOwner } from "../brand/store-kit.ts";
 import { getSql } from "../db.ts";
 import { ensureProfile } from "../social/makers.server.ts";
 import type { DesignRow } from "../studio/shared.server.ts";
@@ -9,7 +10,6 @@ import {
   describeSystemPrompt,
   DESCRIBE_MAX,
   parseDescribedLook,
-  readLook,
   type StoreLook,
 } from "./look.ts";
 import { livePriceRules } from "./price.server.ts";
@@ -83,17 +83,21 @@ export async function myStore(ownerId: string): Promise<MyStore> {
     handle: profile.handle,
     name: profile.display_name,
     kind: store.kind,
-    look: readLook(store.look_json),
+    look: storeKit(store, storeOwner(ownerId, store.name, profile)).look,
     pieces,
     earnings,
     rules: livePriceRules(),
   };
 }
 
-/** Saves the owner's look. Lead pieces must be their own pieces on the rack. */
+/**
+ * Saves the owner's look. Lead pieces must be their own pieces on the rack. The kit is saved
+ * beside it, except for a house shop (its kit is its file) or a kit too new for this code.
+ */
 export async function saveLook(ownerId: string, input: unknown): Promise<StoreLook> {
   const look = cleanLook(input);
   const store = await ensureStore(ownerId);
+  const profile = await ensureProfile(ownerId);
   const sql = await getSql();
   if (look.lead.length > 0) {
     const owned = await sql<{ id: string }>`
@@ -103,10 +107,23 @@ export async function saveLook(ownerId: string, input: unknown): Promise<StoreLo
     const mine = new Set(owned.map((row) => row.id));
     look.lead = look.lead.filter((id) => mine.has(id));
   }
-  await sql`
-    update stores set look_json = ${JSON.stringify(look)}, updated_at = now()
-    where id = ${store.id} and owner_id = ${ownerId}
-  `;
+  const lookJson = JSON.stringify(look);
+  const next = storeKit(
+    { look_json: lookJson, kit_json: store.kit_json },
+    storeOwner(ownerId, store.name, profile),
+  );
+  if (next.house || next.refused) {
+    await sql`
+      update stores set look_json = ${lookJson}, updated_at = now()
+      where id = ${store.id} and owner_id = ${ownerId}
+    `;
+  } else {
+    await sql`
+      update stores
+      set look_json = ${lookJson}, kit_json = ${JSON.stringify(next.kit)}, updated_at = now()
+      where id = ${store.id} and owner_id = ${ownerId}
+    `;
+  }
   return look;
 }
 

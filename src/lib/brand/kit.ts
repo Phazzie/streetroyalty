@@ -23,6 +23,8 @@ import {
   DEFAULT_LOOK,
   FONTS,
   GROUNDS,
+  HEX,
+  cleanLine,
   cleanLook,
   readableAccent,
   type Awning,
@@ -36,9 +38,6 @@ export const KIT_VERSION = 1;
 /** Who wrote the kit. A store's kit is never trusted with site paths or site settings. */
 export type KitTrust = "user" | "house";
 
-// HEX copies look.ts's private one and cleanLine repeats cleanLook's banner cleaning;
-// 1.5 exports both from look.ts and this file uses them.
-const HEX = /^#[0-9a-f]{6}$/i;
 /** A picture the site ships, like /chey/chy-eye.svg. No "..", no "//", one dot. */
 const SITE_PATH = /^\/(?:[\w-]+\/)*[\w-]+\.(?:svg|png|jpe?g|webp)$/;
 const CODE = /^[\w-]{1,40}$/;
@@ -56,15 +55,6 @@ const LIST_LOOKAHEAD = 10;
 const groundKeys = Object.keys(GROUNDS) as [Ground, ...Ground[]];
 const fontKeys = Object.keys(FONTS) as [Font, ...Font[]];
 const awningKeys = Object.keys(AWNINGS) as [Awning, ...Awning[]];
-
-/** One line of text: no control characters, single spaces, at most `max` long. */
-function cleanLine(text: string, max: number): string {
-  return text
-    .replace(/\p{Cc}/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
-}
 
 function oneLine(max: number) {
   return z.string().transform((text) => cleanLine(text, max));
@@ -275,9 +265,9 @@ function identity(store: { name: string; handle: string }) {
 }
 
 /**
- * The way in for a stored kit (stores.look_json, as text or parsed). A look saved before
- * kits (no version) becomes a kit; a v1 kit is parsed; a newer or unknown version is
- * refused, never downgraded. For a store's kit the id, name and handle always come from
+ * The way in for a stored kit (stores.kit_json or look_json, as text or parsed). A look
+ * saved before kits (no version) becomes a kit; a v1 kit is parsed; a newer or unknown
+ * version is refused, never downgraded. For a store's kit the id, name and handle always come from
  * the store row, so the server overwrites whatever the browser sent.
  */
 export function readKit(
@@ -318,6 +308,21 @@ export function kitFromLook(look: StoreLook, store: { name: string; handle: stri
     type: { display: look.font, body: look.font },
     voice: { tagline: "", avoidWords: [] },
     rules: { markSpots: [] },
+    store: storeOf(look),
+  };
+}
+
+/**
+ * A kit with a look's fields put in, the way kitFromLook fills them: mark, ground, ink,
+ * accent, fonts and the store block. Everything a look doesn't hold stays the kit's.
+ */
+export function kitWithLook(kit: BrandKit, look: StoreLook): BrandKit {
+  const ground = GROUNDS[look.ground];
+  return {
+    ...kit,
+    marks: { ...kit.marks, primary: look.logo },
+    palette: { ...kit.palette, ground: ground.hex, ink: ground.ink, accent: look.accent },
+    type: { display: look.font, body: look.font },
     store: storeOf(look),
   };
 }
