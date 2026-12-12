@@ -4,6 +4,7 @@ import { getSql } from "../db.ts";
 import { thinkChat } from "./brain.server.ts";
 import { personMeter, reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
 import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
+import { dailyCapMicroUsd, OPEN_POT_METER, openPotMicroUsd, personCapForEmail } from "./claude-cost.ts";
 import { GROK_PROVIDER } from "./grok-cost.ts";
 import { completeText } from "./grok.server.ts";
 import { truncateAll } from "../../test/db.ts";
@@ -140,9 +141,12 @@ describe("a bigger share for the people on the list", () => {
     process.env.AI_CLAUDE_MONTHLY_USD = "6"; // 20 cents a day
     await seedUser("chey", "chey@cheysociety.com");
     await seedUser("bo");
-    // Cheyenne isn't on this list, so she has the usual share; Bo has the rest of the site's day.
-    expect(await callsUntilRefused("chey")).toBe(13);
-    expect(await callsUntilRefused("bo")).toBe(12);
+    // Cheyenne isn't on this list, so she has the usual share. Bo's $50 is held to the
+    // site's 20 cents, and two-thirds of the day is kept for him, so Cheyenne shares the
+    // other 6.7 cents (9 calls start under it); Bo has the rest of the site's day.
+    expect(await callsUntilRefused("chey")).toBe(9);
+    expect(await callsUntilRefused("bo")).toBe(16);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(200_000);
   });
 
   it("gives nothing extra for an email typed into sign-up but never proven", async () => {
@@ -210,5 +214,118 @@ describe("the hand-off from Claude to Grok", () => {
     expect(thought?.by).toBe("grok");
     expect(seenTo("api.anthropic.com")).toEqual([]);
     expect(await personRows(GROK_PROVIDER)).toHaveLength(1);
+  });
+});
+
+describe("a bigger budget set aside from the site's day", () => {
+  // Today's defaults: a $6.33 day and a $1.50 usual share. P has a proven $4 budget, so
+  // $4 is kept for her and everyone else shares the other $2.33.
+  const day = 6_333_333;
+  const usual = 1_500_000;
+  const pool = { meter: OPEN_POT_METER, capMicro: 2_333_333 };
+  const now = new Date();
+
+  /** One call that costs exactly what it held. */
+  async function spend(who: string, capMicro: number, amount: number, open?: typeof pool): Promise<boolean> {
+    if (!(await reserveSpend(CLAUDE_PROVIDER, amount, day, now, { who, capMicro, pool: open }))) return false;
+    await settleSpend(CLAUDE_PROVIDER, amount, amount, now, who, open?.meter);
+    return true;
+  }
+
+  /** Every row with something on it. A refused first hold can leave an empty row behind. */
+  async function rowsNow() {
+    return (await meterRows())
+      .map((row) => [row.provider, Number(row.micro_usd), row.calls])
+      .filter(([, micro, calls]) => micro !== 0 || calls !== 0);
+  }
+
+  it("works out the open pot from today's defaults", () => {
+    expect(dailyCapMicroUsd(process.env)).toBe(day);
+    expect(openPotMicroUsd(process.env, 4_000_000)).toBe(pool.capMicro);
+  });
+
+  it("stops everyone else at the open pot, though the site's day still has room", async () => {
+    expect(await spend("u:ada", usual, 1_500_000, pool)).toBe(true);
+    expect(await spend("u:bo", usual, 833_333, pool)).toBe(true);
+    const before = await rowsNow();
+    expect(await spend("u:bo", usual, 100_000, pool)).toBe(false);
+    expect(await spend("u:cy", usual, 100_000, pool)).toBe(false);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(2_333_333);
+    // The refused calls handed the person holds back: every row reads as before.
+    expect(await rowsNow()).toEqual(before);
+  });
+
+  it("still lets P spend her $4 once everyone else has used theirs, then stops her at her own row", async () => {
+    expect(await spend("u:ada", usual, 1_500_000, pool)).toBe(true);
+    expect(await spend("u:bo", usual, 833_333, pool)).toBe(true);
+    for (let call = 0; call < 4; call += 1) expect(await spend("u:p", 4_000_000, 1_000_000)).toBe(true);
+    expect(await spend("u:p", 4_000_000, 1)).toBe(false);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(day);
+    expect(await spentToday(personMeter(CLAUDE_PROVIDER, "u:p"))).toBe(4_000_000);
+    // P is never held by the open pot.
+    expect(await spentToday(OPEN_POT_METER)).toBe(2_333_333);
+  });
+
+  it("stops P at her own budget while the site's day still has room", async () => {
+    for (let call = 0; call < 4; call += 1) expect(await spend("u:p", 4_000_000, 1_000_000)).toBe(true);
+    expect(await spend("u:p", 4_000_000, 1)).toBe(false);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(4_000_000);
+  });
+
+  it("lets P borrow open room nobody used, up to her own budget and never past the site's day", async () => {
+    // A $5 budget: $4.22 is kept (two-thirds of the day), and she may use all $5 when others are idle.
+    const five = personCapForEmail("p@example.com", { AI_CLAUDE_BUDGETS: "p@example.com:5" });
+    for (let call = 0; call < 5; call += 1) expect(await spend("u:p", five, 1_000_000)).toBe(true);
+    expect(await spend("u:p", five, 1)).toBe(false);
+    // A $10 budget is held to the site's day.
+    const ten = personCapForEmail("q@example.com", { AI_CLAUDE_BUDGETS: "q@example.com:10" });
+    expect(ten).toBe(day);
+    expect(await spend("u:q", ten, 1_333_333)).toBe(true);
+    expect(await spend("u:q", ten, 1)).toBe(false);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(day);
+  });
+
+  it("hands back the person's and the pot's holds when the site's day refuses", async () => {
+    expect(await reserveSpend(CLAUDE_PROVIDER, day, day)).toBe(true);
+    const before = await rowsNow();
+    expect(await spend("u:ada", usual, 100_000, pool)).toBe(false);
+    expect(await rowsNow()).toEqual(before);
+  });
+
+  it("refuses an empty open pot without writing anything", async () => {
+    expect(await spend("u:ada", usual, 100_000, { meter: OPEN_POT_METER, capMicro: 0 })).toBe(false);
+    expect(await rowsNow()).toEqual([]);
+  });
+
+  it("holds people without their own budget under the open pot, and Cheyenne under her own row", async () => {
+    await seedUser("chey", "chey@cheysociety.com"); // on the default list at $4
+    await seedUser("ada");
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
+    expect(await spentToday(OPEN_POT_METER)).toBe(8000);
+    expect(await askClaude({ system: "s", messages: hi, userId: "chey" })).not.toBeNull();
+    expect(await spentToday(OPEN_POT_METER)).toBe(8000);
+    expect(await spentToday(CLAUDE_PROVIDER)).toBe(16_000);
+    // Everyone else uses the open pot up; Ada falls back, Cheyenne still gets Claude.
+    expect(await spend("u:filler", pool.capMicro, pool.capMicro, pool)).toBe(true);
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).toBeNull();
+    expect(seenTo("api.anthropic.com")).toHaveLength(2);
+    expect(await askClaude({ system: "s", messages: hi, userId: "chey" })).not.toBeNull();
+  });
+
+  it("writes no open pot row when nothing is set aside", async () => {
+    // Cheyenne is on the default list but has no account here, so nothing is kept.
+    await seedUser("ada");
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
+    expect((await meterRows()).map((row) => row.provider)).not.toContain(OPEN_POT_METER);
+  });
+
+  it("keeps nothing for an account that hasn't proven its email", async () => {
+    const sql = await getSql();
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+      values ('claimer', 'claimer', 'chey@cheysociety.com', false, now(), now())
+    `;
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
+    expect((await meterRows()).map((row) => row.provider)).not.toContain(OPEN_POT_METER);
   });
 });

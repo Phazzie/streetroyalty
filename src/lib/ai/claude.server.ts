@@ -6,10 +6,14 @@ import {
   dailyCapMicroUsd,
   maxCostMicroUsd,
   microToCents,
+  namedBudgetFor,
+  OPEN_POT_METER,
+  openPotMicroUsd,
   personCapForEmail,
+  setAsideFor,
 } from "./claude-cost.ts";
 import { usageDay } from "./limits.ts";
-import { savedBudgetFor } from "./budgets.server.ts";
+import { savedBudgetFor, setAsideToday } from "./budgets.server.ts";
 import { accountEmail, meterPerson } from "./person.server.ts";
 
 /**
@@ -135,14 +139,20 @@ export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
   // An account or budget that can't be read stops the call (Grok answers instead) rather
   // than guessing, because a saved budget can be smaller than the usual share.
   const budget = await accountEmail(ask.userId)
-    .then(async (email) => ({ email, saved: await savedBudgetFor(email) }))
+    .then(async (email) => ({ email, saved: await savedBudgetFor(email), setAside: await setAsideToday() }))
     .catch((error: unknown) => {
       console.error("ai budget read", error);
       return null;
     });
   if (!budget) return UNSENT;
-  const { email, saved } = budget;
-  const share = { who, capMicro: personCapForEmail(email, process.env, saved) };
+  const { email, saved, setAside } = budget;
+  // Someone with a set-aside is held on their own row and the site's only; everyone else
+  // shares the open pot, so they can't spend the part of the day kept for them.
+  const named = namedBudgetFor(email, process.env, saved);
+  const keptForThem = named !== null && setAsideFor(named.micro, process.env) > 0;
+  const pool =
+    !keptForThem && setAside > 0 ? { meter: OPEN_POT_METER, capMicro: openPotMicroUsd(process.env, setAside) } : undefined;
+  const share = { who, capMicro: personCapForEmail(email, process.env, saved), pool };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return UNSENT;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
@@ -187,7 +197,7 @@ export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
       console.error("claude", error);
     }
   } finally {
-    await settleSpend(CLAUDE_PROVIDER, hold, charge, now, who);
+    await settleSpend(CLAUDE_PROVIDER, hold, charge, now, who, pool?.meter);
   }
   // A timeout keeps the whole hold, so it counts as billed: the safe side.
   return { answer, billed: charge > 0, stop };

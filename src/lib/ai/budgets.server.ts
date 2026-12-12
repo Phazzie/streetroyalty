@@ -8,9 +8,12 @@ import {
   budgetEmail,
   dailyCapMicroUsd,
   namedBudgetFor,
+  openPotMicroUsd,
   parsePersonBudgets,
   personCapForEmail,
   personDailyCapMicroUsd,
+  setAsideFor,
+  SET_ASIDE_MAX_SHARE,
   type PersonBudgets,
 } from "./claude-cost.ts";
 import { meterPerson } from "./person.server.ts";
@@ -31,6 +34,57 @@ export async function savedBudgetFor(email: string | null | undefined): Promise<
   const sql = await getSql();
   const rows = await sql<{ micro_usd: string | number }>`select micro_usd from ai_budgets where email = ${address}`;
   return rows[0] ? new Map([[address, Number(rows[0].micro_usd)]]) : new Map();
+}
+
+/** Every email with an own budget in the settings: AI_CLAUDE_BUDGETS and the bigger-share list. */
+function settingEmails(env: Record<string, string | undefined>): string[] {
+  return [
+    ...parsePersonBudgets(env.AI_CLAUDE_BUDGETS).keys(),
+    ...(env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS).split(",").map(budgetEmail).filter(Boolean),
+  ];
+}
+
+type SetAsideKept = { key: string; at: number; micro: number };
+const kept = globalThis as typeof globalThis & { __srClaudeSetAside?: SetAsideKept };
+const SET_ASIDE_FOR_MS = 60_000;
+
+/**
+ * How much of today's Claude day is kept for people with their own bigger budget, in
+ * millionths of a dollar, before the two-thirds cap (openPotMicroUsd applies it). Only a
+ * proven account's budget counts, the same rule accountEmail uses, so a budget nobody can
+ * use reserves nothing. One query, kept for a minute; saving or removing a budget here
+ * forgets it at once, and other server instances catch up within the minute. Throws when
+ * the database can't be read, and the caller then makes no Claude call.
+ */
+export async function setAsideToday(env: Record<string, string | undefined> = process.env): Promise<number> {
+  const listed = settingEmails(env);
+  // A changed setting is a different answer, so it is part of what is kept.
+  const key = [
+    env.AI_CLAUDE_MONTHLY_USD,
+    env.AI_CLAUDE_PERSON_DAILY_USD,
+    env.AI_CLAUDE_BUDGETS,
+    env.AI_CLAUDE_BIGGER_SHARE_EMAILS,
+    env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD,
+  ].join("|");
+  const hit = kept.__srClaudeSetAside;
+  if (hit && hit.key === key && Date.now() - hit.at < SET_ASIDE_FOR_MS) return hit.micro;
+  const sql = await getSql();
+  // Proven accounts whose email has a budget on the page or in the settings, with the page's amount.
+  const rows = await sql<{ email: string; micro_usd: string | number | null }>`
+    select distinct lower(u.email) as email, b.micro_usd
+    from "user" u left join ai_budgets b on b.email = lower(u.email)
+    where u."emailVerified" = true
+      and (b.email is not null or lower(u.email) = any(string_to_array(${listed.join(",")}, ',')))
+  `;
+  const saved = new Map<string, number>();
+  for (const row of rows) if (row.micro_usd != null) saved.set(row.email, Number(row.micro_usd));
+  let micro = 0;
+  for (const email of new Set(rows.map((row) => row.email))) {
+    const named = namedBudgetFor(email, env, saved);
+    if (named) micro += setAsideFor(named.micro, env);
+  }
+  kept.__srClaudeSetAside = { key, at: Date.now(), micro };
+  return micro;
 }
 
 /**
@@ -86,11 +140,7 @@ export async function listAiBudgets(userId: string, now = new Date()): Promise<A
   for (const row of await sql<{ email: string; micro_usd: string | number }>`select email, micro_usd from ai_budgets`) {
     saved.set(row.email, Number(row.micro_usd));
   }
-  const emails = new Set<string>([
-    ...saved.keys(),
-    ...parsePersonBudgets(env.AI_CLAUDE_BUDGETS).keys(),
-    ...(env.AI_CLAUDE_BIGGER_SHARE_EMAILS ?? DEFAULT_BIGGER_SHARE_EMAILS).split(",").map(budgetEmail).filter(Boolean),
-  ]);
+  const emails = new Set<string>([...saved.keys(), ...settingEmails(env)]);
   const people: AiBudgetRow[] = [];
   for (const email of [...emails].sort()) {
     const named = namedBudgetFor(email, env, saved);
@@ -105,9 +155,15 @@ export async function listAiBudgets(userId: string, now = new Date()): Promise<A
       account: await accountState(email),
     });
   }
+  const day = dailyCapMicroUsd(env);
+  const setAside = await setAsideToday(env);
+  const open = openPotMicroUsd(env, setAside);
   return {
-    siteDailyUsd: toUsd(dailyCapMicroUsd(env)),
+    siteDailyUsd: toUsd(day),
     usualUsd: toUsd(personDailyCapMicroUsd(env)),
+    setAsideUsd: toUsd(day - open),
+    openUsd: toUsd(open),
+    setAsideCut: setAside > Math.floor(day * SET_ASIDE_MAX_SHARE),
     people,
   };
 }
@@ -126,6 +182,7 @@ export async function saveAiBudget(userId: string, email: string, dailyUsd: numb
     insert into ai_budgets (email, micro_usd) values (${address}, ${micro})
     on conflict (email) do update set micro_usd = excluded.micro_usd, updated_at = now()
   `;
+  delete kept.__srClaudeSetAside;
   return boardAfterChange(userId);
 }
 
@@ -134,6 +191,7 @@ export async function removeAiBudget(userId: string, email: string): Promise<AiB
   await assertRunsShop(userId);
   const sql = await getSql();
   await sql`delete from ai_budgets where email = ${budgetEmail(email)}`;
+  delete kept.__srClaudeSetAside;
   return boardAfterChange(userId);
 }
 

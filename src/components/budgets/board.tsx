@@ -122,8 +122,14 @@ export function AiBudgetsBoard() {
       <div>
         <h1 className="font-display text-4xl leading-none">AI budgets</h1>
         <p className="mt-2 text-muted">
-          How much Claude each person can use in a day. The whole site can use {dollars(board.siteDailyUsd)} a day, and
-          everyone without their own budget gets {dollars(board.usualUsd)}. When someone runs out, Grok takes over.
+          How much Claude each person can use in a day.{" "}
+          {board.setAsideUsd > 0
+            ? `The whole site can use ${dollars(board.siteDailyUsd)} a day. ${dollars(board.setAsideUsd)} of it is kept for people with their own budget, so everyone else shares ${dollars(board.openUsd)}, and each of them gets at most ${dollars(board.usualUsd)}.`
+            : `The whole site can use ${dollars(board.siteDailyUsd)} a day, and everyone without their own budget gets ${dollars(board.usualUsd)}.`}{" "}
+          When someone runs out, Grok takes over.
+          {board.setAsideCut
+            ? ` Their budgets add up to more than two-thirds of the site's day, so only ${dollars(board.setAsideUsd)} is kept for them. Raise the monthly Claude budget to keep more.`
+            : ""}
         </p>
         <p className="mt-1 text-sm text-muted">
           A budget counts once the person has proven their email: signed in with Google or X, or confirmed the email we

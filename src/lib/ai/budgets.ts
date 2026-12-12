@@ -28,5 +28,11 @@ export type AiBudgetBoard = {
   siteDailyUsd: number;
   /** What everyone without their own budget gets. */
   usualUsd: number;
+  /** The part of the site's day kept for people with their own bigger budget. */
+  setAsideUsd: number;
+  /** What everyone else shares: the site's day less the part kept. */
+  openUsd: number;
+  /** True when the budgets add up to more than two-thirds of the day, so less is kept than they ask. */
+  setAsideCut: boolean;
   people: AiBudgetRow[];
 };
