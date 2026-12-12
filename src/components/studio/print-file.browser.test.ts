@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { measureLayer, renderPreview, renderPrintFile } from "@/components/studio/print-file";
 import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
+import knewaveFile from "@fontsource/knewave/files/knewave-latin-400-normal.woff2?url";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
 import { THIN_LINE_IN } from "@/lib/studio/design-check.ts";
 import { layerReach } from "@/lib/studio/preflight.ts";
@@ -328,6 +329,51 @@ describe("the print file the studio exports", () => {
     expect(asked.some((font) => font.includes("Archivo Black"))).toBe(true);
     expect(asked.some((font) => font.includes("Outfit"))).toBe(true);
     load.mockRestore();
+  });
+
+  it("asks each face for the letters its words use", async () => {
+    const load = vi.spyOn(document.fonts, "load");
+    await renderPrintFile(TEE_FRONT, [{ ...WORD, text: "NO DAYS\nOFF", font: "Knewave" }]);
+    expect(load.mock.calls.some((call) => String(call[0]).includes("Knewave") && call[1] === "NO DAYS OFF")).toBe(true);
+    load.mockRestore();
+  });
+
+  it("refuses to print when a face the page serves did not load, and says so plainly", async () => {
+    // A served face whose file is broken, as when the connection drops mid-download.
+    const broken = new FontFace("Holtwood One SC", "url(data:font/woff2;base64,AAAA)");
+    document.fonts.add(broken);
+    try {
+      await expect(renderPrintFile(TEE_FRONT, [{ ...WORD, font: "Holtwood One SC" }])).rejects.toThrow(
+        "The letters for Holtwood One SC did not load, so the print file was not made. Check your connection and try again.",
+      );
+      // The live preview never refuses: it repaints when the face arrives.
+      await expect(renderPreview(TEE_FRONT, [{ ...WORD, font: "Holtwood One SC" }])).resolves.toMatch(/^data:image\/png/);
+      // A hidden layer in that face prints nothing, so it stops nothing.
+      await expect(renderPrintFile(TEE_FRONT, [WORD, { ...WORD, id: "h", font: "Holtwood One SC", hidden: true }])).resolves.toMatch(/^data:image\/png/);
+    } finally {
+      document.fonts.delete(broken);
+    }
+  });
+
+  it("judges each face by its own letters, not by a broken copy of the fallback", async () => {
+    const knewave = new FontFace("Knewave", `url(${knewaveFile})`);
+    const broken = new FontFace("Archivo Black", "url(data:font/woff2;base64,AAAA)");
+    document.fonts.add(knewave);
+    document.fonts.add(broken);
+    try {
+      await expect(renderPrintFile(TEE_FRONT, [{ ...WORD, font: "Knewave" }])).resolves.toMatch(/^data:image\/png/);
+      expect(knewave.status).toBe("loaded");
+      // The fallback face itself, in use and broken, is still refused by its own name.
+      await expect(renderPrintFile(TEE_FRONT, [WORD])).rejects.toThrow("The letters for Archivo Black did not load");
+    } finally {
+      document.fonts.delete(knewave);
+      document.fonts.delete(broken);
+    }
+  });
+
+  it("draws as before when the page serves no face of that name", async () => {
+    expect([...document.fonts].some((face) => face.family.replace(/["']/g, "") === "Sigmar One")).toBe(false);
+    await expect(renderPrintFile(TEE_FRONT, [{ ...WORD, font: "Sigmar One" }])).resolves.toMatch(/^data:image\/png/);
   });
 
   it("says so when a piece of artwork cannot be drawn, instead of printing without it", async () => {
