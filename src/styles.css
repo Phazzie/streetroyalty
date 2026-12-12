@@ -8,29 +8,43 @@
 
 @theme {
   --color-bg: #0a0a0b;
-  --color-cream: #141416;
   --color-ink: #f2ece4;
   --color-fg: #f2ece4;
-  --color-lilac: #e0182d;
-  --color-mint: #1c1c20;
-  --color-pipe: #d01229;
-  --color-pink: #e0182d;
-  --color-lime: #e0182d;
-  --color-blue: #9a9aa1;
-  --color-orange: #ff4a3d;
-  --color-violet: #b3263a;
-  --color-cyan: #f2ece4;
-  --color-amber: #ffb020;
   --color-surface: #1a1a1d;
+  /* A step above the surface, and a step below it (fields, pressed). */
+  --color-raised: #1c1c20;
+  --color-sunk: #141416;
   --color-muted: #d9d3cb;
   --color-subtle: #a19c95;
   --color-line: #2a2a2e;
+  /* Brand red. accent is the fill; accent-deco is for marks, lines and patches. */
   --color-accent: #d01229;
   --color-accent-fg: #f2ece4;
+  --color-accent-deco: #e0182d;
+  --color-accent-soft: #e88a94;
+  --color-wine-red: #b3263a;
+  --color-flare: #ff4a3d;
+  --color-warn: #ffb020;
+  /* Cool grey for remix lines and quiet category marks. */
+  --color-steel: #9a9aa1;
+  --color-bone-soft: #c9c3ba;
+  /* Fixed grounds that never swap inside a paper or night band. */
   --color-night: #0a0a0b;
   --color-paper: #f2ece4;
-  --color-lilac-soft: #e88a94;
-  --color-mint-soft: #c9c3ba;
+  /* Deprecated, removed in 1.9: old names that lied about their colour. Use the role. */
+  --color-cream: var(--color-sunk);
+  --color-lilac: var(--color-accent-deco);
+  --color-pink: var(--color-accent-deco);
+  --color-lime: var(--color-accent-deco);
+  --color-mint: var(--color-raised);
+  --color-pipe: var(--color-accent);
+  --color-blue: var(--color-steel);
+  --color-orange: var(--color-flare);
+  --color-violet: var(--color-wine-red);
+  --color-cyan: var(--color-paper);
+  --color-amber: var(--color-warn);
+  --color-lilac-soft: var(--color-accent-soft);
+  --color-mint-soft: var(--color-bone-soft);
   --font-display: "Big Shoulders Display", "Archivo Black", sans-serif;
   --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
   --font-serif: "Instrument Serif", Georgia, serif;
@@ -116,7 +130,8 @@
     --color-fg: #0a0a0b;
     --color-ink: #0a0a0b;
     --color-surface: #fbf8f3;
-    --color-cream: #e6dfd4;
+    --color-sunk: #e6dfd4;
+    --color-cream: var(--color-sunk); /* deprecated, removed in 1.9 */
     --color-muted: #3d3a37;
     --color-subtle: #5f5b56;
     --color-line: #d6cfc4;
@@ -130,7 +145,8 @@
     --color-fg: #f2ece4;
     --color-ink: #f2ece4;
     --color-surface: #1a1a1d;
-    --color-cream: #141416;
+    --color-sunk: #141416;
+    --color-cream: var(--color-sunk); /* deprecated, removed in 1.9 */
     --color-muted: #d9d3cb;
     --color-subtle: #a19c95;
     --color-line: #2a2a2e;
@@ -172,7 +188,7 @@
     linear-gradient(
       115deg,
       transparent 0 42%,
-      color-mix(in srgb, var(--color-pipe) 28%, transparent) 42% 46%,
+      color-mix(in srgb, var(--color-accent) 28%, transparent) 42% 46%,
       transparent 46%
     ),
     linear-gradient(
@@ -190,10 +206,10 @@
   background-color: #120a1c;
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-pipe) 55%, transparent),
-    color-mix(in srgb, var(--color-cyan) 28%, transparent)
+    color-mix(in srgb, var(--color-accent) 55%, transparent),
+    color-mix(in srgb, var(--color-paper) 28%, transparent)
   );
-  border-bottom: 3px solid var(--color-pipe);
+  border-bottom: 3px solid var(--color-accent);
   color: var(--color-fg);
 }
 
@@ -210,15 +226,15 @@
 }
 
 .phone-frame {
-  box-shadow: 0 0 0 3px var(--color-pipe);
+  box-shadow: 0 0 0 3px var(--color-accent);
 }
 
 .seam {
-  border: 3px solid var(--color-pipe);
+  border: 3px solid var(--color-accent);
 }
 
 .edge-b {
-  border-bottom: 3px solid var(--color-pipe);
+  border-bottom: 3px solid var(--color-accent);
 }
 
 .pending-pulse {
@@ -295,22 +311,22 @@
 }
 
 .chip-pink {
-  background: var(--color-pink);
+  background: var(--color-accent-deco);
   color: #14081c;
 }
 
 .chip-blue {
-  background: var(--color-blue);
+  background: var(--color-steel);
   color: #14081c;
 }
 
 .chip-orange {
-  background: var(--color-orange);
+  background: var(--color-flare);
   color: #14081c;
 }
 
 .chip-violet {
-  background: var(--color-violet);
+  background: var(--color-wine-red);
   color: #14081c;
 }
 
@@ -322,7 +338,7 @@
   display: inline-flex;
   align-items: center;
   border: 2px solid var(--color-ink);
-  background: var(--color-pipe);
+  background: var(--color-accent);
   color: #f2ece4;
   font-family: var(--font-display);
   font-size: 0.72rem;
@@ -340,12 +356,12 @@
 
 .studio-card:hover {
   transform: translate(-2px, -4px) rotate(-0.3deg);
-  box-shadow: 7px 7px 0 var(--color-blue);
+  box-shadow: 7px 7px 0 var(--color-steel);
 }
 
 .tape {
   display: inline-block;
-  background: color-mix(in srgb, var(--color-amber) 88%, white);
+  background: color-mix(in srgb, var(--color-warn) 88%, white);
   color: #14081c;
   font-family: var(--font-display);
   font-size: 0.72rem;
@@ -357,12 +373,12 @@
 }
 
 .empty-state {
-  border: 2px dashed var(--color-blue);
+  border: 2px dashed var(--color-steel);
   background:
     linear-gradient(
       135deg,
       transparent 0 70%,
-      color-mix(in srgb, var(--color-orange) 70%, transparent) 70% 78%,
+      color-mix(in srgb, var(--color-flare) 70%, transparent) 70% 78%,
       transparent 78%
     ),
     var(--color-surface);
@@ -370,12 +386,12 @@
 }
 
 .sticker-shadow {
-  box-shadow: 4px 4px 0 var(--color-pipe);
+  box-shadow: 4px 4px 0 var(--color-accent);
 }
 
 .sticker-shadow:hover {
   transform: translate(-1px, -1px);
-  box-shadow: 6px 6px 0 var(--color-pipe);
+  box-shadow: 6px 6px 0 var(--color-accent);
 }
 
 /* Scroll reveal. A block is only hidden once script has marked it as waiting below the fold. */

@@ -12,12 +12,12 @@ export type SeamPart = {
 const CSS = `
 .seam-bar{display:flex;height:2.75rem;border:2px solid var(--color-ink);background:var(--color-surface);overflow:hidden}
 .seam-seg{min-width:0;flex-basis:0;transition:flex-grow 600ms cubic-bezier(0.16,1,0.3,1)}
-.seam-seg + .seam-seg{border-left:2px dashed var(--color-pipe)}
+.seam-seg + .seam-seg{border-left:2px dashed var(--color-accent)}
 .seam-ink{background:var(--color-fg)}
 .seam-hatch{background:repeating-linear-gradient(135deg,var(--color-fg) 0 2px,transparent 2px 7px)}
 .seam-dots{background:radial-gradient(var(--color-fg) 1.5px,transparent 1.7px) 0 0/7px 7px}
 .seam-cross{background:repeating-linear-gradient(0deg,var(--color-fg) 0 1.5px,transparent 1.5px 7px),repeating-linear-gradient(90deg,var(--color-fg) 0 1.5px,transparent 1.5px 7px)}
-.seam-soft{background:var(--color-lilac-soft)}
+.seam-soft{background:var(--color-accent-soft)}
 .seam-key{display:inline-block;width:1rem;height:1rem;flex:none;border:2px solid var(--color-ink)}
 @media (prefers-reduced-motion: reduce){.seam-seg{transition:none}}
 `;

@@ -20,7 +20,7 @@ const PAGE_CSS = `
   background:radial-gradient(color-mix(in srgb,var(--color-fg) 22%,transparent) 1px,transparent 1.2px) 0 0/9px 9px}
 .mw-no{position:absolute;top:-2px;right:-2px;border:2px solid var(--color-ink);background:var(--color-bg);
   padding:0.1rem 0.45rem;font-family:var(--font-display);font-size:0.68rem;letter-spacing:0.12em}
-.mw-card:target{box-shadow:6px 6px 0 var(--color-pipe)}
+.mw-card:target{box-shadow:6px 6px 0 var(--color-accent)}
 .mw-jump{scroll-margin-top:5.5rem}
 .mw-yes{display:inline-block;width:0.85rem;height:0.85rem;background:var(--color-fg);vertical-align:-1px}
 .mw-unknown{display:inline-block;width:0.85rem;height:0.85rem;border:2px dashed var(--color-subtle);vertical-align:-1px}

@@ -18,11 +18,11 @@ const CSS = `
 .sr-ft-stop { position: relative; padding: 0 0 1rem var(--rail); min-height: 6rem; }
 .sr-ft-seg {
   position: absolute; left: calc(var(--rail) / 2 - var(--pipe) / 2); top: var(--stop);
-  width: var(--pipe); height: 100%; background: var(--color-pipe); transform-origin: top center;
+  width: var(--pipe); height: 100%; background: var(--color-accent); transform-origin: top center;
 }
-.sr-ft-seg[data-line="remix"] { background: var(--color-blue); }
+.sr-ft-seg[data-line="remix"] { background: var(--color-steel); }
 .sr-ft-seg[data-line="lost"] {
-  background: repeating-linear-gradient(to bottom, var(--color-pipe) 0 7px, transparent 7px 13px);
+  background: repeating-linear-gradient(to bottom, var(--color-accent) 0 7px, transparent 7px 13px);
 }
 .sr-ft-dot {
   position: absolute; left: calc(var(--rail) / 2); top: var(--stop);
@@ -80,10 +80,10 @@ const CSS = `
 }
 .sr-ft-name::before, .sr-ft-branch::before {
   content: ""; position: absolute; left: calc(var(--rail) / 2 - var(--pipe) / 2); top: 0; bottom: 0;
-  width: var(--pipe); background: var(--color-blue);
+  width: var(--pipe); background: var(--color-steel);
 }
 .sr-ft-pill {
-  display: inline-block; border: 2px solid var(--color-ink); background: var(--color-blue); color: #14081c;
+  display: inline-block; border: 2px solid var(--color-ink); background: var(--color-steel); color: #14081c;
   font-family: var(--font-display); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
   padding: 0.15rem 0.5rem;
 }
@@ -95,7 +95,7 @@ const CSS = `
 .sr-ft-elbow {
   position: absolute; left: calc(var(--rail) / 2 - var(--pipe) / 2); top: 0;
   width: calc(var(--rail) / 2 + var(--branch) + var(--pipe) / 2); height: calc(var(--bstop) + var(--pipe) / 2);
-  border-left: var(--pipe) solid var(--color-blue); border-bottom: var(--pipe) solid var(--color-blue);
+  border-left: var(--pipe) solid var(--color-steel); border-bottom: var(--pipe) solid var(--color-steel);
   border-bottom-left-radius: 1.25rem;
 }
 .sr-ft-branch > .sr-ft-dot { left: calc(var(--rail) + var(--branch)); top: var(--bstop); }
@@ -103,7 +103,7 @@ const CSS = `
 .sr-ft-end { position: relative; padding: 0 0 0 var(--rail); min-height: calc(var(--stop) + 1.5rem); }
 .sr-ft-end::before {
   content: ""; position: absolute; left: calc(var(--rail) / 2 - 0.875rem); top: calc(var(--stop) - var(--pipe) / 2);
-  width: 1.75rem; height: var(--pipe); background: var(--color-blue);
+  width: 1.75rem; height: var(--pipe); background: var(--color-steel);
 }
 .sr-ft-end p { padding-top: calc(var(--stop) - 0.7rem); }
 
@@ -112,8 +112,8 @@ const CSS = `
   display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; font-size: 0.78rem; color: var(--color-muted);
 }
 .sr-ft-key li { display: inline-flex; align-items: center; gap: 0.4rem; }
-.sr-ft-key i { display: inline-block; width: 1.25rem; height: var(--pipe); background: var(--color-pipe); }
-.sr-ft-key i[data-line="remix"] { background: var(--color-blue); }
+.sr-ft-key i { display: inline-block; width: 1.25rem; height: var(--pipe); background: var(--color-accent); }
+.sr-ft-key i[data-line="remix"] { background: var(--color-steel); }
 .sr-ft-key i[data-line="ghost"] {
   width: 0.8rem; height: 0.8rem; border-radius: 9999px; background: transparent;
   border: 2px dashed var(--color-subtle);
