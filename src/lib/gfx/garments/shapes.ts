@@ -9,7 +9,7 @@
 export const CX = 240;
 
 export type GarmentShape =
-  "tee" | "longsleeve" | "crew" | "hoodie" | "trackjacket" | "jogger" | "tote" | "hat";
+  "tee" | "longsleeve" | "crew" | "hoodie" | "trackjacket" | "jogger" | "tote" | "hat" | "beanie";
 
 export type GarmentView = "front" | "back" | "sleeve_left" | "sleeve_right";
 
@@ -259,8 +259,9 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
   // Unit vector that points back up the sleeve, at a right angle to the cuff edge.
   const up: P = [uy / cuffWidth, -ux / cuffWidth];
   const back1 = (p: P, by: number): P => [p[0] + up[0] * by, p[1] + up[1] * by];
+  // How deep a long sleeve's rib cuff is.
+  const depth = 22;
   if (long) {
-    const depth = 22;
     under.push({
       kind: "rib",
       d: both(back1(cuffOut, depth / 2), [{ to: back1(cuffIn, depth / 2) }]),
@@ -729,6 +730,37 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     window = win(CX - 16, y, 32, 32);
     camera = { x: CX, y: y + 10, zoom: 4, rot: 0 };
     label = "OUTSIDE LABEL";
+  } else if (placement === "embroidery_chest_left" && !back && !jacket) {
+    // A stitched logo on the wearer's left chest, 4 by 4 inches: a third of the front print
+    // wide, half its width off the centre line. A hoodie's sits lower and a little in, so
+    // the cord laid across that side passes above it.
+    const front = frontWindow(kind);
+    const size = front.w / 3;
+    const x = CX + size * (hood ? 0.4 : 0.5);
+    const y = front.y + (hood ? 30 : 12);
+    window = win(x, y, size, size);
+    // Close in, with the collar at the top corner so it still reads as the chest.
+    camera = { x: x + size * 0.35, y: y + size / 2 - 8, zoom: 4, rot: 0 };
+    label = "LEFT CHEST";
+  } else if (
+    /wrist/i.test(placement) &&
+    long &&
+    !jacket &&
+    (view === "sleeve_left" || view === "sleeve_right")
+  ) {
+    // A stitched logo just above the rib cuff, 2 by 3 inches, upright along the sleeve and
+    // clear of the seam at the top of the rib.
+    const sign = view === "sleeve_left" ? 1 : -1;
+    // About 9.5 units an inch, the scale of the sleeve print.
+    const w = 19;
+    const h = w * 1.5;
+    const middle: P = [(cuffOut[0] + cuffIn[0]) / 2, (cuffOut[1] + cuffIn[1]) / 2];
+    const at = back1(middle, depth + 3 + h / 2);
+    const look = back1(middle, 30);
+    const cx = sign === 1 ? at[0] : 2 * CX - at[0];
+    window = win(cx - w / 2, at[1] - h / 2, w, h, sign * -17);
+    camera = { x: sign === 1 ? look[0] : 2 * CX - look[0], y: look[1], zoom: 7, rot: sign * 17 };
+    label = view === "sleeve_left" ? "LEFT WRIST" : "RIGHT WRIST";
   } else if (view === "sleeve_left" || view === "sleeve_right") {
     // Wearer's left is the viewer's right when a garment lies face up.
     const sign = view === "sleeve_left" ? 1 : -1;
@@ -745,17 +777,8 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     label = view === "sleeve_left" ? "LEFT SLEEVE" : "RIGHT SLEEVE";
   } else if (back) {
     window = long ? win(183.5, hood ? 196 : 188, 113, 150) : win(177, 188, 126, 168);
-  } else if (kind === "tee") {
-    window = win(177, 204, 126, 168);
-  } else if (kind === "hoodie") {
-    window = win(183.5, 220, 113, 113);
-  } else if (kind === "crew") {
-    window = win(183.5, 208, 113, 132);
-  } else if (kind === "trackjacket") {
-    // A chest hit on the wearer's left, clear of the zip.
-    window = win(264, 204, 50, 50);
   } else {
-    window = win(183.5, 206, 113, 150);
+    window = frontWindow(kind);
   }
 
   // Fill the table: the whole garment, a little larger, centred.
@@ -775,6 +798,16 @@ function top(kind: TopKind, view: GarmentView, placement = ""): Drawing {
     label,
     captionRight: !long && view === "sleeve_left",
   };
+}
+
+/** The main print on the front of a top. */
+function frontWindow(kind: TopKind): PrintWindow {
+  if (kind === "tee") return win(177, 204, 126, 168);
+  if (kind === "hoodie") return win(183.5, 220, 113, 113);
+  if (kind === "crew") return win(183.5, 208, 113, 132);
+  // A chest hit on the wearer's left, clear of the zip.
+  if (kind === "trackjacket") return win(264, 204, 50, 50);
+  return win(183.5, 206, 113, 150);
 }
 
 function shift(s: Seg, dx: number, dy: number): Seg {
@@ -1291,6 +1324,61 @@ function hat(view: GarmentView): Drawing {
   };
 }
 
+/* ---------------------------------------------------------------- beanie */
+
+function beanie(view: GarmentView): Drawing {
+  const back = view === "back";
+  // A soft dome over a folded rib cuff, seen a little from above, so both edges of the cuff
+  // bow down in the middle. Printful stitches on the cuff's front only.
+  const sil = sym(
+    [CX, 188],
+    [
+      {
+        to: [334, 292],
+        c: [
+          [298, 188],
+          [333, 232],
+        ],
+      },
+      { to: [336, 316] },
+      { to: [346, 318] },
+      { to: [348, 394] },
+      { to: [CX, 408], q: [302, 410] },
+    ],
+  );
+  const fold = both([346, 318], [{ to: [CX, 329], q: [302, 330] }]);
+  const under: Part[] = [
+    // The crown gathers to a point: the decreases show as seams running into the top.
+    { kind: "seam", d: line([CX, 190], [{ to: [CX, 236] }]) },
+    { kind: "seam", d: both([CX + 2, 190], [{ to: [292, 246], q: [270, 204] }]) },
+    // The cuff stands proud of the crown and shades the knit just above it.
+    { kind: "drop", d: both([344, 313], [{ to: [CX, 323], q: [302, 325] }]), width: 9 },
+    { kind: "rib", d: both([352, 356], [{ to: [CX, 368.5], q: [302, 370] }]), width: 80 },
+    { kind: "seam", d: fold },
+  ];
+  if (back) under.push({ kind: "seam", d: line([CX, 192], [{ to: [CX, 408] }]) });
+  const w = 118;
+  const h = (w * 1.75) / 5;
+  return {
+    sil,
+    silBands: [],
+    behind: [],
+    under,
+    over: [],
+    folds: [
+      both([314, 228], [{ to: [328, 304], q: [330, 262] }]),
+      both([344, 330], [{ to: [CX, 404], q: [338, 402] }]),
+    ],
+    lights: [
+      line([200, 204], [{ to: [160, 290], q: [166, 236] }]),
+      line([150, 326], [{ to: [330, 326], q: [CX, 340] }]),
+    ],
+    window: win(CX - w / 2, 366 - h / 2, w, h),
+    camera: { x: CX, y: 300, zoom: 1.6, rot: 0 },
+    label: back ? "BACK" : "FRONT",
+  };
+}
+
 /* ----------------------------------------------------------------- entry */
 
 export const GARMENT_SHAPES: readonly GarmentShape[] = [
@@ -1302,6 +1390,7 @@ export const GARMENT_SHAPES: readonly GarmentShape[] = [
   "jogger",
   "tote",
   "hat",
+  "beanie",
 ];
 
 /** Reads a shape name or a catalog type ("T-Shirt", "Sweatshirt"). Anything else is a tee. */
@@ -1316,7 +1405,8 @@ export function resolveShape(shape: string): GarmentShape {
   if (name.includes("crew") || name.includes("sweatshirt")) return "crew";
   if (name.includes("jog") || name.includes("pant") || name.includes("sweatpant")) return "jogger";
   if (name.includes("tote") || name.includes("bag")) return "tote";
-  if (name.includes("hat") || name.includes("cap") || name.includes("beanie")) return "hat";
+  if (name.includes("beanie")) return "beanie";
+  if (name.includes("hat") || name.includes("cap")) return "hat";
   return "tee";
 }
 
@@ -1324,8 +1414,9 @@ export function resolveShape(shape: string): GarmentShape {
 export function resolveView(shape: GarmentShape, placement: string): GarmentView {
   const name = String(placement ?? "").toLowerCase();
   if (name.includes("back") || name === "label_outside") return "back";
-  const sleeved = shape !== "jogger" && shape !== "tote" && shape !== "hat";
-  if (sleeved && name.includes("sleeve")) {
+  const sleeved = shape !== "jogger" && shape !== "tote" && shape !== "hat" && shape !== "beanie";
+  // A wrist is the end of a sleeve, drawn on that sleeve.
+  if (sleeved && (name.includes("sleeve") || name.includes("wrist"))) {
     return name.includes("right") ? "sleeve_right" : "sleeve_left";
   }
   return "front";
@@ -1333,6 +1424,7 @@ export function resolveView(shape: GarmentShape, placement: string): GarmentView
 
 export function drawGarment(shape: GarmentShape, view: GarmentView, placement = ""): Drawing {
   if (shape === "hat") return hat(view);
+  if (shape === "beanie") return beanie(view);
   if (shape === "tote") return tote(view);
   if (shape === "jogger") return jogger(view, /right/i.test(placement));
   return top(shape, view, placement);
