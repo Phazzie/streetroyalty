@@ -58,8 +58,8 @@ function AccountLink() {
   );
 }
 
-/** The menu's quiet links: a full 44px tap on a phone. */
-const DRAWER_LINK = "max-sm:inline-flex max-sm:min-h-11 max-sm:items-center";
+/** The menu's quiet links: a full 44px tap at every width the menu opens at (below md). */
+const DRAWER_LINK = "inline-flex min-h-11 items-center";
 
 function MobileMenu() {
   const [open, setOpen] = useState(false);
