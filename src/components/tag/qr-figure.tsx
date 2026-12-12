@@ -1,15 +1,19 @@
 import { useMemo } from "react";
 import { cn } from "@/lib/cn";
-import { encodeQr, qrSvg } from "@/lib/qr";
+import { encodeQr, qrSvg, type QrMark } from "@/lib/qr";
 import { COLOR } from "@/lib/tokens";
 
-/** The crown tag for a link, drawn inline so it stays sharp on screen and on paper. */
+/**
+ * The tag's code for a link, drawn inline so it stays sharp on screen and on paper. `mark`
+ * puts the brand's mark in the middle (markTile in src/lib/qr/brand-mark.ts).
+ */
 export function QrFigure({
   url,
   label,
   stitched = true,
   dark = COLOR.tagInk,
   light = COLOR.tagPaper,
+  mark,
   className,
 }: {
   url: string;
@@ -17,8 +21,13 @@ export function QrFigure({
   stitched?: boolean;
   dark?: string;
   light?: string;
+  mark?: QrMark;
   className?: string;
 }) {
+  // Callers build the mark fresh each render; its two strings are what matter.
+  const href = mark?.href;
+  const ground = mark?.ground;
+  const marked = Boolean(mark);
   const svg = useMemo(() => {
     try {
       return qrSvg(encodeQr(url), {
@@ -26,11 +35,12 @@ export function QrFigure({
         dark,
         light,
         title: label,
+        mark: marked ? { href, ground } : false,
       });
     } catch {
       return "";
     }
-  }, [url, label, stitched, dark, light]);
+  }, [url, label, stitched, dark, light, marked, href, ground]);
 
   if (!svg)
     return <div className={className} role="img" aria-label="The link is too long for a tag" />;

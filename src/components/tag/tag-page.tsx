@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { encodeQr, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
 import { PLATFORM } from "@/lib/brand/platform";
+import { isSafeMarkHref, markTile } from "@/lib/qr/brand-mark";
 import { shopPiece } from "@/lib/studio/api";
 import { COLOR } from "@/lib/tokens";
 import { HangTag, TagStyles, type TagFacts } from "./hang-tag";
@@ -21,6 +22,28 @@ function save(href: string, name: string): void {
   document.body.append(link);
   link.click();
   link.remove();
+}
+
+/**
+ * The mark as a data URL, so a saved svg stands on its own. A path on this site is fetched
+ * and read in; if that fails the file keeps the plain tile.
+ */
+async function inlined(href: string): Promise<string | undefined> {
+  if (!href.startsWith("/")) return href;
+  try {
+    const response = await fetch(href);
+    if (!response.ok) return undefined;
+    const blob = await response.blob();
+    const url = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("The mark did not read."));
+      reader.readAsDataURL(blob);
+    });
+    return isSafeMarkHref(url) ? url : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -156,7 +179,7 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`Story card for ${facts.title} with its crown tag`}
+          aria-label={`Story card for ${facts.title} with its tag`}
           className={`w-40 flex-none border-2 border-ink bg-bg sm:w-48 ${state === "drawing" ? "pending-pulse" : ""}`}
           style={{ aspectRatio: "9 / 16" }}
         />
@@ -164,8 +187,8 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
           {state === "failed" ? <Note>The card did not draw in this browser.</Note> : null}
           {state === "ready" && !hasMockup ? (
             <p className="mb-3 text-sm text-muted">
-              The picture of the piece could not be copied onto the card, so it shows the crown
-              instead.
+              The picture of the piece could not be copied onto the card, so it shows the
+              brand&apos;s mark instead.
             </p>
           ) : null}
           <Button
@@ -193,10 +216,12 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
 function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
   const [stitched, setStitched] = useState(true);
   const [error, setError] = useState("");
+  const mark = markTile(facts.brand ?? null);
   const options = {
     style: stitched ? ("stitched" as const) : ("square" as const),
     dark: COLOR.tagInk,
     light: COLOR.tagPaper,
+    mark,
   };
 
   return (
@@ -212,6 +237,7 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
           url={facts.url}
           label={`Code for ${facts.title} on the rack`}
           stitched={stitched}
+          mark={mark}
           className="w-40 flex-none border-2 border-ink sm:w-48"
         />
         <div className="flex min-w-0 flex-1 basis-40 flex-col gap-3">
@@ -236,12 +262,15 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
           <Button
             variant="ghost"
             onClick={() => {
-              const svg = qrSvg(encodeQr(facts.url), {
-                ...options,
-                title: facts.title,
-                pixels: 1024,
+              void inlined(mark.href).then((href) => {
+                const svg = qrSvg(encodeQr(facts.url), {
+                  ...options,
+                  mark: { ...mark, href },
+                  title: facts.title,
+                  pixels: 1024,
+                });
+                save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
               });
-              save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
             }}
           >
             Save as SVG
@@ -308,7 +337,7 @@ export function TagPage({ slug, makerHandle }: { slug: string; makerHandle?: str
     <StudioShell current="/rack">
       <TagStyles />
       <p className="tag">Scan the fit</p>
-      <h1 className="mt-3 font-display text-4xl leading-none">The crown tag</h1>
+      <h1 className="mt-3 font-display text-4xl leading-none">The hang tag</h1>
 
       {problem === "failed" ? (
         <div className="mt-6 max-w-xl">

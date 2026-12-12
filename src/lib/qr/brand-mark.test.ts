@@ -3,7 +3,14 @@ import { HOUSE_BRANDS } from "../brand/brand.ts";
 import { PLATFORM } from "../brand/platform.ts";
 import { CHEY_KIT } from "../brand/kits/chey.ts";
 import { COLOR } from "../tokens.ts";
-import { initials, isSafeMarkHref, markTile, monogramSvg, pieceMark } from "./brand-mark.ts";
+import {
+  initials,
+  isSafeMarkHref,
+  markTile,
+  markTileForHandle,
+  monogramSvg,
+  pieceMark,
+} from "./brand-mark.ts";
 
 const LOGO = "data:image/png;base64,iVBORw0KGgo=";
 const CHEY = HOUSE_BRANDS.find((brand) => brand.handle === CHEY_KIT.handle)!;
@@ -110,6 +117,23 @@ describe("markTile", () => {
       ground: null,
     });
     expect(markTile({ name: "Moth", mark: null, accent: WINE }).ground).toBeNull();
+  });
+});
+
+describe("markTileForHandle", () => {
+  it("knows a house mark without asking, and asks the route for everyone else", () => {
+    const chey = HOUSE_BRANDS.find((house) => house.handle === CHEY_KIT.handle)!;
+    expect(markTileForHandle(`@${CHEY_KIT.handle.toUpperCase()}`)).toEqual({
+      href: chey.mark,
+      ground: chey.markGround,
+    });
+    expect(markTileForHandle("Ada")).toEqual({ href: "/api/marks/ada", ground: null });
+  });
+
+  it("falls back to the site's mark with no handle, or one that is not a handle", () => {
+    for (const handle of [undefined, "", "not a handle", "../x"]) {
+      expect(markTileForHandle(handle)).toEqual(markTile(null));
+    }
   });
 });
 

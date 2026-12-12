@@ -5,12 +5,13 @@
  *
  * Pure, so the browser and the server answer the same way.
  */
-import { HOUSE_BRANDS, type PieceBrand } from "../brand/brand.ts";
+import { HOUSE_BRANDS, houseBrandByHandle, type PieceBrand } from "../brand/brand.ts";
 import { PLATFORM } from "../brand/platform.ts";
 import { contrastRatio } from "../contrast.ts";
 import { HEX } from "../stores/look.ts";
 import { COLOR, FONT } from "../tokens.ts";
-import { escapeXml } from "./svg.ts";
+import { cleanHandle } from "./handle.ts";
+import { escapeXml } from "./xml.ts";
 
 /** The first letter or number of the first two words that have one, in capitals. */
 export function initials(name: string): string {
@@ -69,6 +70,18 @@ export function pieceMark(brand: PieceBrand | null): string {
 export function markTile(brand: PieceBrand | null): { href: string; ground: string | null } {
   const href = pieceMark(brand);
   return { href, ground: HOUSE_BRANDS.find((house) => house.mark === href)?.markGround ?? null };
+}
+
+/**
+ * markTile for a place that only knows the maker's handle: a house mark on its card with
+ * no request, anyone else's from /api/marks (which always answers with a picture).
+ */
+export function markTileForHandle(raw: string | undefined): { href: string; ground: string | null } {
+  const handle = cleanHandle(raw);
+  if (!handle) return markTile(null);
+  const house = houseBrandByHandle(handle);
+  if (house) return { href: house.mark, ground: house.markGround };
+  return { href: `/api/marks/${encodeURIComponent(handle)}`, ground: null };
 }
 
 const RASTER = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;

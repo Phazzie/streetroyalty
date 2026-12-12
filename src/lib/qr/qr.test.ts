@@ -8,8 +8,9 @@ import {
   MAX_VERSION,
   type QrMatrix,
 } from "./encode.ts";
+import jsQR from "jsqr";
 import { isCovered, markZone, MAX_MARK_SHARE } from "./mark.ts";
-import { qrSvg, QUIET_ZONE, svgDataUrl } from "./svg.ts";
+import { markRect, qrSvg, QUIET_ZONE, svgDataUrl } from "./svg.ts";
 import { tagSvg, tagUrl } from "./index.ts";
 
 const URL_SHORT = tagUrl("https://streetroyalty.example", "do-better-hoodie");
@@ -129,13 +130,15 @@ describe("encodeQr", () => {
 describe("the centre mark", () => {
   it("never hides a finder, timing, alignment or format module, in any version", () => {
     for (let version = 1; version <= MAX_VERSION; version += 1) {
-      const matrix = encodeQr("crown", { minVersion: version });
+      const matrix = encodeQr("mark", { minVersion: version });
       expect(matrix.version).toBe(version);
       const mark = markZone(matrix);
-      // Every version carries a crown, and from version 2 up it is big enough to read as one.
+      // Every version carries a mark, and from version 2 up it is big enough to read as one.
       expect(mark).not.toBeNull();
       if (!mark) continue;
-      if (version >= 2) expect(mark.crown.width).toBeGreaterThanOrEqual(5);
+      if (version >= 2) expect(mark.mark.width).toBeGreaterThanOrEqual(4);
+      // A square tile, so any mark fits it whole.
+      expect(mark.mark.width).toBeCloseTo(mark.mark.height, 6);
       const { zone } = mark;
       let hidden = 0;
       for (let y = 0; y < matrix.size; y += 1) {
@@ -155,11 +158,11 @@ describe("the centre mark", () => {
       }
       expect(hidden).toBe(mark.covered);
       expect(mark.share).toBeLessThanOrEqual(MAX_MARK_SHARE);
-      // The crown is drawn inside the cleared block.
-      expect(mark.crown.x).toBeGreaterThanOrEqual(zone.x);
-      expect(mark.crown.y).toBeGreaterThanOrEqual(zone.y);
-      expect(mark.crown.x + mark.crown.width).toBeLessThanOrEqual(zone.x + zone.width);
-      expect(mark.crown.y + mark.crown.height).toBeLessThanOrEqual(zone.y + zone.height);
+      // The tile is drawn inside the cleared block.
+      expect(mark.mark.x).toBeGreaterThanOrEqual(zone.x);
+      expect(mark.mark.y).toBeGreaterThanOrEqual(zone.y);
+      expect(mark.mark.x + mark.mark.width).toBeLessThanOrEqual(zone.x + zone.width);
+      expect(mark.mark.y + mark.mark.height).toBeLessThanOrEqual(zone.y + zone.height);
     }
   });
 
@@ -169,11 +172,11 @@ describe("the centre mark", () => {
     expect(plain && plain.zone.x + plain.zone.width / 2).toBe(37 / 2);
     expect(plain && plain.zone.y + plain.zone.height / 2).toBe(37 / 2);
 
-    const crowned = markZone(encodeQr("x".repeat(70)));
-    expect(crowned?.eye).toEqual({ x: 24, y: 24 });
-    expect(crowned && crowned.zone.x + crowned.zone.width / 2).toBe(49 / 2);
-    // The crown stops short of the eye.
-    expect(crowned && crowned.crown.y + crowned.crown.height).toBeLessThanOrEqual(22);
+    const eyed = markZone(encodeQr("x".repeat(70)));
+    expect(eyed?.eye).toEqual({ x: 24, y: 24 });
+    expect(eyed && eyed.zone.x + eyed.zone.width / 2).toBe(49 / 2);
+    // The mark stops short of the eye.
+    expect(eyed && eyed.mark.y + eyed.mark.height).toBeLessThanOrEqual(22);
   });
 
   it("covers a real tag link by well under fifteen percent", () => {
@@ -203,11 +206,11 @@ describe("qrSvg", () => {
     }
   });
 
-  it("draws every dark module except the ones under the crown", () => {
+  it("draws every dark module except the ones under the mark", () => {
     const matrix = encodeQr(URL_SHORT);
     const mark = markZone(matrix);
-    const cells = drawn(qrSvg(matrix));
-    const bare = drawn(qrSvg(matrix, { mark: false }));
+    const cells = drawn(qrSvg(matrix, { mark: {} }));
+    const bare = drawn(qrSvg(matrix));
     let expected = 0;
     let all = 0;
     for (let y = 0; y < matrix.size; y += 1) {
@@ -228,11 +231,46 @@ describe("qrSvg", () => {
     expect(bare.size).toBe(all);
   });
 
-  it("puts one crown in, and leaves it out when asked", () => {
+  it("leaves the mark out unless asked, and then puts one tile and one picture in", () => {
     const matrix = encodeQr(URL_SHORT);
-    expect(qrSvg(matrix).match(/data-mark="crown"/g)).toHaveLength(1);
+    expect(qrSvg(matrix)).not.toContain("data-mark");
     expect(qrSvg(matrix, { mark: false })).not.toContain("data-mark");
-    expect(qrSvg(matrix, { markColor: "#ff2d95" })).toContain('fill="#ff2d95"');
+    const marked = qrSvg(matrix, { mark: { href: "/chey/chy-eye.svg", ground: "#4a0d1a" } });
+    expect(marked.match(/data-mark="brand"/g)).toHaveLength(1);
+    expect(marked.match(/<image /g)).toHaveLength(1);
+    expect(marked).toContain('href="/chey/chy-eye.svg"');
+    expect(marked).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(marked).toMatch(/data-mark="brand"[^>]*fill="#4a0d1a"/);
+    // No ground given: the tile is the light colour of the code.
+    expect(qrSvg(matrix, { light: "#fffaf2", mark: {} })).toMatch(/data-mark="brand"[^>]*fill="#fffaf2"/);
+  });
+
+  it("draws the tile alone for an href it does not trust, and never lets a quote out", () => {
+    const matrix = encodeQr(URL_SHORT);
+    for (const href of [
+      "javascript:alert(1)",
+      "//evil.example/x.png",
+      "https://evil.example/x.png",
+      "data:text/html,<b>",
+      'data:image/png;base64,AA" onload="x',
+      '/x" onload="y',
+    ]) {
+      const svg = qrSvg(matrix, { mark: { href } });
+      expect(svg.match(/data-mark="brand"/g)).toHaveLength(1);
+      expect(svg).not.toContain("<image");
+      expect(svg).not.toContain("onload");
+    }
+  });
+
+  it("puts the tile in the same place in pixels as in the svg", () => {
+    const matrix = encodeQr(URL_SHORT);
+    const zone = markZone(matrix)!;
+    const side = matrix.size + QUIET_ZONE * 2;
+    const rect = markRect(matrix, side * 10)!;
+    expect(rect.x).toBeCloseTo((zone.mark.x + QUIET_ZONE) * 10, 6);
+    expect(rect.y).toBeCloseTo((zone.mark.y + QUIET_ZONE) * 10, 6);
+    expect(rect.width).toBeCloseTo(zone.mark.width * 10, 6);
+    expect(markRect(encodeQr("hi"), 210)).not.toBeNull();
   });
 
   it("is the same string for the same link, and scales without a fixed size", () => {
@@ -256,5 +294,54 @@ describe("qrSvg", () => {
     const svg = tagSvg(URL_SHORT, { title: 'Scan "the" <fit> & go' });
     expect(svg).toContain('aria-label="Scan &quot;the&quot; &lt;fit&gt; &amp; go"');
     expect(svgDataUrl(svg).startsWith("data:image/svg+xml;charset=utf-8,%3Csvg")).toBe(true);
+  });
+});
+
+/**
+ * The code as RGBA pixels, the worst a mark can do: inside the tile every data module is
+ * flipped (a picture that happens to be the exact opposite of the code), or the tile is
+ * one solid colour.
+ */
+function pixels(matrix: QrMatrix, tile: "inverted" | string, scale = 6) {
+  const side = (matrix.size + QUIET_ZONE * 2) * scale;
+  const data = new Uint8ClampedArray(side * side * 4).fill(255);
+  const zone = markZone(matrix)!;
+  const rect = markRect(matrix, side)!;
+  const solid = tile === "inverted" ? null : [1, 3, 5].map((at) => parseInt(tile.slice(at, at + 2), 16));
+  for (let py = 0; py < side; py += 1) {
+    for (let px = 0; px < side; px += 1) {
+      const x = Math.floor(px / scale) - QUIET_ZONE;
+      const y = Math.floor(py / scale) - QUIET_ZONE;
+      const inside = x >= 0 && y >= 0 && x < matrix.size && y < matrix.size;
+      let dark = inside && at(matrix, x, y) === 1;
+      let rgb = dark ? [0, 0, 0] : [255, 255, 255];
+      if (inside && isCovered(matrix, zone, x, y)) {
+        dark = solid ? false : !dark;
+        rgb = dark ? [0, 0, 0] : [255, 255, 255];
+        const inTile =
+          px >= rect.x && py >= rect.y && px < rect.x + rect.width && py < rect.y + rect.height;
+        if (solid && inTile) rgb = solid;
+      }
+      data.set([...rgb, 255], (py * side + px) * 4);
+    }
+  }
+  return { data, side };
+}
+
+describe("a tag with a mark still scans", () => {
+  // A real tag link is long enough to need version 7 or more, which has a centre eye.
+  const real = tagUrl("https://streetroyalty.vercel.app", "do-better-hoodie-1a2b3c4d");
+  const short = tagUrl("https://sr.example", "paid-hat");
+
+  it.each([
+    ["a real tag link, every covered module flipped", real, "inverted"],
+    ["a real tag link, on Chey's wine ground", real, "#4a0d1a"],
+    ["a short link with no centre eye, every covered module flipped", short, "inverted"],
+    ["a short link with no centre eye, on Chey's wine ground", short, "#4a0d1a"],
+  ])("%s", (_name, link, tile) => {
+    const matrix = encodeQr(link);
+    expect(markZone(matrix)!.eye === null).toBe(link === short);
+    const { data, side } = pixels(matrix, tile);
+    expect(jsQR(data, side, side)?.data).toBe(link);
   });
 });
