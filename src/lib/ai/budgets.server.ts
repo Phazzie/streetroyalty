@@ -1,5 +1,7 @@
 import { getSql } from "../db.ts";
+import { isStudioAdmin } from "../studio/admin.ts";
 import { runsShop } from "../studio/admin.server.ts";
+import { houseDesigners } from "../studio/studio-kit.server.ts";
 import { personMeter, spentToday } from "./budget.server.ts";
 import {
   DEFAULT_BIGGER_SHARE_EMAILS,
@@ -13,7 +15,7 @@ import {
 } from "./claude-cost.ts";
 import { meterPerson } from "./person.server.ts";
 import { usageDay } from "./limits.ts";
-import { AI_BUDGETS_ONLY, type AiBudgetBoard, type AiBudgetRow } from "./budgets.ts";
+import { AI_BUDGETS_ONLY, VOUCH_LISTED, type AiBudgetBoard, type AiBudgetRow } from "./budgets.ts";
 
 /** The meter name claude.server.ts charges under (CLAUDE_PROVIDER), kept here so the two files don't import each other. */
 const CLAUDE_PROVIDER = "claude";
@@ -139,10 +141,15 @@ export async function removeAiBudget(userId: string, email: string): Promise<AiB
  * A shop admin vouches that the account using this email really is that person, which
  * proves the email the way a confirmation email would. For someone who signed up with a
  * password before the site could send mail. Only an account that already exists is touched.
+ * Never for an email on the admin or house designer list: those grant rights, so they prove
+ * themselves (the Grok gate, or the emailed link once account mail is on).
  */
 export async function vouchForEmail(userId: string, email: string): Promise<AiBudgetBoard | null> {
   await assertRunsShop(userId);
   const address = budgetEmail(email);
+  if (isStudioAdmin(address, process.env.STUDIO_ADMIN_EMAILS) || houseDesigners().has(address)) {
+    throw new Error(VOUCH_LISTED);
+  }
   const sql = await getSql();
   const rows = await sql<{ id: string }>`
     update "user" set "emailVerified" = true, "updatedAt" = now()

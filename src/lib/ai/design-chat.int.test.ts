@@ -7,6 +7,33 @@ import { truncateAll } from "../../test/db.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 import { asVisitor } from "../../test/request.ts";
+import { claudeMessage } from "../../test/fixtures/anthropic.ts";
+
+// The design chat's server function, run with a stand-in for TanStack's builder: the
+// signed-in user arrives in `context` the way authMiddleware puts it there.
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn: () => {
+    let check = (input: unknown) => input;
+    const builder = {
+      middleware: () => builder,
+      validator: (fn: typeof check) => {
+        check = fn;
+        return builder;
+      },
+      handler:
+        (fn: (args: { data: unknown; context: { userId: string } }) => unknown) =>
+        (call: { data?: unknown; userId: string }) =>
+          fn({ data: check(call.data), context: { userId: call.userId } }),
+    };
+    return builder;
+  },
+}));
+vi.mock("../auth/middleware.ts", () => ({ authMiddleware: {} }));
+vi.mock("../studio/studio-kit.server.ts", () => ({
+  studioKitFor: async () => ({ id: "", name: "Moth & Rust" }),
+}));
+
+const { designChat } = await import("./design-chat.ts");
 
 beforeEach(async () => {
   await truncateAll();
@@ -50,5 +77,42 @@ describe("what a visitor has left", () => {
     await spend("image");
     await spend("image");
     expect(await remaining("image")).toBe(0);
+  });
+});
+
+describe("a design chat turn with no answer", () => {
+  const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+  const XAI_URL = "https://api.x.ai/v1/chat/completions";
+  const turn = {
+    message: "put the star on the back",
+    context: {
+      blank: { id: "hoodie-pullover", name: "Hoodie", type: "Hoodie" },
+      spots: [{ placement: "back", title: "Back" }],
+      placement: "back",
+    },
+  };
+  const ask = () => (designChat as unknown as (call: { data: unknown; userId: string }) => Promise<unknown>)({ data: turn, userId: "ada" });
+
+  beforeEach(() => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  it("keeps the use when Claude billed a cut-off reply and Grok refused", async () => {
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json(claudeMessage('{"reply":"Star on', undefined, "max_tokens"))));
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await ask()).toEqual({ ok: false, kind: "missed" });
+    expect(await remaining("text", "ada")).toBe(39);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+    expect(seenTo("api.x.ai")).toHaveLength(1);
+  });
+
+  it("gives the use back when both refused the request", async () => {
+    server.use(http.post(CLAUDE_URL, () => HttpResponse.json({}, { status: 529 })));
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await ask()).toEqual({ ok: false, kind: "missed" });
+    expect(await remaining("text", "ada")).toBe(40);
   });
 });

@@ -53,10 +53,10 @@ describe("the Your store page", () => {
     expect(store.pieces).toHaveLength(1);
     expect(store.pieces[0]).toMatchObject({
       id: piece.id,
-      priceCents: 3500,
-      siteCents: 3500,
-      floorCents: 1800,
-      makingCents: 1560,
+      priceCents: 4400,
+      siteCents: 4400,
+      floorCents: 2200,
+      makingCents: 1975,
     });
     expect(store.earnings).toMatchObject({ owedCents: 0, piecesSold: 0 });
   });
