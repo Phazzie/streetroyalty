@@ -26,6 +26,7 @@ describe("initials", () => {
     expect(initials("  ✦ 99 problems")).toBe("9P");
     expect(initials("!!!")).toBe("");
     expect(initials("moth & rust")).toBe("MR");
+    expect(initials("ßeta wave")).toBe("SW");
     expect(initials("élan vital studio")).toBe("ÉV");
     expect(initials("")).toBe("");
   });

@@ -62,6 +62,14 @@ export function platformRedirect(): Response {
   return new Response(null, { status: 302, headers: { ...COMMON, location: PLATFORM.mark } });
 }
 
+/** The site's mark after a failed lookup: never cached, so a blip can't stick to a maker. */
+function uncachedPlatformRedirect(): Response {
+  return new Response(null, {
+    status: 302,
+    headers: { ...COMMON, "cache-control": "no-store", location: PLATFORM.mark },
+  });
+}
+
 /**
  * A mark as an answer an <img> can always show: a path is a redirect, a logo is its own
  * bytes, a monogram is its SVG. Anything else is the site's mark, never a broken picture.
@@ -100,11 +108,11 @@ export function markResponse(mark: string): Response {
   return platformRedirect();
 }
 
-/** The answer for /api/marks/<handle>. A failed lookup is the site's mark too. */
+/** The answer for /api/marks/<handle>. A failed lookup is the site's mark too, uncached. */
 export async function markAnswer(handle: string): Promise<Response> {
   try {
     return markResponse(await markForHandle(handle));
   } catch {
-    return platformRedirect();
+    return uncachedPlatformRedirect();
   }
 }

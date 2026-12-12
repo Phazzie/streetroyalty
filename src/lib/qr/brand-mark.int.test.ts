@@ -135,10 +135,21 @@ describe("GET /api/marks/$handle", () => {
     expectPlatform(markResponse("https://evil.example/x.png"));
   });
 
-  it("falls back to the site's mark when the database fails", async () => {
+  it("falls back to the site's mark when the database fails, and never caches it", async () => {
     const handle = await named("ada", "Moth Rust");
     db.down = true;
-    expectPlatform(await get(handle));
+    const response = await get(handle);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(PLATFORM.mark);
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("gives the label's own profile the site's mark under any handle", async () => {
+    await ensureProfile(LABEL_MAKER.id);
+    const sql = await getSql();
+    await sql`update profiles set handle = 'labelhouse' where user_id = ${LABEL_MAKER.id}`;
+    expectPlatform(await get("labelhouse"));
   });
 });
 

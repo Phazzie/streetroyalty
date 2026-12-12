@@ -17,7 +17,7 @@ export function initials(name: string): string {
   const firsts: string[] = [];
   for (const word of String(name ?? "").split(/\s+/)) {
     const first = /[\p{L}\p{N}]/u.exec(word)?.[0];
-    if (first) firsts.push(first.toUpperCase());
+    if (first) firsts.push([...first.toUpperCase()][0]);
     if (firsts.length === 2) break;
   }
   return firsts.join("");

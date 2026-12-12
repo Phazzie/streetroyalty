@@ -196,7 +196,7 @@ function ProductPage() {
               </div>
               {ai.showSignIn ? (
                 <div className="mt-4">
-                  <SignInCall>Sign in for a print note from Claude.</SignInCall>
+                  <SignInCall>Sign in for an AI print note.</SignInCall>
                 </div>
               ) : (
                 <Button

@@ -149,7 +149,7 @@ function RackPage() {
       {ai.showSignIn ? (
         <div className="mb-4">
           <SignInCall>
-            Sign in and Claude reads the search. The words you typed still match.
+            Sign in and AI reads the search. The words you typed still match.
           </SignInCall>
         </div>
       ) : null}

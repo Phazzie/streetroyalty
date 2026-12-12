@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { houseBrandByHandle } from "@/lib/brand/brand";
-import { LABEL_MAKER } from "@/lib/label/launch";
 import { markTile } from "@/lib/qr/brand-mark";
 
 const CARD = "inline-grid shrink-0 place-items-center overflow-hidden border-2 border-ink";
@@ -33,8 +32,8 @@ function ShippedMark({
 /**
  * A maker's mark on its card: a house brand's own mark, a designer's store logo, or the
  * stitched monogram of their brand name until they upload one. Decorative: the maker's
- * name is always written beside it. The label's own shop, and no handle at all, show the
- * site's mark.
+ * name is always written beside it. The label's own shop gets the site's mark from the route;
+ * no handle at all shows it here.
  */
 export function MakerCrown({
   handle,
@@ -51,7 +50,7 @@ export function MakerCrown({
       <ShippedMark href={house.mark} ground={house.markGround} size={size} className={className} />
     );
   }
-  if (!handle || handle.trim().toLowerCase() === LABEL_MAKER.handle) {
+  if (!handle.trim()) {
     const site = markTile(null);
     return <ShippedMark href={site.href} ground={site.ground} size={size} className={className} />;
   }

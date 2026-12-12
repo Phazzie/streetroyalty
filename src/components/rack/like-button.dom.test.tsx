@@ -93,7 +93,9 @@ describe("the like button", () => {
     fireEvent.click(screen.getByRole("button"));
 
     expect(await screen.findByText("Your cosign did not save. Try again.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cosign this piece. 2 cosigns" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Cosign this piece. 2 cosigns" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.getAttribute("data-fresh")).not.toBe("true");
   });
 
   it("sends someone signed out to sign in instead of saving", () => {
@@ -125,9 +127,14 @@ describe("the maker's mark", () => {
     expect(container.innerHTML).not.toContain("/api/marks");
   });
 
-  it("shows the label's shop the site's mark, without asking the server", () => {
-    const { container } = render(<MakerCrown handle="streetroyalty" />);
+  it("shows the site's mark, without asking the server, when there is no handle", () => {
+    const { container } = render(<MakerCrown handle="  " />);
     expect(sources(container)).toEqual([PLATFORM.mark]);
+  });
+
+  it("leaves the label's shop to the route, so the label lives in one place", () => {
+    const { container } = render(<MakerCrown handle="streetroyalty" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/marks/streetroyalty");
   });
 
   it("asks /api/marks for a designer, at a size fixed before the picture loads", () => {
