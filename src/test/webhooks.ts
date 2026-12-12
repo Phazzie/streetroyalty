@@ -113,6 +113,8 @@ export function stripeDisputeEvent(input: {
   paymentIntentId?: string;
   status: string;
   amountCents?: number;
+  /** The dispute's own created time, unix seconds. */
+  created?: number;
   livemode?: boolean;
 }): SignedWebhook {
   return signed({
@@ -123,6 +125,7 @@ export function stripeDisputeEvent(input: {
       object: {
         id: input.disputeId ?? "dp_1",
         object: "dispute",
+        ...(input.created === undefined ? {} : { created: input.created }),
         amount: input.amountCents ?? 0,
         status: input.status,
         charge: `ch_${input.paymentIntentId ?? "none"}`,

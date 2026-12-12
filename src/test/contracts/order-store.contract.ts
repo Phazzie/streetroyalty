@@ -256,14 +256,52 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         },
       );
 
-      it("never sends an order refunded in full to print, but a partial refund can still print", async () => {
+      it("never sends a refunded order to print, in full or in part, and says it is stopped", async () => {
         await harness.seed(order("failed", "ord-1"));
         await harness.seed(order("failed", "ord-2"));
+        await harness.seed(order("failed", "ord-3"));
         await harness.store.recordRefund("ord-1", { amountRefundedCents: 4000, chargeAmountCents: 4000 });
         await harness.store.recordRefund("ord-2", { amountRefundedCents: 1000, chargeAmountCents: 4000 });
         expect((await harness.money("ord-1")).handled).toBe(true);
+        expect((await harness.money("ord-2")).handled).toBe(false);
         expect(await harness.store.claimForPrint("ord-1")).toBe(false);
-        expect(await harness.store.claimForPrint("ord-2")).toBe(true);
+        expect(await harness.store.claimForPrint("ord-2")).toBe(false);
+        expect((await harness.store.getOrder("ord-2"))?.stopped).toBe(true);
+        expect((await harness.store.getOrder("ord-3"))?.stopped).toBeUndefined();
+        expect(await harness.store.claimForPrint("ord-3")).toBe(true);
+      });
+
+      it.each(["open", "lost"] as const)("never sends an order with a %s dispute to print", async (status) => {
+        await harness.seed(order("failed"));
+        await harness.store.recordDispute("ord-1", { status, disputeId: "dp_1" });
+        expect((await harness.store.getOrder("ord-1"))?.stopped).toBe(true);
+        expect(await harness.store.claimForPrint("ord-1")).toBe(false);
+        expect(await statusOf()).toBe("failed");
+      });
+
+      it("prints again once a dispute is won", async () => {
+        await harness.seed(order("failed"));
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_1" });
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_1" });
+        expect((await harness.store.getOrder("ord-1"))?.stopped).toBeUndefined();
+        expect(await harness.store.claimForPrint("ord-1")).toBe(true);
+      });
+
+      it("never lets a delayed opening of an older dispute reopen the charge", async () => {
+        await harness.seed(order("delivered"));
+        const a = Date.UTC(2026, 11, 1);
+        const b = Date.UTC(2026, 11, 5);
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_a", createdAt: a });
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_a", createdAt: a });
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_b", createdAt: b });
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_b", createdAt: b });
+        await harness.store.recordDispute("ord-1", { status: "open", disputeId: "dp_a", createdAt: a });
+        expect((await harness.money("ord-1")).disputeStatus).toBe("won");
+        // A stale win of the older one changes nothing either; its loss is still final.
+        await harness.store.recordDispute("ord-1", { status: "won", disputeId: "dp_a", createdAt: a });
+        expect((await harness.money("ord-1")).disputeStatus).toBe("won");
+        await harness.store.recordDispute("ord-1", { status: "lost", disputeId: "dp_a", createdAt: a });
+        expect((await harness.money("ord-1")).disputeStatus).toBe("lost");
       });
 
       it("measures a full refund against the charge, not the order total", async () => {

@@ -47,6 +47,8 @@ export type FulfillmentOrder = {
   paymentStatus: "unpaid" | "paid";
   totalCents: number;
   providerOrderId: string | null;
+  /** Refunded, disputed (open or lost) or marked handled by the shop: it never goes to print. */
+  stopped?: true;
 };
 
 export type ProviderEvent = {
@@ -108,7 +110,10 @@ export interface OrderStore {
    */
   recordRefund(id: string, refund: ChargeRefund): Promise<void>;
   /** Open only starts a new dispute; won and lost close the one it is about. */
-  recordDispute(id: string, dispute: { status: DisputeStatus; disputeId?: string }): Promise<void>;
+  recordDispute(
+    id: string,
+    dispute: { status: DisputeStatus; disputeId?: string; /** The dispute's own created time, ms. */ createdAt?: number },
+  ): Promise<void>;
 }
 
 export type DisputeStatus = "open" | "won" | "lost";
@@ -211,6 +216,8 @@ export function decidePaymentFulfillment(
   if (order.status === "submitted" || order.status === "shipped" || order.status === "delivered") {
     return { ok: true, action: "ignored", reason: "already_fulfilled" };
   }
+  // claimForPrint enforces the same rule atomically; this read only answers without a retry loop.
+  if (order.stopped) return { ok: false, reason: "stopped" };
   if (!order.providerOrderId) return { ok: false, reason: "missing_provider_order" };
   if (!canTransition(order.status, "submitted")) return { ok: false, reason: "illegal_transition" };
   return { ok: true, action: "confirmed" };
@@ -484,7 +491,7 @@ async function applyChargeEvent(args: StripeEventArgs, event: StripeEvent) {
   }
   const status = disputeOutcome(event);
   if (!status) return { ignored: true, orderId: order.id };
-  await args.store.recordDispute(order.id, { status, disputeId: event.objectId });
+  await args.store.recordDispute(order.id, { status, disputeId: event.objectId, createdAt: event.disputeCreatedAt });
   return { ok: true, orderId: order.id, action: `dispute_${status}` };
 }
 

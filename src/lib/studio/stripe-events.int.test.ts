@@ -339,6 +339,63 @@ describe("refunds", () => {
   });
 });
 
+describe("a stopped order never prints", () => {
+  it("does not call the printer for a paid event or a buyer's return after a lost dispute on a failed order", async () => {
+    const { orderId } = await started();
+    await send(paidEvent(orderId));
+    expect(printful.confirms).toHaveLength(1);
+    await setStatus(orderId, "failed");
+    await send(
+      stripeDisputeEvent({
+        id: "evt_d",
+        type: "charge.dispute.closed",
+        status: "lost",
+        disputeId: "dp_1",
+        paymentIntentId: "pi_1",
+        livemode: true,
+      }),
+    );
+
+    expect((await send(paidEvent(orderId, "evt_paid_again"))).body).toEqual({
+      ok: false,
+      reason: "stopped",
+    });
+    server.use(
+      http.get(`${STRIPE}/:id`, () =>
+        HttpResponse.json({
+          id: "cs_live_1",
+          status: "complete",
+          payment_status: "paid",
+          amount_total: TOTAL,
+          metadata: { order_id: orderId },
+          payment_intent: "pi_1",
+        }),
+      ),
+    );
+    expect(await syncStripeReturn("ada", "cs_live_1")).toEqual({ ok: false, reason: "stopped" });
+
+    expect(printful.confirms).toHaveLength(1);
+    expect(await order(orderId)).toMatchObject({ status: "failed", dispute_status: "lost" });
+  });
+
+  it("stores the dispute's own created time as disputed_at", async () => {
+    const { orderId } = await started();
+    await send(paidEvent(orderId));
+    await send(
+      stripeDisputeEvent({
+        id: "evt_d",
+        type: "charge.dispute.created",
+        status: "needs_response",
+        disputeId: "dp_1",
+        paymentIntentId: "pi_1",
+        created: 1_765_000_000,
+        livemode: true,
+      }),
+    );
+    expect(new Date(String((await order(orderId))?.disputed_at)).getTime()).toBe(1_765_000_000_000);
+  });
+});
+
 describe("disputes", () => {
   const dispute = (id: string, type: string, status: string, livemode = true) =>
     stripeDisputeEvent({ id, type, status, disputeId: "dp_1", paymentIntentId: "pi_1", livemode });

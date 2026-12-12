@@ -275,6 +275,52 @@ describe("review follow-ups", () => {
   });
 });
 
+describe("a stopped order never prints", () => {
+  it("answers a paid event for a failed order with a lost dispute without calling the printer", async () => {
+    const { send, store, printer, status } = setup("failed");
+    await store.recordPaymentIntent("ord-1", "pi_1");
+    await send(
+      stripeDisputeEvent({
+        id: "evt_d",
+        type: "charge.dispute.closed",
+        status: "lost",
+        paymentIntentId: "pi_1",
+        livemode: false,
+      }),
+    );
+    const paid = stripeSessionEvent({
+      id: "evt_p",
+      type: "checkout.session.completed",
+      sessionId: "cs_1",
+      orderId: "ord-1",
+      paymentStatus: "paid",
+      amountCents: TOTAL,
+      paymentIntentId: "pi_1",
+      livemode: false,
+    });
+    expect(await send(paid)).toEqual({ status: 200, body: { ok: false, reason: "stopped" } });
+    expect(printer.asked).toEqual([]);
+    expect(status()).toBe("failed");
+    expect(store.events).toContain("evt_p");
+  });
+
+  it("passes the dispute's own created time to the store", async () => {
+    const { send, store, money } = setup("delivered");
+    await store.recordPaymentIntent("ord-1", "pi_1");
+    await send(
+      stripeDisputeEvent({
+        id: "evt_1",
+        type: "charge.dispute.created",
+        status: "needs_response",
+        paymentIntentId: "pi_1",
+        created: 1_765_000_000,
+        livemode: false,
+      }),
+    );
+    expect(money()?.disputedAt).toBe(1_765_000_000_000);
+  });
+});
+
 describe("every new event", () => {
   it.each([
     ["expired", () => expired("evt_m", { livemode: true })],

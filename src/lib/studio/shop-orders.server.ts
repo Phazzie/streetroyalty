@@ -33,7 +33,7 @@ function toShopOrder(row: Record<string, unknown>, stale: string): ShopOrder {
   if (!handled && status === "needs_review") stuck = status;
   if (!handled && status === "failed")
     stuck = sentToPrinter(row.provider_status) ? "printer" : "failed";
-  if (status === "paid" && new Date(updatedAt).getTime() < new Date(stale).getTime()) {
+  if (!handled && status === "paid" && new Date(updatedAt).getTime() < new Date(stale).getTime()) {
     stuck = "stalled";
   }
   return {
@@ -76,7 +76,7 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
     from orders
     where payment_status = 'paid' and (
       (status in ('failed', 'needs_review') and shop_handled_at is null)
-      or (status = 'paid' and updated_at < ${stale}::timestamptz)
+      or (status = 'paid' and updated_at < ${stale}::timestamptz and shop_handled_at is null)
     )
     order by created_at asc limit 200
   `;

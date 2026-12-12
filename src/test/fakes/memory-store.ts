@@ -31,6 +31,8 @@ export type OrderMoney = {
   handled: boolean;
   disputeStatus?: DisputeStatus;
   disputeId?: string;
+  /** The created time of the dispute on record, ms. */
+  disputedAt?: number;
 };
 
 /**
@@ -49,6 +51,14 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     money.set(id, known);
     return known;
   };
+  /** The same stop rule as the SQL claim: handled, any refund, or an open or lost dispute. */
+  const stopped = (id: string) => {
+    const known = money.get(id);
+    return Boolean(
+      known &&
+        (known.handled || known.refundedCents > 0 || known.disputeStatus === "open" || known.disputeStatus === "lost"),
+    );
+  };
   return {
     orders,
     events,
@@ -57,19 +67,19 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     money,
     async getOrder(id) {
       const order = orders.get(id);
-      return order ? { ...order } : null;
+      if (!order) return null;
+      return stopped(id) ? { ...order, stopped: true } : { ...order };
     },
     async findByExternalId(externalId) {
-      const order = orders.get(externalId);
-      return order ? { ...order } : null;
+      return this.getOrder(externalId);
     },
     async findByProviderOrderId(providerOrderId) {
       const order = [...orders.values()].find((item) => item.providerOrderId === providerOrderId);
-      return order ? { ...order } : null;
+      return order ? this.getOrder(order.id) : null;
     },
     async claimForPrint(id) {
       const order = orders.get(id);
-      if (!order || money.get(id)?.handled) return false;
+      if (!order || stopped(id)) return false;
       const held = claims.get(id);
       const stale = order.status === "paid" && held != null && Date.now() - held >= CLAIM_HOLD_MS;
       if (!CLAIMABLE.includes(order.status) && !stale) return false;
@@ -122,8 +132,7 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     },
     async findByPaymentIntent(paymentIntentId) {
       const id = [...money.entries()].find(([, known]) => known.paymentIntentId === paymentIntentId)?.[0];
-      const order = id ? orders.get(id) : undefined;
-      return order ? { ...order } : null;
+      return id ? this.getOrder(id) : null;
     },
     async expireCheckout(id, sessionId) {
       const order = orders.get(id);
@@ -154,15 +163,19 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     async recordDispute(id, dispute) {
       if (!orders.has(id)) return;
       const known = moneyOf(id);
+      const at = dispute.createdAt;
+      const notOlder = at == null || known.disputedAt == null || at >= known.disputedAt;
       const other = Boolean(dispute.disputeId) && known.disputeId !== dispute.disputeId;
-      if (dispute.status === "open") {
-        const fresh =
-          !known.disputeStatus || (known.disputeStatus !== "lost" && other);
-        if (!fresh) return;
-      } else if (dispute.status === "won") {
+      if (dispute.status === "lost") {
+        known.disputedAt ??= at ?? Date.now();
+      } else if (dispute.status === "open") {
+        if (known.disputeStatus && !(known.disputeStatus !== "lost" && other && notOlder)) return;
+        known.disputedAt = at ?? Date.now();
+      } else {
         if (known.disputeStatus === "lost") return;
         const same = !known.disputeId || !dispute.disputeId || known.disputeId === dispute.disputeId;
-        if (!same && known.disputeStatus !== "won") return;
+        if (!same && !(known.disputeStatus === "won" && notOlder)) return;
+        known.disputedAt = other && at != null ? at : (known.disputedAt ?? at ?? Date.now());
       }
       known.disputeStatus = dispute.status;
       known.disputeId = dispute.disputeId ?? known.disputeId;

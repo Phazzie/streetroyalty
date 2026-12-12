@@ -392,7 +392,10 @@ export function dbStore(sql: Sql): OrderStore {
       const rows = await sql<
         FulfillmentOrder & { provider_order_id: string | null; payment_status: string }
       >`
-        select id, status, payment_status, total_cents, provider_order_id from orders where id = ${id}
+        select id, status, payment_status, total_cents, provider_order_id,
+          -- The same stop rule as claimForPrint: refunded, disputed (open or lost), or handled.
+          (shop_handled_at is not null or refunded_cents > 0 or coalesce(dispute_status in ('open', 'lost'), false)) as stopped
+        from orders where id = ${id}
       `;
       const row = rows[0] as Record<string, unknown> | undefined;
       if (!row) return null;
@@ -402,6 +405,7 @@ export function dbStore(sql: Sql): OrderStore {
         paymentStatus: row.payment_status === "paid" ? "paid" : "unpaid",
         totalCents: Number(row.total_cents),
         providerOrderId: row.provider_order_id ? String(row.provider_order_id) : null,
+        ...(row.stopped === true ? { stopped: true as const } : {}),
       };
     },
     async findByExternalId(externalId) {
@@ -421,8 +425,9 @@ export function dbStore(sql: Sql): OrderStore {
         update orders
         set status = 'paid', payment_status = 'paid', updated_at = now()
         where id = ${id}
-          -- Once the shop has dealt with an order (refunded it, say), nothing sends it to print.
-          and shop_handled_at is null
+          -- Once the shop has dealt with an order, any refund, or an open or lost dispute: nothing prints it.
+          and shop_handled_at is null and refunded_cents = 0
+          and (dispute_status is null or dispute_status not in ('open', 'lost'))
           and (
             status = any(string_to_array(${CLAIMABLE.join(",")}, ','))
             or (status = 'paid' and updated_at < ${staleBefore}::timestamptz)
@@ -589,33 +594,41 @@ export function dbStore(sql: Sql): OrderStore {
     },
     async recordDispute(id, dispute) {
       const disputeId = dispute.disputeId ?? null;
-      if (dispute.status === "open") {
-        // A late "created" never reopens a closed dispute or a lost charge. A new dispute takes
-        // over from an open one, and opens again after a won one.
-        await sql`
-          update orders set dispute_status = 'open', dispute_id = coalesce(${disputeId}, dispute_id),
-            disputed_at = case when dispute_status = 'won' then now() else coalesce(disputed_at, now()) end
-          where id = ${id} and (dispute_status is null
-            or (dispute_status in ('open', 'won') and ${disputeId}::text is not null
-              and dispute_id is distinct from ${disputeId}))
-        `;
-        return;
-      }
+      // The dispute's own created time. Only a dispute opened at or after the one on record
+      // may take over from it, so a delayed old event never reopens the charge.
+      const at = dispute.createdAt == null ? null : new Date(dispute.createdAt).toISOString();
       if (dispute.status === "lost") {
         // Lost by any dispute on this charge is final: the money went back to the buyer.
         await sql`
           update orders set dispute_status = 'lost', dispute_id = coalesce(${disputeId}, dispute_id),
-            disputed_at = coalesce(disputed_at, now())
+            disputed_at = coalesce(disputed_at, ${at}::timestamptz, now())
           where id = ${id}
         `;
         return;
       }
-      // Won closes the dispute on record; a stale win of an older dispute, or any win after a loss, is ignored.
+      if (dispute.status === "open") {
+        // Never reopens a closed dispute or a lost charge. A newer dispute takes over from an
+        // open or won one.
+        await sql`
+          update orders set dispute_status = 'open', dispute_id = coalesce(${disputeId}, dispute_id),
+            disputed_at = coalesce(${at}::timestamptz, now())
+          where id = ${id} and (dispute_status is null
+            or (dispute_status in ('open', 'won') and ${disputeId}::text is not null
+              and dispute_id is distinct from ${disputeId}
+              and (${at}::timestamptz is null or disputed_at is null or ${at}::timestamptz >= disputed_at)))
+        `;
+        return;
+      }
+      // Won closes the dispute on record, or a newer one; never an older one, and never after a loss.
       await sql`
         update orders set dispute_status = 'won', dispute_id = coalesce(${disputeId}, dispute_id),
-          disputed_at = coalesce(disputed_at, now())
+          disputed_at = case when ${disputeId}::text is not null and dispute_id is distinct from ${disputeId}
+              and ${at}::timestamptz is not null
+            then ${at}::timestamptz else coalesce(disputed_at, ${at}::timestamptz, now()) end
         where id = ${id} and dispute_status is distinct from 'lost'
-          and (dispute_id is null or ${disputeId}::text is null or dispute_id = ${disputeId} or dispute_status = 'won')
+          and (dispute_id is null or ${disputeId}::text is null or dispute_id = ${disputeId}
+            or (dispute_status = 'won'
+              and (${at}::timestamptz is null or disputed_at is null or ${at}::timestamptz >= disputed_at)))
       `;
     },
   };
