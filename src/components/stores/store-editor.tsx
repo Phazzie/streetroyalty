@@ -30,6 +30,7 @@ import {
 } from "@/lib/stores/look";
 import type { MyStore, StorePiece } from "@/lib/stores/my-store.server";
 import { keepFor } from "@/lib/stores/pricing";
+import { BlankPickerRow, PickedBlanks } from "./blank-picker-row";
 import {
   Locked,
   TAGLINE_MAX,
@@ -38,8 +39,9 @@ import {
   kitWithDraft,
   type KitDraft,
 } from "./brand-draft";
-import { AccentSwatches } from "./palette-picker";
-import { HangTag, SectionHead } from "./sheet-parts";
+import { AccentSwatches, ExtraSwatches, PaletteStrip } from "./palette-picker";
+import { HangTag, SectionHead, Words } from "./sheet-parts";
+import { SpotPicker } from "./spot-picker";
 
 type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
@@ -212,17 +214,11 @@ function PriceRow({
 }
 
 /** Refunds and disputes, said only when there is some. */
-export function MoneyBack({
-  earnings,
-}: {
-  earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents">;
-}) {
+export function MoneyBack({ earnings }: { earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents"> }) {
   if (earnings.takenBackCents <= 0 && earnings.disputedCents <= 0) return null;
   return (
     <ul className="mt-2 text-sm text-muted">
-      {earnings.takenBackCents > 0 ? (
-        <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li>
-      ) : null}
+      {earnings.takenBackCents > 0 ? <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li> : null}
       {earnings.disputedCents > 0 ? (
         <li>Held while a buyer disputes a charge: {formatMoney(earnings.disputedCents)}</li>
       ) : null}
@@ -415,7 +411,7 @@ export function StoreEditor({
           <SectionHead
             n="03"
             title="Palette"
-            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? "House red"}`}
+            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? "House red"}${draft.extra.length ? ` +${draft.extra.length}` : ""}`}
           />
           <Field
             label="Ground"
@@ -452,10 +448,30 @@ export function StoreEditor({
             label="Accent"
             hint="One colour for the banner, the tape and the counts. It has to read on the ground."
           >
-            <AccentSwatches look={look} choices={store.choices} set={set} />
+            <AccentSwatches look={look} draft={draft} choices={store.choices} set={set} />
           </Field>
+          <Field
+            label="Also prints in"
+            hint="Up to five. Inks first, then the blanks you picked in 04."
+          >
+            <ExtraSwatches draft={draft} choices={store.choices} setDraft={setDraft} />
+          </Field>
+          <PaletteStrip look={look} draft={draft} choices={store.choices} />
+
           <SectionHead
             n="04"
+            title="Blanks"
+            summary={
+              draft.garmentColors.length ? `${draft.garmentColors.length} picked` : "Every colour"
+            }
+          />
+          <Field label="Your blanks" hint="Your pick is saved with your brand.">
+            <PickedBlanks draft={draft} choices={store.choices} setDraft={setDraft} />
+          </Field>
+          <BlankPickerRow draft={draft} choices={store.choices} setDraft={setDraft} />
+
+          <SectionHead
+            n="05"
             title="Type"
             summary={`${FONTS[look.font].label} / ${FONTS[draft.typeBody].label}`}
           />
@@ -476,7 +492,11 @@ export function StoreEditor({
             />
           </Field>
 
-          <SectionHead n="05" title="Voice" />
+          <SectionHead
+            n="06"
+            title="Voice"
+            summary={draft.avoidWords.length ? `${draft.avoidWords.length} words out` : undefined}
+          />
           <Field
             label="Tagline"
             hint={`${draft.tagline.length} of ${TAGLINE_MAX}. The big line under your name.`}
@@ -489,6 +509,9 @@ export function StoreEditor({
               className="h-12 w-full rounded-md border-2 border-ink bg-sunk px-3 text-base text-fg"
               aria-label="Tagline"
             />
+          </Field>
+          <Field label="Words we never say" hint="Tap a word to let it back in.">
+            <Words draft={draft} setDraft={setDraft} />
           </Field>
           <Field
             label="Banner line"
@@ -556,7 +579,14 @@ export function StoreEditor({
             </Button>
           </Field>
 
-          <SectionHead n="06" title="Store front" summary={FRONT_VIEWS[draft.front]?.label} />
+          <SectionHead
+            n="07"
+            title="Where the mark goes"
+            summary={draft.markSpots.length ? `${draft.markSpots.length} spots` : "None set"}
+          />
+          <SpotPicker draft={draft} choices={store.choices} setDraft={setDraft} />
+
+          <SectionHead n="08" title="Store front" summary={FRONT_VIEWS[draft.front]?.label} />
           <Field label="Store front">
             <div className="grid gap-2 sm:grid-cols-2">
               {STORE_FRONTS.filter((id) => FRONT_VIEWS[id]).map((id) => (
