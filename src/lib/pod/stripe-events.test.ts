@@ -241,6 +241,40 @@ describe("disputes", () => {
   });
 });
 
+describe("review follow-ups", () => {
+  it("records a dispute that Stripe opens already lost as lost", async () => {
+    const { send, store, money } = setup("delivered");
+    await store.recordPaymentIntent("ord-1", "pi_1");
+    await send(
+      stripeDisputeEvent({
+        id: "evt_1",
+        type: "charge.dispute.created",
+        status: "lost",
+        paymentIntentId: "pi_1",
+        livemode: false,
+      }),
+    );
+    expect(money()?.disputeStatus).toBe("lost");
+  });
+
+  it("keeps no payment id from a paid event of the other mode", async () => {
+    const { send, money, status } = setup();
+    const otherMode = stripeSessionEvent({
+      id: "evt_p",
+      type: "checkout.session.completed",
+      sessionId: "cs_1",
+      orderId: "ord-1",
+      paymentStatus: "paid",
+      amountCents: TOTAL,
+      paymentIntentId: "pi_live",
+      livemode: true,
+    });
+    expect((await send(otherMode)).body).toEqual({ ok: false, reason: "mode_mismatch" });
+    expect(status()).toBe("needs_review");
+    expect(money()?.paymentIntentId).toBeUndefined();
+  });
+});
+
 describe("every new event", () => {
   it.each([
     ["expired", () => expired("evt_m", { livemode: true })],

@@ -434,7 +434,9 @@ export function dbStore(sql: Sql): OrderStore {
     async markSubmitted(id, providerStatus) {
       await sql`
         update orders
-        set status = 'submitted', payment_status = 'paid', failure_reason = null, provider_status = ${providerStatus}, updated_at = now()
+        set status = 'submitted', payment_status = 'paid', failure_reason = null, provider_status = ${providerStatus}, updated_at = now(),
+          -- A refund that landed mid-send marked it handled; Printful has it now, so it goes back on the board.
+          shop_handled_at = case when refunded_cents > 0 then null else shop_handled_at end
         where id = ${id}
       `;
       await sendOrderMail(sql, id, "placed");
@@ -588,21 +590,32 @@ export function dbStore(sql: Sql): OrderStore {
     async recordDispute(id, dispute) {
       const disputeId = dispute.disputeId ?? null;
       if (dispute.status === "open") {
-        // A late "created" never reopens a closed dispute; a new one after a won one is its own.
+        // A late "created" never reopens a closed dispute or a lost charge. A new dispute takes
+        // over from an open one, and opens again after a won one.
         await sql`
           update orders set dispute_status = 'open', dispute_id = coalesce(${disputeId}, dispute_id),
-            disputed_at = case when dispute_status is null then coalesce(disputed_at, now()) else now() end
+            disputed_at = case when dispute_status = 'won' then now() else coalesce(disputed_at, now()) end
           where id = ${id} and (dispute_status is null
-            or (dispute_status = 'won' and ${disputeId}::text is not null and dispute_id is distinct from ${disputeId}))
+            or (dispute_status in ('open', 'won') and ${disputeId}::text is not null
+              and dispute_id is distinct from ${disputeId}))
         `;
         return;
       }
-      // Closing overwrites, unless it is a stale close of an older dispute than the one on record.
+      if (dispute.status === "lost") {
+        // Lost by any dispute on this charge is final: the money went back to the buyer.
+        await sql`
+          update orders set dispute_status = 'lost', dispute_id = coalesce(${disputeId}, dispute_id),
+            disputed_at = coalesce(disputed_at, now())
+          where id = ${id}
+        `;
+        return;
+      }
+      // Won closes the dispute on record; a stale win of an older dispute, or any win after a loss, is ignored.
       await sql`
-        update orders set dispute_status = ${dispute.status}, dispute_id = coalesce(${disputeId}, dispute_id),
+        update orders set dispute_status = 'won', dispute_id = coalesce(${disputeId}, dispute_id),
           disputed_at = coalesce(disputed_at, now())
-        where id = ${id} and (dispute_id is null or ${disputeId}::text is null or dispute_id = ${disputeId}
-          or dispute_status = 'won')
+        where id = ${id} and dispute_status is distinct from 'lost'
+          and (dispute_id is null or ${disputeId}::text is null or dispute_id = ${disputeId} or dispute_status = 'won')
       `;
     },
   };

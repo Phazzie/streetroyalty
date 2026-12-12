@@ -83,6 +83,8 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
       if (!order) return;
       order.status = "submitted";
       order.paymentStatus = "paid";
+      const known = money.get(id);
+      if (known && known.refundedCents > 0) known.handled = false;
     },
     async markFulfillmentFailed(id) {
       const order = orders.get(id);
@@ -152,14 +154,15 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     async recordDispute(id, dispute) {
       if (!orders.has(id)) return;
       const known = moneyOf(id);
-      const same = !known.disputeId || !dispute.disputeId || known.disputeId === dispute.disputeId;
+      const other = Boolean(dispute.disputeId) && known.disputeId !== dispute.disputeId;
       if (dispute.status === "open") {
         const fresh =
-          !known.disputeStatus ||
-          (known.disputeStatus === "won" && dispute.disputeId && known.disputeId !== dispute.disputeId);
+          !known.disputeStatus || (known.disputeStatus !== "lost" && other);
         if (!fresh) return;
-      } else if (!same && known.disputeStatus !== "won") {
-        return;
+      } else if (dispute.status === "won") {
+        if (known.disputeStatus === "lost") return;
+        const same = !known.disputeId || !dispute.disputeId || known.disputeId === dispute.disputeId;
+        if (!same && known.disputeStatus !== "won") return;
       }
       known.disputeStatus = dispute.status;
       known.disputeId = dispute.disputeId ?? known.disputeId;

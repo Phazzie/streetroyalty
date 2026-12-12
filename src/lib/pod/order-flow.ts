@@ -459,7 +459,7 @@ async function findChargeOrder(args: StripeEventArgs, event: StripeEvent) {
 }
 
 function disputeOutcome(event: StripeEvent): DisputeStatus | undefined {
-  if (event.type === "charge.dispute.created") return "open";
+  if (event.type === "charge.dispute.created") return event.disputeStatus === "lost" ? "lost" : "open";
   if (event.disputeStatus === "lost") return "lost";
   const kept = ["won", "warning_closed", "prevented"];
   return event.disputeStatus && kept.includes(event.disputeStatus) ? "won" : undefined;
@@ -544,7 +544,6 @@ export async function processStripeWebhook(args: {
     return { status: 200, body: { ignored: true } };
   }
   await recordPaidTax(args.store, event.orderId, event);
-  if (event.paymentIntentId) await args.store.recordPaymentIntent(event.orderId, event.paymentIntentId);
   if (otherMode) {
     // Holding marks the order paid, so only an event that actually took money is held.
     if (!event.paid) {
@@ -560,6 +559,8 @@ export async function processStripeWebhook(args: {
     await args.store.recordEvent(event.id, "stripe", event.type);
     return { status: 200, body: { ok: false, reason: "mode_mismatch" } };
   }
+  // Kept only from this mode's payments, so a refund or dispute can find the order.
+  if (event.paymentIntentId) await args.store.recordPaymentIntent(event.orderId, event.paymentIntentId);
   // Only once money was actually taken. A completed session whose payment has not
   // cleared goes down the normal path, which answers "unpaid" and changes nothing.
   if (event.paid && args.paymentsMode === "live" && args.podMode !== "live") {
