@@ -8,7 +8,7 @@ const kitRule = () => document.head.querySelector('style[data-href="chey-kit"]')
 describe("Chey's page, from her kit", () => {
   it("takes her name and her mark from the kit", () => {
     render(<CheyHero />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("CheySociety");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Chey Society");
     const mark = screen.getByRole("img", { name: CHEY_KIT.name });
     expect(mark.getAttribute("src")).toBe(CHEY_KIT.marks.primary);
   });

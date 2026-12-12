@@ -2,6 +2,7 @@ import { getSql } from "../db.ts";
 import { getPodProvider } from "../pod/index.ts";
 import { readStudioConfig } from "../studio/shared.server.ts";
 import { generateMockup, publishDesign, saveDesign } from "../studio/designs.server.ts";
+import { ink } from "../studio/inks.ts";
 
 /**
  * Fills an empty local database with a handful of makers and published pieces so the
@@ -36,6 +37,44 @@ const MAKERS = [
     bio: "Placeholder maker. Clash on purpose.",
   },
   { id: "seed-dee", handle: "dee", name: "Dee (preview)", bio: "" },
+  {
+    id: "seed-eve",
+    handle: "eve",
+    name: "Eve (preview)",
+    bio: "Placeholder maker. Pale ink on a black wall.",
+  },
+] as const;
+
+/**
+ * The seed makers' stores, so every store front can be seen: Ada's poster in red, Bo's corner
+ * store, Cy's poster on bone with a serif body, Eve's pale accent on night. Dee opens no
+ * store and shows the bare default.
+ */
+const STORES = [
+  {
+    owner: "seed-ada",
+    look: { ground: "night", accent: ink("Red") },
+    kit: {
+      front: "poster",
+      extra: [ink("Red"), ink("Gold"), ink("Cream")],
+      tagline: "Loud colours, louder words.",
+    },
+  },
+  { owner: "seed-bo", look: { awning: "accent" }, kit: { front: "corner" } },
+  {
+    owner: "seed-cy",
+    look: { ground: "bone" },
+    kit: { front: "poster", typeBody: "serif", tagline: "Clash on purpose." },
+  },
+  {
+    owner: "seed-eve",
+    look: { ground: "night", accent: ink("Lime") },
+    kit: {
+      front: "poster",
+      extra: [ink("Lime"), ink("Cream")],
+      tagline: "Bright on black, nothing else.",
+    },
+  },
 ] as const;
 
 type SeedPiece = {
@@ -163,6 +202,13 @@ const PIECES: SeedPiece[] = [
     blank: "tee",
     color: 3,
     lines: [{ text: "ROYALTY", color: "#f5ebdd", y: 0.4, scale: 1.2, rotation: -5 }],
+  },
+  {
+    maker: "seed-eve",
+    title: "Afterglow Tee",
+    blank: "tee",
+    color: 0,
+    lines: [{ text: "AFTERGLOW", color: "#d6ff3c", y: 0.42, scale: 1.1, rotation: -3 }],
   },
 ];
 
@@ -295,6 +341,17 @@ export async function runDevSeed(): Promise<{ seeded: boolean; makers: number; p
         on conflict do nothing
       `;
     }
+  }
+
+  const { saveKit } = await import("../stores/my-store.server.ts");
+  for (const store of STORES) {
+    // Ada puts her first piece in the window.
+    const lead =
+      store.owner === "seed-ada" ? ids.filter((piece) => piece.maker === store.owner) : [];
+    await saveKit(store.owner, {
+      look: { ...store.look, lead: lead.slice(0, 1).map((piece) => piece.id) },
+      kit: store.kit,
+    });
   }
 
   return { seeded: true, makers: MAKERS.length, pieces: ids.length };

@@ -7,7 +7,7 @@
 import type { BrandKit } from "../brand/kit.ts";
 import { DEFAULT_FRONT, isStoreFront, type StoreFrontId } from "../brand/fronts.ts";
 import { contrastRatio } from "../contrast.ts";
-import { FONTS, type Font } from "../stores/look.ts";
+import { FONTS, GROUNDS, type Font, type StoreLook } from "../stores/look.ts";
 
 export type StoreFace = {
   front: StoreFrontId;
@@ -25,6 +25,11 @@ export type StoreFace = {
   tagline: string;
 };
 
+/** Whichever of ground and ink reads better on the accent. */
+function onAccentFor(ground: string, ink: string, accent: string): string {
+  return contrastRatio(ink, accent) >= contrastRatio(ground, accent) ? ink : ground;
+}
+
 export function storeFace(kit: BrandKit): StoreFace {
   const { ground, ink, accent } = kit.palette;
   return {
@@ -34,11 +39,31 @@ export function storeFace(kit: BrandKit): StoreFace {
     ink,
     accent,
     accentText: kit.palette.accentText ?? accent,
-    onAccent: contrastRatio(ink, accent) >= contrastRatio(ground, accent) ? ink : ground,
+    onAccent: onAccentFor(ground, ink, accent),
     extras: kit.palette.extra.map(({ name, hex }) => ({ name, hex })),
     display: kit.type.display,
     body: kit.type.body,
     tagline: kit.voice.tagline,
+  };
+}
+
+/**
+ * A face with a store look's picks put in, for a preview of a look not saved yet: ground,
+ * ink, accent, mark and headline face. A body face that matched the headline follows it, and
+ * a text red that was just the accent follows the accent, the way the saved kit does.
+ */
+export function faceWithLook(face: StoreFace, look: StoreLook): StoreFace {
+  const ground = GROUNDS[look.ground];
+  return {
+    ...face,
+    ground: ground.hex,
+    ink: ground.ink,
+    accent: look.accent,
+    accentText: face.accentText === face.accent ? look.accent : face.accentText,
+    onAccent: onAccentFor(ground.hex, ground.ink, look.accent),
+    mark: look.logo,
+    display: look.font,
+    body: face.body === face.display ? look.font : face.body,
   };
 }
 
@@ -54,6 +79,47 @@ export function tapeWords(name: string, extras: readonly { name: string }[]): st
   return [...new Set([name, ...extras.map((extra) => extra.name), "Made to order"])];
 }
 
+/** Each face at the weight it is drawn in: the narrow at 700, the typewriter in bold. */
+const WEIGHT: Record<Font, string> = { loud: "900", serif: "400", narrow: "700", mono: "700" };
+
+/**
+ * About how wide a letter is in each face, in em: capitals (the shouted half) and mixed
+ * case (the hushed half), rounded up so a name never runs out of its line.
+ */
+export const LETTER_EM: Record<Font, { upper: number; mixed: number }> = {
+  loud: { upper: 0.56, mixed: 0.5 },
+  serif: { upper: 0.62, mixed: 0.46 },
+  narrow: { upper: 0.56, mixed: 0.5 },
+  mono: { upper: 0.62, mixed: 0.62 },
+};
+
+/** Words up to this long never break; a longer one wraps rather than going tiny. */
+const NAME_WORD_MAX = 12;
+
+function fit(words: string, em: number, capCqi: number, maxRem: number): string {
+  if (!words) return "";
+  const longest = Math.max(...words.split(/\s+/).map((word) => [...word].length));
+  const letters = Math.min(Math.max(longest, 3), NAME_WORD_MAX);
+  const cqi = Math.min(capCqi, 96 / (letters * em));
+  return `min(${maxRem}rem, ${cqi.toFixed(2)}cqi)`;
+}
+
+/**
+ * Font sizes for a store's name on the poster, from the longest word in each half and the
+ * face it is set in. In cqi, so the name fits the column it stands in (the hero sets it as
+ * an inline-size container), on a phone or in the editor's small preview alike.
+ */
+export function nameFit(
+  [first, last]: [string, string],
+  display: Font,
+  body: Font,
+): { first: string; last: string } {
+  return {
+    first: fit(first, LETTER_EM[display].upper, 34, 13),
+    last: fit(last, LETTER_EM[body].mixed, 30, 11),
+  };
+}
+
 /** The CSS variables the poster front draws with (fronts/poster.css). */
 export function posterVars(face: StoreFace): Record<string, string> {
   return {
@@ -64,5 +130,9 @@ export function posterVars(face: StoreFace): Record<string, string> {
     "--pf-on-accent": face.onAccent,
     "--pf-display": FONTS[face.display].stack,
     "--pf-body": FONTS[face.body].stack,
+    "--pf-display-weight": WEIGHT[face.display],
+    "--pf-body-weight": WEIGHT[face.body],
+    // The last word leans only in the serif; in any other face it stands upright.
+    "--pf-hush-style": face.body === "serif" ? "italic" : "normal",
   };
 }

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { CHEY_KIT } from "../brand/kits/chey.ts";
 import { DEFAULT_KIT } from "../brand/kit.ts";
-import { posterVars, splitName, storeFace, tapeWords } from "./store-face.ts";
+import { DEFAULT_LOOK } from "../stores/look.ts";
+import {
+  faceWithLook,
+  LETTER_EM,
+  nameFit,
+  posterVars,
+  splitName,
+  storeFace,
+  tapeWords,
+} from "./store-face.ts";
 
 const NIGHT = { ground: "#0b0b0d", ink: "#f2ead9", extra: [] };
 
@@ -89,6 +98,90 @@ describe("posterVars", () => {
       "--pf-on-accent": "#f2ece4",
       "--pf-display": "var(--font-display)",
       "--pf-body": '"Instrument Serif", Georgia, "Times New Roman", serif',
+      "--pf-display-weight": "900",
+      "--pf-body-weight": "400",
+      "--pf-hush-style": "italic",
     });
+  });
+
+  it("sets the last word upright unless the body face is the serif, narrow at 700", () => {
+    const narrow = { ...DEFAULT_KIT, type: { display: "narrow", body: "narrow" } } as const;
+    expect(posterVars(storeFace(narrow))).toMatchObject({
+      "--pf-display-weight": "700",
+      "--pf-body-weight": "700",
+      "--pf-hush-style": "normal",
+    });
+    const mono = { ...DEFAULT_KIT, type: { display: "mono", body: "serif" } } as const;
+    expect(posterVars(storeFace(mono))).toMatchObject({
+      "--pf-display-weight": "700",
+      "--pf-hush-style": "italic",
+    });
+  });
+});
+
+describe("faceWithLook", () => {
+  it("puts the look's ground, accent, mark and font on a face", () => {
+    const face = storeFace({ ...DEFAULT_KIT, voice: { tagline: "Hi.", avoidWords: [] } });
+    const logo = "data:image/png;base64,iVBORw0KGgo=";
+    const next = faceWithLook(face, {
+      ...DEFAULT_LOOK,
+      ground: "bone",
+      accent: "#b0101f",
+      font: "serif",
+      logo,
+    });
+    expect(next).toMatchObject({
+      ground: "#efe6d8",
+      ink: "#141012",
+      accent: "#b0101f",
+      accentText: "#b0101f",
+      onAccent: "#efe6d8",
+      mark: logo,
+      display: "serif",
+      // A body face that matched the headline follows it, as the saved kit does.
+      body: "serif",
+      tagline: "Hi.",
+      front: face.front,
+    });
+  });
+
+  it("keeps a body face picked on its own, and a house text red", () => {
+    const face = storeFace(CHEY_KIT);
+    const next = faceWithLook(face, { ...DEFAULT_LOOK, font: "narrow" });
+    expect(next.body).toBe("serif");
+    expect(next.display).toBe("narrow");
+    expect(next.accentText).toBe("#ff3b4f");
+  });
+});
+
+describe("nameFit", () => {
+  const cqi = (size: string) => Number(/([\d.]+)cqi/.exec(size)?.[1]);
+
+  it("sizes each half of the name from its longest word, smaller for longer words", () => {
+    const short = nameFit(["Ada", ""], "loud", "serif");
+    const long = nameFit(["Thunderclaps", ""], "loud", "serif");
+    expect(cqi(long.first)).toBeLessThan(cqi(short.first));
+    expect(short.last).toBe("");
+    expect(nameFit(["Big Mike", "Customs"], "loud", "serif").last).toMatch(/cqi/);
+  });
+
+  it("fits a word of twelve letters across its line in every face", () => {
+    for (const face of ["loud", "serif", "narrow", "mono"] as const) {
+      const { first } = nameFit(["Wwwwwwwwwwww", ""], face, face);
+      // Twelve capitals at the face's letter width still fit across the line.
+      expect(cqi(first) * 12 * LETTER_EM[face].upper).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("stops shrinking past twelve letters, so a longer word wraps instead of going tiny", () => {
+    expect(nameFit(["Supercalifragilistic", ""], "loud", "loud").first).toBe(
+      nameFit(["Thunderclaps", ""], "loud", "loud").first,
+    );
+  });
+
+  it("is a wider face's headline smaller than a narrow one's", () => {
+    expect(cqi(nameFit(["Customs", ""], "mono", "mono").first)).toBeLessThan(
+      cqi(nameFit(["Customs", ""], "narrow", "narrow").first),
+    );
   });
 });

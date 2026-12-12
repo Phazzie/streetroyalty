@@ -1,22 +1,41 @@
 /*
  * The Night poster. Colours and faces come from variables set on the poster's root
  * (posterVars): --pf-ground, --pf-ink, --pf-accent, --pf-accent-text, --pf-on-accent,
- * --pf-display, --pf-body. Surfaces and lines are mixed from ground and ink on .pf; a page
- * with its own fixed values (Chey's .chey) sets --pf-surface, --pf-line, --pf-muted and
- * --pf-accent-deep itself.
+ * --pf-display, --pf-body and the weights and lean that go with the faces. Surfaces and
+ * lines are mixed from ground and ink on .pf; a page with its own fixed values (Chey's
+ * .chey) sets --pf-surface, --pf-raised, --pf-line, --pf-muted, --pf-accent-deep and
+ * --pf-tape-dot itself.
  */
 .pf {
   --pf-surface: color-mix(in srgb, var(--pf-ink) 6%, var(--pf-ground));
+  --pf-raised: color-mix(in srgb, var(--pf-ink) 10%, var(--pf-ground));
   --pf-line: color-mix(in srgb, var(--pf-ink) 16%, var(--pf-ground));
   --pf-muted: color-mix(in srgb, var(--pf-ink) 62%, var(--pf-ground));
   --pf-accent-deep: color-mix(in srgb, var(--pf-accent) 55%, var(--pf-ground));
+  --pf-tape-dot: var(--pf-on-accent);
+  /* The site's buttons inside (follow, cosign, chips) wear the store's colours. */
+  --color-bg: var(--pf-ground);
+  --color-fg: var(--pf-ink);
+  --color-ink: var(--pf-ink);
+  --color-surface: var(--pf-surface);
+  --color-sunk: var(--pf-raised);
+  --color-line: var(--pf-line);
+  --color-muted: var(--pf-muted);
+  --color-accent: var(--pf-accent);
+  --color-accent-fg: var(--pf-on-accent);
   background: var(--pf-ground);
   color: var(--pf-ink);
 }
 
+/* A store's name: sized from its longest word against the column it stands in. */
+.pf-fit {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
 .pf-shout {
   font-family: var(--pf-display);
-  font-weight: 900;
+  font-weight: var(--pf-display-weight, 900);
   text-transform: uppercase;
   line-height: 0.8;
   letter-spacing: 0.005em;
@@ -24,11 +43,16 @@
 
 .pf-hush {
   font-family: var(--pf-body);
-  font-style: italic;
-  font-weight: 400;
+  font-style: var(--pf-hush-style, italic);
+  font-weight: var(--pf-body-weight, 400);
   text-transform: none;
   letter-spacing: -0.01em;
   color: var(--pf-accent);
+}
+
+/* After .pf-hush, so the dot between the tape's words takes this colour, not the accent. */
+.pf-tape-dot {
+  color: var(--pf-tape-dot);
 }
 
 .pf-kicker {
@@ -48,7 +72,7 @@
   background: var(--pf-accent);
   color: var(--pf-on-accent);
   font-family: var(--pf-display);
-  font-weight: 900;
+  font-weight: var(--pf-display-weight, 900);
   font-size: 1.25rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -108,4 +132,24 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* A store's tagline under its name: a little more air when it runs to two lines. */
+.pf-tagline {
+  display: block;
+  line-height: 0.95;
+}
+
+/* The mark on its card, stamped onto the page with the accent behind it. */
+.pf-mark {
+  background: var(--pf-ground);
+  box-shadow: 6px 6px 0 var(--pf-accent);
+}
+
+/* The hero's photo frame: a piece's mockup, with a hairline of the accent down one edge. */
+.pf-frame {
+  position: relative;
+  overflow: hidden;
+  background: var(--pf-raised);
+  box-shadow: inset 6px 0 0 var(--pf-accent);
 }

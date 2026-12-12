@@ -35,7 +35,7 @@ describe("the poster parts", () => {
   it("makes the store name the page's one h1, in two faces", () => {
     render(<PosterHero kicker="Made to order" name={["Big Mike", "Customs"]} />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.textContent).toBe("Big MikeCustoms");
+    expect(h1.textContent).toBe("Big Mike Customs");
     expect(h1.querySelector(".pf-shout")?.textContent).toBe("Big Mike");
     expect(h1.querySelector(".pf-hush")?.textContent).toBe("Customs");
   });
