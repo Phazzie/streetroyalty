@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import { drawnFront, StoreFront } from "@/components/makers/fronts/store-front";
 import { ShutWindow } from "@/components/makers/shop-window";
 import { FollowButton } from "@/components/rack/follow-button";
@@ -8,8 +8,57 @@ import { SiteShell } from "@/components/site/shell";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { makerPage } from "@/lib/social/api";
+import { pageTitle } from "@/lib/brand/platform";
+import { makerHead, makerMeta } from "@/lib/site/heads";
 
-export const Route = createFileRoute("/m/$handle")({ component: MakerPage });
+export const Route = createFileRoute("/m/$handle")({
+  component: MakerPage,
+  notFoundComponent: MakerNotFound,
+  // The maker's name for the tab and link previews. A handle nobody has is a 404, and a held
+  // old handle moves for good (301) to the one its maker uses now. When the read itself
+  // fails, the page still opens and the browser fetch says why.
+  loader: async ({ params }) => {
+    const head = await makerHead({ data: { handle: params.handle } }).catch(() => undefined);
+    if (head === null) throw notFound();
+    if (head && "moved" in head) {
+      // An hour, not forever: the maker can take the old handle back, and holds run out.
+      throw redirect({
+        to: "/m/$handle",
+        params: { handle: head.moved },
+        statusCode: 301,
+        headers: { "cache-control": "public, max-age=3600" },
+      });
+    }
+    return { head: head ?? null };
+  },
+  head: ({ loaderData }) => ({
+    meta: loaderData?.head
+      ? makerMeta(loaderData.head)
+      : loaderData
+        ? []
+        : [{ title: pageTitle("Nobody trades here") }],
+  }),
+});
+
+function NobodyHere({ handle }: { handle: string }) {
+  return (
+    <ShutWindow handle={handle.replace(/^@+/, "").slice(0, 40)}>
+      <Link to="/rack" className="chip chip-on">
+        Back to the rack
+      </Link>
+    </ShutWindow>
+  );
+}
+
+/** The server found nobody by that handle: today's words, answered as a 404. */
+function MakerNotFound() {
+  const { handle } = Route.useParams();
+  return (
+    <StudioShell current="/rack">
+      <NobodyHere handle={handle} />
+    </StudioShell>
+  );
+}
 
 type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
@@ -113,13 +162,7 @@ function MakerPage() {
   return (
     <StudioShell current="/rack">
       {error ? <Note>{error}</Note> : null}
-      {missing ? (
-        <ShutWindow handle={handle.replace(/^@+/, "").slice(0, 40)}>
-          <Link to="/rack" className="chip chip-on">
-            Back to the rack
-          </Link>
-        </ShutWindow>
-      ) : null}
+      {missing ? <NobodyHere handle={handle} /> : null}
       {front}
     </StudioShell>
   );
