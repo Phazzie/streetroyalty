@@ -4,6 +4,7 @@ import { clampOpacity, type LayerLook } from "./layers.ts";
 import { isShapeKind, shapeHex, shapeInk, SHAPE_STRETCH, shapeStretch, type ShapeKind } from "./shapes.ts";
 
 import { FONT_NAMES } from "./fonts.ts";
+import { addressProblem, cleanPostal } from "./address-rules.ts";
 import { PublicError } from "../errors.ts";
 
 export const STUDIO_FONTS: readonly string[] = FONT_NAMES;
@@ -184,6 +185,10 @@ export function parseRecipient(input: unknown): Recipient {
   if ((recipient.countryCode === "US" || recipient.countryCode === "CA") && !recipient.stateCode) {
     throw new PublicError("Add a state or province.");
   }
+  // US and Canada: a real state and a postal code of the right shape.
+  const problem = addressProblem(recipient);
+  if (problem) throw new PublicError(problem);
+  recipient.zip = cleanPostal(recipient.countryCode, recipient.zip);
   if (!recipient.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email)) {
     throw new PublicError("Add an email that looks right.");
   }
