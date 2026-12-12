@@ -138,6 +138,33 @@ describe("real photo mockups", () => {
     ).rejects.toThrow(/pieces the shop can print/);
   });
 
+  it("ask for a neck label only once Printful's product offers it", async () => {
+    const front = await storePrintFile("ada", pngDataUrl(1800, 1800));
+    const label = await storePrintFile("ada", pngDataUrl(375, 141));
+    const spots = [
+      { placement: "front", printFileId: front },
+      { placement: "label_inside", printFileId: label },
+    ];
+    const unchecked = fakePrintful({
+      product: { placements: [{ placement: "front" }, { placement: "back" }], variants: [] } as unknown as CatalogProduct,
+    });
+    await expect(
+      makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider: unchecked.provider }),
+    ).rejects.toThrow(/not on this piece/);
+    expect(unchecked.sent).toHaveLength(0);
+    // Nor when Printful's product can't be read at all.
+    const down = fakePrintful({ product: new Error("down") });
+    await expect(
+      makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider: down.provider }),
+    ).rejects.toThrow(/not on this piece/);
+
+    const checked = fakePrintful({
+      product: { placements: [{ placement: "front" }, { placement: "label_inside" }], variants: [] } as unknown as CatalogProduct,
+    });
+    await makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider: checked.provider });
+    expect(checked.sent[0]?.spots.map((spot) => spot.placement)).toEqual(["front", "label_inside"]);
+  });
+
   it("still ask for photos when Printful's product details do not load", async () => {
     const front = await storePrintFile("ada", pngDataUrl(600, 800));
     const { provider, sent } = fakePrintful({ product: new Error("down") });

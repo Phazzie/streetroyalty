@@ -60,14 +60,16 @@ export function usePrintCheck({
   const groundHex = variant?.colorHex || "#141414";
   const shape = product?.type ?? "";
   const toCheck = useMemo((): SpotToCheck[] => {
-    const title = (key: string) => product?.placements.find((item) => item.placement === key)?.title ?? key;
+    const spotOf = (key: string) => product?.placements.find((item) => item.placement === key);
     const list = spots.length === 0 ? [{ placement, layers }] : spots;
     return list.map((spot) => {
       const spotArea = spot.placement === placement ? area : areaFor(spot.placement);
+      const conflicts = spotOf(spot.placement)?.conflicts;
       return {
         placement: spot.placement,
-        title: title(spot.placement),
+        title: spotOf(spot.placement)?.title ?? spot.placement,
         layers: spot.layers,
+        ...(conflicts ? { conflicts } : {}),
         area: spotArea,
         seams: areaSeams({
           shape,

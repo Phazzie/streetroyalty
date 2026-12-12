@@ -280,3 +280,60 @@ describe("the design check stays quiet when nothing is wrong", () => {
     }
   });
 });
+
+describe("the design check names spots Printful won't print together", () => {
+  const BACK: PrintArea = { placement: "back", widthIn: 12, heightIn: 16, dpi: 150 };
+  const OUTSIDE: PrintArea = { placement: "label_outside", widthIn: 3, heightIn: 3, dpi: 150 };
+  const INSIDE: PrintArea = { placement: "label_inside", widthIn: 2.5, heightIn: 0.94, dpi: 150 };
+  const at = (area: PrintArea, title: string, conflicts: string[], layers: DesignLayer[] = [words({ id: `w-${area.placement}`, text: "SR", scale: 3 })]): SpotToCheck => ({
+    ...spot(layers, area, "hoodie"),
+    title,
+    conflicts,
+  });
+
+  it("fails once on the later spot of the pair, with one tap that clears it", () => {
+    const input: CheckInput = {
+      spots: [at(BACK, "Back", ["label_outside"]), at(OUTSIDE, "Outside label", ["back"])],
+      garmentHex: BLACK,
+      images: [],
+      shape: "hoodie",
+    };
+    const clashes = designIssues(input).filter((issue) => issue.kind === "clash");
+    expect(clashes).toHaveLength(1);
+    expect(clashes[0]).toMatchObject({
+      level: "fail",
+      spot: "label_outside",
+      title: "Can't print both",
+      fix: { label: "Clear Outside label", ops: [{ op: "clear", spot: "label_outside" }] },
+    });
+    expect(clashes[0]?.say).toContain("Back");
+    expect(clashes[0]?.say).toContain("Outside label");
+    // It sorts right after an empty piece, ahead of every other failure.
+    expect(designIssues(input)[0]?.kind).toBe("clash");
+    expect(issuesVerdict(designIssues(input))).toBe("fail");
+  });
+
+  it("gives one issue per pair when all three hoodie spots have art", () => {
+    const issues = designIssues({
+      spots: [
+        at(BACK, "Back", ["label_outside"]),
+        at(INSIDE, "Inside label", ["label_outside"]),
+        at(OUTSIDE, "Outside label", ["back", "label_inside"]),
+      ],
+      garmentHex: BLACK,
+      images: [],
+      shape: "hoodie",
+    }).filter((issue) => issue.kind === "clash");
+    expect(issues.map((issue) => issue.spot)).toEqual(["label_outside", "label_outside"]);
+    expect(new Set(issues.map((issue) => issue.id)).size).toBe(2);
+  });
+
+  it("says nothing when the spots don't conflict, or one of them is empty", () => {
+    const clean = (spots: SpotToCheck[]) =>
+      designIssues({ spots, garmentHex: BLACK, images: [], shape: "hoodie" }).filter((issue) => issue.kind === "clash");
+    expect(clean([at(BACK, "Back", []), at(OUTSIDE, "Outside label", [])])).toEqual([]);
+    expect(clean([{ ...spot([words()], BACK, "hoodie"), title: "Back" }, { ...spot([words({ id: "w9" })], OUTSIDE, "hoodie"), title: "Outside label" }])).toEqual([]);
+    expect(clean([at(BACK, "Back", ["label_outside"], []), at(OUTSIDE, "Outside label", ["back"])])).toEqual([]);
+    expect(clean([at(BACK, "Back", ["label_outside"]), at(INSIDE, "Inside label", [])])).toEqual([]);
+  });
+});
