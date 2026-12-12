@@ -148,9 +148,7 @@ function RackPage() {
       </form>
       {ai.showSignIn ? (
         <div className="mb-4">
-          <SignInCall>
-            Sign in and AI reads the search. The words you typed still match.
-          </SignInCall>
+          <SignInCall>Sign in and AI reads the search. The words you typed still match.</SignInCall>
         </div>
       ) : null}
       <div role="group" aria-label="Sort the rack" className="mb-2 flex flex-wrap gap-2">

@@ -146,6 +146,7 @@ describe("GET /api/marks/$handle", () => {
   });
 
   it("gives the label's own profile the site's mark under any handle", async () => {
+    await seedUser(LABEL_MAKER.id);
     await ensureProfile(LABEL_MAKER.id);
     const sql = await getSql();
     await sql`update profiles set handle = 'labelhouse' where user_id = ${LABEL_MAKER.id}`;
