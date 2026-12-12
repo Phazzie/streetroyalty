@@ -29,7 +29,7 @@ const HELP_CSS = `
 .fine-doc ul{list-style:none;padding:0;display:grid;gap:0.5rem}
 .fine-doc li{padding-left:1.4rem;position:relative}
 .fine-doc li::before{content:"";position:absolute;left:0;top:0.62em;width:0.62rem;height:0.62rem;
-  background:var(--color-pipe);transform:rotate(45deg)}
+  background:var(--color-accent);transform:rotate(45deg)}
 .fine-doc a:not(.no-underline){text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 `;
 
@@ -68,7 +68,7 @@ export function HelpPage({
                   className={cn(
                     "inline-flex min-h-11 items-center border-2 px-3 font-display text-xs tracking-widest uppercase md:w-full md:border-0 md:border-l-4 md:px-3",
                     page.to === current
-                      ? "border-ink bg-ink text-bg md:border-pipe md:bg-transparent md:text-fg"
+                      ? "border-ink bg-ink text-bg md:border-accent md:bg-transparent md:text-fg"
                       : "border-line text-fg hover:border-ink md:border-transparent",
                   )}
                 >

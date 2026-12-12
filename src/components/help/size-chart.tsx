@@ -65,7 +65,7 @@ export function SizeChart({ blank, highlight }: { blank: BlankSizes; highlight?:
   return (
     <div className="grid gap-5">
       {note ? (
-        <p className="border-l-4 border-pipe pl-3 font-semibold">{note}</p>
+        <p className="border-l-4 border-accent pl-3 font-semibold">{note}</p>
       ) : null}
       {blank.guide ? (
         <>

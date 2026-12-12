@@ -20,22 +20,22 @@ type Stuck = NonNullable<ShopOrder["stuck"]>;
 const JAM: Record<Stuck, { word: string; color: string; what: string }> = {
   failed: {
     word: "Jammed",
-    color: "var(--color-orange)",
+    color: "var(--color-flare)",
     what: "Paid, but the printer would not take it. Nothing printed yet.",
   },
   printer: {
     word: "Failed at Printful",
-    color: "var(--color-orange)",
+    color: "var(--color-flare)",
     what: "Paid, and Printful took it, then reported it failed. Open it in the Printful dashboard to see why and fix or cancel it there, then mark it handled.",
   },
   needs_review: {
     word: "On hold",
-    color: "var(--color-pink)",
+    color: "var(--color-accent-deco)",
     what: "Paid, but the amount did not match the order, so it was held. Refund it in Stripe, then mark it handled.",
   },
   stalled: {
     word: "Stalled",
-    color: "var(--color-violet)",
+    color: "var(--color-wine-red)",
     what: "Paid, and a send to the printer started but never finished. Send it again.",
   },
 };
@@ -147,7 +147,7 @@ export function ShopOrdersBoard() {
       </p>
 
       {phase.name === "error" ? (
-        <div className="mt-6 border-2 border-pipe bg-surface p-4">
+        <div className="mt-6 border-2 border-accent bg-surface p-4">
           <p role="alert">{phase.message}</p>
           <Button
             variant="ghost"
@@ -320,7 +320,7 @@ function Ticket({
 
       <div className="border-t-2 border-line p-3">
         {error ? (
-          <p role="alert" className="mb-3 border-2 border-pipe bg-bg px-3 py-2 text-sm">
+          <p role="alert" className="mb-3 border-2 border-accent bg-bg px-3 py-2 text-sm">
             {error}
           </p>
         ) : null}
@@ -460,7 +460,7 @@ const CSS = `
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.sr-so-status[data-stuck="true"] { background: var(--color-orange); color: var(--color-ink); }
+.sr-so-status[data-stuck="true"] { background: var(--color-flare); color: var(--color-ink); }
 @media (prefers-reduced-motion: reduce) {
   .sr-so-note { transform: none; }
 }
