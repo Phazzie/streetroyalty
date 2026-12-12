@@ -7,6 +7,7 @@ const printer = vi.hoisted(() => ({
   calls: [] as string[],
   failing: new Set<string>(),
   hanging: new Set<string>(),
+  nameless: false,
   open: 0,
   most: 0,
 }));
@@ -20,7 +21,7 @@ vi.mock("../studio/shared.server.ts", () => ({
     printer.open -= 1;
     if (printer.failing.has(id)) throw new Error("printer is down");
     return {
-      colors: [{ name: `Live ${id}`, hex: "#123456" }],
+      colors: [{ name: printer.nameless ? undefined : `Live ${id}`, hex: "#123456" }],
       placements: [{ placement: "front", title: "Front" }],
     };
   },
@@ -38,6 +39,7 @@ beforeEach(() => {
   printer.calls = [];
   printer.failing = new Set();
   printer.hanging = new Set();
+  printer.nameless = false;
   printer.most = 0;
   vi.stubEnv("POD_MODE", "live");
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -72,6 +74,17 @@ describe("brandChoices", () => {
     );
     expect(read.choices.garments.map((garment) => garment.code)).toContain("black");
     expect(console.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("never throws or keeps a failure when the printer sends a colour it can't merge", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T12:00:00Z"));
+    printer.nameless = true;
+    const read = await brandChoices();
+    expect(read).toEqual({ choices: mergeChoices(HOUSE_BLANKS), complete: false });
+    printer.nameless = false;
+    vi.setSystemTime(new Date("2026-12-12T12:01:01Z"));
+    expect((await brandChoices()).complete).toBe(true);
   });
 
   it("stops waiting on a piece after five seconds and uses its hand list", async () => {

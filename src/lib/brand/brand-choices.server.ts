@@ -27,9 +27,15 @@ export function brandChoices(): Promise<BrandChoicesRead> {
   if (cache && cache.mode === mode && now < cache.until) return cache.read;
   const entry = { mode, until: now + FRESH_MS, read: readChoices() };
   cache = entry;
-  void entry.read.then(({ complete }) => {
-    if (!complete) entry.until = Math.min(entry.until, Date.now() + RETRY_MS);
-  });
+  void entry.read.then(
+    ({ complete }) => {
+      if (!complete) entry.until = Math.min(entry.until, Date.now() + RETRY_MS);
+    },
+    () => {
+      // Never keep a failed read: the next caller tries again.
+      if (cache === entry) cache = null;
+    },
+  );
   return entry.read;
 }
 
@@ -53,7 +59,13 @@ async function readChoices(): Promise<BrandChoicesRead> {
   if (failed.length > 0) {
     console.warn(`Brand choices used the hand list for ${failed.join(", ")}`);
   }
-  return { choices: mergeChoices(products), complete: failed.length === 0 };
+  try {
+    return { choices: mergeChoices(products), complete: failed.length === 0 };
+  } catch (error) {
+    // A piece the printer described in a way the merge can't read: use the hand lists alone.
+    console.warn(`Brand choices used the hand lists: ${error instanceof Error ? error.message : String(error)}`);
+    return { choices: mergeChoices(HOUSE_BLANKS), complete: false };
+  }
 }
 
 function withinLimit<T>(work: Promise<T>): Promise<T> {
