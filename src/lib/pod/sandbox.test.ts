@@ -275,7 +275,25 @@ describe("practice mockup layer looks", () => {
     expect(draw([{ ...PICTURE, opacity: 0 }])).toMatch(/<g opacity="0\.25"><image /);
     expect(draw([{ ...WORD, flipX: true }])).toMatch(/<text [^>]*scale\(-1 1\)/);
     expect(draw([{ ...PICTURE, flipY: true }])).toMatch(/<image [^>]*scale\(1 -1\)/);
-    expect(draw([{ ...WORD, arc: 40, flipX: true }])).toMatch(/<g transform="[^"]*scale\(-1 1\)[^"]*"><text /);
+  });
+
+  it("mirrors an arched word the way the print file does: letters swap sides and turn the other way", () => {
+    const turns = (svg: string) =>
+      [...svg.matchAll(/<text x="([-\d.]+)" [^>]*transform="rotate\(([-\d.]+) /g)].map((m) => ({
+        x: Number(m[1]),
+        angle: Number(m[2]),
+      }));
+    const plain = turns(draw([{ ...WORD, arc: 40, rotation: 10 }]));
+    const flipped = draw([{ ...WORD, arc: 40, rotation: 10, flipX: true }]);
+    const mirrored = turns(flipped);
+    expect(mirrored).toHaveLength(plain.length);
+    const cx = 160 + 0.5 * 120; // the tee front's print window, at the layer's x
+    plain.forEach((cell, index) => {
+      // The print file turns a mirrored letter by r - θ where the plain one turns by r + θ.
+      expect(mirrored[index]!.angle).toBeCloseTo(20 - cell.angle, 0);
+      expect(mirrored[index]!.x).toBeCloseTo(2 * cx - cell.x, 0);
+    });
+    expect(flipped.match(/scale\(-1 1\)/g)).toHaveLength(plain.length);
   });
 
   it("draws exactly as before when the looks are at their defaults", () => {

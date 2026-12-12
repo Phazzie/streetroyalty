@@ -55,7 +55,8 @@ export function parseLayers(input: unknown): DesignLayer[] {
 
 /** Opacity, flips, lock and hide, written only when they differ from the default, like textExtras. */
 function lookExtras(layer: Record<string, unknown>): LayerLook {
-  const opacity = layer.opacity == null ? 1 : clampOpacity(Number(layer.opacity));
+  // Anything that is not a number is left off, which every renderer draws at full.
+  const opacity = clampOpacity(layer.opacity);
   return {
     ...(opacity < 1 ? { opacity } : {}),
     ...(layer.flipX === true ? { flipX: true } : {}),

@@ -413,6 +413,22 @@ describe("layer looks in the print file", () => {
     expect(Math.abs(centre - plain.left - (flipped.right + 1 - centre))).toBeLessThanOrEqual(2);
   });
 
+  it("reuses its scratch canvas, and nothing from one file leaks into the next", async () => {
+    const faded: DesignLayer = { ...WORD, opacity: 0.5 };
+    const first = await renderPrintFile(TEE_FRONT, [faded]);
+    await renderPrintFile({ placement: "back", widthIn: 10, heightIn: 10, dpi: 150 }, [
+      { ...HALF, opacity: 0.4 },
+    ]);
+    const make = vi.spyOn(document, "createElement");
+    const again = await renderPrintFile(TEE_FRONT, [faded, { ...HALF, opacity: 0.6 }]);
+    const canvases = make.mock.calls.filter((call) => call[0] === "canvas").length;
+    make.mockRestore();
+    // Only the file's own canvas is new.
+    expect(canvases).toBe(1);
+    expect(await renderPrintFile(TEE_FRONT, [faded])).toBe(first);
+    expect(again).not.toBe(first);
+  });
+
   it("leaves a hidden layer out of the file", async () => {
     const alone = await renderPrintFile(TEE_FRONT, [HALF]);
     const withHidden = await renderPrintFile(TEE_FRONT, [HALF, { ...WORD, hidden: true }]);

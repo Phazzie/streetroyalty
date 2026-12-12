@@ -233,15 +233,18 @@ function practiceInk(layer: DesignLayer, window: { x: number; y: number; w: numb
     if (isFlatText(fx) || Math.abs(fx.arc) < 0.001) {
       return `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" ${paint}${spacing} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${layer.rotation.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})${mirror}">${escapeXml(layer.text).slice(0, 80)}</text>`;
     }
-    const letters = arcLayout(layer.text, fx)
+    return arcLayout(layer.text, fx)
       .map((cell) => {
-        const x = cx + cell.along * size;
-        const y = cy + cell.lift * size;
-        const rotate = layer.rotation + cell.rotate;
-        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${paint} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rotate.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${escapeXml(cell.char)}</text>`;
+        // Mirrored like the print file: letters swap sides, turn the other way, and each glyph flips.
+        const x = cx + flip.x * cell.along * size;
+        const y = cy + flip.y * cell.lift * size;
+        const rotate = layer.rotation + flip.x * flip.y * cell.rotate;
+        const own = mirror
+          ? ` translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${flip.x} ${flip.y}) translate(-${x.toFixed(1)} -${y.toFixed(1)})`
+          : "";
+        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" ${paint} font-family="Arial Black, sans-serif" font-size="${size}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rotate.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})${own}">${escapeXml(cell.char)}</text>`;
       })
       .join("");
-    return mirror ? `<g transform="${mirror.trim()}">${letters}</g>` : letters;
   }
   const href = safeHref(layer.src);
   if (!href) return "";

@@ -115,7 +115,7 @@ export function paintLayers(
   images: (HTMLImageElement | null | undefined)[],
 ): void {
   ctx.clearRect(0, 0, width, height);
-  let scratch: CanvasRenderingContext2D | null = null;
+  let scratch: CanvasRenderingContext2D | null | undefined;
   layers.forEach((layer, index) => {
     if (!isShown(layer)) return;
     const alpha = layerOpacity(layer);
@@ -125,7 +125,7 @@ export function paintLayers(
     }
     // A see-through layer is drawn whole first, then laid down at its opacity, so its
     // outline and overlapping letters fade as one piece instead of showing through each other.
-    scratch ??= scratchContext(width, height);
+    if (scratch === undefined) scratch = scratchContext(width, height);
     ctx.save();
     ctx.globalAlpha = alpha;
     if (scratch) {
@@ -139,11 +139,30 @@ export function paintLayers(
   });
 }
 
+/**
+ * Scratch canvases for see-through layers, kept by size: the stage repaints every frame
+ * while a layer is dragged. Two sizes cover the stage and a print file made while it is open.
+ */
+const scratches = new Map<string, CanvasRenderingContext2D>();
+const SCRATCH_SIZES = 2;
+
 function scratchContext(width: number, height: number): CanvasRenderingContext2D | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas.getContext("2d");
+  const key = `${width}x${height}`;
+  let ctx = scratches.get(key);
+  if (!ctx) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const made = canvas.getContext("2d");
+    if (!made) return null;
+    ctx = made;
+    if (scratches.size >= SCRATCH_SIZES) scratches.delete(scratches.keys().next().value!);
+    scratches.set(key, ctx);
+  }
+  // Cleared before each layer by the caller.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  return ctx;
 }
 
 function paintLayer(

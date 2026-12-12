@@ -167,6 +167,12 @@ describe("layer looks", () => {
     expect(parseLayers([{ ...word, opacity: null }])[0]).not.toHaveProperty("opacity");
   });
 
+  it("leaves opacity off when it is not a number, as every renderer draws it at full", () => {
+    for (const opacity of ["", "0.5", null, true, [0.5]]) {
+      expect(parseLayers([{ ...word, opacity }])[0]).not.toHaveProperty("opacity");
+    }
+  });
+
   it("drops flags that are not true or false", () => {
     const [layer] = parseLayers([{ ...word, flipX: "yes", flipY: 1, locked: {}, hidden: "true" }]);
     for (const key of ["flipX", "flipY", "locked", "hidden"]) expect(layer).not.toHaveProperty(key);
