@@ -5,6 +5,12 @@ const HOLD_MS = 30 * 60 * 1000;
 export const ALREADY_PAID_MESSAGE =
   "Your last checkout for this bag already went through. Check Orders before paying again.";
 export const TRY_AGAIN_MESSAGE = "Checkout didn't start. Try again in a moment.";
+/** For a page of another checkout, which may be another bag. */
+export const PAYMENT_PENDING_MESSAGE =
+  "A payment from your last checkout is still going through. Give it a minute, then refresh.";
+
+/** Money was taken for these and nobody has dealt with them yet, so the bag is still full. */
+const PAID_UNSETTLED = ["paid", "submitted", "failed", "needs_review"];
 
 /** An unpaid order that still has a Stripe page someone could pay. */
 export type OpenCheckout = { id: string; sessionId: string; providerOrderId: string | null };
@@ -17,8 +23,11 @@ export type OpenCheckout = { id: string; sessionId: string; providerOrderId: str
 export type CloseCheckout = (order: OpenCheckout) => Promise<"expired" | "complete" | "open">;
 
 /** Throw the buyer's sentence unless the old page is closed for good. */
-export function assertClosed(state: "expired" | "complete" | "open"): void {
-  if (state === "complete") throw new Error(ALREADY_PAID_MESSAGE);
+export function assertClosed(
+  state: "expired" | "complete" | "open",
+  paidMessage = ALREADY_PAID_MESSAGE,
+): void {
+  if (state === "complete") throw new Error(paidMessage);
   if (state === "open") throw new Error(TRY_AGAIN_MESSAGE);
 }
 
@@ -32,7 +41,8 @@ type Claim =
 
 /**
  * Take the one open slot for this account and cart. The loser is handed the winner's order.
- * A slot whose order was canceled or settled is retaken at once. One whose hold or Stripe page ran
+ * A slot whose order was canceled is retaken at once; one whose order was paid and not yet
+ * dealt with is refused, so a full bag is not paid for twice. One whose hold or Stripe page ran
  * out is retaken only after its page is closed, so the same bag never has two payable pages.
  */
 export async function claimCheckout(
@@ -67,13 +77,18 @@ export async function claimCheckout(
     payment_session_id: string | null;
     provider_order_id: string | null;
     expired: boolean;
+    handled: boolean;
   }>`
     select status, payment_session_id, provider_order_id,
-      coalesce(payment_expires_at <= now(), false) as expired
+      coalesce(payment_expires_at <= now(), false) as expired, shop_handled_at is not null as handled
     from orders where id = ${row.order_id} and user_id = ${userId}
   `;
   const held = orders[0];
   const age = Date.now() - new Date(row.created_at).getTime();
+  // Once the shop has refunded or sorted it out, or it shipped, the same bag again is a new order.
+  if (held && PAID_UNSETTLED.includes(held.status) && !held.handled) {
+    throw new Error(ALREADY_PAID_MESSAGE);
+  }
   if (held && held.status !== "awaiting_payment") return retake();
   // No order yet: the other tab is still opening it, unless that start died long ago.
   if (!held) return age > HOLD_MS ? retake() : { owner: false, replay: null };

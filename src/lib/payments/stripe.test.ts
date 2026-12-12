@@ -284,6 +284,24 @@ describe("stripe page lifetime", () => {
     await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: down.fetchImpl }), /Stripe is down/);
     const offline = stripe(new TypeError("fetch failed"));
     await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: offline.fetchImpl }), /fetch failed/);
+    const unreadable = stripe({ status: 400, body: {} }, { status: 502, body: {} });
+    await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: unreadable.fetchImpl }), /\(502\)/);
+  });
+
+  it("counts a page this key can't see as closed, without trusting a 5xx", async () => {
+    const missing = stripe({ status: 404, body: { error: { message: "No such checkout.session" } } });
+    assert.equal(await expireCheckoutSession("cs_live_1", { secretKey: "sk_live_k", fetchImpl: missing.fetchImpl }), "expired");
+    const goneOnRead = stripe({ status: 400, body: {} }, { status: 404, body: {} });
+    assert.equal(await expireCheckoutSession("cs_live_1", { secretKey: "sk_live_k", fetchImpl: goneOnRead.fetchImpl }), "expired");
+
+    // A test-mode page left open when the shop switched to live keys, and the other way round.
+    const none = stripe();
+    assert.equal(await expireCheckoutSession("cs_test_1", { secretKey: "sk_live_k", fetchImpl: none.fetchImpl }), "expired");
+    assert.equal(await expireCheckoutSession("cs_live_1", { secretKey: "rk_test_k", fetchImpl: none.fetchImpl }), "expired");
+    assert.equal(none.calls.length, 0);
+
+    const down = stripe({ status: 503, body: {} });
+    await assert.rejects(expireCheckoutSession("cs_live_1", { secretKey: "sk_live_k", fetchImpl: down.fetchImpl }), /\(503\)/);
   });
 
   it("finds the order behind a payment from its checkout session", async () => {

@@ -208,6 +208,7 @@ describe("one payable Stripe page per bag and per account", () => {
   const EXPRESS = { recipient: RECIPIENT, shippingMethod: "EXPRESS" };
   const ALREADY_PAID = "Your last checkout for this bag already went through. Check Orders before paying again.";
   const TRY_AGAIN = "Checkout didn't start. Try again in a moment.";
+  const STILL_PAYING = "A payment from your last checkout is still going through. Give it a minute, then refresh.";
 
   /** Stripe as the app sees it: each new page gets its own id, and remembers whether it was closed or paid. */
   function stripePages(refuse: Record<string, "complete" | "open"> = {}) {
@@ -216,7 +217,7 @@ describe("one payable Stripe page per bag and per account", () => {
     server.use(
       http.post(STRIPE, () => {
         next += 1;
-        const id = `cs_test_${next}`;
+        const id = `cs_live_${next}`;
         pages.set(id, "open");
         return HttpResponse.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
       }),
@@ -288,9 +289,9 @@ describe("one payable Stripe page per bag and per account", () => {
 
     expect(second.orderId).not.toBe(first.orderId);
     expect(expireCalls()).toHaveLength(1);
-    expect(pages.get("cs_test_1")).toBe("expired");
+    expect(pages.get("cs_live_1")).toBe("expired");
     expect(await order(first.orderId)).toMatchObject({ status: "canceled" });
-    expect(await order(second.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: "cs_test_2" });
+    expect(await order(second.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: "cs_live_2" });
     expect(printful.canceled).toHaveLength(1);
     expect(printful.orders.size).toBe(2);
   });
@@ -310,8 +311,8 @@ describe("one payable Stripe page per bag and per account", () => {
   });
 
   it.each([
-    ["Stripe says the old page was paid", { cs_test_1: "complete" as const }, ALREADY_PAID],
-    ["Stripe says the old page is still open", { cs_test_1: "open" as const }, TRY_AGAIN],
+    ["Stripe says the old page was paid", { cs_live_1: "complete" as const }, ALREADY_PAID],
+    ["Stripe says the old page is still open", { cs_live_1: "open" as const }, TRY_AGAIN],
   ])("makes no second order, draft or page when %s", async (_what, refuse, sentence) => {
     await cartWithTee();
     stripePages(refuse);
@@ -320,7 +321,7 @@ describe("one payable Stripe page per bag and per account", () => {
 
     await expect(startCheckout("ada", STANDARD)).rejects.toThrow(sentence);
 
-    expect(await statuses()).toEqual([{ status: "awaiting_payment", payment_session_id: "cs_test_1" }]);
+    expect(await statuses()).toEqual([{ status: "awaiting_payment", payment_session_id: "cs_live_1" }]);
     expect(printful.orders.size).toBe(1);
     expect(printful.canceled).toEqual([]);
     expect(seenTo("api.stripe.com").filter((call) => call.method === "POST" && call.url === STRIPE)).toHaveLength(1);
@@ -366,9 +367,9 @@ describe("one payable Stripe page per bag and per account", () => {
 
     const second = await startCheckout("ada", EXPRESS);
 
-    expect(pages.get("cs_test_1")).toBe("expired");
+    expect(pages.get("cs_live_1")).toBe("expired");
     expect(await order(first.orderId)).toMatchObject({ status: "canceled" });
-    expect(await order(second.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: "cs_test_2" });
+    expect(await order(second.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: "cs_live_2" });
     const printfulCalls = seenTo("api.printful.com");
     const canceledAt = printfulCalls.findIndex((call) => call.method === "DELETE");
     const drafts = printfulCalls.flatMap((call, index) =>
@@ -381,35 +382,193 @@ describe("one payable Stripe page per bag and per account", () => {
   it("refuses a second checkout before any draft when the first page was already paid", async () => {
     await cartWithTee();
     withExpress();
-    stripePages({ cs_test_1: "complete" });
+    stripePages({ cs_live_1: "complete" });
     await startCheckout("ada", STANDARD);
 
-    await expect(startCheckout("ada", EXPRESS)).rejects.toThrow(ALREADY_PAID);
+    await expect(startCheckout("ada", EXPRESS)).rejects.toThrow(STILL_PAYING);
 
     expect(printful.orders.size).toBe(1);
-    expect(await statuses()).toEqual([{ status: "awaiting_payment", payment_session_id: "cs_test_1" }]);
+    expect(await statuses()).toEqual([{ status: "awaiting_payment", payment_session_id: "cs_live_1" }]);
     // The refused start let go of its own claim, so a retry is not stuck behind it.
     const sql = await getSql();
     expect(await sql`select order_id from checkout_claims`).toHaveLength(1);
   });
 
-  it("leaves one payable page when two checkouts for the account start together", async () => {
+  it("leaves one payable page when a newer start finishes while an older one is still opening", async () => {
     await cartWithTee();
     withExpress();
     const pages = stripePages();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Hold the older start just before Stripe makes its page: its order exists, with no page yet.
+    let reached: () => void = () => undefined;
+    const atStripe = new Promise<void>((resolve) => (reached = resolve));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    server.use(
+      http.post(STRIPE, async () => {
+        if (!held) {
+          held = true;
+          reached();
+          await gate;
+        }
+        return passthroughToPages();
+      }),
+    );
+    function passthroughToPages() {
+      const id = `cs_live_${pages.size + 1}`;
+      pages.set(id, "open");
+      return HttpResponse.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
+    }
 
-    const results = await Promise.allSettled([
-      startCheckout("ada", STANDARD),
-      startCheckout("ada", EXPRESS),
-    ]);
+    const older = startCheckout("ada", STANDARD);
+    await atStripe;
+    // The newer start runs all the way through while the older one is still opening.
+    const newer = await startCheckout("ada", EXPRESS).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    release();
+    const kept = await older;
 
-    expect(results.some((result) => result.status === "fulfilled")).toBe(true);
-    const open = [...pages.values()].filter((state) => state === "open");
+    expect(newer.ok).toBe(false);
+    expect(newer.ok ? "" : String(newer.error)).toContain(TRY_AGAIN);
+    const open = [...pages].filter(([, state]) => state === "open").map(([id]) => id);
     expect(open).toHaveLength(1);
-    const live = (await statuses()).filter((row) => row.status === "awaiting_payment");
-    expect(live).toHaveLength(1);
-    expect(pages.get(String(live[0]?.payment_session_id))).toBe("open");
+    expect(await order(kept.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: open[0] });
+    expect((await statuses()).filter((row) => row.status === "awaiting_payment")).toHaveLength(1);
+  });
+
+  it.each(["paid", "submitted", "failed", "needs_review"])(
+    "refuses a new page for a bag whose last order is %s and not yet dealt with",
+    async (status) => {
+      await cartWithTee();
+      stripePages();
+      const first = await startCheckout("ada", STANDARD);
+      const sql = await getSql();
+      await sql`update orders set status = ${status}, payment_status = 'paid' where id = ${first.orderId}`;
+
+      await expect(startCheckout("ada", STANDARD)).rejects.toThrow(ALREADY_PAID);
+
+      expect(printful.orders.size).toBe(1);
+      expect(seenTo("api.stripe.com").filter((call) => call.method === "POST" && call.url === STRIPE)).toHaveLength(1);
+    },
+  );
+
+  it("opens a new page for the same bag once the shop has dealt with the failed order", async () => {
+    await cartWithTee();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed', payment_status = 'paid', shop_handled_at = now() where id = ${first.orderId}`;
+
+    const second = await startCheckout("ada", STANDARD);
+
+    expect(second.orderId).not.toBe(first.orderId);
+  });
+
+  it.each([
+    ["Stripe has no such session", () => server.use(http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({ error: { message: "No such checkout.session" } }, { status: 404 })))],
+    ["the page was made with test keys before the shop went live", async () => {
+      const sql = await getSql();
+      await sql`update orders set payment_session_id = 'cs_test_old'`;
+    }],
+  ])("treats an old page as closed when %s, for the same bag and for another", async (_what, arrange) => {
+    await cartWithTee();
+    withExpress();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    await arrange();
+    await holdRunsOut();
+
+    // The same bag: the claim path.
+    const second = await startCheckout("ada", STANDARD);
+    expect(await order(first.orderId)).toMatchObject({ status: "canceled" });
+    expect(printful.canceled).toHaveLength(1);
+
+    // Another bag: the close-other path, with the page the first retry opened.
+    await arrange();
+    const third = await startCheckout("ada", EXPRESS);
+    expect(await order(second.orderId)).toMatchObject({ status: "canceled" });
+    expect(await order(third.orderId)).toMatchObject({ status: "awaiting_payment" });
+    expect(printful.canceled).toHaveLength(2);
+    // A test-mode page is never sent to Stripe with the live key.
+    expect(expireCalls().filter((call) => call.url.includes("cs_test_"))).toEqual([]);
+  });
+
+  it("never cancels an old order when Stripe answers with a server error", async () => {
+    await cartWithTee();
+    withExpress();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    server.use(http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({}, { status: 503 })));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(startCheckout("ada", EXPRESS)).rejects.toThrow(TRY_AGAIN);
+
+    expect(await order(first.orderId)).toMatchObject({ status: "awaiting_payment" });
+    expect(printful.orders.size).toBe(1);
+  });
+
+  describe("orders made before Stripe pages had a closing time", () => {
+    async function madeBefore(orderId: string, age: string) {
+      const sql = await getSql();
+      await sql`
+        update orders set payment_expires_at = null, created_at = now() - ${age}::interval where id = ${orderId}
+      `;
+    }
+
+    it("closes one made within 24 hours before another checkout opens, and leaves an older one", async () => {
+      await cartWithTee();
+      withExpress();
+      const pages = stripePages();
+      const recent = await startCheckout("ada", STANDARD);
+      await madeBefore(recent.orderId, "23 hours");
+      await startCheckout("ada", EXPRESS);
+      expect(pages.get("cs_live_1")).toBe("expired");
+      expect(await order(recent.orderId)).toMatchObject({ status: "canceled" });
+
+      const sql = await getSql();
+      const [latest] = await sql<{ id: string }>`select id from orders where status = 'awaiting_payment'`;
+      await madeBefore(String(latest?.id), "25 hours");
+      await sql`delete from checkout_claims`;
+      await startCheckout("ada", STANDARD);
+      expect(pages.get("cs_live_2")).toBe("open");
+    });
+
+    it("closes one whose cart hold ran out before the same bag checks out again", async () => {
+      await cartWithTee();
+      const pages = stripePages();
+      const first = await startCheckout("ada", STANDARD);
+      await madeBefore(first.orderId, "40 minutes");
+      await holdRunsOut();
+
+      const second = await startCheckout("ada", STANDARD);
+
+      expect(second.orderId).not.toBe(first.orderId);
+      expect(pages.get("cs_live_1")).toBe("expired");
+      expect(await order(first.orderId)).toMatchObject({ status: "canceled" });
+    });
+  });
+
+  it("lets go of the draft only when its own close canceled the order", async () => {
+    await cartWithTee();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    await holdRunsOut();
+    // Something else (an expiry webhook, say) canceled the order while Stripe was closing the page.
+    server.use(
+      http.post(`${STRIPE}/:id/expire`, async ({ params }) => {
+        const sql = await getSql();
+        await sql`update orders set status = 'canceled' where id = ${first.orderId}`;
+        return HttpResponse.json({ id: String(params.id), status: "expired" });
+      }),
+    );
+
+    const second = await startCheckout("ada", STANDARD);
+
+    expect(second.orderId).not.toBe(first.orderId);
+    expect(printful.canceled).toEqual([]);
   });
 });
 

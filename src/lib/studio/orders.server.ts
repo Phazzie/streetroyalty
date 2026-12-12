@@ -36,6 +36,7 @@ import type { OrderSummary } from "./models.ts";
 import { priceCart } from "./cart.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import {
+  PAYMENT_PENDING_MESSAGE,
   TRY_AGAIN_MESSAGE,
   assertClosed,
   claimCheckout,
@@ -117,6 +118,7 @@ async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promis
   for (const row of open) {
     assertClosed(
       await close({ id: row.id, sessionId: row.payment_session_id, providerOrderId: row.provider_order_id }),
+      PAYMENT_PENDING_MESSAGE,
     );
   }
 }
@@ -305,17 +307,27 @@ export async function startCheckout(
     );
     sessionId = session.id;
     await sql`
-      update orders set payment_session_id = ${session.id}, checkout_url = ${session.url},
+      update orders set payment_session_id = ${session.id},
         payment_expires_at = ${new Date(session.expiresAt).toISOString()}::timestamptz, updated_at = now()
       where id = ${orderId} and user_id = ${userId}
     `;
     if (await olderCheckoutOpen(sql, userId, orderId)) throw new Error(TRY_AGAIN_MESSAGE);
+    // The link goes on only once this start has won, so a tab waiting on the same bag never gets a losing page.
+    await sql`update orders set checkout_url = ${session.url} where id = ${orderId} and user_id = ${userId}`;
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
     await releaseCheckout(userId, idempotencyKey, orderId).catch(() => undefined);
     // Nobody may pay a page for an order that is about to be canceled.
     if (sessionId && stripeKey) {
-      await expireCheckoutSession(sessionId, { secretKey: stripeKey }).catch(() => undefined);
+      const closing = sessionId;
+      await expireCheckoutSession(closing, { secretKey: stripeKey }).catch((closeError: unknown) => {
+        // The order is canceled but its page may still take a card; a late payment is held for review.
+        console.error(
+          "stripe checkout close failed after a failed start",
+          closing,
+          closeError instanceof Error ? closeError.message : closeError,
+        );
+      });
     }
     if (draftId) await provider.cancelOrder(draftId).catch(() => undefined);
     const sql = await getSql();

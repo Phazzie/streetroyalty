@@ -260,28 +260,43 @@ export async function retrieveCheckoutSession(
   };
 }
 
+/** "live" or "test" from a Stripe key or session id prefix (sk_live_, rk_test_, cs_live_...). */
+function stripeMode(id: string): "live" | "test" | undefined {
+  const match = /^[a-z]+_(live|test)_/.exec(id);
+  return match ? (match[1] as "live" | "test") : undefined;
+}
+
 /**
  * Close an open Stripe page so nobody can pay it. When Stripe refuses, the
  * session itself says why (already paid, already closed, or still open);
- * the error text never decides. A network failure or a 5xx throws.
+ * the error text never decides. A session this key can't see (Stripe answers
+ * 404, or it was made in the other mode, as after a switch from test to live
+ * keys) can't be paid with this key, so it counts as expired. A network
+ * failure or a 5xx throws.
  */
 export async function expireCheckoutSession(
   sessionId: string,
   options: { secretKey: string; fetchImpl?: FetchLike },
 ): Promise<SessionStatus> {
+  const keyMode = stripeMode(options.secretKey);
+  const sessionMode = stripeMode(sessionId);
+  if (keyMode && sessionMode && keyMode !== sessionMode) return "expired";
   const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl(
-    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`,
-    { method: "POST", headers: { Authorization: `Bearer ${options.secretKey}` } },
-  );
-  if (response.ok) return "expired";
-  if (response.status >= 500) {
+  const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
+  const headers = { Authorization: `Bearer ${options.secretKey}` };
+  const refuse = async (response: Response, what: string) => {
     const json = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new Error(json.error?.message || `Stripe could not close the checkout (${response.status})`);
-  }
-  const session = await retrieveCheckoutSession(sessionId, options);
-  if (!session.status) throw new Error("Stripe did not say whether the checkout is still open.");
-  return session.status;
+    return new Error(json.error?.message || `Stripe could not ${what} (${response.status})`);
+  };
+  const expired = await fetchImpl(`${url}/expire`, { method: "POST", headers });
+  if (expired.ok || expired.status === 404) return "expired";
+  if (expired.status >= 500) throw await refuse(expired, "close the checkout");
+  const read = await fetchImpl(url, { headers });
+  if (read.status === 404) return "expired";
+  if (!read.ok) throw await refuse(read, "read the checkout");
+  const status = sessionStatus(((await read.json()) as { status?: unknown }).status);
+  if (!status) throw new Error("Stripe did not say whether the checkout is still open.");
+  return status;
 }
 
 /** The order behind a payment, from the checkout session that made it. For orders older than payment_intent_id. */
