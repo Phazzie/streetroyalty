@@ -146,6 +146,21 @@ describe("hiding the label's pieces", () => {
     expect(info).not.toHaveBeenCalled();
   });
 
+  it("lists a piece it could not take down as failed, and takes down the rest", async () => {
+    const { label } = await productionLike();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(designs, "unpublishDesign").mockRejectedValueOnce(new Error("database blinked"));
+    const settled = await settleLabelRack(false);
+    expect(settled.failed).toHaveLength(1);
+    expect(settled.hidden).toHaveLength(label.length - 1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("[label]"),
+      settled.failed[0],
+      expect.any(Error),
+    );
+  });
+
   it("is off every public surface, by link too", async () => {
     const { label } = await productionLike();
     const sql = await getSql();
@@ -244,6 +259,10 @@ describe("hiding the label's pieces", () => {
 describe("putting them back", () => {
   it("publishes all 8 again, and stocking makes no second copy", async () => {
     const { label } = await productionLike();
+    // A piece an older list stocked and this one dropped stays down.
+    const dropped = await seedDesign(LABEL_MAKER.id, { published: true, title: "Dropped Piece" });
+    const sql = await getSql();
+    await sql`insert into label_stock (piece_key, design_id) values ('dropped-piece', ${dropped.id})`;
     vi.spyOn(console, "info").mockImplementation(() => {});
     await settleLabelRack(false);
 
@@ -252,7 +271,13 @@ describe("putting them back", () => {
     expect(settled).toMatchObject({ hidden: [], held: [], failed: [] });
     for (const row of label) expect((await rackPiece(null, row.slug)).id).toBe(row.id);
     expect(await stockLabel(ALL_LAUNCH_PIECES)).toEqual({ made: [], failed: [] });
-    expect(await piecesOf(LABEL_MAKER.id)).toHaveLength(LAUNCH_PIECES.length);
+    const titles = (await piecesOf(LABEL_MAKER.id)).map((row) => row.title);
+    expect(titles.sort()).toEqual(
+      [...LAUNCH_PIECES.map((piece) => piece.title), "Dropped Piece"].sort(),
+    );
+    expect((await piecesOf(LABEL_MAKER.id)).find((row) => row.id === dropped.id)?.status).toBe(
+      "draft",
+    );
     expect(await settleLabelRack(true)).toEqual({ hidden: [], shown: [], held: [], failed: [] });
   });
 
