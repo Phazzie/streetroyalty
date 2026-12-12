@@ -78,6 +78,7 @@ const choices: MyStore["choices"] = {
     { placement: "sleeve_left", title: "Left sleeve" },
     { placement: "label_inside", title: "Inside label" },
     { placement: "embroidery_chest_left", title: "Left chest (stitched)" },
+    { placement: "embroidery_front", title: "Front" },
   ],
 };
 
@@ -139,15 +140,17 @@ async function save() {
 }
 
 describe("the brand sheet", () => {
-  it("numbers its sections like a spec sheet, with the profile form bare", () => {
+  it("numbers its eight sections like a spec sheet, with the profile form bare", () => {
     open();
     for (const title of [
       "01 Name",
       "02 Mark",
       "03 Palette",
-      "04 Type",
-      "05 Voice",
-      "06 Store front",
+      "04 Blanks",
+      "05 Type",
+      "06 Voice",
+      "07 Where the mark goes",
+      "08 Store front",
     ]) {
       expect(screen.getByRole("heading", { level: 3, name: new RegExp(`^${title}`) })).toBeTruthy();
     }
@@ -157,14 +160,25 @@ describe("the brand sheet", () => {
     expect(screen.getByText(/Your prices/)).toBeTruthy();
   });
 
-  it("sets the accent from an ink, and names it in the palette's readout", async () => {
+  it("sets the accent from an ink, and names it on the swatch strip", async () => {
     open();
     fireEvent.click(chip("Accent", "Gold"));
     expect(chip("Accent", "Gold").getAttribute("aria-pressed")).toBe("true");
-    expect(
-      screen.getByRole("heading", { name: /^03 Palette/ }).parentElement?.textContent,
-    ).toContain("Night · Gold");
+    expect(screen.getByTestId("swatch-strip").textContent).toContain("Accent · Gold");
     expect((await save()).look.accent).toBe("#d4a017");
+  });
+
+  it("keeps at most five extra colours and refuses the sixth in words", () => {
+    open();
+    for (const name of ["Gold", "Cream", "Lime", "Mint", "Cyan"])
+      fireEvent.click(chip("Also prints in", name));
+    fireEvent.click(chip("Also prints in", "Orange"));
+    expect(screen.getByText("Five is the most. Drop one first.")).toBeTruthy();
+    expect(chip("Also prints in", "Orange").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(chip("Also prints in", "Gold"));
+    fireEvent.click(chip("Also prints in", "Orange"));
+    expect(chip("Also prints in", "Orange").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("Five is the most. Drop one first.")).toBeNull();
   });
 
   it("disables an ink too faint on the ground, with the reason", () => {
@@ -186,6 +200,31 @@ describe("the brand sheet", () => {
     expect(chip("Accent", "House red \\(current\\)")).toBeTruthy();
   });
 
+  it("picks blanks as several, and offers the picked ones as cloth chips in the palette", () => {
+    open();
+    expect(within(group("Your blanks")).getByText("Every colour")).toBeTruthy();
+    expect(within(group("Accent")).queryByRole("button", { name: /^Violet/ })).toBeNull();
+    fireEvent.click(chip("Every blank colour", "Violet"));
+    fireEvent.click(chip("Every blank colour", "Ivory"));
+    expect(within(group("Your blanks")).getAllByRole("button")).toHaveLength(2);
+    expect(chip("Accent", "Violet")).toBeTruthy();
+    expect(chip("Also prints in", "Ivory")).toBeTruthy();
+    fireEvent.click(chip("Your blanks", "Violet"));
+    expect(within(group("Accent")).queryByRole("button", { name: /^Violet/ })).toBeNull();
+  });
+
+  it("splits the mark's spots into out loud and quiet", () => {
+    open();
+    const loud = within(group("Out loud"))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    const quiet = within(group("Quiet"))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(loud).toEqual(["Front", "Back", "Front (stitched)"]);
+    expect(quiet).toEqual(["Left sleeve", "Inside label", "Left chest (stitched)"]);
+  });
+
   it("offers only the fronts that are drawn, and the awning only on the corner store", () => {
     open();
     const fronts = within(group("Store front")).getAllByRole("radio");
@@ -198,33 +237,116 @@ describe("the brand sheet", () => {
   });
 
   it("saves exactly the look and the seven kit fields", async () => {
-    open(
-      storeWith(
-        {},
-        {
-          garmentColors: ["live-only"],
-          rules: { markSpots: ["back"] },
-          voice: { tagline: "", avoidWords: ["boss"] },
-          palette: { ...DEFAULT_KIT.palette, extra: [{ name: "Gold", hex: "#d4a017" }] },
-        },
-      ),
-    );
+    open(storeWith({}, { garmentColors: ["live-only"] }));
+    fireEvent.click(chip("Every blank colour", "Black"));
+    fireEvent.click(chip("Quiet", "Left sleeve"));
     fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "Late, never sorry." } });
+    const word = screen.getByLabelText("A word we never say");
+    fireEvent.change(word, { target: { value: "hustle" } });
+    fireEvent.keyDown(word, { key: "Enter" });
     fireEvent.click(within(group("Body face")).getByRole("radio", { name: /Serif/ }));
     api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit: storeWith().kit, kitSaved: true });
     const sent = await save();
     expect(Object.keys(sent).sort()).toEqual(["kit", "look"]);
     expect(sent.kit).toEqual({
-      // Every list starts from the kit, so a pick the choices can't show now is kept.
-      extra: [{ name: "Gold", hex: "#d4a017" }],
-      garmentColors: ["live-only"],
+      extra: [],
+      // A pick the choices can't show right now is kept, not dropped.
+      garmentColors: ["live-only", "black"],
       typeBody: "serif",
       tagline: "Late, never sorry.",
-      avoidWords: ["boss"],
-      markSpots: ["back"],
+      avoidWords: ["hustle"],
+      markSpots: ["sleeve_left"],
       front: "poster",
     });
     expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
+  });
+
+  it("removes a word we never say with a tap", () => {
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss", "grind"] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove boss" }));
+    expect(screen.queryByRole("button", { name: "Remove boss" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove grind" })).toBeTruthy();
+  });
+
+  it("removes only the tapped one of two same words, each its own chip", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss", "boss"] } }));
+    expect(screen.getAllByRole("button", { name: "Remove boss" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove boss" })[0]!);
+    expect(screen.getAllByRole("button", { name: "Remove boss" })).toHaveLength(1);
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    errors.mockRestore();
+  });
+
+  it("saves a word typed but never added, once, and empties the box", async () => {
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss"] } }));
+    const word = screen.getByLabelText("A word we never say") as HTMLInputElement;
+    expect(word.maxLength).toBe(40);
+    fireEvent.change(word, { target: { value: "  grind  " } });
+    expect(screen.getByText("(not saved)")).toBeTruthy();
+    const kit = { ...storeWith().kit, voice: { tagline: "", avoidWords: ["boss", "grind"] } };
+    api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit, kitSaved: true });
+    expect((await save()).kit.avoidWords).toEqual(["boss", "grind"]);
+    await waitFor(() => expect(word.value).toBe(""));
+    expect(screen.queryByText("(not saved)")).toBeNull();
+    cleanup();
+    // One already listed adds nothing, so there is nothing to save.
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss"] } }));
+    fireEvent.change(screen.getByLabelText("A word we never say"), { target: { value: "BOSS" } });
+    expect(
+      (screen.getByRole("button", { name: "Save the brand" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("keeps a saved blank the fallback list lacks as a chip by its code, to drop", async () => {
+    // The printer timed out, so the choices are the house list; "neon-plaid" isn't on it.
+    open(storeWith({}, { garmentColors: ["neon-plaid", "black"] }));
+    const away = group("Not in the printer's list right now");
+    const plaid = within(away).getByRole("button", { name: "neon plaid" });
+    expect(plaid.getAttribute("aria-pressed")).toBe("true");
+    expect(within(group("Your blanks")).queryByText("Every colour")).toBeNull();
+    fireEvent.click(plaid);
+    expect(screen.queryByRole("group", { name: "Not in the printer's list right now" })).toBeNull();
+    expect((await save()).kit.garmentColors).toEqual(["black"]);
+    cleanup();
+    // With only the missing one picked, the section still shows it, not "Every colour".
+    open(storeWith({}, { garmentColors: ["neon-plaid"] }));
+    expect(within(group("Your blanks")).queryByText("Every colour")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "neon plaid" }));
+    expect(within(group("Your blanks")).getByText("Every colour")).toBeTruthy();
+  });
+
+  it("counts only the blanks not picked yet behind Show all", () => {
+    open(storeWith({}, { garmentColors: ["black"] }));
+    expect(screen.getByRole("button", { name: "Show all 2" })).toBeTruthy();
+    fireEvent.click(chip("Every blank colour", "Ivory"));
+    expect(screen.getByRole("button", { name: "Show all 1" })).toBeTruthy();
+  });
+
+  it("lights one chip when an ink and a blank share a colour", () => {
+    const twin = { code: "gold-tee", name: "Gold heather", hex: "#d4a017" };
+    open(
+      storeWith(
+        { accent: "#d4a017" },
+        {
+          garmentColors: ["gold-tee"],
+          palette: { ...DEFAULT_KIT.palette, extra: [{ name: "Gold", hex: "#d4a017" }] },
+        },
+        { choices: { ...choices, garments: [...choices.garments, twin] } },
+      ),
+    );
+    const pressed = (groupName: string) =>
+      within(group(groupName))
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    expect(pressed("Accent")).toEqual(["Gold"]);
+    expect(pressed("Also prints in")).toEqual(["Gold"]);
+    fireEvent.click(chip("Accent", "Gold heather"));
+    expect(pressed("Accent")).toEqual(["Gold heather"]);
+    fireEvent.click(chip("Also prints in", "Gold heather"));
+    expect(pressed("Also prints in")).toEqual(["Gold heather"]);
+    fireEvent.click(chip("Also prints in", "Gold heather"));
+    expect(within(group("Also prints in")).queryAllByRole("button", { pressed: true })).toEqual([]);
   });
 
   it("says to reload when the rest of the brand was saved somewhere newer", async () => {
@@ -332,7 +454,7 @@ describe("a house store's brand sheet", () => {
       kind: "house",
     });
 
-  it("shows sections 02 to 06 from the file, read-only, and still saves its look", async () => {
+  it("shows sections 02 to 08 from the file, read-only, and still saves its look", async () => {
     open(house());
     expect(screen.getAllByText("This brand's kit ships with the site.").length).toBeGreaterThan(0);
     expect((chip("Accent", "House red \\(current\\)") as HTMLButtonElement).disabled).toBe(true);

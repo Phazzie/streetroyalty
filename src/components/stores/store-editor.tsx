@@ -30,17 +30,20 @@ import {
 } from "@/lib/stores/look";
 import type { MyStore, StorePiece } from "@/lib/stores/my-store.server";
 import { keepFor } from "@/lib/stores/pricing";
+import { BlankPickerRow, PickedBlanks } from "./blank-picker-row";
 import {
   HOUSE_RED,
   Locked,
   TAGLINE_MAX,
   colourName,
   draftFromKit,
+  withTypedWord,
   kitWithDraft,
   type KitDraft,
 } from "./brand-draft";
-import { AccentSwatches } from "./palette-picker";
-import { HangTag, SectionHead } from "./sheet-parts";
+import { AccentSwatches, ExtraSwatches, PaletteStrip } from "./palette-picker";
+import { HangTag, SectionHead, Words } from "./sheet-parts";
+import { SpotPicker } from "./spot-picker";
 
 type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
@@ -213,17 +216,11 @@ function PriceRow({
 }
 
 /** Refunds and disputes, said only when there is some. */
-export function MoneyBack({
-  earnings,
-}: {
-  earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents">;
-}) {
+export function MoneyBack({ earnings }: { earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents"> }) {
   if (earnings.takenBackCents <= 0 && earnings.disputedCents <= 0) return null;
   return (
     <ul className="mt-2 text-sm text-muted">
-      {earnings.takenBackCents > 0 ? (
-        <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li>
-      ) : null}
+      {earnings.takenBackCents > 0 ? <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li> : null}
       {earnings.disputedCents > 0 ? (
         <li>Held while a buyer disputes a charge: {formatMoney(earnings.disputedCents)}</li>
       ) : null}
@@ -283,6 +280,7 @@ export function StoreEditor({
   const [saved, setSaved] = useState({ look: store.look, kit: store.kit });
   const [own, setLook] = useState<StoreLook>(store.look);
   const [draft, setDraftNow] = useState<KitDraft>(() => draftFromKit(store.kit));
+  const [typedWord, setTypedWord] = useState("");
   const [maker, setMaker] = useState(shop.maker);
   const [pieces, setPieces] = useState(store.pieces);
   const [saving, setSaving] = useState(false);
@@ -292,7 +290,9 @@ export function StoreEditor({
   const [describeNote, setDescribeNote] = useState("");
   const [logoNote, setLogoNote] = useState("");
   const savedDraft = useMemo(() => draftFromKit(saved.kit), [saved.kit]);
-  const dirty = JSON.stringify([own, draft]) !== JSON.stringify([saved.look, savedDraft]);
+  // What Save sends: a word typed but never added still counts.
+  const sending = withTypedWord(draft, typedWord);
+  const dirty = JSON.stringify([own, sending]) !== JSON.stringify([saved.look, savedDraft]);
   // Any edit is news after a save, so the last save's word goes.
   const set = (patch: Partial<StoreLook>) => {
     setStatus("");
@@ -347,11 +347,12 @@ export function StoreEditor({
   const save = () => {
     setSaving(true);
     setStatus("");
-    void saveMyKit({ data: { look: own, kit: draft } })
+    void saveMyKit({ data: { look: own, kit: sending } })
       .then((next) => {
         setSaved({ look: next.look, kit: next.kit });
         setLook(next.look);
         setDraftNow(draftFromKit(next.kit));
+        setTypedWord("");
         // A house kit never saves from here, so its false is no news.
         setStatus(
           next.kitSaved || locked
@@ -440,7 +441,7 @@ export function StoreEditor({
           <SectionHead
             n="03"
             title="Palette"
-            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? (look.accent === HOUSE_RED ? "House red" : "Not an ink")}`}
+            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? (look.accent === HOUSE_RED ? "House red" : "Not an ink")}${draft.extra.length ? ` +${draft.extra.length}` : ""}`}
           />
           <Field
             label="Ground"
@@ -477,10 +478,30 @@ export function StoreEditor({
             label="Accent"
             hint="One colour for the banner, the tape and the counts. It has to read on the ground."
           >
-            <AccentSwatches look={look} choices={store.choices} set={set} />
+            <AccentSwatches look={look} draft={draft} choices={store.choices} set={set} />
           </Field>
+          <Field
+            label="Also prints in"
+            hint="Up to five. Inks first, then the blanks you picked in 04."
+          >
+            <ExtraSwatches draft={draft} choices={store.choices} setDraft={setDraft} />
+          </Field>
+          <PaletteStrip look={look} draft={draft} choices={store.choices} />
+
           <SectionHead
             n="04"
+            title="Blanks"
+            summary={
+              draft.garmentColors.length ? `${draft.garmentColors.length} picked` : "Every colour"
+            }
+          />
+          <Field label="Your blanks" hint="Your pick is saved with your brand.">
+            <PickedBlanks draft={draft} choices={store.choices} setDraft={setDraft} />
+          </Field>
+          <BlankPickerRow draft={draft} choices={store.choices} setDraft={setDraft} />
+
+          <SectionHead
+            n="05"
             title="Type"
             summary={`${FONTS[look.font].label} / ${FONTS[draft.typeBody].label}`}
           />
@@ -501,7 +522,11 @@ export function StoreEditor({
             />
           </Field>
 
-          <SectionHead n="05" title="Voice" />
+          <SectionHead
+            n="06"
+            title="Voice"
+            summary={draft.avoidWords.length ? `${draft.avoidWords.length} words out` : undefined}
+          />
           <Field
             label="Tagline"
             hint={`${draft.tagline.length} of ${TAGLINE_MAX}. ${draft.front === "corner" ? "It shows under your name on the poster front; the corner store doesn't hang it." : "The big line under your name on the poster."}`}
@@ -513,6 +538,17 @@ export function StoreEditor({
               onChange={(event) => setDraft({ tagline: event.target.value })}
               className="h-12 w-full rounded-md border-2 border-ink bg-sunk px-3 text-base text-fg"
               aria-label="Tagline"
+            />
+          </Field>
+          <Field label="Words we never say" hint="Tap a word to let it back in.">
+            <Words
+              draft={draft}
+              setDraft={setDraft}
+              typed={typedWord}
+              setTyped={(typed) => {
+                setStatus("");
+                setTypedWord(typed);
+              }}
             />
           </Field>
           <Field
@@ -583,7 +619,14 @@ export function StoreEditor({
             </Button>
           </Field>
 
-          <SectionHead n="06" title="Store front" summary={FRONT_VIEWS[draft.front]?.label} />
+          <SectionHead
+            n="07"
+            title="Where the mark goes"
+            summary={draft.markSpots.length ? `${draft.markSpots.length} spots` : "None set"}
+          />
+          <SpotPicker draft={draft} choices={store.choices} setDraft={setDraft} />
+
+          <SectionHead n="08" title="Store front" summary={FRONT_VIEWS[draft.front]?.label} />
           <Field label="Store front">
             <div className="grid gap-2 sm:grid-cols-2">
               {STORE_FRONTS.filter((id) => FRONT_VIEWS[id]).map((id) => (
@@ -769,6 +812,7 @@ export function StoreEditor({
                 setStatus("");
                 setLook(saved.look);
                 setDraftNow(savedDraft);
+                setTypedWord("");
               }}
             >
               Undo changes
