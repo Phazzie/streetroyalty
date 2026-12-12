@@ -17,8 +17,6 @@ import {
 type TextLayer = Extract<DesignLayer, { type: "text" }>;
 type Patch = (patch: Partial<DesignLayer>) => void;
 
-/** Line breaks the field can hold on top of the letters. */
-const BREAKS = MAX_LINES - 1;
 /** The letter count shows once the words get this close to the limit. */
 const COUNT_FROM = 150;
 
@@ -47,7 +45,6 @@ export function WordsField({ layer, onPatch, ref }: { layer: TextLayer; onPatch:
         aria-label="Layer text"
         value={layer.text}
         rows={Math.min(MAX_LINES, Math.max(2, typed))}
-        maxLength={MAX_TEXT_LETTERS + BREAKS}
         onKeyDown={(event) => {
           // A seventh line is one too many.
           if (event.key === "Enter" && typed >= MAX_LINES) event.preventDefault();

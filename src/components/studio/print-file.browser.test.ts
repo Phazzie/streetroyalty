@@ -708,6 +708,21 @@ describe("words over several lines, and lines too long for their spot", () => {
     expect(right[1]!.left).toBeGreaterThan(right[0]!.left + 100);
   });
 
+  it("gives every row of a plain block one size when the real face sets wider than the estimate", async () => {
+    // "%" sets far wider than the estimate allows for a narrow face, so the real widths decide.
+    const rows = (text: string, scale: number) =>
+      renderPrintFile(TEE_FRONT, [words({ text, font: "Anton", scale, y: 0.5 })]).then(pixels).then(inkRows);
+    const [wide, short] = await rows("%%%%%%%%%%%%\nAB", 3);
+    const [alone] = await rows("%%%%%%%%%%%%", 0.4);
+    expect(wide!.right - wide!.left).toBeLessThanOrEqual(W * 0.92 + 2);
+    // Shrunk at its own proportions, not squeezed, and the short row at the same size.
+    const ratio = (row: typeof wide) => (row!.right - row!.left) / (row!.bottom - row!.top);
+    expect(Math.abs(ratio(wide) / ratio(alone) - 1)).toBeLessThan(0.05);
+    expect(short!.bottom - short!.top).toBeLessThan((wide!.bottom - wide!.top) * 1.4);
+    const block = measured(words({ text: "%%%%%%%%%%%%\nAB", font: "Anton", scale: 3, y: 0.5 }));
+    expect(block.w).toBeLessThanOrEqual(W * 0.92 + 1);
+  });
+
   const blocks: [string, Partial<Extract<DesignLayer, { type: "text" }>>][] = [
     ["three centred lines", { text: "NO DAYS\nOFF\nEVER" }],
     ["left, loose", { text: "NO DAYS\nOFF\nEVER", align: "left", leading: 1.6 }],

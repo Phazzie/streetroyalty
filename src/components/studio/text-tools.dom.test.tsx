@@ -152,7 +152,8 @@ describe("the text tools on their own", () => {
     expect(screen.queryByText(/\/200$/)).toBeNull();
     rerender(<WordsField layer={word({ text: `${"x".repeat(100)}\n${"y".repeat(42)}\n${"z".repeat(9)}` })} onPatch={() => undefined} />);
     expect(screen.getByText("151/200")).toBeTruthy();
-    expect(field().maxLength).toBe(205);
+    // The 200 letters are counted by the field's own handler, by code point, not by the browser.
+    expect(field().hasAttribute("maxlength")).toBe(false);
   });
 
   it("refuses a letter past 200 instead of cutting one off the end", () => {
@@ -163,6 +164,17 @@ describe("the text tools on their own", () => {
     expect(onPatch).not.toHaveBeenCalled();
     fireEvent.change(field(), { target: { value: full.slice(1) } });
     expect(onPatch).toHaveBeenLastCalledWith({ text: full.slice(1) });
+  });
+
+  it("counts letters by code point, so a line of crowns gets all 200", () => {
+    const onPatch = vi.fn();
+    const crowns = "👑".repeat(150);
+    render(<WordsField layer={word({ text: crowns })} onPatch={onPatch} />);
+    fireEvent.change(field(), { target: { value: `${crowns}👑` } });
+    expect(onPatch).toHaveBeenLastCalledWith({ text: `${crowns}👑` });
+    onPatch.mockClear();
+    fireEvent.change(field(), { target: { value: "👑".repeat(201) } });
+    expect(onPatch).not.toHaveBeenCalled();
   });
 
   it("hides align and line spacing for one line", () => {

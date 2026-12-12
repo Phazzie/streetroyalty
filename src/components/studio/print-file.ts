@@ -311,9 +311,8 @@ type SetBlock = {
 
 /**
  * A straight block set in the real font: one size for every line, from the widest one,
- * the way the print check and the mockup work it out. Letters keep the font's own widths;
- * a spaced or outlined block the font sets wider than that shrinks again, and a plain line
- * leans on `fillText`'s own limit, as it always has.
+ * the way the print check and the mockup work it out. Letters keep the font's own widths,
+ * and a block the real font sets wider than that shrinks again, every line together.
  */
 function setBlock(
   ctx: CanvasRenderingContext2D,
@@ -337,7 +336,7 @@ function setBlock(
   let size = blockFontSize(texts, layer.font, fx.tracking, px, maxWidth);
   let lines = measure(size);
   const widest = Math.max(0, ...lines.map((line) => line.width));
-  if (!flat && widest > maxWidth) {
+  if (widest > maxWidth) {
     size = (size * maxWidth) / widest;
     lines = measure(size);
   }
