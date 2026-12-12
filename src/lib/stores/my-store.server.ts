@@ -83,7 +83,7 @@ export async function myRows(sql: Sql, ownerId: string): Promise<DesignRow[]> {
       case when left(mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else mockup_url end
         as mockup_url
     from designs where user_id = ${ownerId} and status = 'published'
-    order by updated_at desc, id desc limit 60
+    order by updated_at desc, id desc limit 200
   `;
 }
 

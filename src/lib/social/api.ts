@@ -1,5 +1,6 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "../auth/middleware.ts";
+import { pageAsk, type PageAsk } from "./paging.ts";
 import type { RackSort } from "./types.ts";
 
 /** Reads the caller if there is one, and never refuses a visitor. */
@@ -22,13 +23,19 @@ function wantOf(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
-/** Open: the rack is public. The viewer only decides crownedByMe and the following tab. */
+/**
+ * Open: the rack is public, 48 pieces a page. The viewer only decides crownedByMe and the
+ * following tab.
+ */
 export const rackList = createServerFn({ method: "GET" })
   .middleware([optionalUser])
-  .validator((input: { sort?: string } | undefined) => ({ sort: sortOf(input?.sort) }))
+  .validator((input: ({ sort?: string } & PageAsk) | undefined) => {
+    const { offset, after } = pageAsk(input);
+    return { sort: sortOf(input?.sort), offset, after };
+  })
   .handler(async ({ data, context }) => {
     const { rackList: list } = await import("./rack.server.ts");
-    return list(context.userId, data.sort);
+    return list(context.userId, data.sort, { offset: data.offset, after: data.after });
   });
 
 /** Open: a published piece is a public shop page. */
@@ -44,17 +51,19 @@ export const rackPiece = createServerFn({ method: "GET" })
     return piece(context.userId, data.slug);
   });
 
-/** Open: a maker's page is their public shop window. */
+/** Open: a maker's page is their public shop window, 48 pieces a page unless asked for fewer. */
 export const makerPage = createServerFn({ method: "GET" })
   .middleware([optionalUser])
-  .validator((input: { handle?: string }) => ({
+  .validator((input: { handle?: string } & PageAsk) => ({
     handle: String(input?.handle ?? "")
       .trim()
       .slice(0, 64),
+    ...pageAsk(input),
   }))
   .handler(async ({ data, context }) => {
     const { makerPage: page } = await import("./makers.server.ts");
-    return page(context.userId, data.handle);
+    const { handle, ...ask } = data;
+    return page(context.userId, handle, ask);
   });
 
 export const toggleCrown = createServerFn({ method: "POST" })

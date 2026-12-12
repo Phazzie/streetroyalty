@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { drawnFront, StoreFront } from "@/components/makers/fronts/store-front";
 import { ShutWindow } from "@/components/makers/shop-window";
 import { FollowButton } from "@/components/rack/follow-button";
+import { LoadMore } from "@/components/rack/load-more";
 import { ReportLink } from "@/components/rack/report-link";
 import { SiteShell } from "@/components/site/shell";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { makerPage } from "@/lib/social/api";
+import { appendNew } from "@/lib/social/paging";
 
 export const Route = createFileRoute("/m/$handle")({ component: MakerPage });
 
@@ -20,16 +22,23 @@ function MakerPage() {
   const [shop, setShop] = useState<Shop | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  // Bumped on every fresh load, so a page that lands after the handle changed is dropped.
+  const loadRun = useRef(0);
   const viewerId = user?.id ?? "";
 
   useEffect(() => {
     if (isPending) return;
     let live = true;
+    const run = ++loadRun.current;
     setMissing(false);
     setError("");
+    setLoadingMore(false);
+    setMoreError("");
     void makerPage({ data: { handle } })
       .then((next) => {
-        if (!live) return;
+        if (!live || run !== loadRun.current) return;
         // A handle its maker left: open their page under the handle they use now.
         if ("moved" in next) {
           void navigate({ to: "/m/$handle", params: { handle: next.moved }, replace: true });
@@ -48,6 +57,33 @@ function MakerPage() {
       live = false;
     };
   }, [handle, viewerId, isPending, navigate]);
+
+  // The next 48, on the end. The maker, their look and face stay as the first page had them.
+  const loadMore = async () => {
+    if (!shop?.more || !shop.next || loadingMore) return;
+    const run = loadRun.current;
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const page = await makerPage({ data: { handle, after: shop.next } });
+      if (run !== loadRun.current) return;
+      if ("moved" in page) throw new Error("moved");
+      setShop((current) =>
+        current
+          ? {
+              ...current,
+              pieces: appendNew(current.pieces, page.pieces),
+              more: page.more,
+              next: page.next,
+            }
+          : current,
+      );
+    } catch {
+      if (run === loadRun.current) setMoreError("More pieces did not load. Try again.");
+    } finally {
+      if (run === loadRun.current) setLoadingMore(false);
+    }
+  };
 
   const crown = (pieceId: string, next: { crowned: boolean; crowns: number }) =>
     setShop((current) => {
@@ -101,6 +137,18 @@ function MakerPage() {
         ) : undefined
       }
       footer={shop.maker.isMe ? undefined : <ReportLink kind="maker" handle={shop.maker.handle} />}
+      more={
+        shop.more && shop.next ? (
+          <LoadMore
+            tone={drawnFront(shop.face.front) === "corner" ? "app" : "poster"}
+            shown={shop.pieces.length}
+            total={shop.maker.pieces}
+            loading={loadingMore}
+            error={moreError}
+            onMore={() => void loadMore()}
+          />
+        ) : undefined
+      }
     />
   ) : null;
 

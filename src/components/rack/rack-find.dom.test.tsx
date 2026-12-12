@@ -70,7 +70,7 @@ async function find(query: string) {
 }
 
 beforeEach(async () => {
-  mocks.rackList.mockReset().mockResolvedValue(RACK);
+  mocks.rackList.mockReset().mockResolvedValue({ pieces: RACK, more: false, next: null });
   mocks.vibeTerms.mockReset();
   render(<RackPage />);
   await waitFor(() => expect(cards()).toHaveLength(3));

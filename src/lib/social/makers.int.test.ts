@@ -245,6 +245,39 @@ describe("a maker's page", () => {
     });
   });
 
+  it("comes 48 pieces to a page by default, fewer when asked, and carries on from a key", async () => {
+    await seedUser("ada", "a1@example.com");
+    await ensureProfile("ada");
+    const first = await seedDesign("ada", { title: "Many", published: true });
+    const sql = await getSql();
+    await sql`
+      insert into designs
+      select (jsonb_populate_record(
+        null::designs,
+        to_jsonb(d) || jsonb_build_object(
+          'id', d.id || '-' || n, 'slug', d.slug || '-' || n,
+          'updated_at', d.updated_at - (n * interval '1 second')
+        )
+      )).*
+      from designs d, generate_series(1, 49) n
+      where d.id = ${first.id}
+    `;
+    const page = await shopAt(null, "ada");
+    expect(page.maker.pieces).toBe(50);
+    expect(page.pieces).toHaveLength(48);
+    expect(page.more).toBe(true);
+    const four = await makerPage(null, "ada", { limit: 4 });
+    if ("moved" in four) throw new Error("moved");
+    expect(four.pieces).toHaveLength(4);
+    expect(four.pieces.map((piece) => piece.id)).toEqual(page.pieces.slice(0, 4).map((p) => p.id));
+    const rest = await makerPage(null, "ada", { after: page.next });
+    if ("moved" in rest) throw new Error("moved");
+    expect(rest.pieces).toHaveLength(2);
+    expect(rest.more).toBe(false);
+    const all = new Set([...page.pieces, ...rest.pieces].map((piece) => piece.id));
+    expect(all.size).toBe(50);
+  });
+
   it("has a clear answer for a handle nobody has", async () => {
     await expect(makerPage(null, "nope")).rejects.toThrow("No maker goes by that handle.");
     await expect(makerPage(null, "")).rejects.toThrow("No maker goes by that handle.");

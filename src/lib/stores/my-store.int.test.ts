@@ -228,7 +228,7 @@ describe("the store's pieces", () => {
     expect(store.pieces[0]?.mockupUrl).toMatch(/^\/api\/pieces\//);
   });
 
-  it("still lists at most 60 pieces, newest first", async () => {
+  it("lists at most 200 pieces, newest first", async () => {
     const first = await seedDesign("ada", { published: true, title: "Oldest" });
     const sql = await getSql();
     await sql`
@@ -239,13 +239,13 @@ describe("the store's pieces", () => {
         src.product_name, src.product_type, src.variant_id, src.variant_label, src.color_name,
         src.color_hex, src.size_label, src.placement, src.technique, src.layers_json,
         src.mockup_url, src.retail_cents, src.currency, src.updated_at + n * interval '1 second'
-      from designs src, generate_series(1, 60) as n
+      from designs src, generate_series(1, 200) as n
       where src.id = ${first.id}
     `;
     const { pieces } = await myStore("ada");
-    expect(pieces).toHaveLength(60);
+    expect(pieces).toHaveLength(200);
     expect(pieces.some((piece) => piece.id === first.id)).toBe(false);
-    expect(pieces[0]?.id).toBe("copy-60");
+    expect(pieces[0]?.id).toBe("copy-200");
   });
 });
 

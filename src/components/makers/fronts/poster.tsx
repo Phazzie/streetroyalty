@@ -355,6 +355,7 @@ export function PosterFront({
   onCrown,
   ownerLink,
   footer,
+  more,
   compact = false,
 }: FrontViewProps) {
   const name = splitName(maker.name);
@@ -449,6 +450,7 @@ export function PosterFront({
           ) : (
             <PosterGrid>{rest.map(card)}</PosterGrid>
           )}
+          {more}
         </section>
         {footer ? (
           <div className="mt-16 flex justify-end border-t border-[var(--pf-line)] pt-3">
