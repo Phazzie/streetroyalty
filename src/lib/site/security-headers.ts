@@ -1,8 +1,9 @@
 /**
- * The safety headers the site sends, as Nitro route rules (vite.config.ts). Nitro sets them
- * at runtime on everything its server answers (pages, server functions, sign-in), and writes
- * them into Vercel's routing (`.vercel/output/config.json`) so files Vercel serves straight
- * from its CDN, like /favicon.svg, get them too.
+ * The safety headers the site sends, and the only place they live (vercel.json has none).
+ * They go in as Nitro route rules (vite.config.ts). Nitro writes them into Vercel's routing
+ * (`.vercel/output/config.json`), which adds them to every answer, files from the CDN like
+ * /favicon.svg and error pages included. Nitro's own server also sets them on the pages,
+ * server functions and sign-in answers it serves, though h3 drops them on error answers.
  *
  * Left out on purpose: X-Frame-Options (it can't name grok.com, and the Grok preview frames
  * the site), Cross-Origin-Opener-Policy (it cuts the sign-in popup off from the page),
@@ -38,16 +39,27 @@ export type VercelRoute = {
   handle?: string;
 };
 
+/** The Vercel route `src` Nitro writes for each of the rules above. */
+export const OWN_HEADER_ROUTES: ReadonlySet<string> = new Set(
+  Object.keys(SECURITY_ROUTE_RULES).map((path) => path.replace("/**", "/(.*)")),
+);
+
 /**
  * Nitro writes a header-only Vercel route without `continue`. Vercel only goes on matching
  * past a matched route that has `continue: true`, so without it a request could stop there
  * before reaching the page or the server. vercel.json's own `headers` become the same route
- * with `continue: true`; this makes Nitro's match.
- * Redirects (a status) and rewrites (a dest) are left as they are.
+ * with `continue: true`; this makes ours match. Only the routes for the rules above change:
+ * Nitro's own `/assets/(.*)` cache route stays as it is, so a missing hashed file still gets
+ * Vercel's 404. Redirects (a status) and rewrites (a dest) are left alone.
  */
 export function continueHeaderRoutes(routes: VercelRoute[]): VercelRoute[] {
   return routes.map((route) =>
-    route.headers && !route.handle && route.dest === undefined && route.status === undefined
+    route.headers &&
+    route.src !== undefined &&
+    OWN_HEADER_ROUTES.has(route.src) &&
+    !route.handle &&
+    route.dest === undefined &&
+    route.status === undefined
       ? { ...route, continue: true }
       : route,
   );

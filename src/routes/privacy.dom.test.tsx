@@ -22,6 +22,12 @@ const { Route } = await import("@/routes/privacy.tsx");
 const PrivacyPage = (Route as unknown as { options: { component: () => React.ReactNode } }).options
   .component;
 
+function item(name: RegExp) {
+  return within(whoElse())
+    .getAllByRole("listitem")
+    .find((li) => name.test(li.textContent ?? ""))?.textContent;
+}
+
 function whoElse() {
   const heading = screen.getByRole("heading", { name: "Who else sees it" });
   return heading.closest("section") as HTMLElement;
@@ -42,6 +48,7 @@ describe("the privacy page", () => {
       /Vercel/,
       /Neon/,
       /auth\.grok\.me/,
+      /^Grok, if you open/,
       /grok\.com/,
     ]) {
       expect(said(name).length, String(name)).toBeGreaterThan(0);
@@ -51,12 +58,47 @@ describe("the privacy page", () => {
 
   it("says Claude sees pictures, in Anthropic's own item", () => {
     render(<PrivacyPage />);
-    const anthropic = within(whoElse())
-      .getAllByRole("listitem")
-      .find((item) => /Anthropic/.test(item.textContent ?? ""));
-    expect(anthropic?.textContent).toMatch(/pictures/);
-    expect(anthropic?.textContent).toMatch(/Look it over/);
-    expect(anthropic?.textContent).toMatch(/Clean it up/);
+    const anthropic = item(/^Anthropic/);
+    expect(anthropic).toMatch(
+      /Claude sees pictures when you ask it to look your piece over or clean a picture up/,
+    );
+    expect(anthropic).toMatch(/"Look it over" sends pictures of the finished piece/);
+    expect(anthropic).toMatch(/"Clean it up" sends a small preview of the picture you uploaded/);
+  });
+
+  it("lists everything Printful gets for shipping, phone and email included", () => {
+    render(<PrivacyPage />);
+    const printful = item(/^Printful/);
+    for (const field of [
+      "name",
+      "street address",
+      "city",
+      "state",
+      "ZIP",
+      "country",
+      "phone",
+      "email",
+    ]) {
+      expect(printful, field).toMatch(new RegExp(`\\b${field}\\b`));
+    }
+  });
+
+  it("says exactly which text jobs fall back to xAI, and which never do", () => {
+    render(<PrivacyPage />);
+    const xai = item(/^xAI/);
+    expect(xai).toMatch(
+      /If Claude can't answer the design chat, the start screen, line ideas, print tips or Find on the rack, xAI gets the same words instead\./,
+    );
+    expect(xai).toMatch(
+      /"Describe your store", "Look it over" and "Clean it up" only ever go to Claude/,
+    );
+  });
+
+  it("says what Grok passes when it signs a visitor in, and what it's for", () => {
+    render(<PrivacyPage />);
+    const grok = item(/^Grok, if you open/);
+    expect(grok).toMatch(/name and email/);
+    expect(grok).toMatch(/make or find your account/);
   });
 
   it("mentions the badge, public cosigns and scans, and the new date", () => {

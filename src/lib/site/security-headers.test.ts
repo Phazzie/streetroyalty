@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   continueHeaderRoutes,
   continueHeaderRoutesModule,
+  OWN_HEADER_ROUTES,
   SECURITY_ROUTE_RULES,
   type VercelRoute,
 } from "./security-headers.ts";
@@ -59,33 +60,48 @@ describe("the safety headers", () => {
   });
 });
 
+/** The route list Nitro's Vercel preset wrote for this app (Dec 12 build), before the fix. */
+const NITRO_ROUTES: VercelRoute[] = [
+  { headers: { "Cache-Control": "private, no-store" }, src: "/api/auth/(.*)" },
+  { headers: { "Cache-Control": "private, no-store" }, src: "/_serverFn/(.*)" },
+  { headers: { "cache-control": "public, max-age=31536000, immutable" }, src: "/assets/(.*)" },
+  { headers: { "X-Content-Type-Options": "nosniff" }, src: "/(.*)" },
+  { handle: "filesystem" },
+  { src: "/(.*)", dest: "/__server" },
+];
+
 describe("Vercel's routes for the headers", () => {
-  it("lets a header-only route carry on to the page, and leaves the rest alone", () => {
+  it("lets this ticket's header routes carry on, before the filesystem, and leaves Nitro's own alone", () => {
+    const routes = continueHeaderRoutes(NITRO_ROUTES);
+    const bySrc = (src: string) => routes.find((route) => route.src === src && !route.dest);
+    expect(bySrc("/(.*)")?.continue).toBe(true);
+    expect(bySrc("/_serverFn/(.*)")?.continue).toBe(true);
+    expect(bySrc("/api/auth/(.*)")?.continue).toBe(true);
+    // A missing hashed asset must still get Vercel's 404, not the server with an immutable header.
+    expect(bySrc("/assets/(.*)")).toEqual(NITRO_ROUTES[2]);
+    expect(routes.slice(4)).toEqual(NITRO_ROUTES.slice(4));
+    const filesystem = routes.findIndex((route) => route.handle === "filesystem");
+    for (const route of routes.filter((r) => r.continue)) {
+      expect(routes.indexOf(route)).toBeLessThan(filesystem);
+    }
+  });
+
+  it("names exactly the paths the route rules cover", () => {
+    expect([...OWN_HEADER_ROUTES].sort()).toEqual(["/(.*)", "/_serverFn/(.*)", "/api/auth/(.*)"]);
+  });
+
+  it("never touches a redirect or a rewrite on one of those paths", () => {
     const routes: VercelRoute[] = [
-      { src: "/_serverFn/(.*)", headers: { "Cache-Control": "private, no-store" } },
-      { src: "/(.*)", headers: { "X-Content-Type-Options": "nosniff" } },
-      { src: "/old", status: 308, headers: { Location: "/new" } },
-      { src: "/assets/(.*)", headers: { "cache-control": "immutable" }, continue: true },
-      { handle: "filesystem" },
+      { src: "/(.*)", status: 308, headers: { Location: "/new" } },
       { src: "/(.*)", dest: "/__server" },
     ];
-    expect(continueHeaderRoutes(routes)).toEqual([
-      { src: "/_serverFn/(.*)", headers: { "Cache-Control": "private, no-store" }, continue: true },
-      { src: "/(.*)", headers: { "X-Content-Type-Options": "nosniff" }, continue: true },
-      { src: "/old", status: 308, headers: { Location: "/new" } },
-      { src: "/assets/(.*)", headers: { "cache-control": "immutable" }, continue: true },
-      { handle: "filesystem" },
-      { src: "/(.*)", dest: "/__server" },
-    ]);
+    expect(continueHeaderRoutes(routes)).toEqual(routes);
   });
 
   it("rewrites the config.json Nitro wrote, after Nitro writes it, and only for Vercel", async () => {
     const dir = mkdtempSync(join(tmpdir(), "headers-"));
     const file = join(dir, "config.json");
-    writeFileSync(
-      file,
-      JSON.stringify({ version: 3, routes: [{ src: "/(.*)", headers: { a: "b" } }] }),
-    );
+    writeFileSync(file, JSON.stringify({ version: 3, routes: NITRO_ROUTES }));
     const hooks: Array<() => Promise<void>> = [];
     const fake = (preset: string) => ({
       options: { preset, output: { dir } },
@@ -95,17 +111,12 @@ describe("Vercel's routes for the headers", () => {
     });
 
     continueHeaderRoutesModule.setup(fake("node-server") as never);
-    await Promise.all(hooks.map((fn) => fn()));
-    expect(JSON.parse(readFileSync(file, "utf8")).routes[0].continue).toBeUndefined();
+    expect(hooks).toHaveLength(0);
 
-    hooks.length = 0;
     continueHeaderRoutesModule.setup(fake("vercel") as never);
     await Promise.all(hooks.map((fn) => fn()));
     const config = JSON.parse(readFileSync(file, "utf8"));
-    expect(config).toEqual({
-      version: 3,
-      routes: [{ src: "/(.*)", headers: { a: "b" }, continue: true }],
-    });
+    expect(config).toEqual({ version: 3, routes: continueHeaderRoutes(NITRO_ROUTES) });
   });
 });
 
@@ -117,27 +128,8 @@ describe("vercel.json", () => {
     expect(vercelJson.buildCommand).toBe("npm run ci");
   });
 
-  it("sends the same headers as the route rules, path for path", () => {
-    const rules = vercelJson.headers as Array<{
-      source: string;
-      headers: Array<{ key: string; value: string }>;
-    }>;
-    const fromJson = Object.fromEntries(
-      rules.map((rule) => [
-        rule.source,
-        Object.fromEntries(rule.headers.map(({ key, value }) => [key, value])),
-      ]),
-    );
-    const fromRules = Object.fromEntries(
-      Object.entries(SECURITY_ROUTE_RULES).map(([path, rule]) => [
-        path.replace("/**", "/(.*)"),
-        rule.headers,
-      ]),
-    );
-    expect(fromJson).toEqual(fromRules);
-  });
-
-  it("holds no frame-blocking or cross-origin header anywhere", () => {
+  it("holds no header rules of its own, and nothing frame-blocking or cross-origin", () => {
+    expect(vercelJson.headers).toBeUndefined();
     expect(JSON.stringify(vercelJson)).not.toMatch(
       /x-frame-options|cross-origin-|strict-transport-security/i,
     );

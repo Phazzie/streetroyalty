@@ -54,8 +54,9 @@ function PrivacyPage() {
           <li>
             xAI, the company behind Grok, makes pictures. When you ask the studio for art, it gets
             the words you typed. When you try a piece on, it gets the face photos saved on this
-            device and a picture of the piece. When Claude can't answer a text job, xAI gets the
-            same words instead. The pictures from "Look it over" and "Clean it up" never go to xAI.
+            device and a picture of the piece. If Claude can't answer the design chat, the start
+            screen, line ideas, print tips or Find on the rack, xAI gets the same words instead.
+            "Describe your store", "Look it over" and "Clean it up" only ever go to Claude.
           </li>
           <li>
             Recraft gets the picture you're cleaning up, to cut the background out, trace it into
@@ -83,6 +84,11 @@ function PrivacyPage() {
           <li>
             Neon holds our database: accounts, designs and the pictures on them, carts, orders and
             addresses.
+          </li>
+          <li>
+            Grok, if you open the site from Grok. Grok signs you in and passes us your Grok
+            account's name and email and an id for that account, which we use to make or find your
+            account here.
           </li>
           <li>
             Google or X, only if you sign in with one of them. That sign-in goes through Grok's
