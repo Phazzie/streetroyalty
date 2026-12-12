@@ -17,6 +17,14 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/stores/api", () => api);
 vi.mock("@/lib/social/api", () => ({ updateProfile: vi.fn(), toggleCrown: vi.fn() }));
+// The last blocker the editor asked the router for.
+const blocker = vi.hoisted(() => ({
+  opts: null as null | {
+    shouldBlockFn: () => boolean;
+    enableBeforeUnload?: boolean;
+    disabled?: boolean;
+  },
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...rest }: { children: ReactNode; className?: string; hidden?: boolean }) => (
     <a href="/" className={rest.className} hidden={rest.hidden}>
@@ -24,6 +32,9 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
   useNavigate: () => () => undefined,
+  useBlocker: (opts: NonNullable<typeof blocker.opts>) => {
+    blocker.opts = opts;
+  },
 }));
 
 // The real store front, with every set of props it was drawn with kept for the checks.
@@ -213,7 +224,7 @@ describe("the brand sheet", () => {
       markSpots: ["back"],
       front: "poster",
     });
-    expect(await screen.findByText("Saved. Your store page wears it now.")).toBeTruthy();
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
   });
 
   it("says to reload when the rest of the brand was saved somewhere newer", async () => {
@@ -222,20 +233,76 @@ describe("the brand sheet", () => {
     api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit: storeWith().kit, kitSaved: false });
     await save();
     expect(
-      await screen.findByText(
-        "Your look saved. The rest of your brand was changed somewhere newer; reload to see it.",
-      ),
-    ).toBeTruthy();
+      (
+        await screen.findAllByText(
+          "Your look saved. The rest of your brand was changed somewhere newer; reload to see it.",
+        )
+      ).length,
+    ).toBe(2);
   });
 
-  it("leaves room after the footer while the phone save bar shows", () => {
-    open();
-    const room = () => document.body.querySelector("[data-save-bar-room]");
+  it("leaves room inside the app's root, under the bar, only while something is unsaved", () => {
+    const { container } = open();
+    const room = () => document.body.querySelector<HTMLElement>("[data-save-bar-room]");
+    const bar = () => screen.getByRole("button", { name: "Save the brand" }).parentElement!;
     expect(room()).toBeNull();
+    expect(bar().className).toContain("max-lg:hidden");
     fireEvent.click(chip("Accent", "Gold"));
-    expect(room()?.parentElement).toBe(document.body);
+    // Never body's own child, where it would paint over the fixed bar and take its taps.
+    expect(room()?.parentElement).toBe(container);
+    expect(room()?.className).toContain("pointer-events-none");
+    expect(bar().className).not.toContain("max-lg:hidden");
     fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
     expect(room()).toBeNull();
+    expect(bar().className).toContain("max-lg:hidden");
+  });
+
+  it("locks the whole sheet while a save is out, so nothing typed meanwhile is lost", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "First." } });
+    let answer: (value: unknown) => void = () => undefined;
+    api.saveMyKit.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await save();
+    const sheet = screen.getByRole("group", { name: "Brand sheet" }) as HTMLFieldSetElement;
+    expect(sheet.disabled).toBe(true);
+    expect(sheet.contains(screen.getByLabelText("Tagline"))).toBe(true);
+    expect(sheet.contains(screen.getByLabelText("Banner line"))).toBe(true);
+    expect(sheet.contains(chip("Accent", "Gold"))).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Undo changes" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    const kit = { ...storeWith().kit, voice: { tagline: "First.", avoidWords: [] } };
+    answer({ look: DEFAULT_LOOK, kit, kitSaved: true });
+    await waitFor(() => expect(sheet.disabled).toBe(false));
+    expect((screen.getByLabelText("Tagline") as HTMLInputElement).value).toBe("First.");
+  });
+
+  it("drops the last save's word at the next edit", async () => {
+    open();
+    fireEvent.click(chip("Accent", "Gold"));
+    const look = { ...DEFAULT_LOOK, accent: "#d4a017" };
+    api.saveMyKit.mockResolvedValue({ look, kit: storeWith(look).kit, kitSaved: true });
+    await save();
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
+    expect(screen.queryByRole("button", { name: "Undo changes" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Banner line"), { target: { value: "Again." } });
+    expect(screen.queryByText("Saved. Your store page wears it now.")).toBeNull();
+  });
+
+  it("asks before leaving only while something is unsaved", () => {
+    open();
+    expect(blocker.opts?.disabled).toBe(true);
+    expect(blocker.opts?.enableBeforeUnload).toBe(false);
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "Unsaved." } });
+    expect(blocker.opts?.disabled).toBe(false);
+    expect(blocker.opts?.enableBeforeUnload).toBe(true);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    expect(blocker.opts?.shouldBlockFn()).toBe(true);
+    confirm.mockReturnValueOnce(true);
+    expect(blocker.opts?.shouldBlockFn()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith("Leave without saving? Your brand changes will be lost.");
+    vi.unstubAllGlobals();
   });
 
   it("previews the real store front, compact, and follows every pick before saving", () => {
@@ -265,7 +332,7 @@ describe("a house store's brand sheet", () => {
       kind: "house",
     });
 
-  it("shows sections 02 to 08 from the file, read-only, and still saves its look", async () => {
+  it("shows sections 02 to 06 from the file, read-only, and still saves its look", async () => {
     open(house());
     expect(screen.getAllByText("This brand's kit ships with the site.").length).toBeGreaterThan(0);
     expect((chip("Accent", "House red \\(current\\)") as HTMLButtonElement).disabled).toBe(true);
@@ -289,7 +356,7 @@ describe("a house store's brand sheet", () => {
     const sent = await save();
     expect(sent.look.banner).toBe("New line");
     // kitSaved is false for a house shop too; that isn't news to its designer.
-    expect(await screen.findByText("Saved. Your store page wears it now.")).toBeTruthy();
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
   });
 
   it("says a kit saved by newer code needs a reload", () => {

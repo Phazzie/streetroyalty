@@ -32,6 +32,7 @@ const { getSql } = await import("../db.ts");
 const { CHEY_MAKER } = await import("../label/launch.ts");
 const { mergeChoices } = await import("../brand/brand-choices.ts");
 const { CHEY_KIT } = await import("../brand/kits/chey.ts");
+const { parseKit } = await import("../brand/kit.ts");
 const { storeKit, storeOwner } = await import("../brand/store-kit.ts");
 const { readStoreKit } = await import("../brand/store-kit.server.ts");
 const { HOUSE_BLANKS } = await import("../pod/house-blanks.ts");
@@ -128,6 +129,25 @@ describe("saving the whole brand", () => {
     expect(saved.kit).toStrictEqual(kit);
     expect((await readStoreKit("ada"))?.kit).toStrictEqual(kit);
     expect(await columns("bo")).toEqual(before);
+  });
+
+  it("stores the cleaned kit itself, so the row never holds what the browser typed", async () => {
+    await saveKit("ada", {
+      look: LOOK,
+      kit: {
+        tagline: "  Same   woman\n at 2 a.m.  ",
+        avoidWords: ["  boss ", "", "x".repeat(60), 7, "hustle"],
+      },
+    });
+    const raw = (await columns("ada")).kit_json;
+    expect(raw).not.toBeNull();
+    const stored = JSON.parse(raw ?? "null");
+    // The row is already a parsed kit: parsing it again changes nothing.
+    expect(stored).toStrictEqual(parseKit(stored, "user"));
+    expect(stored.voice).toStrictEqual({
+      tagline: "Same woman at 2 a.m.",
+      avoidWords: ["boss", "x".repeat(40), "hustle"],
+    });
   });
 
   it("names colours from the list, drops ones that aren't real, and keeps five", async () => {

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { FRONT_VIEWS, StoreFront } from "@/components/makers/fronts/store-front";
 import { ProfileForm } from "@/components/makers/profile-form";
 import { Note } from "@/components/studio/shell";
@@ -31,6 +31,7 @@ import {
 import type { MyStore, StorePiece } from "@/lib/stores/my-store.server";
 import { keepFor } from "@/lib/stores/pricing";
 import {
+  HOUSE_RED,
   Locked,
   TAGLINE_MAX,
   colourName,
@@ -292,15 +293,36 @@ export function StoreEditor({
   const [logoNote, setLogoNote] = useState("");
   const savedDraft = useMemo(() => draftFromKit(saved.kit), [saved.kit]);
   const dirty = JSON.stringify([own, draft]) !== JSON.stringify([saved.look, savedDraft]);
-  const set = (patch: Partial<StoreLook>) =>
+  // Any edit is news after a save, so the last save's word goes.
+  const set = (patch: Partial<StoreLook>) => {
+    setStatus("");
     setLook((current) => cleanLook({ ...current, ...patch }));
-  // The phone's save bar covers the screen's bottom edge, so the page grows by its height.
-  const bar = useRef<HTMLDivElement>(null);
-  const barShown = dirty || status !== "";
-  const [barHeight, setBarHeight] = useState(0);
-  useEffect(() => setBarHeight(bar.current?.offsetHeight ?? 0), [barShown, status, saving]);
-  const setDraft = (patch: Partial<KitDraft>) =>
+  };
+  const setDraft = (patch: Partial<KitDraft>) => {
+    setStatus("");
     setDraftNow((current) => ({ ...current, ...patch }));
+  };
+  // The phone's save bar shows only while something is unsaved. It covers the screen's
+  // bottom edge, so the app's root grows by its height after the footer.
+  const root = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const barShown = dirty;
+  const [barHeight, setBarHeight] = useState(0);
+  const [roomHost, setRoomHost] = useState<HTMLElement | null>(null);
+  useEffect(() => setBarHeight(bar.current?.offsetHeight ?? 0), [barShown, status, saving]);
+  useEffect(() => {
+    // Body's own child that holds this page: the room joins it after the footer, so it
+    // shares a stacking order with the bar and paints under it.
+    let node: HTMLElement | null = root.current;
+    while (node?.parentElement && node.parentElement !== document.body) node = node.parentElement;
+    setRoomHost(node);
+  }, []);
+  // Leaving with unsaved changes asks first, by link, back button, reload or closing the tab.
+  useBlocker({
+    shouldBlockFn: () => !window.confirm("Leave without saving? Your brand changes will be lost."),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  });
 
   const kit = saved.kit;
   // A locked kit shows its own colours, faces and mark; only the banner and the window change.
@@ -344,9 +366,12 @@ export function StoreEditor({
   };
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start lg:gap-8">
-      <div className="order-2 grid min-w-0 gap-5 pb-24 lg:order-1 lg:pb-0">
-        <Sheet locked={locked !== null}>
+    <div
+      ref={root}
+      className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-start lg:gap-8"
+    >
+      <div className={`order-2 grid min-w-0 gap-5 lg:order-1 ${barShown ? "max-lg:pb-24" : ""}`}>
+        <Sheet locked={locked !== null} saving={saving}>
           <div className="-mx-4 -mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 bg-ink px-4 py-2 text-bg sm:-mx-5 sm:-mt-5 sm:px-5">
             <h2 id="look" className="font-display text-[0.68rem] tracking-[0.16em] uppercase">
               Brand sheet
@@ -415,7 +440,7 @@ export function StoreEditor({
           <SectionHead
             n="03"
             title="Palette"
-            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? "House red"}`}
+            summary={`${GROUNDS[look.ground].label} · ${colourName(look.accent, store.choices) ?? (look.accent === HOUSE_RED ? "House red" : "Not an ink")}`}
           />
           <Field
             label="Ground"
@@ -479,7 +504,7 @@ export function StoreEditor({
           <SectionHead n="05" title="Voice" />
           <Field
             label="Tagline"
-            hint={`${draft.tagline.length} of ${TAGLINE_MAX}. The big line under your name.`}
+            hint={`${draft.tagline.length} of ${TAGLINE_MAX}. ${draft.front === "corner" ? "It shows under your name on the poster front; the corner store doesn't hang it." : "The big line under your name on the poster."}`}
           >
             <input
               value={draft.tagline}
@@ -497,9 +522,10 @@ export function StoreEditor({
             <input
               value={look.banner}
               maxLength={BANNER_MAX}
-              onChange={(event) =>
-                setLook((current) => ({ ...current, banner: event.target.value }))
-              }
+              onChange={(event) => {
+                setStatus("");
+                setLook((current) => ({ ...current, banner: event.target.value }));
+              }}
               onBlur={() => set({})}
               className="h-12 w-full rounded-md border-2 border-ink bg-sunk px-3 text-base text-fg"
               aria-label="Banner line"
@@ -530,6 +556,7 @@ export function StoreEditor({
                 void describeMyStore({ data: { description: describe, current: look } })
                   .then((result) => {
                     if (result.ok) {
+                      setStatus("");
                       setLook(result.look);
                       setDescribeNote(
                         `Here's Claude's take, in the preview. Save it to keep it. ${result.textLeft} AI asks left today.`,
@@ -709,6 +736,10 @@ export function StoreEditor({
             Open my store
           </Link>
         </div>
+        {/* The phone's bar goes once all is saved, so its word shows up here. */}
+        <p role="status" className="text-sm empty:hidden lg:hidden">
+          {dirty ? "" : status}
+        </p>
         {/* The scroll box wraps the inert front, so a thumb can still scroll it. */}
         <div className="max-h-[22rem] overflow-y-auto overscroll-contain border-2 border-ink lg:max-h-[calc(100dvh-13rem)]">
           <div inert className="pointer-events-none select-none">
@@ -733,7 +764,9 @@ export function StoreEditor({
           {dirty ? (
             <Button
               variant="quiet"
+              disabled={saving}
               onClick={() => {
+                setStatus("");
                 setLook(saved.look);
                 setDraftNow(savedDraft);
               }}
@@ -745,16 +778,16 @@ export function StoreEditor({
             {status}
           </span>
         </div>
-        {/* Room after the footer, so its last line can scroll clear of the bar. */}
-        {barShown
+        {/* Room after the footer, inside the app's root, so its last line scrolls clear of the bar. */}
+        {barShown && roomHost
           ? createPortal(
               <div
                 aria-hidden="true"
                 data-save-bar-room=""
-                className="lg:hidden"
+                className="pointer-events-none lg:hidden"
                 style={{ height: `max(${barHeight}px, 5rem)` }}
               />,
-              document.body,
+              roomHost,
             )
           : null}
         {store.kind === "house" ? (
@@ -767,15 +800,25 @@ export function StoreEditor({
   );
 }
 
-/** The brand sheet. Inside a locked kit, every pick reads the lock. */
-function Sheet({ locked, children }: { locked: boolean; children: ReactNode }) {
+/**
+ * The brand sheet. Inside a locked kit, every pick reads the lock. While a save is out the
+ * whole sheet is disabled, so nothing typed meanwhile is lost when the answer comes back.
+ */
+function Sheet({
+  locked,
+  saving,
+  children,
+}: {
+  locked: boolean;
+  saving: boolean;
+  children: ReactNode;
+}) {
   return (
     <Locked.Provider value={locked}>
-      <section
-        aria-labelledby="look"
-        className="grid gap-4 border-2 border-ink bg-surface p-4 sm:p-5"
-      >
-        {children}
+      <section aria-busy={saving} className="border-2 border-ink bg-surface p-4 sm:p-5">
+        <fieldset aria-labelledby="look" disabled={saving} className="grid min-w-0 gap-4">
+          {children}
+        </fieldset>
       </section>
     </Locked.Provider>
   );
