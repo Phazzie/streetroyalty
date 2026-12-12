@@ -191,6 +191,43 @@ describe("handles that pass for one another", () => {
     for (const name of ["Martin", "Ада", "Ada"]) expect(checkDisplayName(name).ok, name).toBe(true);
   });
 
+  it("reads marks that stand in for l, and digits at the end, in a display name", () => {
+    for (const name of [
+      "Street Roya|ty",
+      "Chey Soc\u0131ety",
+      "Chey Soc!ety",
+      "Chey Soc|ety",
+      "Adm!n",
+      "Adm|n",
+      "Off!c!al",
+      "Officia1",
+      "Suppor7",
+      "Adm\u0142n",
+      "Adm\u01c0n",
+      "Adm\u00a1n",
+    ])
+      expect(checkDisplayName(name), name).toEqual({
+        ok: false,
+        error: "That name belongs to the house. Pick your own.",
+      });
+    for (const name of [
+      "Martin",
+      "Ада",
+      "Ada",
+      "Royal Ada",
+      "Street Sweeper",
+      "Adminah",
+      "Chey Smith",
+      "Wow!",
+      "Lil Ada 2",
+      "Maker 7",
+      "Łucja",
+    ])
+      expect(checkDisplayName(name).ok, name).toBe(true);
+    expect(checkHandle("officia1").ok).toBe(false);
+    expect(checkHandle("suppor7").ok).toBe(false);
+  });
+
   it("checks only the shape when looking a handle up", () => {
     expect(handleShape("str33t_royalty")).toEqual({ ok: true, value: "str33t_royalty" });
     expect(handleShape("@Admin")).toEqual({ ok: true, value: "admin" });

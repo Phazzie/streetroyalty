@@ -195,13 +195,16 @@ const HOUSE_NAMES: ReadonlySet<string> = new Set([
   "moderator",
 ]);
 
+/** Lower case letters and digits only, with marks and separators dropped. */
 function houseFlat(text: string): string {
   return String(text ?? "")
     .normalize("NFKD")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
-    .replace(/\d+$/, "");
+    .replace(/[^a-z0-9]+/g, "");
 }
+
+/** Marks that stand in for an l (or an i, which reads as l) in a name: | ! ¡ ı ł Ł ǀ. */
+const L_STAND_INS = /[|!¡ıłŁǀ]/g;
 
 /** Cyrillic and Greek letters that look like Latin ones, mapped to the Latin letter they pass for. */
 const LOOK_ALIKES: Record<string, string> = {
@@ -287,12 +290,20 @@ const CHEY_SOCIETY = handleSkeleton("cheysociety");
 
 /**
  * True when a name or handle would pass for Street Royalty itself or its staff, however
- * it is spaced, cased, numbered or spelled with look-alike digits: "Street Royalty",
- * "str33t_royalty", "Admin 2", "ADM1N".
+ * it is spaced, cased, numbered or spelled with look-alike digits and marks: "Street Royalty",
+ * "str33t_royalty", "Admin 2", "ADM1N", "Officia1", "Adm!n", "Street Roya|ty".
  */
 export function isHouseName(name: string): boolean {
-  const flat = handleSkeleton(houseFlat(asItLooks(name)));
-  return flat.includes(STREET_ROYALTY) || flat.includes(CHEY_SOCIETY) || HOUSE_SKELETONS.has(flat);
+  const flat = houseFlat(asItLooks(name).replace(L_STAND_INS, "l"));
+  // With and without trailing digits: "Admin 2" is admin, and so is "Officia1".
+  return [flat, flat.replace(/\d+$/, "")].some((text) => {
+    const skeleton = handleSkeleton(text);
+    return (
+      skeleton.includes(STREET_ROYALTY) ||
+      skeleton.includes(CHEY_SOCIETY) ||
+      HOUSE_SKELETONS.has(skeleton)
+    );
+  });
 }
 
 export function checkDisplayName(raw: string): Checked {

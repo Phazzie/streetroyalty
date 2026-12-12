@@ -24,6 +24,8 @@ export type ProfileRow = {
   display_name: string;
   bio: string;
   created_at: string;
+  /** When the handle last changed; null until the first rename. */
+  handle_changed_at?: string | Date | null;
 };
 
 type ProfileStatsRow = ProfileRow & {
@@ -241,7 +243,13 @@ export async function updateProfile(
   }
   if (saved.length === 0)
     throw new Error("You can change your handle once a day. Try again tomorrow.");
-  if (renaming) await holdOldHandle(sql, userId, current.handle, handle);
+  if (renaming)
+    await holdOldHandle(sql, userId, {
+      old: current.handle,
+      // Read back as a Date or as text depending on the driver; either goes back in as a param.
+      takenAt: current.handle_changed_at ?? current.created_at,
+      next: handle,
+    });
   return myProfile(userId);
 }
 
@@ -264,15 +272,24 @@ async function lookAlikeTaken(sql: Sql, skeleton: string, userId: string): Promi
 }
 
 /**
- * Keep the handle a maker just left for them: 90 days, or for good when they have published
- * pieces, since a printed tag carries the handle (`?m=` on /tag). Taking a held handle back
- * ends its hold. At most three holds that run out are kept; the oldest go first. The rename
- * already landed, so a failed write is logged, never thrown.
+ * Keep the handle a maker just left for them, so nobody else can pass for them under it:
+ * 90 days, or for good when a piece went on the rack while that handle was theirs (printed
+ * tags carry the handle, `?m=` on /tag). At most three of each kind: a fourth kept-for-good
+ * hold turns the oldest one into a 90-day hold from now, and past three 90-day holds the one
+ * running out first goes. Taking a held handle back ends its hold. Another maker's live hold
+ * is never taken over. The rename already landed, so a failed write is logged, never thrown.
  */
-async function holdOldHandle(sql: Sql, userId: string, old: string, next: string): Promise<void> {
+async function holdOldHandle(
+  sql: Sql,
+  userId: string,
+  { old, takenAt, next }: { old: string; takenAt: string | Date; next: string },
+): Promise<void> {
   try {
+    // A design's updated_at is set when it is published; a later edit can only move it on.
     const published = await sql<{ hit: number }>`
-      select 1 as hit from designs where user_id = ${userId} and status = 'published' limit 1
+      select 1 as hit from designs
+      where user_id = ${userId} and status = 'published' and updated_at >= ${takenAt}::timestamptz
+      limit 1
     `;
     const forGood = published.length > 0;
     await sql`
@@ -285,8 +302,19 @@ async function holdOldHandle(sql: Sql, userId: string, old: string, next: string
       )
       on conflict (handle) do update
       set user_id = excluded.user_id, held_until = excluded.held_until, created_at = now()
+      where handle_holds.user_id = excluded.user_id or handle_holds.held_until <= now()
     `;
     await sql`delete from handle_holds where handle = ${next} and user_id = ${userId}`;
+    await sql`
+      update handle_holds set held_until = now() + make_interval(days => ${HOLD_DAYS}::int)
+      where user_id = ${userId} and held_until = 'infinity'::timestamptz
+        and handle not in (
+          select handle from handle_holds
+          where user_id = ${userId} and held_until = 'infinity'::timestamptz
+          order by created_at desc, handle
+          limit ${HOLDS_KEPT}::int
+        )
+    `;
     await sql`
       delete from handle_holds
       where user_id = ${userId} and held_until <> 'infinity'::timestamptz
@@ -294,7 +322,7 @@ async function holdOldHandle(sql: Sql, userId: string, old: string, next: string
           select handle from handle_holds
           where user_id = ${userId} and held_until <> 'infinity'::timestamptz
             and held_until > now()
-          order by created_at desc, handle
+          order by held_until desc, handle
           limit ${HOLDS_KEPT}::int
         )
     `;
@@ -307,11 +335,16 @@ async function holdOldHandle(sql: Sql, userId: string, old: string, next: string
   }
 }
 
-/** The handle today of whoever a live hold on this handle is kept for, if any. */
+/**
+ * The handle today of whoever a live hold on this handle is kept for. A hold leads there
+ * for its first 90 days only, kept-for-good ones too: after that it still keeps the handle
+ * from anyone else, but a maker who moved on is no longer findable under it.
+ */
 async function movedTo(sql: Sql, handle: string): Promise<string | null> {
   const rows = await sql<{ handle: string }>`
     select p.handle from handle_holds h join profiles p on p.user_id = h.user_id
     where h.handle = ${handle} and h.held_until > now()
+      and h.created_at > now() - make_interval(days => ${HOLD_DAYS}::int)
   `;
   const moved = rows[0]?.handle ?? null;
   return moved && moved !== handle ? moved : null;
