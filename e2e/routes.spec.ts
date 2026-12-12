@@ -6,7 +6,7 @@ const ROUTES: [path: string, heading: string][] = [
   ["/", "Chey"],
   ["/studio", "Start with what"],
   ["/rack", "The rack"],
-  ["/gallery", "Your rack"],
+  ["/gallery", "Saved pieces"],
   ["/cart", "Cart"],
   ["/orders", "Orders"],
   ["/checkout", "Checkout"],

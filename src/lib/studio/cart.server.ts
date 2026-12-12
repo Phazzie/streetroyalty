@@ -177,6 +177,7 @@ export async function listCart(userId: string): Promise<CartLine[]> {
     variantLabel: row.cart_variant_label,
     quantity: Number(row.quantity),
     unitCents: prices.get(row.cart_id) ?? Number(row.retail_cents),
+    forSale: canBuyDesign({ ownerId: row.user_id, status: row.status }, userId),
   }));
 }
 

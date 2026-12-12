@@ -82,6 +82,8 @@ export type CartLine = {
   variantLabel: string;
   quantity: number;
   unitCents: number;
+  /** False once the maker took the piece down. Its owner can still buy it. */
+  forSale: boolean;
 };
 
 export type OrderSummary = {

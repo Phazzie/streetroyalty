@@ -85,6 +85,24 @@ export const publishPiece = createServerFn({ method: "POST" })
     return publishDesign(context.userId, data.designId);
   });
 
+/** The designer takes their own piece off the rack. It goes back to their drafts. */
+export const unpublishPiece = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { designId?: string }) => ({ designId: String(input?.designId ?? "") }))
+  .handler(async ({ data, context }) => {
+    const { unpublishDesign } = await import("./repo.server.ts");
+    return unpublishDesign(context.userId, data.designId);
+  });
+
+/** Deletes the designer's own draft, if nobody ordered, remixed or voted on it. */
+export const deletePiece = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { designId?: string }) => ({ designId: String(input?.designId ?? "") }))
+  .handler(async ({ data, context }) => {
+    const { deleteDraft } = await import("./repo.server.ts");
+    return deleteDraft(context.userId, data.designId);
+  });
+
 export const myDesigns = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
