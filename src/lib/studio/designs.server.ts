@@ -44,6 +44,7 @@ import {
   storeIdFor,
   storeKindFor,
 } from "../stores/stores.server.ts";
+import { PublicError } from "../errors.ts";
 
 function printerNow(): PrinterId {
   return activePrinter(readPodMode(process.env));
@@ -553,7 +554,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
   const rows =
     await sql<DesignRow>`select * from designs where slug = ${slug} and status = 'published'`;
   const row = rows[0];
-  if (!row) throw new Error("That piece is not on the rack.");
+  if (!row) throw new PublicError("That piece is not on the rack.", 404);
   const templateId = row.template_id ?? row.product_id;
   const lookup = catalogLookupId(printerNow(), templateId, row.provider_catalog_id);
   let product: CatalogProduct | null = null;

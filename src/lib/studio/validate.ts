@@ -4,6 +4,7 @@ import { clampOpacity, type LayerLook } from "./layers.ts";
 import { isShapeKind, shapeHex, shapeInk, SHAPE_STRETCH, shapeStretch, type ShapeKind } from "./shapes.ts";
 
 import { FONT_NAMES } from "./fonts.ts";
+import { PublicError } from "../errors.ts";
 
 export const STUDIO_FONTS: readonly string[] = FONT_NAMES;
 
@@ -171,20 +172,20 @@ export function parseRecipient(input: unknown): Recipient {
         .trim()
         .slice(0, 120) || undefined,
   };
-  if (recipient.name.length < 2) throw new Error("Add the recipient name.");
-  if (recipient.address1.length < 3) throw new Error("Add a street address.");
-  if (recipient.city.length < 2) throw new Error("Add a city.");
-  if (!/^[A-Z]{2}$/.test(recipient.countryCode)) throw new Error("Use a two-letter country code.");
+  if (recipient.name.length < 2) throw new PublicError("Add the recipient name.");
+  if (recipient.address1.length < 3) throw new PublicError("Add a street address.");
+  if (recipient.city.length < 2) throw new PublicError("Add a city.");
+  if (!/^[A-Z]{2}$/.test(recipient.countryCode)) throw new PublicError("Use a two-letter country code.");
   if (recipient.stateCode && !/^[A-Z0-9]{2}$/.test(recipient.stateCode)) {
-    throw new Error("Use a two-letter state code.");
+    throw new PublicError("Use a two-letter state code.");
   }
   if (!recipient.stateCode) recipient.stateCode = undefined;
-  if (recipient.zip.length < 3) throw new Error("Add a postal code.");
+  if (recipient.zip.length < 3) throw new PublicError("Add a postal code.");
   if ((recipient.countryCode === "US" || recipient.countryCode === "CA") && !recipient.stateCode) {
-    throw new Error("Add a state or province.");
+    throw new PublicError("Add a state or province.");
   }
   if (!recipient.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email)) {
-    throw new Error("Add an email that looks right.");
+    throw new PublicError("Add an email that looks right.");
   }
   return recipient;
 }

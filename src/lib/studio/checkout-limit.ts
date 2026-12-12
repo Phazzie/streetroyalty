@@ -4,6 +4,8 @@
  * The shop counts kind "checkout". The studio uses its own kind so one counter cannot fill the other.
  */
 
+import { PublicError } from "../errors.ts";
+
 export const STUDIO_CHECKOUT_KIND = "studio-checkout";
 
 export const CHECKOUT_START_CAP = { visitor: 40, global: 5000 };
@@ -28,5 +30,5 @@ export async function assertCheckoutStartAllowed(
   const verdict = await count(STUDIO_CHECKOUT_KIND, CHECKOUT_START_CAP, userId, {
     onStoreError: "closed",
   });
-  if (!verdict.ok) throw new Error(CHECKOUT_LIMIT_MESSAGE);
+  if (!verdict.ok) throw new PublicError(CHECKOUT_LIMIT_MESSAGE);
 }

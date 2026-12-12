@@ -16,6 +16,7 @@ import {
   type CleanStep,
   type PictureFacts,
 } from "./cleanup-rules.ts";
+import { PublicError } from "../errors.ts";
 
 /**
  * "Clean it up" in two calls. First Claude looks at a small preview and picks a path;
@@ -75,10 +76,10 @@ const DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 function decode(dataUrl: unknown, maxBytes: number, what: string): Picture {
   const match = typeof dataUrl === "string" ? DATA_URL.exec(dataUrl) : null;
-  if (!match) throw new Error(`The ${what} has to be a PNG, JPEG or WebP.`);
+  if (!match) throw new PublicError(`The ${what} has to be a PNG, JPEG or WebP.`);
   const bytes = new Uint8Array(Buffer.from(match[2], "base64"));
-  if (bytes.length === 0) throw new Error(`The ${what} is empty.`);
-  if (bytes.length > maxBytes) throw new Error(`The ${what} is too big. Use a smaller one.`);
+  if (bytes.length === 0) throw new PublicError(`The ${what} is empty.`);
+  if (bytes.length > maxBytes) throw new PublicError(`The ${what} is too big. Use a smaller one.`);
   return { bytes, mime: match[1] };
 }
 
@@ -111,7 +112,7 @@ export async function choosePlan(facts: PictureFacts, preview: Picture, userId?:
 export async function lookAtPicture(userId: string, input: { preview?: unknown; facts?: unknown }): Promise<LookResult> {
   const preview = decode(input.preview, MAX_PREVIEW_BYTES, "preview");
   const facts = cleanFacts(input.facts);
-  if (!facts) throw new Error("The picture's size could not be read.");
+  if (!facts) throw new PublicError("The picture's size could not be read.");
   if (!recraftKey()) return NO_KEY;
   if (!(await count("clean-look", LOOK_CAP, userId)).ok) {
     return { ok: false, kind: "limit", message: "That's today's clean-ups used up. They come back tomorrow." };
@@ -128,7 +129,7 @@ export async function cleanUpPicture(
 ): Promise<CleanResult> {
   const picture = decode(input.image, MAX_PICTURE_BYTES, "picture");
   const steps = cleanSteps(input.steps);
-  if (!steps) throw new Error("Those clean-up steps aren't ones the studio makes.");
+  if (!steps) throw new PublicError("Those clean-up steps aren't ones the studio makes.");
 
   const key = recraftKey();
   const recraft = deps.recraft !== undefined ? deps.recraft : key ? createRecraftClient({ apiKey: key }) : null;
@@ -163,8 +164,14 @@ export async function cleanUpPicture(
     if (current.bytes.length <= MAX_INLINE_BYTES) return { ok: true, steps, microUsd: spent, image: toDataUrl(current), parts: null };
     return { ok: true, steps, microUsd: spent, image: null, parts: await holdResult(userId, current) };
   } catch (error) {
+    // Recraft's own words, and "turned the shop's key away", go to the log only.
     console.error("recraft", error);
-    return { ok: false, kind: "failed", message: error instanceof Error ? error.message : "That picture could not be cleaned up." };
+    const busy = error instanceof RecraftRefusal && error.status === 429;
+    return {
+      ok: false,
+      kind: "failed",
+      message: busy ? "The picture service is busy. Try again in a minute." : "That picture could not be cleaned up. Try again in a minute.",
+    };
   } finally {
     await settleSpend(RECRAFT_PROVIDER, hold, spent, now);
   }
@@ -187,14 +194,14 @@ async function holdResult(userId: string, picture: Picture): Promise<{ id: strin
 export async function cleanUpPart(userId: string, input: { id?: unknown; index?: unknown }): Promise<{ data: string }> {
   const id = typeof input.id === "string" && /^[0-9a-f-]{36}$/.test(input.id) ? input.id : null;
   const index = Number(input.index);
-  if (!id || !Number.isInteger(index) || index < 0) throw new Error("That part of the picture isn't one the studio asked for.");
+  if (!id || !Number.isInteger(index) || index < 0) throw new PublicError("That part of the picture isn't one the studio asked for.");
   const sql = await getSql();
   const rows = await sql<{ part: string; size: number }>`
     select substr(data, ${index * PART_CHARS + 1}, ${PART_CHARS}) as part, length(data) as size
     from clean_results where id = ${id} and user_id = ${userId}
   `;
   const row = rows[0];
-  if (!row || !row.part) throw new Error("That cleaned-up picture has gone. Clean it up again.");
+  if (!row || !row.part) throw new PublicError("That cleaned-up picture has gone. Clean it up again.");
   if ((index + 1) * PART_CHARS >= Number(row.size)) await sql`delete from clean_results where id = ${id}`;
   return { data: row.part };
 }

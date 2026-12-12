@@ -48,6 +48,41 @@ describe("the catalog reader", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
+  it("tries once more after a 503", async () => {
+    let calls = 0;
+    const { reader, urls } = readerWith(() => {
+      calls += 1;
+      return calls === 1 ? new Response("<html>busy</html>", { status: 503 }) : Response.json({ data: [{ id: 1 }], paging: { total: 1 } });
+    });
+    expect(await reader.listPage(0, 100)).toEqual({ items: [{ id: 1 }], total: 1 });
+    expect(urls).toHaveLength(2);
+  });
+
+  it("gives up on a call that hangs at its time limit", async () => {
+    const urls: string[] = [];
+    const reader = createCatalogReader({
+      apiKey: "k",
+      pauseMs: 0,
+      timeoutMs: 30,
+      fetchImpl: ((input: string | URL | Request, init?: RequestInit) => {
+        urls.push(String(input));
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        });
+      }) as typeof fetch,
+    });
+    const started = Date.now();
+    await expect(reader.listPage(0, 100)).rejects.toMatchObject({ status: 504 });
+    expect(urls).toHaveLength(2);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it("skips the retry when the run's deadline has no room for it", async () => {
+    const { reader, urls } = readerWith(() => new Response(null, { status: 502 }), 60_000, Date.now() + 3_000);
+    await expect(reader.listPage(0, 100)).rejects.toMatchObject({ status: 502 });
+    expect(urls).toHaveLength(1);
+  });
+
   it("reads every page of a product's stock", async () => {
     const { reader, urls } = readerWith((url) => {
       const offset = Number(new URL(url).searchParams.get("offset"));
