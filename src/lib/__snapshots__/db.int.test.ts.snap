@@ -269,6 +269,7 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "created_at: timestamp with time zone",
     "id: text",
     "kind: text",
+    "kit_json: text",
     "look_json: text",
     "name: text",
     "owner_id: text",

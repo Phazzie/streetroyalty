@@ -27,6 +27,7 @@ export const PLATFORM_KIT = {
   rules: { markSpots: [] },
   // Off-menu ground above (#0a0a0b); night is the nearest menu ground, for a store page.
   store: { ground: "night", awning: "pieces", banner: "", lead: [] },
+  front: "poster",
   site: {
     /** Under an app icon on a phone. */
     shortName: "Chey",
@@ -35,4 +36,7 @@ export const PLATFORM_KIT = {
     /** The shop's inbox, chosen by the owner on 2026-11-26. SHOP_EMAIL overrides it. */
     contactEmail: "chey@cheysociety.com",
   },
+  // The label (LABEL_MAKER in src/lib/label/launch.ts) is the site's own shop. Written out,
+  // not imported: every page loads this file, and launch.ts carries the launch art.
+  house: { makerId: "label-street-royalty", markGround: "#0a0a0b" },
 } as const satisfies BrandKit;

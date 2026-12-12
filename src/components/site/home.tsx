@@ -5,6 +5,7 @@ import { Reveal } from "@/components/site/reveal";
 import { SiteShell } from "@/components/site/shell";
 import { garmentMockupSvg } from "@/lib/gfx/garments";
 import { blankDrawShape, houseBlank } from "@/lib/pod/house-blanks";
+import { COLOR } from "@/lib/tokens";
 
 function rackPiece(id: string, colorCode: string, text: string, ink: string) {
   const blank = houseBlank(id);
@@ -13,7 +14,8 @@ function rackPiece(id: string, colorCode: string, text: string, ink: string) {
     alt: `${blank?.name ?? "Blank"} in ${color?.name ?? "black"}, with ${text} printed on the front`,
     src: garmentMockupSvg({
       shape: blank ? blankDrawShape(blank) : "hoodie",
-      colorHex: color?.hex ?? "#111111",
+      // Never drawn: each of the three blanks below has a black (home.test.ts).
+      colorHex: color?.hex ?? COLOR.garment.fallback,
       placement: "front",
       layers: [
         {
@@ -33,11 +35,11 @@ function rackPiece(id: string, colorCode: string, text: string, ink: string) {
 }
 
 /** Two real pieces a person could try on from the rack and then order. */
-const STUDIO_PIECE = rackPiece("tee-heavy", "black", "YOUR ART", "#f2ece4");
+const STUDIO_PIECE = rackPiece("tee-heavy", "black", "YOUR ART", COLOR.paper);
 
 const FITTING_PIECES = [
-  rackPiece("hoodie-pullover", "black", "CHEY", "#e0182d"),
-  rackPiece("jogger-court", "black", "SOCIETY", "#f2ece4"),
+  rackPiece("hoodie-pullover", "black", "CHEY", COLOR.accentDeco),
+  rackPiece("jogger-court", "black", "SOCIETY", COLOR.paper),
 ];
 
 

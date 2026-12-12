@@ -14,13 +14,14 @@ import {
   type Snapshot,
 } from "@/lib/studio/history";
 import { patchLayers } from "@/lib/studio/layer-edits";
+import { STARTER_WORDS } from "@/lib/studio/studio-kit";
 import { MAX_LAYERS } from "@/lib/studio/validate";
 
-/** What a fresh piece opens with. */
-export const STARTER_LAYER: DesignLayer = {
+/** What a fresh piece opens with. The designer's own name replaces the words once it is known. */
+export const STARTER_LAYER: Extract<DesignLayer, { type: "text" }> = {
   id: "tagline",
   type: "text",
-  text: "CHEY SOCIETY",
+  text: STARTER_WORDS,
   font: "Archivo Black",
   color: "#d6ff3c",
   x: 0.5,
@@ -166,6 +167,23 @@ export function useDesign() {
     });
   }
 
+  /**
+   * Puts the designer's own words on the starter, once, while the piece is untouched: the
+   * designer hasn't touched it and the only art anywhere is the starter as it opened. Not
+   * an undo step. A landed look, a loaded design or any edit wins. True when it changed.
+   */
+  function nameStarter(text: string): boolean {
+    const untouched = (list: DesignLayer[]) =>
+      !history.current.armed &&
+      list.length === 1 &&
+      JSON.stringify(list[0]) === JSON.stringify(STARTER_LAYER) &&
+      !Object.values(live.current.spotLayers).some((spot) => spot.length > 0);
+    if (text === STARTER_LAYER.text || !untouched(live.current.layers)) return false;
+    // Checked again against the layers as they are when the update lands.
+    setLayers((current) => (untouched(current) ? [{ ...STARTER_LAYER, text }] : current));
+    return true;
+  }
+
   const active = layers.find((layer) => layer.id === selected) ?? null;
 
   return {
@@ -187,6 +205,7 @@ export function useDesign() {
     patchAnywhere,
     addLayer,
     switchSpot,
+    nameStarter,
     undo,
     redo,
     canUndo: canUndo(history.current),

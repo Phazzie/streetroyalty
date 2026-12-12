@@ -67,9 +67,9 @@ export function CheySkyline({ className }: { className?: string }) {
     >
       <defs>
         <linearGradient id="chey-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0a0a0b" stopOpacity="0" />
-          <stop offset="0.7" stopColor="#3a0710" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#7a0a14" stopOpacity="0.8" />
+          <stop offset="0" stopOpacity="0" style={{ stopColor: "var(--chey-night)" }} />
+          <stop offset="0.7" stopOpacity="0.55" style={{ stopColor: "var(--chey-ember)" }} />
+          <stop offset="1" stopOpacity="0.8" style={{ stopColor: "var(--chey-brick)" }} />
         </linearGradient>
       </defs>
       <rect x="0" y="0" width="1440" height={HEIGHT} fill="url(#chey-sky)" />
@@ -79,12 +79,12 @@ export function CheySkyline({ className }: { className?: string }) {
         cy="276"
         r="112"
         fill="none"
-        stroke="#e0182d"
         strokeWidth="12"
+        style={{ stroke: "var(--chey-red)" }}
         strokeDasharray="560 144"
         transform="rotate(28 1290 276)"
       />
-      <g fill="#17171b">
+      <g style={{ fill: "var(--chey-tower)" }}>
         {TOWERS.map((tower) => {
           const top = HEIGHT - tower.h;
           const mid = tower.x + tower.w / 2;
@@ -113,8 +113,8 @@ export function CheySkyline({ className }: { className?: string }) {
           );
         })}
       </g>
-      <rect x="600" y={HEIGHT - 10} width="60" height="10" fill="#3a0710" />
-      <rect x="1150" y={HEIGHT - 8} width="290" height="8" fill="#1a0508" />
+      <rect x="600" y={HEIGHT - 10} width="60" height="10" style={{ fill: "var(--chey-ember)" }} />
+      <rect x="1150" y={HEIGHT - 8} width="290" height="8" style={{ fill: "var(--chey-soot)" }} />
       <g>
         {TOWERS.flatMap((tower, index) =>
           windowsFor(tower, index).map((w) => (
@@ -124,10 +124,9 @@ export function CheySkyline({ className }: { className?: string }) {
               y={w.y}
               width="5"
               height="7"
-              fill={w.red ? "#e0182d" : "#f2ece4"}
               fillOpacity={w.red ? 0.9 : 0.55}
               className={w.flicker ? "chey-window flicker" : "chey-window"}
-              style={{ animationDelay: `${w.delay}ms` }}
+              style={{ fill: w.red ? "var(--chey-red)" : "var(--chey-bone)", animationDelay: `${w.delay}ms` }}
             />
           )),
         )}

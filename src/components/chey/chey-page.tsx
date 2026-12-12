@@ -159,7 +159,7 @@ function PieceCard({ piece }: { piece: RackPiece }) {
       params={{ slug: piece.slug }}
       className="chey-card group flex min-w-0 flex-col bg-[var(--chey-asphalt)] outline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--chey-red)]"
     >
-      <div className="aspect-square overflow-hidden bg-[#1c1c20]">
+      <div className="aspect-square overflow-hidden bg-raised">
         {piece.mockupUrl ? (
           <img
             src={piece.mockupUrl}

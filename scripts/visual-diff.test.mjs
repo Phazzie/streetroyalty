@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { CHANNEL_TOLERANCE, countDiff, expectedStatus, parseArgs, redact, slug, verdict } from "./visual-diff.mjs";
+import {
+  CHANNEL_TOLERANCE,
+  countDiff,
+  expectedStatus,
+  freezeStyle,
+  maskSelector,
+  parseArgs,
+  redact,
+  slug,
+  tagPath,
+  verdict,
+} from "./visual-diff.mjs";
 
 describe("visual-diff arguments", () => {
   it("needs both sides", () => {
@@ -9,6 +20,28 @@ describe("visual-diff arguments", () => {
   it("reads pages, pixel allowance and output", () => {
     const args = parseArgs(["--base", "http://a", "--head", "http://b", "--pages", "/, /rack", "--max-pixels", "10", "--out", "x"]);
     expect(args).toMatchObject({ base: "http://a", head: "http://b", pages: ["/", "/rack"], maxPixels: 10, out: "x" });
+  });
+
+  it("reads a mask as one selector list, commas and quotes included", () => {
+    const mask = '.srt-link,canvas[aria-label^="Story card, with a, comma"]';
+    const args = parseArgs(["--base", "a", "--head", "b", "--pages", "@first-tag", "--mask", mask]);
+    expect(args.mask).toBe(mask);
+    expect(args.pages).toEqual(["@first-tag"]);
+    expect(parseArgs(["--base", "a", "--head", "b"]).mask).toBe("");
+    expect(() => parseArgs(["--base", "a", "--head", "b", "--mask", "  "])).toThrow(/no selectors/);
+  });
+
+  it("blanks the extra mask with the marked elements, layout kept", () => {
+    expect(maskSelector("")).toBe("[data-visual-mask]");
+    expect(maskSelector(".srt-link,canvas")).toBe("[data-visual-mask], .srt-link,canvas");
+    expect(freezeStyle(".srt-link,canvas")).toContain(
+      ":is([data-visual-mask], .srt-link,canvas){visibility:hidden!important}",
+    );
+    expect(freezeStyle("")).toContain(":is([data-visual-mask]){visibility:hidden!important}");
+  });
+
+  it("finds a piece's tag page from its rack link", () => {
+    expect(tagPath("/rack/paid-in-full-0f5c2a9e")).toBe("/tag/paid-in-full-0f5c2a9e");
   });
 
   it("defaults to 50 pixels", () => {
@@ -114,7 +147,7 @@ describe("visual-diff verdict", () => {
 
 describe("visual-diff guard rails", () => {
   it("refuses a mistyped option", () => {
-    expect(() => parseArgs(["--base", "a", "--head", "b", "--max-pixel", "5"])).toThrow(/Unknown option --max-pixel/);
+    expect(() => parseArgs(["--base", "a", "--head", "b", "--max-pixel", "5"])).toThrow(/Unknown option --max-pixel.*--mask/);
   });
 
   it("refuses an option with no value", () => {

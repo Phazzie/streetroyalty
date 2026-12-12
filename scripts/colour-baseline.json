@@ -5,22 +5,6 @@
       "rgb(20 8 28 / 55%)": 1
     }
   },
-  "src/components/chey/art.tsx": {
-    "hex": {
-      "#0a0a0b": 1,
-      "#17171b": 1,
-      "#1a0508": 1,
-      "#3a0710": 2,
-      "#7a0a14": 1,
-      "#e0182d": 2,
-      "#f2ece4": 1
-    }
-  },
-  "src/components/chey/chey-page.tsx": {
-    "hex": {
-      "#1c1c20": 1
-    }
-  },
   "src/components/golive/panel.tsx": {
     "clearedBy": "5.1 follow-up",
     "old": {
@@ -52,23 +36,10 @@
       "#14081c": 1
     }
   },
-  "src/components/rack/piece-tag.tsx": {
-    "hex": {
-      "#17101f": 1,
-      "#fffaf2": 1
-    }
-  },
   "src/components/reports/stamp.tsx": {
     "hex": {
       "#000": 6,
       "rgb(0 0 0 / 72%)": 2
-    }
-  },
-  "src/components/site/home.tsx": {
-    "hex": {
-      "#111111": 1,
-      "#e0182d": 1,
-      "#f2ece4": 2
     }
   },
   "src/components/stores/store-editor.tsx": {
@@ -84,12 +55,6 @@
       "#e0182d": 2,
       "#f2ead9": 1,
       "#ff3b4e": 1
-    }
-  },
-  "src/components/studio/blank-picker.tsx": {
-    "clearedBy": "follow-up: shared garment-flat colour constant",
-    "hex": {
-      "#f4f4f4": 1
     }
   },
   "src/components/studio/clean-up-card.tsx": {
@@ -189,30 +154,8 @@
   "src/components/tag/hang-tag.tsx": {
     "hex": {
       "#000": 1,
-      "#0a0a0b": 3,
-      "#121214": 1,
-      "#17101f": 5,
-      "#2a2a2e": 1,
-      "#4a4a50": 1,
-      "#8d8d94": 3,
-      "#d8c8b1": 1,
-      "#e0182d": 4,
-      "#f5ebdd": 8,
       "#fff": 3,
-      "#fffaf2": 1,
       "rgb(255 255 255 / 11%)": 1
-    }
-  },
-  "src/components/tag/qr-figure.tsx": {
-    "hex": {
-      "#17101f": 1,
-      "#fffaf2": 1
-    }
-  },
-  "src/components/tag/tag-page.tsx": {
-    "hex": {
-      "#17101f": 1,
-      "#fffaf2": 1
     }
   },
   "src/components/tryon/mirror.tsx": {

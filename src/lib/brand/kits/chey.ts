@@ -24,10 +24,12 @@ export const CHEY_KIT = {
     ],
   },
   garmentColors: [],
-  type: { display: "loud", body: "loud" },
+  // Her page sets every second word in Instrument Serif italic, the store menu's serif.
+  type: { display: "loud", body: "serif" },
   voice: { tagline: CHEY_MAKER.bio, avoidWords: [] },
   rules: { markSpots: [] },
   // Off-menu ground above (#0a0a0b); night is the nearest menu ground, for a store page.
   store: { ground: "night", awning: "pieces", banner: "", lead: [] },
+  front: "poster",
   house: { makerId: CHEY_MAKER.id, markGround: "#4a0d1a" },
 } as const satisfies BrandKit;
