@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
-import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { shownInks } from "@/lib/studio/my-colours";
-import { textLines } from "@/lib/studio/textfx";
 import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
 import { AllColoursChip } from "@/components/studio/my-colours";
 import { useMyColours } from "@/components/studio/use-my-colours";
@@ -191,6 +189,7 @@ export function LayerInspector({
   onDrop,
   textField,
   lineHelper,
+  fontTools,
   textTools,
   imageTools,
   shapeTools,
@@ -208,6 +207,8 @@ export function LayerInspector({
   onDrop: () => void;
   textField?: ReactNode;
   lineHelper?: ReactNode;
+  /** For words: the type shelf. */
+  fontTools?: ReactNode;
   /** For words: bend, letter spacing and outline. */
   textTools?: ReactNode;
   imageTools?: ReactNode;
@@ -224,33 +225,7 @@ export function LayerInspector({
         <>
           {textField}
           {lineHelper}
-          <div className="flex flex-col gap-2">
-            <Label>Font</Label>
-            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Font">
-              {FONTS.map((font) => {
-                const on = layer.font === font.name;
-                return (
-                  <button
-                    key={font.name}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-label={font.name}
-                    onClick={() => onPatch({ font: font.name })}
-                    className={`flex min-h-12 flex-col items-start justify-center overflow-hidden border-2 px-2 py-1 text-left ${on ? "border-accent bg-sunk" : "border-line bg-surface hover:border-ink"}`}
-                  >
-                    <span
-                      className="block w-full truncate text-lg leading-tight"
-                      style={{ font: fontShorthand(font.name, 18) }}
-                    >
-                      {[...(textLines(layer.text)[0] || font.name)].slice(0, 14).join("")}
-                    </span>
-                    <span className="text-[0.65rem] text-muted">{font.vibe}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {fontTools}
           <div className="flex flex-col gap-2">
             <Label>Ink</Label>
             <Swatches value={layer.color} label="Ink" onPick={(hex) => hex && onPatch({ color: hex })} />

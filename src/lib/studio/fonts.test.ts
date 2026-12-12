@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FONTS, fontShorthand, studioFont } from "./fonts.ts";
+import { FONTS, SHELVES, fontShorthand, shelfFonts, studioFont } from "./fonts.ts";
 import { parseLayers } from "./validate.ts";
 import { textWidthEm } from "../text/layout.ts";
 import { garmentStage } from "../gfx/garments/index.ts";
@@ -34,6 +34,30 @@ describe("studio type", () => {
     expect(parseLayers([text({ stroke: "#ff2d95", arc: 20 })])[0]).toMatchObject({ stroke: "#ff2d95", arc: 20 });
     expect(parseLayers([text({ stroke: "red" })])[0]).not.toHaveProperty("stroke");
     expect(parseLayers([text({ stroke: "#ff2d95", outline: true })])[0]).not.toHaveProperty("stroke");
+  });
+});
+
+describe("the type shelf", () => {
+  const OLD = [
+    "Archivo Black", "Anton", "Bebas Neue", "Pirata One", "UnifrakturCook", "Permanent Marker", "Rock Salt",
+    "Bungee", "Rubik Mono One", "Black Ops One", "Monoton", "Shrikhand", "Big Shoulders Display", "Outfit",
+  ];
+
+  it("keeps the 14 older faces first, in their old order, with Archivo Black the fallback", () => {
+    expect(FONTS.slice(0, 14).map((font) => font.name)).toEqual(OLD);
+    expect(studioFont("Rye").name).toBe("Archivo Black");
+    expect(new Set(FONTS.map((font) => font.name)).size).toBe(FONTS.length);
+  });
+
+  it("puts every face on exactly one of the four shelves, with a licence we can print under", () => {
+    expect(SHELVES).toEqual(["Block", "Hand", "Old school", "Loud"]);
+    for (const font of FONTS) {
+      expect(SHELVES).toContain(font.shelf);
+      expect(["OFL-1.1", "Apache-2.0"]).toContain(font.licence);
+      expect(SHELVES.filter((shelf) => shelfFonts(shelf).includes(font))).toHaveLength(1);
+    }
+    expect(SHELVES.flatMap((shelf) => shelfFonts(shelf))).toHaveLength(FONTS.length);
+    for (const shelf of SHELVES) expect(shelfFonts(shelf).length).toBeGreaterThanOrEqual(3);
   });
 });
 
