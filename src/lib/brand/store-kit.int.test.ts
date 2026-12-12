@@ -12,7 +12,24 @@ import { seedDesign, seedUser } from "../../test/seed.ts";
 import { brandForMaker } from "./brand.server.ts";
 import { kitFromLook, readKit } from "./kit.ts";
 import { CHEY_KIT } from "./kits/chey.ts";
-import { readStoreKit } from "./store-kit.server.ts";
+import { readStoreKit, readStoreLook } from "./store-kit.server.ts";
+
+// Runs after saveLook has read the store row and before it writes, like a newer server
+// saving the same store in between.
+const between = vi.hoisted(() => ({ write: null as null | (() => Promise<void>) }));
+vi.mock("../stores/stores.server.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../stores/stores.server.ts")>();
+  return {
+    ...real,
+    ensureStore: async (ownerId: string) => {
+      const row = await real.ensureStore(ownerId);
+      const write = between.write;
+      between.write = null;
+      if (write) await write();
+      return row;
+    },
+  };
+});
 
 const LOGO_A =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -59,6 +76,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  between.write = null;
 });
 
 describe("0031: a kit column on stores", () => {
@@ -121,6 +139,38 @@ describe("saving a look writes the kit beside it", () => {
     const stored = JSON.parse((await columns("ada")).kit_json ?? "{}");
     expect(stored).toMatchObject({ name: profile.display_name, handle: profile.handle });
   });
+
+  it("writes a kit that reads back exactly as written", async () => {
+    const profile = await ensureProfile("ada");
+    await saveLook("ada", { ...A, awning: "accent" });
+    const stored = JSON.parse((await columns("ada")).kit_json ?? "{}");
+    const identity = { name: profile.display_name, handle: profile.handle };
+    expect(readKit(stored, identity)).toStrictEqual({ ok: true, kit: stored });
+    expect((await readStoreKit("ada"))?.kit).toStrictEqual(stored);
+  });
+
+  it("keeps a kit that newer code wrote after the save read the row", async () => {
+    await saveLook("ada", A);
+    const newer = JSON.stringify({ version: 2, sparkle: true });
+    between.write = async () => {
+      const sql = await getSql();
+      await sql`update stores set kit_json = ${newer} where id = ${storeIdFor("ada")}`;
+    };
+    const saved = await saveLook("ada", C);
+    expect(between.write).toBeNull();
+    expect(await columns("ada")).toEqual({ look_json: JSON.stringify(saved), kit_json: newer });
+  });
+
+  it("keeps a kit written in between even when the row had none", async () => {
+    await ensureStore("ada");
+    const newer = JSON.stringify({ version: 2 });
+    between.write = async () => {
+      const sql = await getSql();
+      await sql`update stores set kit_json = ${newer} where id = ${storeIdFor("ada")}`;
+    };
+    const saved = await saveLook("ada", B);
+    expect(await columns("ada")).toEqual({ look_json: JSON.stringify(saved), kit_json: newer });
+  });
 });
 
 describe("old code saving during a deploy", () => {
@@ -134,6 +184,7 @@ describe("old code saving during a deploy", () => {
 
     expect((await myStore("ada")).look).toStrictEqual(cleanLook(B));
     expect((await makerPage(null, ada.handle)).look).toStrictEqual(cleanLook(B));
+    expect(await readStoreLook("ada")).toStrictEqual(cleanLook(B));
     expect(await brandForMaker("ada")).toMatchObject({ mark: LOGO_B, accent: "#b0101f" });
 
     await saveLook("ada", C);

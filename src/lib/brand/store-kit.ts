@@ -34,8 +34,13 @@ export function storeOwner(
   return { id, name, handle: profile?.handle ?? "" };
 }
 
+/** A store's look: always look_json, which every version of the code writes. */
+export function storeLook(row: StoreKitRow | null): StoreLook {
+  return readLook(row?.look_json);
+}
+
 export function storeKit(row: StoreKitRow | null, owner: StoreOwner): StoreKit {
-  const look = readLook(row?.look_json);
+  const look = storeLook(row);
   const file = houseKitForMaker(owner.id);
   if (file && isHouseShop(file)) {
     return { look, kit: parseKit(file, "house"), house: true, refused: false };

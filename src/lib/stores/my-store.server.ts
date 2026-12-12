@@ -96,8 +96,8 @@ export async function myStore(ownerId: string): Promise<MyStore> {
  */
 export async function saveLook(ownerId: string, input: unknown): Promise<StoreLook> {
   const look = cleanLook(input);
-  const store = await ensureStore(ownerId);
   const profile = await ensureProfile(ownerId);
+  const store = await ensureStore(ownerId);
   const sql = await getSql();
   if (look.lead.length > 0) {
     const owned = await sql<{ id: string }>`
@@ -112,18 +112,21 @@ export async function saveLook(ownerId: string, input: unknown): Promise<StoreLo
     { look_json: lookJson, kit_json: store.kit_json },
     storeOwner(ownerId, store.name, profile),
   );
-  if (next.house || next.refused) {
-    await sql`
-      update stores set look_json = ${lookJson}, updated_at = now()
-      where id = ${store.id} and owner_id = ${ownerId}
-    `;
-  } else {
-    await sql`
+  if (!next.house && !next.refused) {
+    // Only over the kit_json read above: one written since (newer code, mid-deploy) is kept.
+    const saved = await sql<{ id: string }>`
       update stores
       set look_json = ${lookJson}, kit_json = ${JSON.stringify(next.kit)}, updated_at = now()
       where id = ${store.id} and owner_id = ${ownerId}
+        and kit_json is not distinct from ${store.kit_json}
+      returning id
     `;
+    if (saved.length > 0) return look;
   }
+  await sql`
+    update stores set look_json = ${lookJson}, updated_at = now()
+    where id = ${store.id} and owner_id = ${ownerId}
+  `;
   return look;
 }
 

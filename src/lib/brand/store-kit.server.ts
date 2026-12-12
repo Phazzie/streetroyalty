@@ -1,5 +1,15 @@
 import { getSql } from "../db.ts";
-import { storeKit, storeOwner, type StoreKit } from "./store-kit.ts";
+import type { StoreLook } from "../stores/look.ts";
+import { storeKit, storeLook, storeOwner, type StoreKit } from "./store-kit.ts";
+
+/** Just a store's look, for a page that shows it and needs no kit. Null with no store yet. */
+export async function readStoreLook(ownerId: string): Promise<StoreLook | null> {
+  const sql = await getSql();
+  const rows = await sql<{ look_json: string | null }>`
+    select look_json from stores where owner_id = ${ownerId}
+  `;
+  return rows[0] ? storeLook(rows[0]) : null;
+}
 
 /** A store's look and kit, with the name it sells under. Null when the owner has no store yet. */
 export async function readStoreKit(ownerId: string): Promise<(StoreKit & { name: string }) | null> {
