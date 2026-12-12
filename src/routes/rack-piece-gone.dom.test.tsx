@@ -15,6 +15,7 @@ vi.mock("@tanstack/react-router", async () => {
       options,
       useParams: () => ({ slug: "night-bus" }),
       useLoaderData: () => ({ cardFee: null, head: null }),
+      useSearch: () => ({}),
     }),
     notFound: () => ({ isNotFound: true }),
     useLocation: () => ({

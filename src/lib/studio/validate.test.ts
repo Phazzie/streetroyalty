@@ -106,6 +106,32 @@ describe("parseRecipient", () => {
     assert.throws(() => parseRecipient({ ...ada, email: "ada" }), /email/);
     assert.throws(() => parseRecipient({ ...ada, email: "" }), /email/);
   });
+
+  it("refuses a US state or ZIP that can't be shipped to, in words a buyer can act on", () => {
+    assert.throws(() => parseRecipient({ ...ada, stateCode: "ZZ" }), {
+      message: "That's not a US state code. Use two letters, like NY.",
+    });
+    assert.throws(() => parseRecipient({ ...ada, zip: "1120" }), {
+      message: "A US ZIP is 5 digits, like 11201.",
+    });
+    assert.equal(parseRecipient({ ...ada, zip: "78701-1234" }).zip, "78701-1234");
+  });
+
+  it("takes a Canadian address with its postal code upper-cased, and refuses a made-up province", () => {
+    const toronto = { ...ada, city: "Ottawa", countryCode: "CA", stateCode: "ON", zip: "k1a 0b1" };
+    assert.equal(parseRecipient(toronto).zip, "K1A 0B1");
+    assert.throws(() => parseRecipient({ ...toronto, stateCode: "ZZ" }), {
+      message: "That's not a Canadian province code. Use two letters, like ON.",
+    });
+    assert.throws(() => parseRecipient({ ...toronto, zip: "12345" }), {
+      message: "A Canadian postal code looks like K1A 0B1.",
+    });
+  });
+
+  it("keeps today's checks everywhere else", () => {
+    const london = { ...ada, city: "London", countryCode: "GB", stateCode: "", zip: "SW1A 1AA" };
+    assert.equal(parseRecipient(london).stateCode, undefined);
+  });
 });
 
 describe("a URL the printer can reach", () => {

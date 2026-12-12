@@ -8,6 +8,7 @@ import { activePrinter, catalogIdFor, resolveTemplateId } from "./garment-bridge
 import { shownLayers } from "./layers.ts";
 import { parseLayers } from "./validate.ts";
 import type { DesignRecord, DesignSpot, DesignSummary, StudioConfig } from "./models.ts";
+import { PublicError } from "../errors.ts";
 
 export type DesignRow = {
   id: string;
@@ -227,7 +228,7 @@ export async function loadProduct(
   const mode = readStudioConfig().podMode;
   const printer = activePrinter(mode);
   const catalogId = catalogIdFor(printer, productId, productId);
-  if (!catalogId) throw new Error("That garment is not bound to this printer yet.");
+  if (!catalogId) throw new PublicError("That garment is not bound to this printer yet.");
   const product = await getPodProvider().getProduct(catalogId);
   const templateId = resolveTemplateId(product.id) ?? resolveTemplateId(productId);
   return { ...product, id: templateId ?? product.id, podMode: mode };

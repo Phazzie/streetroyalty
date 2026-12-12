@@ -19,7 +19,7 @@ test("one account cannot see or reach another account's design, cart or order", 
     await page.getByLabel(label, { exact: true }).fill(value);
   }
   await page.getByRole("button", { name: "Shipping rates" }).click();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Place test order" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
   // What Ada's bag adds up to now. Bo's shopping must not change it.
   await page.goto("/cart");
