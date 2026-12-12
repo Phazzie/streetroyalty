@@ -30,6 +30,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * The pictures to draw, kept by position, not by id: two layers can carry the same id and
+ * must not share a picture. A hidden layer is never loaded, so a broken link it holds
+ * cannot stop the export; it keeps a null so positions still line up.
+ */
+async function loadLayerImages(layers: DesignLayer[]): Promise<(HTMLImageElement | null)[]> {
+  const images: (HTMLImageElement | null)[] = [];
+  for (const layer of layers) {
+    images.push(layer.type === "image" && isShown(layer) ? await loadImage(layer.src) : null);
+  }
+  return images;
+}
+
 /** Waits for every face the layers use, so the print file never falls back to a system font. */
 export async function loadLayerFonts(layers: DesignLayer[]): Promise<void> {
   if (typeof document === "undefined" || !document.fonts?.load) return;
@@ -56,11 +69,7 @@ export async function renderPrintFile(area: PrintArea, layers: DesignLayer[]): P
   const fullWidth = area.widthIn * dpi;
   const fullHeight = area.heightIn * dpi;
   await loadLayerFonts(layers);
-  // Kept by position, not by id: two layers can carry the same id and must not share a picture.
-  const images: (HTMLImageElement | null)[] = [];
-  for (const layer of layers) {
-    images.push(layer.type === "image" ? await loadImage(layer.src) : null);
-  }
+  const images = await loadLayerImages(layers);
   let file = "";
   for (const step of SIZE_STEPS) {
     file = draw(Math.round(fullWidth * step), Math.round(fullHeight * step), layers, images);
@@ -75,10 +84,7 @@ export async function renderPrintFile(area: PrintArea, layers: DesignLayer[]): P
 /** A small PNG of the print area for drawn mockups: the same paint, at screen size. */
 export async function renderPreview(area: PrintArea, layers: DesignLayer[], maxEdge = 520): Promise<string> {
   await loadLayerFonts(layers);
-  const images: (HTMLImageElement | null)[] = [];
-  for (const layer of layers) {
-    images.push(layer.type === "image" ? await loadImage(layer.src) : null);
-  }
+  const images = await loadLayerImages(layers);
   const ratio = area.widthIn / Math.max(0.1, area.heightIn);
   const width = ratio >= 1 ? maxEdge : Math.round(maxEdge * ratio);
   const height = ratio >= 1 ? Math.round(maxEdge / ratio) : maxEdge;

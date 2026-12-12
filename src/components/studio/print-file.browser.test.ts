@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderPrintFile } from "@/components/studio/print-file";
+import { renderPreview, renderPrintFile } from "@/components/studio/print-file";
 import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
 import { TEXT_PRESETS, isFlatText } from "@/lib/studio/textfx.ts";
@@ -427,6 +427,29 @@ describe("layer looks in the print file", () => {
     expect(canvases).toBe(1);
     expect(await renderPrintFile(TEE_FRONT, [faded])).toBe(first);
     expect(again).not.toBe(first);
+  });
+
+  it("never loads a hidden picture, so a broken one cannot stop the export", async () => {
+    const broken: DesignLayer = {
+      id: "gone",
+      type: "image",
+      src: "https://127.0.0.1:1/missing.png",
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+      hidden: true,
+    };
+    // Shown, the same picture stops the export, so the hidden one really is skipped.
+    await expect(renderPrintFile(TEE_FRONT, [HALF, { ...broken, hidden: false }])).rejects.toThrow(
+      /artwork/i,
+    );
+    expect(await renderPrintFile(TEE_FRONT, [broken, HALF])).toBe(
+      await renderPrintFile(TEE_FRONT, [HALF]),
+    );
+    expect(await renderPreview(TEE_FRONT, [broken, HALF])).toBe(
+      await renderPreview(TEE_FRONT, [HALF]),
+    );
   });
 
   it("leaves a hidden layer out of the file", async () => {
