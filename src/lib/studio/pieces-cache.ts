@@ -19,10 +19,16 @@ export function loadAllPieces(): Promise<AllPieces> {
   const promise = allPieces();
   const entry = { promise, at: now };
   kept = entry;
-  // A failed read is dropped, so the next mount tries again instead of keeping the failure.
-  promise.catch(() => {
-    if (kept === entry) kept = null;
-  });
+  // A failed read, or one that only got the house pieces, is dropped, so the next mount
+  // tries again instead of keeping it for five minutes.
+  promise.then(
+    (result) => {
+      if (result.complete === false && kept === entry) kept = null;
+    },
+    () => {
+      if (kept === entry) kept = null;
+    },
+  );
   return promise;
 }
 

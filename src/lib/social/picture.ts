@@ -79,19 +79,18 @@ const FRAME_ANCESTORS = "frame-ancestors 'self' https://grok.com https://*.grok.
 /** A stored SVG is the maker's own markup: no scripts, no outside loads, no frames. */
 export const SVG_POLICY = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; ${FRAME_ANCESTORS}`;
 
-/** Published pieces: an hour in the browser and the CDN, so a taken-down piece drops off soon. */
-export const PUBLIC_CACHE = "public, max-age=3600, s-maxage=3600";
+/**
+ * Five minutes in the browser, an hour at the CDN, so a taken-down picture leaves a visitor's
+ * screen soon (the CDN copy can still live up to an hour).
+ */
+export const PUBLIC_CACHE = "public, max-age=300, s-maxage=3600";
 
-/** The owner's own draft: never in a shared cache, never kept. */
-export const PRIVATE_CACHE = "private, no-store";
-
-export function pictureHeaders(type: PictureType, visibility: "public" | "owner"): Headers {
+export function pictureHeaders(type: PictureType): Headers {
   const headers = new Headers({
     "content-type": type,
-    "cache-control": visibility === "public" ? PUBLIC_CACHE : PRIVATE_CACHE,
+    "cache-control": PUBLIC_CACHE,
     "x-content-type-options": "nosniff",
   });
-  if (visibility === "owner") headers.set("vary", "cookie");
   if (type === "image/svg+xml") {
     // The built server's route rules put the site's own policy in place of this one (seen on
     // the Dec 12 build), so it is not the guard that counts. This next header is: an <img>
@@ -102,7 +101,7 @@ export function pictureHeaders(type: PictureType, visibility: "public" | "owner"
   return headers;
 }
 
-/** A plain 404 nobody keeps, so a draft published later isn't stuck behind it. */
+/** A plain 404 nobody keeps, so a piece published later isn't stuck behind it. */
 export function pictureMissing(): Response {
   return new Response("Not found", {
     status: 404,

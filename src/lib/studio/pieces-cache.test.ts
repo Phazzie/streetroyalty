@@ -35,6 +35,16 @@ describe("loadAllPieces", () => {
     expect(api.allPieces).toHaveBeenCalledTimes(2);
   });
 
+  it("doesn't keep a list that only has the house pieces because the catalog failed", async () => {
+    const house = { shelves: [], count: 4, complete: false };
+    const full = { shelves: [], count: 40, complete: true };
+    api.allPieces.mockResolvedValueOnce(house).mockResolvedValueOnce(full);
+    expect(await loadAllPieces()).toBe(house);
+    expect(await loadAllPieces()).toBe(full);
+    expect(await loadAllPieces()).toBe(full);
+    expect(api.allPieces).toHaveBeenCalledTimes(2);
+  });
+
   it("reads again once five minutes have passed", async () => {
     vi.useFakeTimers();
     api.allPieces.mockResolvedValueOnce(ONE).mockResolvedValueOnce(TWO);

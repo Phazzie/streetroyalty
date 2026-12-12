@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const session = vi.hoisted(() => ({ userId: null as string | null, asked: 0 }));
+/** Any session read would be a bug: the route never asks who is looking. */
+const session = vi.hoisted(() => ({ asked: 0 }));
 vi.mock("../auth/verify.server.ts", () => ({
   getSessionUser: async () => {
     session.asked += 1;
-    return session.userId ? { id: session.userId, email: null } : null;
+    return { id: "ada", email: null };
   },
 }));
 
@@ -35,7 +36,6 @@ beforeEach(async () => {
   await truncateAll();
   await seedUser("ada");
   await seedUser("bo");
-  session.userId = null;
   session.asked = 0;
 });
 
@@ -46,15 +46,14 @@ describe("GET /api/pieces/<id>/picture", () => {
     expect(answer.status).toBe(200);
     expect(await answer.text()).toBe("<svg/>");
     expect(answer.headers.get("content-type")).toBe("image/svg+xml");
-    expect(answer.headers.get("cache-control")).toBe("public, max-age=3600, s-maxage=3600");
+    expect(answer.headers.get("cache-control")).toBe("public, max-age=300, s-maxage=3600");
     expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
     expect(answer.headers.get("content-security-policy")).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; frame-ancestors 'self' https://grok.com https://*.grok.com",
     );
     // The guard that survives the built server's route rules: never shown as a page.
     expect(answer.headers.get("content-disposition")).toBe('attachment; filename="picture.svg"');
-    // A published picture never reads the session.
-    expect(session.asked).toBe(0);
+
   });
 
   it("answers a published PNG as a PNG, byte for byte, with no SVG policy", async () => {
@@ -69,26 +68,22 @@ describe("GET /api/pieces/<id>/picture", () => {
     expect(bytes.equals(Buffer.from(png.split(",")[1]!, "base64"))).toBe(true);
   });
 
-  it("shows a draft to its signed-in owner only, kept out of every cache", async () => {
+  it("answers a draft with the same 404 as a missing piece, even for its owner", async () => {
     const draft = await seedDesign("ada");
-    expect((await get(draft.id)).status).toBe(404);
-
-    session.userId = "bo";
-    expect((await get(draft.id)).status).toBe(404);
-
-    session.userId = "ada";
-    const own = await get(draft.id);
-    expect(own.status).toBe(200);
-    expect(own.headers.get("cache-control")).toBe("private, no-store");
-    expect(own.headers.get("x-content-type-options")).toBe("nosniff");
+    const answer = await get(draft.id);
+    expect(answer.status).toBe(404);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    expect(await answer.text()).toBe(await (await get("6f1c2c1e-6a43-4c55-9a0e-7f9a1b2c3d4e")).text());
+    expect(session.asked).toBe(0);
   });
 
-  it("drops a piece taken off the rack for everyone but its owner", async () => {
+  it("drops a piece taken off the rack", async () => {
     const piece = await seedDesign("ada", { published: true });
+    expect((await get(piece.id)).status).toBe(200);
     const sql = await getSql();
     await sql`update designs set status = 'draft' where id = ${piece.id}`;
-    session.userId = "bo";
     expect((await get(piece.id)).status).toBe(404);
+    expect(session.asked).toBe(0);
   });
 
   it("answers 404, never 500, for a missing id, a bad id, an https link and a malformed picture", async () => {

@@ -64,23 +64,17 @@ describe("decodePicture", () => {
 });
 
 describe("pictureHeaders", () => {
-  it("lets a published picture sit an hour in the browser and the CDN, never sniffed", () => {
-    const headers = pictureHeaders("image/png", "public");
+  it("keeps a picture five minutes in the browser and an hour at the CDN, never sniffed", () => {
+    const headers = pictureHeaders("image/png");
     expect(headers.get("content-type")).toBe("image/png");
-    expect(headers.get("cache-control")).toBe(PUBLIC_CACHE);
-    expect(PUBLIC_CACHE).toBe("public, max-age=3600, s-maxage=3600");
+    expect(headers.get("cache-control")).toBe("public, max-age=300, s-maxage=3600");
+    expect(PUBLIC_CACHE).toBe("public, max-age=300, s-maxage=3600");
     expect(headers.get("x-content-type-options")).toBe("nosniff");
     expect(headers.get("content-security-policy")).toBeNull();
   });
 
-  it("keeps an owner's draft out of every cache", () => {
-    const headers = pictureHeaders("image/png", "owner");
-    expect(headers.get("cache-control")).toBe("private, no-store");
-    expect(headers.get("vary")).toBe("cookie");
-  });
-
   it("locks an SVG down and keeps the site's frame rule", () => {
-    const headers = pictureHeaders("image/svg+xml", "public");
+    const headers = pictureHeaders("image/svg+xml");
     expect(headers.get("content-security-policy")).toBe(SVG_POLICY);
     expect(SVG_POLICY).toContain("default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
     expect(SVG_POLICY).toContain("frame-ancestors 'self' https://grok.com https://*.grok.com");

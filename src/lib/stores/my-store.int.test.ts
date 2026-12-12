@@ -43,7 +43,7 @@ const { getSql } = await import("../db.ts");
 const { ensureProfile, makerPage } = await import("../social/makers.server.ts");
 const { truncateAll } = await import("../../test/db.ts");
 const { seedDesign, seedUser } = await import("../../test/seed.ts");
-const { describeStore, myStore, saveLook } = await import("./my-store.server.ts");
+const { describeStore, myRows, myStore, saveLook } = await import("./my-store.server.ts");
 const { DEFAULT_LOOK } = await import("./look.ts");
 
 /** The shop at a handle that has not moved. */
@@ -192,6 +192,40 @@ describe("the store's pieces", () => {
     const byId = new Map(pieces.map((piece) => [piece.id, piece.mockupUrl]));
     expect(byId.get(drawn.id)).toMatch(new RegExp(`^/api/pieces/${drawn.id}/picture\\?v=\\d+$`));
     expect(byId.get(linked.id)).toBe("https://files.cdn.printful.com/m.png");
+  });
+
+  it("leaves a piece it can't price blank and still opens the page", async () => {
+    const good = await seedDesign("ada", { published: true, title: "Good" });
+    const old = await seedDesign("ada", { published: true, title: "Old rules" });
+    const sql = await getSql();
+    await sql`update designs set layers_json = '[]', spots_json = null where id = ${old.id}`;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { pieces } = await myStore("ada");
+      const byId = new Map(pieces.map((piece) => [piece.id, piece]));
+      expect(byId.get(good.id)?.priceCents).toBe(4400);
+      expect(byId.get(old.id)).toMatchObject({ priceCents: null, siteCents: null, floorCents: null });
+      const logged = errors.mock.calls.filter(([label]) => label === "store prices");
+      expect(logged).toHaveLength(1);
+      expect(logged[0]?.[1]).toMatchObject({ id: old.id });
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("never reads a stored picture back out of the database", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const huge = `data:image/png;base64,${"A".repeat(400_000)}`;
+    const sql = await getSql();
+    await sql`update designs set mockup_url = ${huge} where id = ${piece.id}`;
+    // The query itself carries only the marker, not the picture.
+    const rows = await myRows(sql, "ada");
+    expect(rows.map((row) => row.mockup_url)).toEqual(["data:"]);
+    const store = await myStore("ada");
+    const json = JSON.stringify(store);
+    expect(json).not.toContain("AAAAAAAAAAAAAAAA");
+    expect(json.length).toBeLessThan(100_000);
+    expect(store.pieces[0]?.mockupUrl).toMatch(/^\/api\/pieces\//);
   });
 
   it("still lists at most 60 pieces, newest first", async () => {

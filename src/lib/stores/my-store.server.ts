@@ -73,7 +73,7 @@ export type MyStore = {
  * links each picture by its own address (pictureAddress), so the picture never leaves the
  * database here.
  */
-async function myRows(sql: Sql, ownerId: string): Promise<DesignRow[]> {
+export async function myRows(sql: Sql, ownerId: string): Promise<DesignRow[]> {
   return sql<DesignRow>`
     select id, user_id, collection_id, title, slug, status, product_id, product_name,
       product_type, variant_id, variant_label, color_name, color_hex, size_label, placement,
@@ -106,7 +106,12 @@ async function pricesFor(rows: DesignRow[]): Promise<Map<string, PiecePrice | nu
   }
   const groups = new Map<string, DesignRow[]>();
   for (const row of rows) {
-    const lookup = catalogLookupId(printer, row.template_id ?? row.product_id, row.provider_catalog_id);
+    let lookup: string | null = null;
+    try {
+      lookup = catalogLookupId(printer, row.template_id ?? row.product_id, row.provider_catalog_id);
+    } catch (error) {
+      console.error("store prices", { id: row.id, message: messageOf(error) });
+    }
     if (lookup) groups.set(lookup, [...(groups.get(lookup) ?? []), row]);
   }
   await Promise.all(
@@ -118,7 +123,14 @@ async function pricesFor(rows: DesignRow[]): Promise<Map<string, PiecePrice | nu
         console.error("store prices", { lookup, message: messageOf(error) });
         return;
       }
-      for (const row of group) prices.set(row.id, priceWith(row, product, printer));
+      for (const row of group) {
+        try {
+          prices.set(row.id, priceWith(row, product, printer));
+        } catch (error) {
+          // A row saved under older rules (no layers, say) can't be priced. Only it goes blank.
+          console.error("store prices", { id: row.id, message: messageOf(error) });
+        }
+      }
     }),
   );
   return prices;
