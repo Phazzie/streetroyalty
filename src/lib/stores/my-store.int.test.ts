@@ -45,6 +45,7 @@ const { truncateAll } = await import("../../test/db.ts");
 const { seedDesign, seedUser } = await import("../../test/seed.ts");
 const { describeStore, myRows, myStore, saveLook } = await import("./my-store.server.ts");
 const { DEFAULT_LOOK } = await import("./look.ts");
+const { brandChoices } = await import("../brand/brand-choices.server.ts");
 
 /** The shop at a handle that has not moved. */
 async function shopAt(viewerId: string | null, handle: string) {
@@ -155,6 +156,9 @@ describe("the store's pieces", () => {
       await seedDesign("ada", { published: true, title: `Tee ${index}` });
     for (let index = 0; index < 4; index += 1)
       await seedDesign("ada", { published: true, title: `Hood ${index}`, ...HOODIE });
+    // The page also reads every house piece for the brand choices, once per ten minutes. Warm
+    // that first, so the count is the pieces' own reads whichever test runs first.
+    await brandChoices();
     catalog.reads = [];
     const { pieces } = await myStore("ada");
     expect(pieces).toHaveLength(10);
