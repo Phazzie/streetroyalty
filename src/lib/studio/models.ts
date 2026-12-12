@@ -109,6 +109,8 @@ export type OrderSummary = {
   sandbox: boolean;
   createdAt: string;
   items: { title: string; quantity: number; variantLabel: string; unitCents: number }[];
+  /** Who and where it ships: "1 Crown St, Brooklyn, NY 11201, US". Never the phone or email. */
+  shipTo: { name: string; line: string } | null;
 };
 
 /** A paid order as the people running the shop see it, with the buyer and the printer's note. */

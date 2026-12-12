@@ -15,6 +15,7 @@ vi.mock("@tanstack/react-router", async () => {
       options,
       useParams: () => ({ slug: "night-bus" }),
       useLoaderData: () => null,
+      useSearch: () => ({}),
     }),
     Link: ({ children, to, className }: { children?: unknown; to: string; className?: string }) =>
       createElement("a", { href: to, className }, children as never),

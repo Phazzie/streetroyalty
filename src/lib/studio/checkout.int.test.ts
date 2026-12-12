@@ -430,6 +430,25 @@ describe("orders", () => {
     expect(mine[0]).toMatchObject({ totalCents: TEE_PRICE + 595, sandbox: true });
     expect(await listOrders("nobody")).toEqual([]);
   });
+
+  it("says where each order ships, without the buyer's phone or email", async () => {
+    await seedCart("ada");
+    await startCheckout("ada", { ...STANDARD, recipient: { ...RECIPIENT, phone: "555-0100" } });
+    const [order] = await listOrders("ada");
+    expect(order?.shipTo).toEqual({ name: "Ada Royal", line: "1 Crown St, Brooklyn, NY 11201, US" });
+    const said = JSON.stringify(order);
+    expect(said).not.toContain("555-0100");
+    expect(said).not.toContain("ada@example.com");
+  });
+
+  it("gives no ship-to for an order whose stored address is broken, and still lists it", async () => {
+    await seedCart("ada");
+    const { orderId } = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set recipient_json = '{not json' where id = ${orderId}`;
+    const [order] = await listOrders("ada");
+    expect(order).toMatchObject({ id: orderId, shipTo: null });
+  });
 });
 
 describe("store admin", () => {

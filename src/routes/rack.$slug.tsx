@@ -28,7 +28,19 @@ import { makerPage, rackPiece } from "@/lib/social/api";
 import { cartAdd } from "@/lib/studio/api";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 
+/** Set by a signed-out Add to cart, so only that tap is finished after sign-in. */
+const ADD_MARK = "sr-add-after-sign-in";
+
+type PieceSearch = { size?: string; via?: string; add?: "1" };
+
 export const Route = createFileRoute("/rack/$slug")({
+  // size and add carry a signed-out tap through sign-in; via=tag is read by ScanStrip.
+  validateSearch: (search: Record<string, unknown>): PieceSearch => {
+    const short = (value: unknown) => (typeof value === "string" && value && value.length <= 40 ? value : undefined);
+    const size = short(search.size);
+    const via = short(search.via);
+    return { ...(size ? { size } : {}), ...(via ? { via } : {}), ...(search.add === "1" ? { add: "1" as const } : {}) };
+  },
   component: ProductPage,
   // The card fee in use. Without it the money bar falls back to today's default rate.
   loader: () =>
@@ -46,6 +58,8 @@ type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
 function ProductPage() {
   const { slug } = Route.useParams();
+  const search = Route.useSearch();
+  const linkSize = useRef(search.size);
   const cardFee = Route.useLoaderData();
   const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
@@ -70,11 +84,10 @@ function ProductPage() {
       .then((next) => {
         if (!live) return;
         setPiece(next);
-        // The saved size can sell out at Printful. Start on one that is still made.
+        // A size in the link (back from sign-in) first. The saved size can sell out at Printful: start on one still made.
+        const made = (id: string | undefined) => next.sizes.some((item) => item.variantId === id);
         setVariantId(
-          next.sizes.some((item) => item.variantId === next.variantId)
-            ? next.variantId
-            : (next.sizes[0]?.variantId ?? ""),
+          made(linkSize.current) ? (linkSize.current ?? "") : made(next.variantId) ? next.variantId : (next.sizes[0]?.variantId ?? ""),
         );
         if (!next.maker.handle) return;
         // The maker's follow state and their other pieces. The page works without it.
@@ -95,6 +108,45 @@ function ProductPage() {
       live = false;
     };
   }, [slug, viewerId, isPending, attempt]);
+
+  function addToBag(pieceId: string, pick: string) {
+    void flight.current(async () => {
+      setAdding(true);
+      setCartError("");
+      try {
+        await cartAdd({ data: { designId: pieceId, variantId: pick } });
+        void navigate({ to: "/cart" });
+      } catch (reason: unknown) {
+        // The cart lives on your account. Sign in, then land back on this piece with the size picked.
+        if (isUnauthorized(reason)) {
+          window.sessionStorage.setItem(ADD_MARK, `${slug} ${pick}`);
+          const next = `/rack/${slug}?size=${encodeURIComponent(pick)}&add=1`;
+          void navigate({ to: "/login", search: { next } });
+          return;
+        }
+        setCartError(reason instanceof Error ? reason.message : "Could not add it. Try again.");
+      } finally {
+        setAdding(false);
+      }
+    });
+  }
+
+  // Back from sign-in: add the size once, only if this tab tapped Add to cart for it. A shared
+  // link with add=1, a refresh or Back only picks the size.
+  const added = useRef(false);
+  useEffect(() => {
+    if (!piece || !user || search.add !== "1" || added.current) return;
+    added.current = true;
+    const tapped = window.sessionStorage.getItem(ADD_MARK) === `${slug} ${search.size}`;
+    window.sessionStorage.removeItem(ADD_MARK);
+    void navigate({
+      to: "/rack/$slug",
+      params: { slug },
+      search: (prev: PieceSearch) => ({ ...prev, add: undefined }),
+      replace: true,
+    });
+    if (tapped && piece.sizes.some((item) => item.variantId === search.size)) addToBag(piece.id, search.size ?? "");
+  });
 
   const size = piece?.sizes.find((item) => item.variantId === variantId);
   const more = shop?.pieces.filter((item) => item.slug !== slug).slice(0, 3) ?? [];
@@ -255,32 +307,7 @@ function ProductPage() {
                 className="mt-6 w-full"
                 size="lg"
                 disabled={adding || !variantId}
-                onClick={() => {
-                  void flight.current(async () => {
-                    setAdding(true);
-                    setCartError("");
-                    try {
-                      await cartAdd({
-                        data: {
-                          designId: piece.id,
-                          variantId,
-                        },
-                      });
-                      void navigate({ to: "/cart" });
-                    } catch (reason: unknown) {
-                      // The cart lives on your account. Sign in, then land back on this piece.
-                      if (isUnauthorized(reason)) {
-                        void navigate({ to: "/login", search: { next: `/rack/${slug}` } });
-                        return;
-                      }
-                      setCartError(
-                        reason instanceof Error ? reason.message : "Could not add it. Try again.",
-                      );
-                    } finally {
-                      setAdding(false);
-                    }
-                  });
-                }}
+                onClick={() => addToBag(piece.id, variantId)}
               >
                 Add to cart
               </Button>

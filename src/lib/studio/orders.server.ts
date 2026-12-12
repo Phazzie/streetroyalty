@@ -36,6 +36,7 @@ import { isPublicHttpUrl, parseRecipient } from "./validate.ts";
 import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
 import { heldNow } from "./shop-orders.ts";
+import { shipToFrom } from "./order-words.ts";
 import { priceCart } from "./cart.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
 import {
@@ -749,7 +750,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const sql = await getSql();
   const rows = await sql<Record<string, unknown>>`
     select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, tax_cents, shipping_method,
-      tracking_number, tracking_url, sandbox, created_at::text as created_at, items_json, refunded_cents,
+      tracking_number, tracking_url, sandbox, created_at::text as created_at, items_json, refunded_cents, recipient_json,
       (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held
     from orders where user_id = ${userId} order by created_at desc limit 40
   `;
@@ -772,6 +773,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     sandbox: row.sandbox === true || row.sandbox === "t" || row.sandbox === "true",
     createdAt: String(row.created_at),
     items: JSON.parse(String(row.items_json)) as OrderSummary["items"],
+    shipTo: shipToFrom(row.recipient_json),
   }));
 }
 
