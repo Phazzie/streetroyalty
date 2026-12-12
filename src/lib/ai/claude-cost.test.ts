@@ -104,6 +104,8 @@ describe("setting a bigger budget aside from the site's day", () => {
     expect(setAsideFor(1_500_000, env)).toBe(0);
     expect(setAsideFor(4_000_000, env)).toBe(4_000_000);
     expect(setAsideFor(10_000_000, env)).toBe(day);
+    // A zero usual share turns Claude off for everyone, so nothing is kept either.
+    expect(setAsideFor(4_000_000, { AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
   });
 
   it("leaves everyone else what is not set aside, and at least a third of the day", () => {

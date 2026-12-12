@@ -199,16 +199,22 @@ export function personCapForEmail(
 /** Set-asides together never take more than two-thirds of the site's day, so everyone else keeps a third. */
 export const SET_ASIDE_MAX_SHARE = 2 / 3;
 
-/** The meter row everyone without a set-aside shares. Person rows are claude:u:… and claude:v:…, so no clash. */
+/**
+ * The meter row everyone without a set-aside shares, capped at the whole day when nothing is
+ * set aside. Always written, so a reserve that appears mid-day counts what others already
+ * spent. Person rows are claude:u:… and claude:v:…, so no clash.
+ */
 export const OPEN_POT_METER = "claude:open";
 
 /**
  * How much of the site's day is kept for one person with their own budget, in millionths
  * of a dollar. Only a budget above the usual share is kept; a smaller one is a limit, not
- * a reservation, so it never shrinks everyone else's pot. Never more than the site's day.
+ * a reservation, so it never shrinks everyone else's pot. Never more than the site's day,
+ * and nothing while a zero usual share has Claude off for everyone.
  */
 export function setAsideFor(namedMicro: number, env: Record<string, string | undefined>): number {
-  if (!(namedMicro > personDailyCapMicroUsd(env))) return 0;
+  const usual = personDailyCapMicroUsd(env);
+  if (usual === 0 || !(namedMicro > usual)) return 0;
   return Math.min(namedMicro, dailyCapMicroUsd(env));
 }
 

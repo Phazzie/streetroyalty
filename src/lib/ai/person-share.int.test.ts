@@ -35,7 +35,7 @@ async function meterRows() {
 async function personRows(provider: string) {
   const rows = await meterRows();
   return rows
-    .filter((row) => row.provider.startsWith(`${provider}:`))
+    .filter((row) => row.provider.startsWith(`${provider}:`) && row.provider !== OPEN_POT_METER)
     .map((row) => [Number(row.micro_usd), row.calls])
     .sort();
 }
@@ -312,11 +312,15 @@ describe("a bigger budget set aside from the site's day", () => {
     expect(await askClaude({ system: "s", messages: hi, userId: "chey" })).not.toBeNull();
   });
 
-  it("writes no open pot row when nothing is set aside", async () => {
+  it("holds everyone on the open pot, capped at the whole day, when nothing is set aside", async () => {
     // Cheyenne is on the default list but has no account here, so nothing is kept.
     await seedUser("ada");
     expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
-    expect((await meterRows()).map((row) => row.provider)).not.toContain(OPEN_POT_METER);
+    expect(await spentToday(OPEN_POT_METER)).toBe(8000);
+    // Others may use the whole day: the pot stops nobody before the site does.
+    expect(await spend("u:filler", day, day - 8001, { meter: OPEN_POT_METER, capMicro: day })).toBe(true);
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).toBeNull();
   });
 
   it("keeps nothing for an account that hasn't proven its email", async () => {
@@ -325,7 +329,28 @@ describe("a bigger budget set aside from the site's day", () => {
       insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
       values ('claimer', 'claimer', 'chey@cheysociety.com', false, now(), now())
     `;
+    // Others have spent past what would be the open pot if $4 were kept; Ada still gets Claude.
+    expect(await spend("u:filler", day, 2_400_000, { meter: OPEN_POT_METER, capMicro: day })).toBe(true);
     expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
-    expect((await meterRows()).map((row) => row.provider)).not.toContain(OPEN_POT_METER);
+  });
+
+  it("protects her reserve from the moment her account is proven, counting what others spent before", async () => {
+    const sql = await getSql();
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+      values ('chey', 'chey', 'chey@cheysociety.com', false, now(), now())
+    `;
+    await seedUser("ada");
+    // Before she is proven, nothing is kept: others spend $5.90 of the $6.33 day.
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).not.toBeNull();
+    expect(await spend("u:filler", day, 5_892_000, { meter: OPEN_POT_METER, capMicro: day })).toBe(true);
+    expect(await spentToday(OPEN_POT_METER)).toBe(5_900_000);
+    // Her account is proven (an admin vouches); the kept $4 now counts the $5.90 already spent.
+    await sql`update "user" set "emailVerified" = true where id = 'chey'`;
+    delete (globalThis as Record<string, unknown>).__srClaudeSetAside;
+    expect(await askClaude({ system: "s", messages: hi, userId: "ada" })).toBeNull();
+    const calls = seenTo("api.anthropic.com").length;
+    expect(await askClaude({ system: "s", messages: hi, userId: "chey" })).not.toBeNull();
+    expect(seenTo("api.anthropic.com")).toHaveLength(calls + 1);
   });
 });

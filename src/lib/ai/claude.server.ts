@@ -147,11 +147,12 @@ export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
   if (!budget) return UNSENT;
   const { email, saved, setAside } = budget;
   // Someone with a set-aside is held on their own row and the site's only; everyone else
-  // shares the open pot, so they can't spend the part of the day kept for them.
+  // shares the open pot, so they can't spend the part of the day kept for them. The pot is
+  // held even when nothing is set aside (capped at the whole day), so a reserve that appears
+  // mid-day already counts what everyone else spent.
   const named = namedBudgetFor(email, process.env, saved);
   const keptForThem = named !== null && setAsideFor(named.micro, process.env) > 0;
-  const pool =
-    !keptForThem && setAside > 0 ? { meter: OPEN_POT_METER, capMicro: openPotMicroUsd(process.env, setAside) } : undefined;
+  const pool = keptForThem ? undefined : { meter: OPEN_POT_METER, capMicro: openPotMicroUsd(process.env, setAside) };
   const share = { who, capMicro: personCapForEmail(email, process.env, saved), pool };
   if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return UNSENT;
   // What to settle the hold at. It stays at the full hold unless the call is known to

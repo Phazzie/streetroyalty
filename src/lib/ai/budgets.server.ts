@@ -215,5 +215,6 @@ export async function vouchForEmail(userId: string, email: string): Promise<AiBu
     returning id
   `;
   console.info("ai budget vouched", { accounts: rows.length });
+  delete kept.__srClaudeSetAside;
   return boardAfterChange(userId);
 }

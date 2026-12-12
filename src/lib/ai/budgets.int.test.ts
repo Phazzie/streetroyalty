@@ -114,7 +114,10 @@ describe("the AI budgets page", () => {
     expect(await callsUntilRefused("chey")).toBe(13);
 
     await expect(vouchForEmail("ana", "chey@example.com")).rejects.toThrow(AI_BUDGETS_ONLY);
+    expect(await setAsideToday()).toBe(0);
     const board = await vouchForEmail("owner", "CHEY@example.com");
+    // The vouch counts her $0.20 as kept at once, not a minute later.
+    expect(await setAsideToday()).toBe(200_000);
     if (!board) throw new Error("the board did not come back");
     expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
     // The rest of her $0.20: 25 calls in all.
@@ -210,5 +213,9 @@ describe("what is set aside from the site's day", () => {
     board = await listAiBudgets("owner");
     // At most two-thirds of the day is kept.
     expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([4.22, 2.11, true]);
+    // With Claude off for everyone, nothing is said to be kept.
+    process.env.AI_CLAUDE_PERSON_DAILY_USD = "0";
+    board = await listAiBudgets("owner");
+    expect([board.setAsideUsd, board.openUsd, board.setAsideCut]).toEqual([0, 6.33, false]);
   });
 });
