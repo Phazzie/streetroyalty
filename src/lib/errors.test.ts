@@ -37,7 +37,7 @@ describe("publicText", () => {
       name: "Error",
       status: undefined,
       code: undefined,
-      message: "STRIPE_SECRET_KEY is required when PAYMENTS_MODE=live.",
+      reason: "STRIPE_SECRET_KEY is required when PAYMENTS_MODE=live.",
     });
   });
 
@@ -63,6 +63,39 @@ describe("publicText", () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 
+  it("logs only the start of Printful's message, never the address it repeats", () => {
+    const log = quietLog();
+    publicText(
+      new PodError("Invalid recipient: 12 Secret Lane, Springfield, ada@example.com", 400),
+      "F.",
+      "t",
+    );
+    expect(log).toHaveBeenCalledWith("[t]", {
+      name: "PodError",
+      status: 400,
+      code: undefined,
+      reason: "Invalid recipient",
+    });
+  });
+
+  it("never hands on an outside status: a 200 or a 404 reads as the shop's own failure", async () => {
+    quietLog();
+    for (const status of [200, 404]) {
+      await expect(
+        withPublicErrors("t", "F.", async () =>
+          Promise.reject(new StripeError("Stripe returned a non-JSON response", status)),
+        ),
+      ).rejects.toMatchObject({ message: "F.", status: 503 });
+    }
+    await expect(
+      withPublicErrors("t", "F.", async () =>
+        Promise.reject(Object.assign(new Error("x"), { status: 404 })),
+      ),
+    ).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+
   it("says the printer or payments are busy on a 429", () => {
     quietLog();
     expect(publicText(new PodError("Too Many Requests", 429), "Fallback.", "t")).toBe(PRINTER_BUSY);
@@ -81,7 +114,7 @@ describe("withPublicErrors", () => {
       throw new PodError("Printful request failed: socket hang up", 502);
     }).catch((error: unknown) => error);
     expect(thrown).toBeInstanceOf(PublicError);
-    expect(thrown).toMatchObject({ message: FALLBACK.checkout, status: 502 });
+    expect(thrown).toMatchObject({ message: FALLBACK.checkout, status: 503 });
   });
 
   it("keeps a PublicError as it is", async () => {
@@ -122,12 +155,12 @@ describe("withPublicErrors", () => {
       withPublicErrors("t", "Fallback.", async () =>
         Promise.reject(new PodError("Invalid token", 401)),
       ),
-    ).rejects.toMatchObject({ name: "PublicError", message: "Fallback.", status: 500 });
+    ).rejects.toMatchObject({ name: "PublicError", message: "Fallback.", status: 503 });
     await expect(
       withPublicErrors("t", "Fallback.", async () =>
         Promise.reject(new StripeError("Invalid API Key", 401)),
       ),
-    ).rejects.toMatchObject({ name: "PublicError", message: "Fallback.", status: 500 });
+    ).rejects.toMatchObject({ name: "PublicError", message: "Fallback.", status: 503 });
   });
 
   it("uses a function's own sentence for an error it understands", async () => {

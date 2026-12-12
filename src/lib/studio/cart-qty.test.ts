@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
+import { PublicError } from "../errors.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 
 describe("cart quantity", () => {
@@ -16,5 +17,8 @@ describe("cart quantity", () => {
     assert.equal(cartDelta(1), 1);
     assert.equal(cartDelta(-1), -1);
     assert.throws(() => cartDelta(2), /one/);
+    // Written for the buyer, so the bag shows it rather than its fallback.
+    assert.throws(() => cartDelta(2), PublicError);
+    assert.throws(() => normalizeCartQuantity(Number.NaN), PublicError);
   });
 });
