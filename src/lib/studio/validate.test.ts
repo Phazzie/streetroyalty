@@ -257,3 +257,58 @@ describe("shape layers", () => {
     assert.equal(parseLayers(nine.slice(1)).length, 8);
   });
 });
+
+describe("text layers over several lines", () => {
+  const text = (extra: Record<string, unknown> = {}) => ({
+    id: "w",
+    type: "text",
+    text: "CROWN",
+    font: "Anton",
+    color: "#ffffff",
+    x: 0.5,
+    y: 0.4,
+    scale: 1.2,
+    rotation: -6,
+    ...extra,
+  });
+  const once = (layer: Record<string, unknown>) => parseLayers([layer])[0] as Record<string, unknown>;
+
+  it("parse a one-line layer written before lines exactly as before", () => {
+    // Frozen: what parseLayers made of these on main before several lines existed.
+    assert.deepEqual(once(text({ text: "  CROWN  ", arc: -20, tracking: 0.1, stroke: "#111111" })), {
+      id: "w",
+      x: 0.5,
+      y: 0.4,
+      scale: 1.2,
+      rotation: -6,
+      type: "text",
+      text: "CROWN",
+      font: "Anton",
+      color: "#ffffff",
+      arc: -20,
+      tracking: 0.1,
+      stroke: "#111111",
+    });
+    assert.deepEqual(once(text()), { id: "w", x: 0.5, y: 0.4, scale: 1.2, rotation: -6, type: "text", text: "CROWN", font: "Anton", color: "#ffffff" });
+  });
+
+  it("keep line breaks, up to six lines and 200 letters", () => {
+    assert.equal(once(text({ text: " NO DAYS \r\n\r\nOFF " })).text, "NO DAYS\nOFF");
+    assert.equal(once(text({ text: "1\n2\n3\n4\n5\n6\n7\n8" })).text, "1\n2\n3\n4\n5\n6");
+    assert.equal(String(once(text({ text: "x".repeat(260) })).text).length, 200);
+    assert.throws(() => parseLayers([text({ text: " \n \n" })]), /Text layers need words\./);
+  });
+
+  it("store align only for left or right, and line spacing only off its default", () => {
+    assert.equal(once(text({ align: "left" })).align, "left");
+    assert.equal(once(text({ align: "right" })).align, "right");
+    for (const align of ["center", "centre", "justify", 3, null]) assert.equal("align" in once(text({ align })), false);
+    assert.equal(once(text({ leading: 1.3 })).leading, 1.3);
+    assert.equal(once(text({ leading: 9 })).leading, 1.6);
+    for (const leading of [1.05, "1.3", null, Number.NaN]) assert.equal("leading" in once(text({ leading })), false);
+  });
+
+  it("keep the stored bend on several lines", () => {
+    assert.equal(once(text({ text: "NO DAYS\nOFF", arc: -30 })).arc, -30);
+  });
+});

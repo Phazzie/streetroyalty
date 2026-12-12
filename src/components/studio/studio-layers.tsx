@@ -6,9 +6,9 @@ import { LayerInspector } from "@/components/studio/layer-inspector";
 import { LookIcon } from "@/components/studio/look-icons";
 import { ShapeGlyph, ShapeInspector, ShapeSheet } from "@/components/studio/shape-tools";
 import { Panel } from "@/components/studio/shell";
+import { BendTools, LineTools, WordsField } from "@/components/studio/text-tools";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { suggestLines } from "@/lib/ai/api";
 import { copy } from "@/lib/copy";
 import { fontShorthand } from "@/lib/studio/fonts";
@@ -179,20 +179,14 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
             onDrop={() => drop(active.id)}
             textField={
               active.type === "text" ? (
-                <div className="flex flex-col gap-1">
-                  <label className="font-display text-[0.68rem] tracking-[0.14em] text-muted uppercase" htmlFor="layer-text">
-                    Words
-                  </label>
-                  <Input
-                    id="layer-text"
-                    ref={textRef}
-                    aria-label="Layer text"
-                    value={active.text}
-                    maxLength={80}
-                    onChange={(event) => patchLayer(active.id, { text: event.target.value.slice(0, 80) })}
-                  />
-                </div>
+                <>
+                  <WordsField ref={textRef} layer={active} onPatch={(patch) => patchLayer(active.id, patch)} />
+                  <LineTools layer={active} onPatch={(patch) => patchLayer(active.id, patch)} />
+                </>
               ) : undefined
+            }
+            textTools={
+              active.type === "text" ? <BendTools layer={active} onPatch={(patch) => patchLayer(active.id, patch)} /> : undefined
             }
             lineHelper={
               active.type === "text" ? (
@@ -206,7 +200,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       void suggestLines({ data: { seed: `${keep.title} ${active.text}` } })
                         .then((result) => {
                           setLines(result.lines);
-                          setNote(result.source === "ai" ? "Lines from the crown." : "Lines from the house, no key needed.");
+                          setNote(result.source === "ai" ? "Lines from Claude." : "Lines from the house, no key needed.");
                         })
                         .catch((error) => {
                           if (ai.refused(error)) setNote(copy.signInToDraw);

@@ -10,14 +10,17 @@ import { shownLayers } from "./layers.ts";
 import { SHAPE_SHARE, shapeExtent } from "./shapes.ts";
 import {
   arcLayout,
-  clampFx,
+  blockFontSize,
+  clampLeading,
   fitFontSize,
-  isFlatText,
   LINE_FIT,
   lineRiseEm,
+  lineEm,
   lineSpanEm,
+  oneLine,
   TEXT_EM,
-  textWidthEm,
+  textFx,
+  textLines,
 } from "./textfx.ts";
 
 export type CheckLevel = "pass" | "warn" | "fail";
@@ -49,8 +52,8 @@ export const WARN_CONTRAST = 3.2;
 export function layerWidthFraction(layer: DesignLayer, area?: PrintArea): number {
   if (layer.type === "image") return 0.52 * layer.scale;
   if (layer.type === "shape") return SHAPE_SHARE * layer.scale;
-  const aspect = area ? area.heightIn / Math.max(1, area.widthIn) : 1;
-  return Math.min(0.98, layer.scale * layer.text.length * 0.62 * 0.14 * aspect);
+  const room = area ?? { placement: "", widthIn: 1, heightIn: 1, dpi: 150 };
+  return Math.min(0.98, textFit(layer, room).widthIn / Math.max(0.01, room.widthIn));
 }
 
 /** Picture width as a share of the print area's width, at scale 1. The print file uses the same share. */
@@ -61,43 +64,41 @@ const INK_EM = 0.8;
 const EDGE_GRACE = 0.005;
 
 /**
- * How a line of words prints, unturned, in inches: how wide it runs, how tall its ink
- * stands, how tall its letters are, and how far it is squeezed sideways (1 when not).
- * It follows the print file: text set at its size and shrunk to fit the width, curves
- * with the room their ends take.
+ * How a block of words prints, unturned, in inches: how wide it runs, how tall its ink
+ * stands, how tall its letters are, how far it shrank to fit (1 when not) and how many
+ * lines it has. It follows the print file: every line at one size, from the widest line,
+ * shrunk to fit the width; a curve with the room its ends take.
  */
 export function textFit(
   layer: Extract<DesignLayer, { type: "text" }>,
   area: PrintArea,
-): { widthIn: number; heightIn: number; letterIn: number; squeeze: number } {
+): { widthIn: number; heightIn: number; letterIn: number; shrink: number; lines: number } {
   const width = Math.max(0.01, area.widthIn);
   const height = Math.max(0.01, area.heightIn);
   const size = height * TEXT_EM * layer.scale;
   const room = width * LINE_FIT;
-  const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
-  if (isFlatText(fx)) {
-    // A plain line keeps its height and is squeezed sideways to fit.
-    const natural = textWidthEm(layer.text, layer.font) * size;
+  const fx = textFx(layer);
+  const lines = textLines(layer.text);
+  if (Math.abs(fx.arc) < 0.001) {
+    const fitted = blockFontSize(lines, layer.font, fx.tracking, size, room);
+    const widest = Math.max(0, ...lines.map((line) => lineEm(line, layer.font, fx.tracking)));
+    const gaps = Math.max(0, lines.length - 1) * clampLeading(layer.leading);
     return {
-      widthIn: Math.min(room, natural),
-      heightIn: size * INK_EM,
-      letterIn: size * INK_EM,
-      squeeze: natural > room ? room / natural : 1,
+      widthIn: Math.min(room, widest * fitted),
+      heightIn: (gaps + INK_EM) * fitted,
+      letterIn: fitted * INK_EM,
+      shrink: fitted / size,
+      lines: lines.length,
     };
   }
-  if (Math.abs(fx.arc) < 0.001) {
-    const span =
-      textWidthEm(layer.text, layer.font) + fx.tracking * Math.max(0, [...layer.text].length - 1);
-    const fitted = fitFontSize(size, Math.max(0.01, span), room);
-    return { widthIn: span * fitted, heightIn: fitted * INK_EM, letterIn: fitted * INK_EM, squeeze: 1 };
-  }
-  const cells = arcLayout(layer.text, fx);
+  const cells = arcLayout(lines[0] ?? "", fx);
   const fitted = fitFontSize(size, lineSpanEm(cells), room);
   return {
     widthIn: lineSpanEm(cells) * fitted,
     heightIn: (lineRiseEm(cells) - 1.2 + INK_EM) * fitted,
     letterIn: fitted * INK_EM,
-    squeeze: 1,
+    shrink: fitted / size,
+    lines: 1,
   };
 }
 
@@ -197,7 +198,7 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
   for (const layer of layers) {
     if (layer.type !== "text") continue;
     const ratio = contrastRatio(layer.color, garmentHex);
-    if (!weakest || ratio < weakest.ratio) weakest = { ratio, text: layer.text };
+    if (!weakest || ratio < weakest.ratio) weakest = { ratio, text: oneLine(layer.text) };
   }
   if (weakest) {
     const ratio = Math.round(weakest.ratio * 10) / 10;

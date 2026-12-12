@@ -4,6 +4,7 @@ import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
 import { THIN_LINE_IN } from "@/lib/studio/design-check.ts";
 import { layerReach } from "@/lib/studio/preflight.ts";
+import { fontShorthand } from "@/lib/studio/fonts.ts";
 import { SHAPE_KINDS, SHAPE_SHARE, type ShapeKind } from "@/lib/studio/shapes.ts";
 import { TEXT_PRESETS, isFlatText } from "@/lib/studio/textfx.ts";
 import {
@@ -615,4 +616,133 @@ describe("shapes in the print file", () => {
     expect(parsePrintFile(file)).not.toBeNull();
     expect(printQualityWarning(sizeOf(file), TEE_FRONT)).toBeNull();
   });
+});
+
+describe("words over several lines, and lines too long for their spot", () => {
+  const W = TEE_FRONT.widthIn * 150;
+  const H = TEE_FRONT.heightIn * 150;
+  const words = (patch: Partial<Extract<DesignLayer, { type: "text" }>>): DesignLayer => ({ ...WORD, ...patch }) as DesignLayer;
+  const measured = (layer: DesignLayer) => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    return measureLayer(ctx, W, H, layer);
+  };
+
+  /** Runs of rows that hold ink, top to bottom, each with how far its ink reaches left and right. */
+  function inkRows(data: ImageData) {
+    const rows: { top: number; bottom: number; left: number; right: number }[] = [];
+    for (let y = 0; y < data.height; y += 1) {
+      let left = -1;
+      let right = -1;
+      for (let x = 0; x < data.width; x += 1) {
+        if ((data.data[(y * data.width + x) * 4 + 3] ?? 0) < 128) continue;
+        if (left < 0) left = x;
+        right = x;
+      }
+      const last = rows.at(-1);
+      if (left < 0) continue;
+      if (last && last.bottom === y - 1) {
+        last.bottom = y;
+        last.left = Math.min(last.left, left);
+        last.right = Math.max(last.right, right);
+      } else rows.push({ top: y, bottom: y, left, right });
+    }
+    return rows;
+  }
+
+  it("draws a one-line layer that fits with the very same call as before lines", async () => {
+    for (const layer of [words({ text: "CROWN", y: 0.4, rotation: -8 }), words({ text: "SR", stroke: "#111111", scale: 2 })]) {
+      const file = await renderPrintFile(TEE_FRONT, [layer]);
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d")!;
+      const px = H * 0.14 * layer.scale;
+      ctx.translate(layer.x * W, layer.y * H);
+      ctx.rotate((layer.rotation * Math.PI) / 180);
+      ctx.font = fontShorthand("Archivo Black", px);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (layer.type === "text" && layer.stroke) {
+        ctx.strokeStyle = layer.stroke;
+        ctx.lineWidth = px * 0.18;
+        ctx.lineJoin = "round";
+        ctx.strokeText(layer.text, 0, 0, W * 0.92);
+      }
+      ctx.fillStyle = WORD.type === "text" ? WORD.color : "";
+      ctx.fillText(layer.type === "text" ? layer.text : "", 0, 0, W * 0.92);
+      expect(file).toBe(canvas.toDataURL("image/png"));
+    }
+  });
+
+  it("shrinks a flat line too wide for its spot: one smaller size, letters at their own proportions", async () => {
+    const text = "STREET ROYALTY WORLD TOUR";
+    const long = inkBox(await pixels(await renderPrintFile(TEE_FRONT, [words({ text, scale: 1.5 })])))!;
+    const small = inkBox(await pixels(await renderPrintFile(TEE_FRONT, [words({ text, scale: 0.3 })])))!;
+    expect(long.width).toBeLessThanOrEqual(W * 0.92);
+    expect(long.height).toBeLessThan(H * 0.14 * 1.5 * 0.8);
+    // Squeezed letters would be taller for their width than the same words that fit.
+    expect(long.width / long.height).toBeCloseTo(small.width / small.height, 0);
+    expect(Math.abs(long.width / long.height / (small.width / small.height) - 1)).toBeLessThan(0.04);
+  });
+
+  it("draws three lines as three rows of ink, in order, inside the box the stage measures", async () => {
+    const block = words({ text: "MMMMMM\nI\nMMM", y: 0.5 });
+    const data = await pixels(await renderPrintFile(TEE_FRONT, [block]));
+    const rows = inkRows(data);
+    expect(rows).toHaveLength(3);
+    const widths = rows.map((row) => row.right - row.left);
+    expect(widths[0]).toBeGreaterThan(widths[2]!);
+    expect(widths[2]).toBeGreaterThan(widths[1]!);
+    expect(rows[1]!.top).toBeGreaterThan(rows[0]!.bottom);
+    expect(rows[2]!.top).toBeGreaterThan(rows[1]!.bottom);
+  });
+
+  it("puts a short line's ink against the block's left or right edge", async () => {
+    const left = inkRows(await pixels(await renderPrintFile(TEE_FRONT, [words({ text: "NO DAYS\nOFF", align: "left" })])));
+    expect(left).toHaveLength(2);
+    expect(Math.abs(left[1]!.left - left[0]!.left)).toBeLessThan(H * 0.14 * 0.12);
+    expect(left[1]!.right).toBeLessThan(left[0]!.right - 100);
+    const right = inkRows(await pixels(await renderPrintFile(TEE_FRONT, [words({ text: "NO DAYS\nOFF", align: "right" })])));
+    expect(Math.abs(right[1]!.right - right[0]!.right)).toBeLessThan(H * 0.14 * 0.12);
+    expect(right[1]!.left).toBeGreaterThan(right[0]!.left + 100);
+  });
+
+  it("gives every row of a plain block one size when the real face sets wider than the estimate", async () => {
+    // "%" sets far wider than the estimate allows for a narrow face, so the real widths decide.
+    const rows = (text: string, scale: number) =>
+      renderPrintFile(TEE_FRONT, [words({ text, font: "Anton", scale, y: 0.5 })]).then(pixels).then(inkRows);
+    const [wide, short] = await rows("%%%%%%%%%%%%\nAB", 3);
+    const [alone] = await rows("%%%%%%%%%%%%", 0.4);
+    expect(wide!.right - wide!.left).toBeLessThanOrEqual(W * 0.92 + 2);
+    // Shrunk at its own proportions, not squeezed, and the short row at the same size.
+    const ratio = (row: typeof wide) => (row!.right - row!.left) / (row!.bottom - row!.top);
+    expect(Math.abs(ratio(wide) / ratio(alone) - 1)).toBeLessThan(0.05);
+    expect(short!.bottom - short!.top).toBeLessThan((wide!.bottom - wide!.top) * 1.4);
+    const block = measured(words({ text: "%%%%%%%%%%%%\nAB", font: "Anton", scale: 3, y: 0.5 }));
+    expect(block.w).toBeLessThanOrEqual(W * 0.92 + 1);
+  });
+
+  const blocks: [string, Partial<Extract<DesignLayer, { type: "text" }>>][] = [
+    ["three centred lines", { text: "NO DAYS\nOFF\nEVER" }],
+    ["left, loose", { text: "NO DAYS\nOFF\nEVER", align: "left", leading: 1.6 }],
+    ["right, tight, with a sticker outline", { text: "NO DAYS\nOFF", align: "right", leading: 0.8, stroke: "#111111" }],
+    ["spaced and outlined", { text: "WORLD\nTOUR 2026", tracking: 0.3, outline: true, align: "left" }],
+    ["a long line shrunk, with a stored bend", { text: "THEY SAID I WOULD NEVER\nMAKE IT", arc: -40, scale: 1.4 }],
+  ];
+  for (const [name, patch] of blocks) {
+    it(`paints ${name} only inside the box the stage measures`, async () => {
+      const layer = words({ y: 0.5, ...patch });
+      const data = await pixels(await renderPrintFile(TEE_FRONT, [layer]));
+      const box = measured(layer);
+      const ink = inkBox(data)!;
+      const grace = 2;
+      expect(ink.width).toBeLessThanOrEqual(box.w + grace);
+      expect(ink.height).toBeLessThanOrEqual(box.h + grace);
+      expect(Math.abs(ink.cx * W - W / 2) + ink.width / 2).toBeLessThanOrEqual(box.w / 2 + grace);
+      expect(Math.abs(ink.cy * H - H / 2) + ink.height / 2).toBeLessThanOrEqual(box.h / 2 + grace);
+      // The box hugs the block.
+      expect(ink.width / box.w).toBeGreaterThan(0.85);
+    });
+  }
 });

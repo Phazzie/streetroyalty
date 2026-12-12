@@ -1,77 +1,30 @@
-/* Chey Society: black, red and bone. Scoped so the rest of the shop keeps its own look. */
+/*
+ * Chey Society: black, red and bone. Scoped so the rest of the shop keeps its own look.
+ * Her page is the Night poster (../makers/fronts/poster.css). Her night, bone and red and
+ * her faces come from her kit as the --pf-* variables (CheyKit in chey-page.tsx); the rest
+ * are her page's own.
+ */
 .chey {
-  --chey-night: #0a0a0b;
+  --chey-night: var(--pf-ground);
+  --chey-bone: var(--pf-ink);
+  --chey-red: var(--pf-accent);
   --chey-asphalt: #141416;
   --chey-line: #2a2a2e;
-  --chey-red: #e0182d;
   --chey-brick: #7a0a14;
-  --chey-bone: #f2ece4;
   --chey-steel: #9a9aa1;
   /* The skyline: the glow over the water, the sand under it, and the towers. */
   --chey-ember: #3a0710;
   --chey-soot: #1a0508;
   --chey-tower: #17171b;
+  /* The poster's surfaces and lines, held at her fixed values. */
+  --pf-surface: var(--chey-asphalt);
+  --pf-line: var(--chey-line);
+  --pf-muted: var(--chey-steel);
+  --pf-accent-deep: var(--chey-brick);
   --color-accent: #d01229;
   --color-accent-fg: var(--chey-bone);
   background: var(--chey-night);
   color: var(--chey-bone);
-}
-
-.chey-shout {
-  font-family: var(--font-display);
-  font-weight: 900;
-  text-transform: uppercase;
-  line-height: 0.8;
-  letter-spacing: 0.005em;
-}
-
-.chey-hush {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: -0.01em;
-  color: var(--chey-red);
-}
-
-.chey-kicker {
-  font-family: var(--font-display);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.32em;
-  color: var(--chey-steel);
-}
-
-.chey-btn {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0 1.6rem;
-  background: var(--chey-red);
-  color: var(--chey-bone);
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 1.25rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transition:
-    background-color 160ms ease,
-    transform 160ms ease;
-}
-.chey-btn:hover {
-  background: var(--chey-brick);
-}
-.chey-btn:active {
-  transform: translateY(1px);
-}
-.chey-btn-ghost {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--chey-bone);
-}
-.chey-btn-ghost:hover {
-  background: var(--chey-bone);
-  color: var(--chey-night);
 }
 
 /* The photo: pushed toward black and red, with the red light breathing on its edge. */
@@ -134,35 +87,6 @@
   }
 }
 
-.chey-rise {
-  opacity: 0;
-  transform: translateY(18px);
-  animation: chey-rise 800ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
-  animation-delay: var(--d, 0ms);
-}
-@keyframes chey-rise {
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.chey-marquee {
-  animation: chey-marquee 26s linear infinite;
-}
-@keyframes chey-marquee {
-  to {
-    transform: translateX(-33.333%);
-  }
-}
-
-.chey-card img {
-  transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.chey-card:hover img {
-  transform: scale(1.04);
-}
-
 .chey-strip {
   scrollbar-width: thin;
   scrollbar-color: var(--chey-red) transparent;
@@ -175,9 +99,7 @@
 @media (prefers-reduced-motion: reduce) {
   .chey-photo::after,
   .chey-window,
-  .chey-window.flicker,
-  .chey-rise,
-  .chey-marquee {
+  .chey-window.flicker {
     animation: none;
     opacity: 1;
     transform: none;
