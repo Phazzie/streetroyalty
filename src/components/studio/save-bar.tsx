@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { Studio } from "@/components/studio/use-studio";
 
@@ -15,49 +15,81 @@ export function SaveBar({ studio, landed = false }: { studio: Studio; landed?: b
   const { busy, note } = studio.status;
   const [pressed, setPressed] = useState<Pressed | null>(null);
   const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLElement>(null);
 
   // A new note starts as one line again.
   useEffect(() => setOpen(false), [note]);
+  useScrollRoom(bar);
 
   function press(which: Pressed, run: () => Promise<unknown>) {
     setPressed(which);
     void run();
   }
   const label = (which: Pressed, idle: string, working: string) => (busy && pressed === which ? working : idle);
+  const button = "h-11 min-h-11 px-2 text-sm";
 
   return (
     <section
+      ref={bar}
       aria-label="Save and publish"
-      className="sticky bottom-0 z-20 order-last -mx-4 border-t-2 border-ink bg-surface px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden"
+      className="sticky bottom-0 z-20 order-last -mx-4 border-t-2 border-ink bg-surface px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden"
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         disabled={!note}
-        className="mb-2 flex min-h-6 w-full items-start gap-2 text-left text-sm disabled:cursor-default"
+        className="mb-1.5 flex min-h-6 w-full items-start gap-2 text-left font-sans text-sm leading-6 disabled:cursor-default"
       >
         <span
           aria-hidden
-          className={`mt-1.5 size-2 shrink-0 ${busy ? "animate-pulse bg-accent" : note ? "bg-fg" : "bg-line"}`}
+          className={`mt-2 size-2 shrink-0 ${busy ? "animate-pulse bg-accent" : note ? "bg-fg" : "bg-line"}`}
         />
-        <span role="status" title={note || undefined} className={`min-w-0 flex-1 ${open ? "line-clamp-3" : "truncate"} ${note ? "text-fg" : "text-muted"}`}>
+        <span
+          role="status"
+          title={note || undefined}
+          className={`min-w-0 flex-1 ${open ? "line-clamp-3" : "truncate"} ${note ? "text-fg" : "text-muted"}`}
+        >
           {note || "Save keeps it to yourself. Publish puts it on the rack."}
         </span>
       </button>
       <div className={`grid gap-2 ${landed ? "grid-cols-2" : "grid-cols-3"}`}>
-        <Button variant="ghost" className="min-h-11 px-2 text-sm" disabled={busy} onClick={() => press("save", onSave)}>
+        <Button variant="ghost" className={button} disabled={busy} onClick={() => press("save", onSave)}>
           {label("save", "Save", "Saving…")}
         </Button>
         {landed ? null : (
-          <Button className="min-h-11 px-2 text-sm" disabled={busy} onClick={() => press("publish", onPublish)}>
+          <Button className={button} disabled={busy} onClick={() => press("publish", onPublish)}>
             {label("publish", "Publish", "Publishing…")}
           </Button>
         )}
-        <Button variant="ghost" className="min-h-11 px-2 text-sm" disabled={busy} onClick={() => press("cart", onCart)}>
+        <Button variant="ghost" className={button} disabled={busy} onClick={() => press("cart", onCart)}>
           {label("cart", "Add to cart", "Adding…")}
         </Button>
       </div>
     </section>
   );
+}
+
+/**
+ * Keeps the page's scroll padding as tall as the bar, so a field the keyboard or a jump
+ * brings into view lands above the bar, not under it. Nothing on a laptop, where the bar
+ * is hidden and measures zero.
+ */
+function useScrollRoom(bar: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = bar.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const before = root.style.scrollPaddingBottom;
+    const fit = () => {
+      root.style.scrollPaddingBottom = element.offsetHeight ? `${element.offsetHeight}px` : before;
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(element);
+    fit();
+    return () => {
+      watch.disconnect();
+      root.style.scrollPaddingBottom = before;
+    };
+  }, [bar]);
 }

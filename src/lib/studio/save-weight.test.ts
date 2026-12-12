@@ -39,13 +39,14 @@ describe("how heavy a save is", () => {
     assert.equal(wide - ascii, 2);
   });
 
-  it("names the heaviest picture's spot and its place among that spot's pictures", () => {
+  it("names the heaviest picture's spot and its place among that spot's pictures, top of the list first", () => {
     const weight = saveWeight({
       placement: "front",
       layers: [picture("a", 1_500_000), words],
-      spots: [{ placement: "back", layers: [picture("b", 400_000), picture("c", 2_500_000)], printFileId: null }],
+      spots: [{ placement: "back", layers: [picture("b", 2_500_000), picture("c", 400_000), words], printFileId: null }],
     });
     assert.equal(weight.over, true);
+    // The Layers panel lists the top layer first: c, then b. Words don't count as pictures.
     assert.deepEqual(weight.heaviest, { placement: "back", nth: 2 });
   });
 

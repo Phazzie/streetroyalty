@@ -6,7 +6,10 @@ import type { DesignLayer } from "./layers.ts";
  */
 export const SAVE_LIMIT = 4_200_000;
 
-/** The heaviest picture: its spot, and which of that spot's pictures it is, counted from 1. */
+/**
+ * The heaviest picture: its spot, and which of that spot's pictures it is, counted from 1
+ * down from the top of the layer list, the order the Layers panel shows them in.
+ */
 export type HeavyPicture = { placement: string; nth: number };
 export type SaveWeight = { bytes: number; over: boolean; heaviest: HeavyPicture | null };
 
@@ -27,7 +30,7 @@ export function saveWeight(body: SaveBody): SaveWeight {
   let longest = 0;
   for (const spot of [{ placement: body.placement, layers: body.layers }, ...(body.spots ?? [])]) {
     let nth = 0;
-    for (const layer of spot.layers) {
+    for (const layer of [...spot.layers].reverse()) {
       if (layer.type !== "image") continue;
       nth += 1;
       if (layer.src.length > longest) {
