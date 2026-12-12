@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { DesignLayer } from "../pod/types.ts";
 import {
   applyOps,
-  cheyDemo,
   cleanContext,
   inksFor,
   localAnswer,
@@ -13,9 +12,11 @@ import {
   parseAnswer,
   resolveWordRefs,
   stampKey,
+  stampsFor,
   stampsNeeded,
   systemPrompt,
   turnPrompt,
+  workedExampleFor,
   type Canvas,
   type ChatOp,
   type LocalDesign,
@@ -169,12 +170,31 @@ describe("the no-AI reader", () => {
     ]);
   });
 
-  it("writes new words and draws the skyline where asked", () => {
+  it("writes new words where asked", () => {
     const words = localAnswer('add "CHI TOWN" on the back', design(front));
     expect(words?.ops[0]).toMatchObject({ op: "add_text", spot: "back", text: "CHI TOWN" });
-    const sky = localAnswer("put the Chicago skyline on the back in red", design(front));
+  });
+
+  it("draws the skyline where asked when the kit offers it", () => {
+    const stamps = stampsFor({ id: "chey-society" }).map((stamp) => stamp.id);
+    const sky = localAnswer("put the Chicago skyline on the back in red", { ...design(front), stamps });
     expect(sky?.ops).toEqual([
       { op: "add_stamp", spot: "back", stamp: "chicago-skyline", color: "#e11d2e", y: 0.42, scale: 1.7 },
+      { op: "show_spot", spot: "back" },
+    ]);
+  });
+
+  it("puts no stamp on for a kit without stamps, and still reads the rest of the ask", () => {
+    const sky = localAnswer("put the Chicago skyline on the back in red", design(front));
+    expect(sky?.ops.some((op) => op.op === "add_stamp")).toBe(false);
+    // The red was for the skyline, so the words on the front keep their colour.
+    expect(sky?.ops.some((op) => op.op === "edit")).toBe(false);
+    expect(localAnswer("a red star", design(front, "a"))).toBeNull();
+    expect(sky?.reply).not.toMatch(/chicago|skyline|\bstar\b/i);
+    expect(localAnswer("add a star", { ...design(front), stamps: [] })).toBeNull();
+    const rest = localAnswer('a star and "NO DAYS OFF" in red on the back', design(front));
+    expect(rest?.ops).toEqual([
+      { op: "add_text", spot: "back", text: "NO DAYS OFF", color: "#e11d2e" },
       { op: "show_spot", spot: "back" },
     ]);
   });
@@ -186,7 +206,7 @@ describe("the no-AI reader", () => {
 
 describe("the Chey Society example", () => {
   it("builds a printable hoodie front, back and sleeve through the same edits", () => {
-    const turns = cheyDemo("hoodie-pullover");
+    const turns = workedExampleFor({ id: "chey-society" })!.turns("hoodie-pullover");
     let state = canvas({ front: [text("starter", { text: "STREET ROYALTY" })] });
     const stamps: Record<string, string> = {};
     for (const turn of turns) {
@@ -222,8 +242,25 @@ describe("what the model is told", () => {
     expect(context?.layers.front?.[0]?.text).toHaveLength(80);
     const prompt = turnPrompt(context!, "make it red");
     expect(prompt).toContain("Garment colours for this blank: Black, Bone.");
-    expect(systemPrompt()).toContain("chicago-skyline");
+    expect(systemPrompt({ id: "chey-society" })).toContain("chicago-skyline");
+    expect(systemPrompt()).not.toContain("add_stamp");
     expect(cleanContext({ blank: {} })).toBeNull();
+  });
+
+  it("keeps a stamp from the model only when the designer's kit offers it", () => {
+    const raw = JSON.stringify({
+      reply: "Star on.",
+      ops: [
+        { op: "add_stamp", spot: "back", stamp: "chicago-star", color: "#e0182d" },
+        { op: "add_text", text: "HI" },
+      ],
+    });
+    expect(parseAnswer(raw)?.ops).toEqual([{ op: "add_text", text: "HI" }]);
+    expect(parseAnswer(raw, { id: "" })?.ops.map((op) => op.op)).toEqual(["add_text"]);
+    expect(parseAnswer(raw, { id: "chey-society" })?.ops).toEqual([
+      { op: "add_stamp", spot: "back", stamp: "chicago-star", color: "#e0182d" },
+      { op: "add_text", text: "HI" },
+    ]);
   });
 
   it("matches fonts and garment colours loosely but only from real lists", () => {
@@ -253,6 +290,21 @@ describe("asking for an idea with no AI", () => {
     expect(parseLayers(out.canvas.spots.front)).toEqual(out.canvas.spots.front);
   });
 
+  it("offers only words, never a stamp or Chicago, to a kit without stamps", () => {
+    for (let count = 0; count < 6; count += 1) {
+      const answer = localAnswer("give me an idea", {
+        canvas: canvas({ front: Array.from({ length: count }, (_, index) => text(`l${index}`)) }),
+        blank: { id: "71", name: "Softstyle Tee", type: "T-Shirt" },
+        blanks: [],
+        colors: [],
+        color: { name: "Black", hex: "#0c0c0c" },
+      });
+      expect(answer?.ops.some((op) => op.op === "add_stamp")).toBe(false);
+      expect(answer?.ops.filter((op) => op.op === "add_text").length).toBeGreaterThan(0);
+      expect(answer?.reply).not.toMatch(/chicago|\bskyline\b|\bstar\b/i);
+    }
+  });
+
   it("names the piece and inks every idea to read on the garment colour", () => {
     for (const [name, hex] of [
       ["White", "#ffffff"],
@@ -261,7 +313,8 @@ describe("asking for an idea with no AI", () => {
       ["Athletic Heather", "#c9c9c9"],
       ["Sport Grey", "#9b969c"],
     ] as const) {
-      for (let count = 0; count < 3; count += 1) {
+      for (let turn = 0; turn < 6; turn += 1) {
+        const count = turn % 3;
         const layers = Array.from({ length: count }, (_, index) => text(`l${index}`));
         const answer = localAnswer("give me an idea", {
           canvas: canvas({ front: layers }),
@@ -269,6 +322,8 @@ describe("asking for an idea with no AI", () => {
           blanks: [],
           colors: [],
           color: { name, hex },
+          // With and without Chey Society's stamps.
+          stamps: turn < 3 ? [] : stampsFor({ id: "chey-society" }).map((stamp) => stamp.id),
         });
         expect(answer?.reply.startsWith(`For your ${name} Softstyle Tee: `)).toBe(true);
         for (const op of answer!.ops) {

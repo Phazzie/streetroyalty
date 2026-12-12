@@ -6,8 +6,9 @@ import { ART_STYLES } from "@/lib/ai/art-styles";
 import { aiAllowance, designChat } from "@/lib/ai/design-chat";
 import { isUnauthorized } from "@/lib/ai/access";
 import {
-  cheyDemo,
   localAnswer,
+  stampsFor,
+  workedExampleFor,
   type ChatContext,
   type ChatLine,
   type ChatOp,
@@ -28,14 +29,17 @@ type Bubble = {
   artState?: "asking" | "drawing" | "done" | "skipped";
 };
 
-const SUGGESTIONS = [
-  "Give me an idea",
-  "Make the text red",
-  "Bigger, and move it up",
-  "Put the Chicago skyline on the back",
-  "Old English font",
-  "Give it a white outline",
-];
+/** Things to try, each one the no-AI reader handles. A kit with stamps swaps in a stamp ask. */
+function suggestions(stamps: boolean): string[] {
+  return [
+    "Give me an idea",
+    "Make the text red",
+    "Bigger, and move it up",
+    stamps ? "Put the Chicago skyline on the back" : 'Write "STILL HERE" on the back',
+    "Old English font",
+    "Give it a white outline",
+  ];
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -51,6 +55,7 @@ export function DesignChat({
   run,
   drawArt,
   cheyBlankId,
+  kit = null,
 }: {
   ready: boolean;
   context: () => ChatContext | null;
@@ -58,6 +63,8 @@ export function DesignChat({
   run: (ops: ChatOp[]) => Promise<RunResult>;
   drawArt: (ask: ArtAsk) => Promise<string | null>;
   cheyBlankId: string | null;
+  /** The designer's kit: whose stamps and worked example they get. */
+  kit?: { id: string; name: string } | null;
 }) {
   const access = usePaidAiAccess();
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
@@ -67,6 +74,8 @@ export function DesignChat({
   const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number } | null>(null);
   const nextId = useRef(1);
   const listRef = useRef<HTMLOListElement>(null);
+  const stamps = stampsFor(kit).map((stamp) => stamp.id);
+  const example = cheyBlankId ? workedExampleFor(kit) : null;
 
   useEffect(() => {
     if (access.pending || access.signedOut) return;
@@ -101,9 +110,11 @@ export function DesignChat({
 
   async function answer(message: string): Promise<{ reply: string; ops: ChatOp[] }> {
     const design = local();
-    const fallback = design ? localAnswer(message, design) : null;
+    const fallback = design ? localAnswer(message, { ...design, stamps }) : null;
     const plain =
-      "I can change colours, size, position, words, fonts and spots, and add the Chicago skyline or star, without the AI.";
+      stamps.length > 0
+        ? "I can change colours, size, position, words, fonts and spots, and add the Chicago skyline or star, without the AI."
+        : "I can change colours, size, position, words, fonts and spots without the AI.";
     if (!ai) {
       if (fallback) return fallback;
       if (access.signedOut) return { reply: `${plain} Sign in and I can take on anything you can describe.`, ops: [] };
@@ -157,10 +168,10 @@ export function DesignChat({
   }
 
   async function playDemo() {
-    if (!cheyBlankId || playing || busy || !ready) return;
+    if (!example || !cheyBlankId || playing || busy || !ready) return;
     setPlaying(true);
     try {
-      for (const turn of cheyDemo(cheyBlankId)) {
+      for (const turn of example.turns(cheyBlankId)) {
         const id = push({ role: "user", text: "", demo: true });
         for (let at = 1; at <= turn.user.length; at += 3) {
           patchBubble(id, { text: turn.user.slice(0, at) });
@@ -207,9 +218,9 @@ export function DesignChat({
         <div className="flex flex-col gap-3 p-4">
           <p className="text-sm text-muted">
             Your design partner. Say what you want and it happens on the piece: "make the words red", "bigger, move it up",
-            "skyline on the back". Stuck? Ask it for an idea.
+            "write STILL HERE on the back". Stuck? Ask it for an idea.
           </p>
-          {cheyBlankId ? (
+          {example ? (
             <button
               type="button"
               onClick={() => void playDemo()}
@@ -219,10 +230,8 @@ export function DesignChat({
               <span className="relative z-10 block font-display text-[0.65rem] tracking-[0.2em] text-[#f2ece4]/70 uppercase">
                 Watch it work
               </span>
-              <span className="chey-word relative z-10 block text-[1.7rem] leading-none text-[#e0182d]">CHEY SOCIETY</span>
-              <span className="relative z-10 mt-1 block text-xs text-[#f2ece4]">
-                How one designer's black hoodie came together in four messages: red type, the skyline on the back, a star on the sleeve.
-              </span>
+              <span className="chey-word relative z-10 block text-[1.7rem] leading-none text-[#e0182d]">{example.title}</span>
+              <span className="relative z-10 mt-1 block text-xs text-[#f2ece4]">{example.line}</span>
               <svg
                 viewBox="0 0 1800 500"
                 aria-hidden="true"
@@ -299,7 +308,7 @@ export function DesignChat({
       )}
 
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-2" role="group" aria-label="Try saying">
-        {SUGGESTIONS.map((line) => (
+        {suggestions(stamps.length > 0).map((line) => (
           <button
             key={line}
             type="button"
@@ -310,14 +319,14 @@ export function DesignChat({
             {line}
           </button>
         ))}
-        {bubbles.length > 0 && cheyBlankId ? (
+        {bubbles.length > 0 && example ? (
           <button
             type="button"
             className="chip shrink-0 text-xs"
             disabled={busy || playing || !ready}
             onClick={() => void playDemo()}
           >
-            Chey Society example
+            {example.label}
           </button>
         ) : null}
       </div>
