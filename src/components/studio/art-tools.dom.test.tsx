@@ -10,18 +10,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   generateArt: vi.fn(),
+  generateLook: vi.fn(),
+  aiAllowance: vi.fn(),
   session: { user: null as { id: string } | null, isPending: false },
 }));
 
 vi.mock("@/lib/ai/art", () => ({ generateArt: mocks.generateArt }));
-vi.mock("@/lib/lab-api", () => ({ generateLook: vi.fn() }));
+vi.mock("@/lib/lab-api", () => ({ generateLook: mocks.generateLook }));
+vi.mock("@/lib/ai/design-chat", () => ({ aiAllowance: mocks.aiAllowance }));
 vi.mock("@/lib/store", () => ({
   hydrate: vi.fn(),
   useLab: (pick: (state: { refs: never[] }) => unknown) => pick({ refs: [] }),
 }));
 vi.mock("@/lib/gfx/canvas", () => ({
   fitPng: (pixels: unknown) => pixels,
-  garmentPreview: vi.fn(),
+  garmentPreview: async () => "data:image/png;base64,AAAA",
   loadPixels: vi.fn(),
   urlToDataUrl: vi.fn(),
 }));
@@ -32,9 +35,9 @@ vi.mock("@/lib/gfx/effects", () => ({
   knockout: (pixels: unknown) => pixels,
   oneColor: vi.fn(),
 }));
-vi.mock("@/lib/tryon/garment", () => ({ placementWords: vi.fn() }));
+vi.mock("@/lib/tryon/garment", () => ({ placementWords: () => "a front print" }));
 vi.mock("@/lib/tryon/reference", () => ({ mockupReference: vi.fn() }));
-vi.mock("@/lib/tryon/faces", () => ({ tryOnFaces: vi.fn() }));
+vi.mock("@/lib/tryon/faces", () => ({ tryOnFaces: async () => ({ images: [], yours: false }) }));
 vi.mock("@/lib/auth/use-current-user", () => ({
   useCurrentUserState: () => mocks.session,
 }));
@@ -46,7 +49,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-const { ArtMaker } = await import("./art-tools.tsx");
+const { ArtMaker, WornPreview } = await import("./art-tools.tsx");
 
 const FRONT = { placement: "front", title: "Front" };
 
@@ -67,6 +70,8 @@ function submitIdea() {
 
 beforeEach(() => {
   mocks.generateArt.mockReset();
+  mocks.generateLook.mockReset();
+  mocks.aiAllowance.mockReset().mockResolvedValue({ live: true, text: 40, image: 7, pictures: true });
   mocks.session = { user: null, isPending: false };
 });
 
@@ -128,5 +133,117 @@ describe("art that arrives after the designer moved to another spot", () => {
     await waitFor(() => expect(onArt).toHaveBeenCalled());
     expect(onArt.mock.calls[0]?.[2]).toBe("front");
     await waitFor(() => expect(notes.at(-1)).toMatch(/on the front, where you asked for it/));
+  });
+});
+
+describe("see it worn", () => {
+  function renderWorn() {
+    return render(
+      <WornPreview
+        ready
+        exportPrint={async () => "data:image/png;base64,AAAA"}
+        colorHex="#111111"
+        colorName="Black"
+        productType="tee"
+        placement="front"
+        onNote={() => undefined}
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    mocks.session = { user: { id: "ada" }, isPending: false };
+  });
+
+  it("says what it costs and spends nothing until Make it", async () => {
+    mocks.generateLook.mockResolvedValue({ ok: true, image: "data:image/jpeg;base64,BBBB" });
+    renderWorn();
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    expect(await screen.findByText("It uses 1 of your 7 AI pictures left today.")).toBeTruthy();
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+    expect(screen.getByText("It uses 1 of your 7 AI pictures left today.").getAttribute("aria-live")).toBe("polite");
+    fireEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() => expect(mocks.generateLook).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/AI pictures left today/)).toBeNull();
+    // The count is read again once the picture is back.
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalledTimes(2));
+    const again = await screen.findByRole("button", { name: "Try again" });
+    // Focus comes back to the button once the picture is done.
+    await waitFor(() => expect(document.activeElement).toBe(again));
+  });
+
+  it("spends nothing if the design empties while the question is open", async () => {
+    const props = {
+      exportPrint: async () => "data:image/png;base64,AAAA",
+      colorHex: "#111111",
+      colorName: "Black",
+      productType: "tee",
+      placement: "front",
+      onNote: () => undefined,
+    };
+    const view = render(<WornPreview ready {...props} />);
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    await screen.findByRole("button", { name: "Make it" });
+    // The last layer is deleted in the Layers panel, which is still showing.
+    view.rerender(<WornPreview ready={false} {...props} />);
+    expect(screen.getByText("Add something to wear first.")).toBeTruthy();
+    const make = screen.getByRole("button", { name: "Make it" }) as HTMLButtonElement;
+    expect(make.disabled).toBe(true);
+    fireEvent.click(make);
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("closes the question on Not now without a call", async () => {
+    renderWorn();
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(screen.queryByText(/AI pictures left today/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See it worn" }));
+    expect(screen.queryByRole("button", { name: "Make it" })).toBeNull();
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("can't be made with no pictures left today", async () => {
+    mocks.aiAllowance.mockResolvedValue({ live: true, text: 40, image: 0, pictures: true });
+    renderWorn();
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    expect(await screen.findByText("No AI pictures left today. They come back tomorrow.")).toBeTruthy();
+    const make = screen.getByRole("button", { name: "Make it" }) as HTMLButtonElement;
+    expect(make.disabled).toBe(true);
+    fireEvent.click(make);
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
+  it("says pictures are off, not used up, when the picture key is missing", async () => {
+    mocks.aiAllowance.mockResolvedValue({ live: true, text: 40, image: 0, pictures: false });
+    renderWorn();
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    expect(await screen.findByText("AI pictures are off right now.")).toBeTruthy();
+    expect(screen.queryByText(/come back tomorrow/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Make it" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("goes straight to the server when no AI is set up, which answers unavailable", async () => {
+    mocks.aiAllowance.mockResolvedValue({ live: false, text: 0, image: 0, pictures: false });
+    mocks.generateLook.mockResolvedValue({ ok: false, kind: "unavailable" });
+    renderWorn();
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "See it worn" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    await waitFor(() => expect(mocks.generateLook).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Make it" })).toBeNull();
+  });
+
+  it("asks nothing for a signed-out visitor and makes no call", () => {
+    mocks.session = { user: null, isPending: false };
+    renderWorn();
+    expect(screen.getByText(/Sign in to see this piece worn/)).toBeTruthy();
+    expect(mocks.aiAllowance).not.toHaveBeenCalled();
+    expect((screen.getByRole("button", { name: "See it worn" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

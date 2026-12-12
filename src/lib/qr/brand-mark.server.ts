@@ -3,7 +3,7 @@ import { houseBrandByHandle, type PieceBrand } from "../brand/brand.ts";
 import { houseKitForMaker } from "../brand/house.ts";
 import { PLATFORM } from "../brand/platform.ts";
 import { getSql } from "../db.ts";
-import { handleShape } from "../social/handles.ts";
+import { HANDLE_MAX, normalizeHandle } from "../social/handles.ts";
 import { LOGO_MAX_BYTES } from "../stores/look.ts";
 import { COLOR } from "../tokens.ts";
 import { isSafeMarkHref, pieceMark } from "./brand-mark.ts";
@@ -16,12 +16,13 @@ async function brandForHandle(raw: string): Promise<PieceBrand | null> {
   // A house brand's mark ships with the site, so no question for the database.
   const house = houseBrandByHandle(raw);
   if (house) return { name: house.name, mark: house.mark, accent: house.accent };
-  // Shape only: a handle made before the look-alike rules still gets its own maker's mark.
-  const checked = handleShape(raw);
-  if (!checked.ok) return null;
+  // A lookup of a handle that may already exist: the characters a handle can hold, but not
+  // the length rule for new ones, which older and seeded handles predate.
+  const handle = normalizeHandle(raw);
+  if (handle.length > HANDLE_MAX || !/^[a-z0-9_]+$/.test(handle)) return null;
   const sql = await getSql();
   const rows = await sql<{ user_id: string; display_name: string | null }>`
-    select user_id, display_name from profiles where handle = ${checked.value}
+    select user_id, display_name from profiles where handle = ${handle}
   `;
   const profile = rows[0];
   if (!profile) return null;

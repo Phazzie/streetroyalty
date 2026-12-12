@@ -12,8 +12,10 @@ import {
   NAME_MAX,
 } from "./handles.ts";
 import { piecesFor } from "./rack.server.ts";
-import { readStoreLook } from "../brand/store-kit.server.ts";
-import { DEFAULT_LOOK, type StoreLook } from "../stores/look.ts";
+import { storeKit, storeOwner } from "../brand/store-kit.ts";
+import { readStoreKit } from "../brand/store-kit.server.ts";
+import type { StoreLook } from "../stores/look.ts";
+import { storeFace, type StoreFace } from "./store-face.ts";
 import type { MakerProfile, RackPiece } from "./types.ts";
 
 export type ProfileRow = {
@@ -140,7 +142,12 @@ export async function myProfile(userId: string): Promise<MakerProfile> {
   return toProfile(row, userId);
 }
 
-export type MakerShop = { maker: MakerProfile; pieces: RackPiece[]; look: StoreLook };
+export type MakerShop = {
+  maker: MakerProfile;
+  pieces: RackPiece[];
+  look: StoreLook;
+  face: StoreFace;
+};
 
 /**
  * A maker's shop window: who they are and what they have on the rack. A handle its maker
@@ -165,13 +172,18 @@ export async function makerPage(
     throw new Error("No maker goes by that handle.");
   }
   const pieces = await piecesFor({ viewerId, sort: "fresh", makerId: row.user_id });
-  // The store's look dresses this page only. A maker who never set one keeps the plain front.
-  const look = (await readStoreLook(row.user_id)) ?? DEFAULT_LOOK;
+  // One read for the look and the kit. With no store yet a house shop still wears its file
+  // kit, and anyone else the default face and the plain look.
+  const store =
+    (await readStoreKit(row.user_id)) ??
+    storeKit(null, storeOwner(row.user_id, row.display_name, row));
+  const look = store.look;
   const live = new Set(pieces.map((piece) => piece.id));
   return {
     maker: toProfile(row, viewerId),
     pieces,
     look: { ...look, lead: look.lead.filter((id) => live.has(id)) },
+    face: storeFace(store.kit),
   };
 }
 

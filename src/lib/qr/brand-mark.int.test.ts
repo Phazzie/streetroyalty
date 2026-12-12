@@ -111,6 +111,18 @@ describe("GET /api/marks/$handle", () => {
     expect(svg).toContain(`fill="${COLOR.accentDeco}"`);
   });
 
+  it("finds a maker whose handle is shorter than a new one may be", async () => {
+    const handle = await named("bo", "Bo Diddly");
+    const sql = await getSql();
+    await sql`update profiles set handle = 'bo' where user_id = 'bo'`;
+    expect(handle).not.toBe("bo");
+
+    const response = await get("bo");
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(">BD</text>");
+  });
+
   it("sends Chey's handle to her eye without asking the database", async () => {
     db.down = true;
     const response = await get(CHEY_MAKER.handle);

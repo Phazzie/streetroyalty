@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SignInCall } from "@/components/ai/sign-in-call";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { copy } from "@/lib/copy";
 import { ART_STYLES, type ArtStyleId } from "@/lib/ai/art-styles";
+import { aiAllowance } from "@/lib/ai/design-chat";
 import { fitPng, garmentPreview, loadPixels } from "@/lib/gfx/canvas";
 import {
   halftone,
@@ -260,11 +261,54 @@ export function WornPreview({
   const [image, setImage] = useState("");
   const [yours, setYours] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [allowance, setAllowance] = useState<{ live: boolean; image: number; pictures?: boolean } | null>(null);
   const flight = useRef(createSingleFlight());
+  // The button row, to hand focus back to "See it worn" (the shared Button takes no ref).
+  const buttons = useRef<HTMLDivElement>(null);
+  const focusWear = () => buttons.current?.querySelector("button")?.focus();
+  const refocus = useRef(false);
   const ai = useAiPrompt();
 
+  function loadAllowance() {
+    void aiAllowance()
+      .then(setAllowance)
+      .catch(() => setAllowance(null));
+  }
+
+  useEffect(() => {
+    if (ai.pending || ai.signedOut) return;
+    loadAllowance();
+  }, [ai.pending, ai.signedOut]);
+
+  // After "Make it", focus goes back to the button once it can take it again.
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    focusWear();
+  }, [busy]);
+
+  // A picture is paid for, so the button asks first. With no AI set up the server says so instead.
+  function press() {
+    if (allowance?.live === false) wear();
+    else setAsking(true);
+  }
+
+  const picturesLeft = allowance?.pictures === false ? 0 : (allowance?.image ?? null);
+  const askLine = !ready
+    ? "Add something to wear first."
+    : allowance?.pictures === false
+      ? "AI pictures are off right now."
+      : picturesLeft === null
+        ? "It uses 1 of your AI pictures for today."
+        : picturesLeft <= 0
+          ? "No AI pictures left today. They come back tomorrow."
+          : `It uses 1 of your ${picturesLeft} AI pictures left today.`;
+
   function wear() {
-    if (ai.blocked) return;
+    // The design can empty while the question is open; a blank garment is not worth a picture.
+    if (ai.blocked || !ready) return;
+    setAsking(false);
     void flight.current(async () => {
       setBusy(true);
       onNote("Putting it on the model. Give it a moment.");
@@ -305,6 +349,7 @@ export function WornPreview({
         onNote(reason instanceof Error ? reason.message : "That one did not land.");
       } finally {
         setBusy(false);
+        loadAllowance();
       }
     });
   }
@@ -333,11 +378,11 @@ export function WornPreview({
           Sign in to see this piece worn. It uses the studio's daily allowance.
         </SignInCall>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div ref={buttons} className="flex flex-wrap gap-2">
         <Button
           variant={image ? "ghost" : "primary"}
           disabled={busy || !ready || ai.blocked}
-          onClick={wear}
+          onClick={press}
         >
           {busy ? "Dressing" : image ? "Try again" : "See it worn"}
         </Button>
@@ -347,6 +392,36 @@ export function WornPreview({
           </a>
         ) : null}
       </div>
+      {asking && !ai.blocked ? (
+        <div className="border-t-2 border-line pt-2">
+          <p className="text-sm" aria-live="polite">
+            {askLine}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              className="chip chip-on"
+              disabled={busy || !ready || (picturesLeft !== null && picturesLeft <= 0)}
+              onClick={() => {
+                refocus.current = true;
+                wear();
+              }}
+            >
+              Make it
+            </button>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                setAsking(false);
+                focusWear();
+              }}
+            >
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
