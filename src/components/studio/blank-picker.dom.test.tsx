@@ -18,7 +18,14 @@ const GROUPS: { key: PieceGroup; title: string }[] = [
   { key: "hats", title: "Hats" },
   { key: "bags", title: "Bags" },
 ];
-const HOUSE = ["house-tee", "house-hoodie", "house-crew", "house-joggers", "house-cap", "house-tote"];
+const HOUSE = [
+  "house-tee",
+  "house-hoodie",
+  "house-crew",
+  "house-joggers",
+  "house-cap",
+  "house-tote",
+];
 
 function card(id: string, name: string, group: PieceGroup, house: boolean): PieceCard {
   return {
@@ -108,18 +115,27 @@ function Harness({ pieceId = "" }: { pieceId?: string }) {
 }
 
 const shownIds = () =>
-  Array.from(document.querySelectorAll<HTMLElement>("[data-piece-id]")).map((node) => node.dataset.pieceId);
+  Array.from(document.querySelectorAll<HTMLElement>("[data-piece-id]")).map(
+    (node) => node.dataset.pieceId,
+  );
 
 describe("the blank picker", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.listCatalog.mockResolvedValue({
-      products: HOUSE.map((id) => ({ id, name: id, type: "T-shirt", imageUrl: `/brand/${id}.webp` })),
+      products: HOUSE.map((id) => ({
+        id,
+        name: id,
+        type: "T-shirt",
+        imageUrl: `/brand/${id}.webp`,
+      })),
       total: 6,
       offset: 0,
       limit: 24,
     });
-    api.getCatalogProduct.mockImplementation(async ({ data }: { data: { productId: string } }) => detail(data.productId));
+    api.getCatalogProduct.mockImplementation(async ({ data }: { data: { productId: string } }) =>
+      detail(data.productId),
+    );
     pieces.allPieces.mockResolvedValue({ shelves: SHELVES, count: ALL_IDS.length });
   });
 
@@ -128,12 +144,18 @@ describe("the blank picker", () => {
     await screen.findByRole("button", { name: /^all 145/i });
     // House first, with the house shelf's photo.
     expect(shownIds()[0]).toBe("house-tee");
-    expect(document.querySelector<HTMLImageElement>('[data-piece-id="house-tee"] img')?.getAttribute("src")).toBe(
-      "/brand/house-tee.webp",
-    );
+    expect(
+      document
+        .querySelector<HTMLImageElement>('[data-piece-id="house-tee"] img')
+        ?.getAttribute("src"),
+    ).toBe("/brand/house-tee.webp");
     expect(shownIds().length).toBeLessThanOrEqual(12);
 
-    for (let guard = 0; guard < 50 && screen.queryByRole("button", { name: /more pieces/i }); guard += 1) {
+    for (
+      let guard = 0;
+      guard < 50 && screen.queryByRole("button", { name: /more pieces/i });
+      guard += 1
+    ) {
       fireEvent.click(screen.getByRole("button", { name: /more pieces/i }));
     }
     expect(shownIds().sort()).toEqual([...ALL_IDS].sort());
@@ -156,6 +178,9 @@ describe("the blank picker", () => {
 
     fireEvent.change(search, { target: { value: "no such thing" } });
     expect(shownIds()).toEqual([]);
+    // No empty list left behind, and the count is read out.
+    expect(screen.queryByRole("list", { name: "Blanks" })).toBeNull();
+    expect(screen.getByText("0 pieces").getAttribute("aria-live")).toBe("polite");
     fireEvent.click(screen.getByRole("button", { name: /show every piece/i }));
     expect(shownIds()[0]).toBe("house-tee");
   });
@@ -166,13 +191,45 @@ describe("the blank picker", () => {
     await waitFor(() => expect(within(cardFor("house-tee")).getByText("House Tees")).toBeTruthy());
     await waitFor(() => expect(cardFor("house-tee").getAttribute("aria-pressed")).toBe("true"));
 
-    fireEvent.change(screen.getByRole("searchbox", { name: /find a blank/i }), { target: { value: "1305" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: /find a blank/i }), {
+      target: { value: "1305" },
+    });
     await act(async () => {
       fireEvent.click(cardFor("1305"));
     });
     expect(chosen).toHaveBeenCalledWith("1305");
     expect(api.getCatalogProduct).toHaveBeenCalledWith({ data: { productId: "1305" } });
     await waitFor(() => expect(cardFor("1305").getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("names the shelf chips as a group and reads out how many pieces match", async () => {
+    render(<Harness />);
+    await screen.findByRole("button", { name: /^all 145/i });
+    expect(
+      within(screen.getByRole("group", { name: "Kinds of blank" })).getAllByRole("button"),
+    ).toHaveLength(7);
+    expect(screen.getByText("145 pieces")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: /find a blank/i }), {
+      target: { value: "catalog bags 1521" },
+    });
+    expect(screen.getByText("1 piece")).toBeTruthy();
+  });
+
+  it("never pins a piece picked from further down the list, so the list holds still", async () => {
+    render(<Harness />);
+    await screen.findByRole("button", { name: /^all 145/i });
+    // Scroll on until a bottoms piece, past the first screen, is drawn, then pick it.
+    while (!document.querySelector('[data-piece-id="1305"]')) {
+      fireEvent.click(screen.getByRole("button", { name: /more pieces/i }));
+    }
+    const before = shownIds();
+    await act(async () => {
+      fireEvent.click(cardFor("1305"));
+    });
+    await waitFor(() => expect(cardFor("1305").getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.queryByText("On it now")).toBeNull();
+    expect(shownIds()).toEqual(before);
+    expect(document.querySelectorAll('[aria-pressed="true"][data-piece-id]')).toHaveLength(1);
   });
 
   it("opens on a ?piece= past the first screen and still shows it, picked", async () => {

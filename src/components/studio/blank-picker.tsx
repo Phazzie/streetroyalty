@@ -68,16 +68,16 @@ export function BlankPicker({
   const left = matches - Math.min(limit, matches);
   const browsing = query.trim() === "" && group === "all";
 
-  // The piece on screen, pinned on top while it sits past the first screen, so a piece
-  // opened from All pieces is never lost down the list.
+  // The piece on screen, pinned on top while it is not drawn yet, so a piece opened from
+  // All pieces is never lost down the list. One picked from the list is already drawn.
   const pinned = useMemo<Tile | null>(() => {
     if (!currentId || !browsing || total === 0) return null;
-    if (pickerRows(shelves, FIRST).some((row) => row.kind === "piece" && row.piece.id === currentId)) return null;
+    if (rows.some((row) => row.kind === "piece" && row.piece.id === currentId)) return null;
     const piece = shelves.flatMap((shelf) => shelf.pieces).find((item) => item.id === currentId);
     if (piece) return pieceTile(piece);
     const item = house.find((entry) => entry.id === currentId);
     return item ? houseTile(item) : null;
-  }, [browsing, currentId, house, shelves, total]);
+  }, [browsing, currentId, house, rows, shelves, total]);
 
   // A new search or shelf starts back at the top.
   useEffect(() => {
@@ -127,7 +127,7 @@ export function BlankPicker({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Hoodie, crop, Gildan…"
           autoComplete="off"
-          className="h-11 w-full border-2 border-ink bg-bg pr-11 pl-3 font-sans text-base text-fg placeholder:text-subtle focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+          className="h-11 w-full border-2 border-ink bg-bg pr-11 pl-3 font-sans text-base text-fg lg:text-sm placeholder:text-subtle focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
         />
         {query ? (
           <button
@@ -140,9 +140,10 @@ export function BlankPicker({
           </button>
         ) : null}
       </div>
-      <nav
+      <div
+        role="group"
         aria-label="Kinds of blank"
-        className="-mx-4 mt-2 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none]"
+        className="-mx-4 mt-2 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] lg:[scrollbar-width:thin]"
       >
         <ShelfChip on={group === "all"} onClick={() => setGroup("all")} label="All" count={total} />
         {shelves.map((shelf) => (
@@ -154,7 +155,10 @@ export function BlankPicker({
             count={shelf.pieces.length}
           />
         ))}
-      </nav>
+      </div>
+      <p aria-live="polite" className="sr-only">
+        {matches === 1 ? "1 piece" : `${matches} pieces`}
+      </p>
 
       {matches === 0 ? (
         <div className="border-2 border-line bg-bg p-3 text-sm text-muted">
@@ -172,43 +176,71 @@ export function BlankPicker({
         </div>
       ) : null}
 
-      <ul ref={list} aria-label="Blanks" className={listClass}>
-        {pinned ? (
-          <>
-            <Spine title="On it now" />
-            <li className="shrink-0 snap-start">
-              <PickerCard tile={pinned} on onPick={onPick} />
+      {matches > 0 ? (
+        <ul ref={list} aria-label="Blanks" className={listClass}>
+          {pinned ? (
+            <>
+              <Spine title="On it now" />
+              <li className="shrink-0 snap-start">
+                <PickerCard tile={pinned} on onPick={onPick} />
+              </li>
+            </>
+          ) : null}
+          {rows.map((row) =>
+            row.kind === "shelf" ? (
+              <Spine
+                key={`shelf-${row.shelf.key}`}
+                title={row.shelf.title}
+                count={row.shelf.pieces.length}
+              />
+            ) : (
+              <li key={row.piece.id} className="shrink-0 snap-start">
+                <PickerCard
+                  tile={pieceTile(row.piece)}
+                  on={row.piece.id === currentId}
+                  onPick={onPick}
+                />
+              </li>
+            ),
+          )}
+          {left > 0 ? (
+            <li ref={more} className="flex shrink-0">
+              <button
+                type="button"
+                onClick={() => setLimit((now) => now + MORE)}
+                className="flex w-24 flex-col items-center justify-center gap-1 border-2 border-dashed border-line px-2 text-center font-display text-xs tracking-wide text-muted uppercase hover:border-ink hover:text-fg lg:min-h-11 lg:w-full lg:flex-row"
+              >
+                More pieces{" "}
+                <span className="font-sans text-[0.7rem] tracking-normal text-subtle normal-case">
+                  {left} left
+                </span>
+              </button>
             </li>
-          </>
-        ) : null}
-        {rows.map((row) =>
-          row.kind === "shelf" ? (
-            <Spine key={`shelf-${row.shelf.key}`} title={row.shelf.title} count={row.shelf.pieces.length} />
-          ) : (
-            <li key={row.piece.id} className="shrink-0 snap-start">
-              <PickerCard tile={pieceTile(row.piece)} on={row.piece.id === currentId} onPick={onPick} />
-            </li>
-          ),
-        )}
-        {left > 0 ? (
-          <li ref={more} className="flex shrink-0">
-            <button
-              type="button"
-              onClick={() => setLimit((now) => now + MORE)}
-              className="flex w-24 flex-col items-center justify-center gap-1 border-2 border-dashed border-line px-2 text-center font-display text-xs tracking-wide text-muted uppercase hover:border-ink hover:text-fg lg:min-h-11 lg:w-full lg:flex-row"
-            >
-              More pieces <span className="font-sans text-[0.7rem] tracking-normal text-subtle normal-case">{left} left</span>
-            </button>
-          </li>
-        ) : null}
-      </ul>
+          ) : null}
+        </ul>
+      ) : null}
     </div>
   );
 }
 
-function ShelfChip({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count: number }) {
+function ShelfChip({
+  on,
+  onClick,
+  label,
+  count,
+}: {
+  on: boolean;
+  onClick: () => void;
+  label: string;
+  count: number;
+}) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={`chip shrink-0 gap-1.5 px-3 ${on ? "chip-on" : ""}`}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className={`chip shrink-0 gap-1.5 px-3 ${on ? "chip-on" : ""}`}
+    >
       {label} <span className="font-sans text-[0.7rem] opacity-70">{count}</span>
     </button>
   );
@@ -223,13 +255,23 @@ function Spine({ title, count }: { title: string; count?: number }) {
     <li className="flex w-8 shrink-0 snap-start lg:sticky lg:top-0 lg:z-10 lg:w-full lg:bg-surface">
       <h3 className="flex flex-1 rotate-180 items-center justify-between gap-2 border-l-2 border-accent py-2 pl-1 font-display text-[0.7rem] tracking-[0.16em] whitespace-nowrap uppercase [writing-mode:vertical-rl] lg:rotate-0 lg:border-b-2 lg:border-l-0 lg:border-line lg:py-1.5 lg:pl-0 lg:[writing-mode:horizontal-tb]">
         {title}
-        {count != null ? <span className="font-sans text-[0.68rem] tracking-normal text-subtle">{count}</span> : null}
+        {count != null ? (
+          <span className="font-sans text-[0.68rem] tracking-normal text-subtle">{count}</span>
+        ) : null}
       </h3>
     </li>
   );
 }
 
-function PickerCard({ tile, on, onPick }: { tile: Tile; on: boolean; onPick: (id: string) => void }) {
+function PickerCard({
+  tile,
+  on,
+  onPick,
+}: {
+  tile: Tile;
+  on: boolean;
+  onPick: (id: string) => void;
+}) {
   const [broken, setBroken] = useState(false);
   const drawn = useMemo(
     () => (tile.shape ? garmentFlatSvg(tile.shape, tile.colorHex ?? "#f4f4f4") : ""),
@@ -263,11 +305,15 @@ function PickerCard({ tile, on, onPick }: { tile: Tile; on: boolean; onPick: (id
       </span>
       <span className="min-w-0 flex-1">
         {tile.over ? (
-          <span className="block truncate font-display text-[0.62rem] tracking-wide text-subtle uppercase">{tile.over}</span>
+          <span className="block truncate font-display text-[0.62rem] tracking-wide text-subtle uppercase">
+            {tile.over}
+          </span>
         ) : null}
         <span className="line-clamp-2 block text-sm leading-tight text-fg">{tile.name}</span>
         {tile.fromCents != null ? (
-          <span className="mt-0.5 block text-[0.7rem] text-muted">from {formatMoney(tile.fromCents)}</span>
+          <span className="mt-0.5 block text-[0.7rem] text-muted">
+            from {formatMoney(tile.fromCents)}
+          </span>
         ) : null}
       </span>
       {on ? (
