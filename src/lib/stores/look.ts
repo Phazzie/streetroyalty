@@ -62,13 +62,23 @@ export const DEFAULT_LOOK: StoreLook = {
 /** The least contrast an accent needs against its ground to be read as a line of type. */
 export const ACCENT_MIN_CONTRAST = 3;
 
-const HEX = /^#[0-9a-f]{6}$/i;
+/** A #rrggbb colour. */
+export const HEX = /^#[0-9a-f]{6}$/i;
 const LOGO = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+=*)$/;
 
 function oneOf<T extends string>(value: unknown, keys: readonly T[], fallback: T): T {
   return typeof value === "string" && (keys as readonly string[]).includes(value)
     ? (value as T)
     : fallback;
+}
+
+/** One line of text: no control characters, single spaces, at most `max` long. */
+export function cleanLine(text: string, max: number): string {
+  return text
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 }
 
 /** Bytes in a base64 string, without decoding it. */
@@ -100,11 +110,7 @@ export function cleanLook(input: unknown): StoreLook {
     typeof raw.accent === "string" ? raw.accent.trim() : DEFAULT_LOOK.accent,
     ground,
   );
-  const banner = String(raw.banner ?? "")
-    .replace(/\p{Cc}/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, BANNER_MAX);
+  const banner = cleanLine(String(raw.banner ?? ""), BANNER_MAX);
   const logoMatch = typeof raw.logo === "string" ? LOGO.exec(raw.logo) : null;
   const logo =
     logoMatch && base64Bytes(logoMatch[1] ?? "") <= LOGO_MAX_BYTES ? (raw.logo as string) : null;

@@ -3,9 +3,8 @@
  * card or a maker's mark shows the piece's own brand, never the site's, so a designer's
  * buyers see the designer's name.
  */
-import { readLook } from "../stores/look.ts";
-import { LABEL_MAKER } from "../label/launch.ts";
-import { CHEY_KIT } from "./kits/chey.ts";
+import { readLook, type StoreLook } from "../stores/look.ts";
+import { HOUSE_KITS, houseKitForMaker, isHouseShop } from "./house.ts";
 
 export type PieceBrand = {
   name: string;
@@ -15,14 +14,14 @@ export type PieceBrand = {
   accent: string;
 };
 
-/** House brands whose marks ship with the site rather than being uploaded. Read from their kits. */
+/** House brands whose marks ship with the site rather than being uploaded: the house shop kits. */
 export const HOUSE_BRANDS: readonly (PieceBrand & {
   makerId: string;
   handle: string;
   mark: string;
   /** The card the mark sits on where a maker's mark is shown. */
   markGround: string;
-})[] = [CHEY_KIT].map((kit) => ({
+})[] = HOUSE_KITS.filter(isHouseShop).map((kit) => ({
   makerId: kit.house.makerId,
   handle: kit.handle,
   name: kit.name,
@@ -49,13 +48,21 @@ export function brandOf(
   makerId: string,
   store: { name: string | null; look_json: string | null } | null,
 ): PieceBrand | null {
+  // A store's look always comes from look_json (see ./store-kit.ts), so this needs no kit.
+  return brandFromLook(makerId, store && { name: store.name, look: readLook(store.look_json) });
+}
+
+/** brandOf for a store whose look has been read already. */
+export function brandFromLook(
+  makerId: string,
+  store: { name: string | null; look: StoreLook } | null,
+): PieceBrand | null {
   // The label's own pieces are the site's, so they carry the site's name and mark.
-  if (makerId === LABEL_MAKER.id) return null;
+  if (houseKitForMaker(makerId)?.site) return null;
   const house = houseBrandByMaker(makerId);
   if (house) return { name: house.name, mark: house.mark, accent: house.accent };
   if (!store) return null;
   const name = String(store.name ?? "").trim();
   if (!name) return null;
-  const look = readLook(store.look_json);
-  return { name, mark: look.logo, accent: look.accent };
+  return { name, mark: store.look.logo, accent: store.look.accent };
 }

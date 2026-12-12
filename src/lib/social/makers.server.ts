@@ -11,7 +11,8 @@ import {
   NAME_MAX,
 } from "./handles.ts";
 import { piecesFor } from "./rack.server.ts";
-import { readLook, type StoreLook } from "../stores/look.ts";
+import { readStoreLook } from "../brand/store-kit.server.ts";
+import { DEFAULT_LOOK, type StoreLook } from "../stores/look.ts";
 import type { MakerProfile, RackPiece } from "./types.ts";
 
 export type ProfileRow = {
@@ -154,10 +155,7 @@ export async function makerPage(
   if (!row) throw new Error("No maker goes by that handle.");
   const pieces = await piecesFor({ viewerId, sort: "fresh", makerId: row.user_id });
   // The store's look dresses this page only. A maker who never set one keeps the plain front.
-  const stores = await sql<{ look_json: string }>`
-    select look_json from stores where owner_id = ${row.user_id}
-  `;
-  const look = readLook(stores[0]?.look_json);
+  const look = (await readStoreLook(row.user_id)) ?? DEFAULT_LOOK;
   const live = new Set(pieces.map((piece) => piece.id));
   return {
     maker: toProfile(row, viewerId),
