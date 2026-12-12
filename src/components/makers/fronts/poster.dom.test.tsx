@@ -52,6 +52,14 @@ describe("the poster parts", () => {
     expect(tape?.textContent).toContain("Made to order");
   });
 
+  it("sets the tape's words in the on-accent colour, never the ink", () => {
+    const { container } = render(<PosterTape words={["Ada"]} />);
+    const word = container.querySelector(".pf-marquee > span");
+    expect(word?.className).toContain("text-[var(--pf-on-accent)]");
+    expect(word?.className).not.toContain("--pf-ink");
+    expect(container.querySelector(".pf-tape-dot")).not.toBeNull();
+  });
+
   it("puts a piece on a card with its real price, linked to its page", () => {
     render(<PosterCard piece={piece} title="Hoodie" />);
     const link = screen.getByRole("link");

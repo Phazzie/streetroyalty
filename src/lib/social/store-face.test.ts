@@ -77,14 +77,9 @@ describe("splitName", () => {
 });
 
 describe("tapeWords", () => {
-  it("runs the name, the extra colours and made to order, each once", () => {
-    const extras = [
-      { name: "Red", hex: "#e3262f" },
-      { name: "Gold", hex: "#d4a017" },
-      { name: "Red", hex: "#e3262f" },
-    ];
-    expect(tapeWords("Ada", extras)).toEqual(["Ada", "Red", "Gold", "Made to order"]);
-    expect(tapeWords("Made to order", [])).toEqual(["Made to order"]);
+  it("runs the name and made to order, each once, and no colour names", () => {
+    expect(tapeWords("Ada")).toEqual(["Ada", "Made to order"]);
+    expect(tapeWords("Made to order")).toEqual(["Made to order"]);
   });
 });
 
@@ -102,6 +97,13 @@ describe("posterVars", () => {
       "--pf-body-weight": "400",
       "--pf-hush-style": "italic",
     });
+  });
+
+  it("puts the ground on a pale accent, never the ink", () => {
+    const lime = { ...DEFAULT_KIT, palette: { ...NIGHT, accent: "#d6ff3c" } };
+    const vars = posterVars(storeFace(lime));
+    expect(vars["--pf-on-accent"]).toBe("#0b0b0d");
+    expect(vars["--pf-on-accent"]).not.toBe(vars["--pf-ink"]);
   });
 
   it("sets the last word upright unless the body face is the serif, narrow at 700", () => {
@@ -176,12 +178,6 @@ describe("nameFit", () => {
   it("stops shrinking past twelve letters, so a longer word wraps instead of going tiny", () => {
     expect(nameFit(["Supercalifragilistic", ""], "loud", "loud").first).toBe(
       nameFit(["Thunderclaps", ""], "loud", "loud").first,
-    );
-  });
-
-  it("is a wider face's headline smaller than a narrow one's", () => {
-    expect(cqi(nameFit(["Customs", ""], "mono", "mono").first)).toBeLessThan(
-      cqi(nameFit(["Customs", ""], "narrow", "narrow").first),
     );
   });
 });

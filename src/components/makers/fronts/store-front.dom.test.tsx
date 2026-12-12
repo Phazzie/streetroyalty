@@ -120,13 +120,20 @@ describe("the store fronts", () => {
   });
 
   it("names the store in the poster's one h1, and keeps the tape from screen readers", () => {
-    const { container } = draw();
+    const face = { ...storeFace(DEFAULT_KIT), extras: [{ name: "Gold", hex: "#d4a017" }] };
+    const { container } = draw({ face });
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("Big Mike Customs");
     expect(h1.querySelector(".pf-hush")?.textContent).toBe("Customs");
     const tape = container.querySelector(".pf-marquee")?.parentElement;
     expect(tape?.getAttribute("aria-hidden")).toBe("true");
     expect(tape?.textContent).toContain("Made to order");
+    // Colour names stay off the tape until the kit has tape words of its own.
+    expect(tape?.textContent).not.toContain("Gold");
+    // Each half carries its server size and a span per word for the fit pass.
+    const halves = h1.querySelectorAll("[data-name-size]");
+    expect(halves).toHaveLength(2);
+    expect(h1.querySelectorAll("[data-name-word]")).toHaveLength(3);
   });
 
   it("puts lead pieces in the window first, the rest on the rack, each with a crown", async () => {

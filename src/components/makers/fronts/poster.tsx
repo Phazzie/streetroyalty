@@ -3,7 +3,7 @@
  * cards. Lifted from Chey Society's page, which is one use of these parts. Every colour and
  * face comes from the --pf-* variables (posterVars in src/lib/social/store-face.ts).
  */
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { MakerCrown } from "@/components/makers/maker-crown";
@@ -11,6 +11,7 @@ import { CrownButton } from "@/components/rack/crown-button";
 import { formatMoney } from "@/lib/pod/money";
 import { nameFit, posterVars, splitName, tapeWords } from "@/lib/social/store-face";
 import type { RackPiece } from "@/lib/social/types";
+import { useNameFit } from "./name-fit";
 import type { FrontViewProps } from "./store-front";
 import "./poster.css";
 
@@ -33,6 +34,16 @@ const HERO = {
   },
   compact: { section: "relative isolate overflow-hidden", inner: "pt-6 pb-14" },
 } as const;
+
+/** A store's name half, a span per word, so the fit pass can measure each one. */
+function Words({ text }: { text: string }) {
+  return text.split(/\s+/).map((word, index) => (
+    <Fragment key={index}>
+      {index > 0 ? " " : null}
+      <span data-name-word="">{word}</span>
+    </Fragment>
+  ));
+}
 
 /** The hero: kicker, the name in two faces, a line, the buttons, and art beside it. */
 export function PosterHero({
@@ -64,6 +75,7 @@ export function PosterHero({
   const hero = HERO[size];
   // The editor's preview shows the page as it settles, without the entrance.
   const rise = size === "compact" ? "" : "pf-rise ";
+  const nameRef = useNameFit(fit?.first, fit?.last);
   return (
     <section className={hero.section}>
       <div
@@ -73,21 +85,27 @@ export function PosterHero({
           <p className={`pf-kicker ${rise}text-sm`} style={delay(60)}>
             {kicker}
           </p>
-          <h1 className={fit ? "pf-fit mt-5" : "mt-5"}>
+          <h1 ref={nameRef} className={fit ? "pf-fit mt-5" : "mt-5"}>
             <span
               className={`pf-shout ${rise}block ${fit ? "" : "text-[clamp(5.5rem,22vw,13rem)]"}`}
               style={fit ? { ...delay(140), fontSize: fit.first } : delay(140)}
+              data-name-size={fit?.first}
             >
-              {first}
+              {fit ? <Words text={first} /> : first}
             </span>
             {/* A space between the halves for anything reading the text; blocks don't show it. */}
             {last ? " " : null}
             {last ? (
               <span
-                className={`pf-hush ${rise}-mt-[0.12em] block leading-[0.9] ${fit ? "" : "text-[clamp(4.6rem,18vw,11rem)]"}`}
+                className={
+                  fit
+                    ? `pf-hush ${rise}mt-[0.04em] block leading-[0.9]`
+                    : `pf-hush ${rise}-mt-[0.12em] block text-[clamp(4.6rem,18vw,11rem)] leading-[0.9]`
+                }
                 style={fit ? { ...delay(260), fontSize: fit.last } : delay(260)}
+                data-name-size={fit?.last}
               >
-                {last}
+                {fit ? <Words text={last} /> : last}
               </span>
             ) : null}
           </h1>
@@ -398,7 +416,7 @@ export function PosterFront({
         }
         art={<PosterArt piece={lead[0] ?? pieces[0]} mark={face.mark} handle={maker.handle} />}
       />
-      <PosterTape words={tapeWords(maker.name, face.extras)} />
+      <PosterTape words={tapeWords(maker.name)} />
       <div
         id="store-pieces"
         className="mx-auto w-full max-w-7xl scroll-mt-20 px-4 py-16 sm:px-6 md:py-24"

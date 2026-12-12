@@ -27,10 +27,15 @@
   color: var(--pf-ink);
 }
 
-/* A store's name: sized from its longest word against the column it stands in. */
+/*
+ * A store's name: sized from its longest word against the column it stands in, and never
+ * broken inside a word (fitName shrinks a word that would not fit).
+ */
 .pf-fit {
   container-type: inline-size;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
 }
 
 .pf-shout {

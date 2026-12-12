@@ -74,9 +74,12 @@ export function splitName(name: string): [string, string] {
   return [words.slice(0, -1).join(" "), words[words.length - 1]];
 }
 
-/** The words on a store's tape: its name, its extra colours, made to order. Each once. */
-export function tapeWords(name: string, extras: readonly { name: string }[]): string[] {
-  return [...new Set([name, ...extras.map((extra) => extra.name), "Made to order"])];
+/**
+ * The words on a store's tape: its name and made to order, each once. Its colour names
+ * stay off until the kit has a field for tape words of its own.
+ */
+export function tapeWords(name: string): string[] {
+  return [...new Set([name, "Made to order"])];
 }
 
 /** Each face at the weight it is drawn in: the narrow at 700, the typewriter in bold. */
@@ -84,23 +87,24 @@ const WEIGHT: Record<Font, string> = { loud: "900", serif: "400", narrow: "700",
 
 /**
  * About how wide a letter is in each face, in em: capitals (the shouted half) and mixed
- * case (the hushed half), rounded up so a name never runs out of its line.
+ * case (the hushed half). Measured in Chromium on wide words (M, W, m) and rounded up, so
+ * the first guess rarely needs the page's fit pass (fitName in poster.tsx).
  */
 export const LETTER_EM: Record<Font, { upper: number; mixed: number }> = {
-  loud: { upper: 0.56, mixed: 0.5 },
-  serif: { upper: 0.62, mixed: 0.46 },
-  narrow: { upper: 0.56, mixed: 0.5 },
-  mono: { upper: 0.62, mixed: 0.62 },
+  loud: { upper: 0.7, mixed: 0.66 },
+  serif: { upper: 0.66, mixed: 0.6 },
+  narrow: { upper: 0.7, mixed: 0.62 },
+  mono: { upper: 0.64, mixed: 0.64 },
 };
 
-/** Words up to this long never break; a longer one wraps rather than going tiny. */
+/** The guess sizes for words up to this long; the page's fit pass shrinks a longer one. */
 const NAME_WORD_MAX = 12;
 
 function fit(words: string, em: number, capCqi: number, maxRem: number): string {
   if (!words) return "";
   const longest = Math.max(...words.split(/\s+/).map((word) => [...word].length));
   const letters = Math.min(Math.max(longest, 3), NAME_WORD_MAX);
-  const cqi = Math.min(capCqi, 96 / (letters * em));
+  const cqi = Math.min(capCqi, 94 / (letters * em));
   return `min(${maxRem}rem, ${cqi.toFixed(2)}cqi)`;
 }
 
