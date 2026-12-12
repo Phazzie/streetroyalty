@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * not the server's sentence in a note. Any other failure offers Try again.
  */
 
-const mocks = vi.hoisted(() => ({ rackPiece: vi.fn(), makerPage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rackPiece: vi.fn(), makerPage: vi.fn(), pieceHead: vi.fn() }));
 
 vi.mock("@tanstack/react-router", async () => {
   const { createElement } = await import("react");
@@ -14,7 +14,11 @@ vi.mock("@tanstack/react-router", async () => {
     createFileRoute: () => (options: Record<string, unknown>) => ({
       options,
       useParams: () => ({ slug: "night-bus" }),
-      useLoaderData: () => null,
+      useLoaderData: () => ({ cardFee: null, head: null }),
+    }),
+    notFound: () => ({ isNotFound: true }),
+    useLocation: () => ({
+      search: Object.fromEntries(new URLSearchParams(window.location.search)),
     }),
     Link: ({ children, to, className }: { children?: unknown; to: string; className?: string }) =>
       createElement("a", { href: to, className }, children as never),
@@ -46,7 +50,7 @@ for (const [path, name] of [
 ] as const) {
   vi.doMock(path, () => ({ [name]: () => null }));
 }
-vi.mock("@/lib/made/money-api", () => ({ getCardFee: vi.fn() }));
+vi.mock("@/lib/made/money-api", () => ({ getCardFee: vi.fn(async () => null) }));
 vi.mock("@/components/ai/use-paid-ai", () => ({
   useAiPrompt: () => ({ blocked: false, showSignIn: false, refused: () => false }),
 }));
@@ -54,16 +58,27 @@ vi.mock("@/lib/ai/api", () => ({ printNote: vi.fn() }));
 vi.mock("@/lib/auth/use-current-user", () => ({
   useCurrentUserState: () => ({ user: null, isPending: false }),
 }));
-vi.mock("@/lib/social/api", () => mocks);
+vi.mock("@/lib/social/api", () => ({ rackPiece: mocks.rackPiece, makerPage: mocks.makerPage }));
+vi.mock("@/lib/site/heads", async (original) => ({
+  ...(await original<typeof import("@/lib/site/heads")>()),
+  pieceHead: mocks.pieceHead,
+}));
 vi.mock("@/lib/studio/api", () => ({ cartAdd: vi.fn() }));
 
 const { Route } = await import("@/routes/rack.$slug.tsx");
-const ProductPage = (Route as unknown as { options: { component: () => React.ReactNode } }).options
-  .component;
+type Options = {
+  component: () => React.ReactNode;
+  notFoundComponent: () => React.ReactNode;
+  loader: (context: { params: { slug: string } }) => Promise<unknown>;
+};
+const { component: ProductPage, notFoundComponent: PieceNotFound, loader } = (
+  Route as unknown as { options: Options }
+).options;
 
 beforeEach(() => {
   mocks.rackPiece.mockReset();
   mocks.makerPage.mockReset();
+  mocks.pieceHead.mockReset();
 });
 
 afterEach(() => {
@@ -102,5 +117,40 @@ describe("a rack link for a piece that is gone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(mocks.rackPiece).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("heading", { name: "Off the rack" })).toBeTruthy();
+  });
+});
+
+describe("the server's answer for a piece link", () => {
+  const head = {
+    title: "Night Bus",
+    productName: "Heavy Tee",
+    colorName: "Black",
+    retailCents: 3800,
+    makerName: "Ada",
+    makerHandle: "ada",
+  };
+
+  it("is a 404 when the piece is not on the rack", async () => {
+    mocks.pieceHead.mockResolvedValue(null);
+    await expect(loader({ params: { slug: "nope-123" } })).rejects.toEqual({ isNotFound: true });
+    expect(mocks.pieceHead).toHaveBeenCalledWith({ data: { slug: "nope-123" } });
+  });
+
+  it("carries the piece's name for the head when it is", async () => {
+    mocks.pieceHead.mockResolvedValue(head);
+    await expect(loader({ params: { slug: "night-bus" } })).resolves.toMatchObject({ head });
+  });
+
+  it("still opens the page when the name read fails", async () => {
+    mocks.pieceHead.mockRejectedValue(new Error("database down"));
+    await expect(loader({ params: { slug: "night-bus" } })).resolves.toMatchObject({ head: null });
+  });
+
+  it("shows Off the rack in its 404, with the tag line for a scanned tag", () => {
+    window.history.replaceState(null, "", "/rack/night-bus?via=tag");
+    render(<PieceNotFound />);
+    expect(screen.getByRole("heading", { name: "Off the rack" })).toBeTruthy();
+    expect(screen.getByText(/If you're wearing one/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to the rack" })).toBeTruthy();
   });
 });

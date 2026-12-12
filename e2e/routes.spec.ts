@@ -1,8 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
 
-/** Every page a visitor can land on, and the heading that proves it rendered. */
-const ROUTES: [path: string, heading: string][] = [
+/**
+ * Every page a visitor can land on, the heading that proves it rendered, and, for a page
+ * that is meant to be missing, the status it should answer with.
+ */
+const ROUTES: [path: string, heading: string, status?: number][] = [
   ["/", "Chey"],
   ["/studio", "Start with what"],
   ["/rack", "The rack"],
@@ -12,7 +15,7 @@ const ROUTES: [path: string, heading: string][] = [
   ["/checkout", "Checkout"],
   ["/login", "Sign in"],
   ["/made", "How it's made"],
-  ["/m/nobody-here", "Nobody trades here"],
+  ["/m/nobody-here", "Nobody trades here", 404],
   ["/me", "Your name on the rack"],
   ["/go-live", "Go live"],
   ["/reports", "The report queue"],
@@ -41,11 +44,17 @@ for (const [from, to] of MOVED) {
   });
 }
 
-for (const [path, heading] of ROUTES) {
+for (const [path, heading, status] of ROUTES) {
   test.describe(path, () => {
+    // A missing page answers 404 on purpose, and the browser logs that one failed load.
+    test.beforeEach(({ watched }) => {
+      if (status === 404) watched.allow(/status of 404/);
+    });
+
     test("renders, with nothing in the console", async ({ page }) => {
       const response = await page.goto(path);
-      expect(response?.status()).toBeLessThan(400);
+      if (status) expect(response?.status()).toBe(status);
+      else expect(response?.status()).toBeLessThan(400);
       await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
     });
 
