@@ -5,6 +5,7 @@ import {
   pictureHeaders,
   pictureMissing,
   plausibleId,
+  PRIVATE_CACHE,
   PUBLIC_CACHE,
   SVG_POLICY,
 } from "./picture.ts";
@@ -79,6 +80,17 @@ describe("pictureHeaders", () => {
     expect(SVG_POLICY).toContain("default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
     expect(SVG_POLICY).toContain("frame-ancestors 'self' https://grok.com https://*.grok.com");
     expect(headers.get("content-disposition")).toMatch(/^attachment/);
+  });
+
+  it("keeps a private picture in the viewer's browser only, never at a CDN", () => {
+    for (const type of ["image/png", "image/svg+xml"] as const) {
+      const headers = pictureHeaders(type, "private");
+      expect(headers.get("cache-control")).toBe("private, max-age=300");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+    }
+    expect(PRIVATE_CACHE).not.toMatch(/public|s-maxage/);
+    expect(pictureHeaders("image/svg+xml", "private").get("content-security-policy")).toBe(SVG_POLICY);
+    expect(pictureHeaders("image/png", "public").get("cache-control")).toBe(PUBLIC_CACHE);
   });
 
   it("answers a missing picture with a 404 nobody keeps", async () => {

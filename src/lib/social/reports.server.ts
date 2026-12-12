@@ -1,5 +1,6 @@
 import { getSql } from "../db.ts";
 import { runsShop } from "../studio/admin.server.ts";
+import { DATA_MARKER, pictureAddress } from "./picture.ts";
 import {
   NOTE_LIMIT,
   REPORT_MESSAGES,
@@ -192,18 +193,22 @@ export async function listReports(userId: string): Promise<ReportQueue> {
     else piles.set(key, [row]);
   }
 
-  // Mockups can be large, so they are read once per piece and not once per report.
+  // Each piece's picture as a link (the picture route serves any piece to an admin), read
+  // once per piece and not once per report.
   const pieceIds = [...piles.values()]
     .map((pile) => pile[0])
     .filter((row): row is OpenRow => Boolean(row && row.kind === "piece" && row.piece_slug))
     .map((row) => row.target_id);
   const mockups = new Map<string, string | null>();
   if (pieceIds.length > 0) {
-    const found = await sql<{ id: string; mockup_url: string | null }>`
-      select id, mockup_url from designs
+    const found = await sql<{ id: string; mockup_url: string | null; updated_at: string | Date }>`
+      select id, updated_at,
+        case when left(mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else mockup_url end
+          as mockup_url
+      from designs
       where id = any(string_to_array(${pieceIds.join(",")}, ','))
     `;
-    for (const item of found) mockups.set(item.id, item.mockup_url);
+    for (const item of found) mockups.set(item.id, pictureAddress(item.id, item.mockup_url, item.updated_at));
   }
 
   const groups: ReportGroup[] = [];

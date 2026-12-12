@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { DATA_MARKER, pictureAddress } from "./picture.ts";
 import type { ActivityItem, ActivityPart, ShelfPiece } from "./activity-api.ts";
 
 /**
@@ -234,14 +235,18 @@ export async function listShelf(userId: string): Promise<ShelfPiece[]> {
   const sql = await getSql();
   const rows = await sql<{
     at: Stamp;
+    id: string;
     slug: string;
     title: string;
     mockup_url: string | null;
+    updated_at: Stamp;
     maker_handle: string | null;
     maker_profile_name: string | null;
     maker_user_name: string | null;
   }>`
-    select c.created_at as at, d.slug, d.title, d.mockup_url,
+    select c.created_at as at, d.id, d.slug, d.title, d.updated_at,
+      case when left(d.mockup_url, 5) = ${DATA_MARKER} then ${DATA_MARKER} else d.mockup_url end
+        as mockup_url,
       p.handle as maker_handle, p.display_name as maker_profile_name, null::text as maker_user_name
     from crowns c
     join designs d on d.id = c.design_id
@@ -254,7 +259,7 @@ export async function listShelf(userId: string): Promise<ShelfPiece[]> {
   return rows.map((row) => ({
     slug: row.slug,
     title: row.title,
-    mockupUrl: row.mockup_url,
+    mockupUrl: pictureAddress(row.id, row.mockup_url, row.updated_at),
     maker: {
       name: (row.maker_profile_name || row.maker_user_name || "").trim() || "A maker",
       handle: row.maker_handle,
