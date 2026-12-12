@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { GATE_ORIGIN, gateToken } from "./gate";
+import { GATE_ORIGIN, gateRuns, gateToken } from "./gate";
 
 /** The header the Grok gate signs a viewer in with (src/lib/auth/gate-identity.server.ts). */
 const GATE_IDENTITY_HEADER = "x-grok-identity";
@@ -69,6 +69,19 @@ export function writesData(): void {
   test.skip(
     Boolean(process.env.E2E_BASE_URL) && process.env.E2E_ALLOW_WRITES !== "1",
     "writes data; set E2E_ALLOW_WRITES=1 only for a disposable sandbox deployment",
+  );
+}
+
+/**
+ * Journeys that sign in as the shop (signInAsShop). Admin needs a proven email, which only
+ * the stand-in Grok gate gives here, and only a server started with GROK_GATE_ORIGIN trusts
+ * it: Playwright's own preview, or one started by hand with E2E_GATE_PORT. A deployment
+ * named by E2E_BASE_URL never does, so these are skipped there.
+ */
+export function needsGate(): void {
+  test.skip(
+    !gateRuns(),
+    "needs the stand-in Grok gate; only runs against Playwright's own preview (or one started with GROK_GATE_ORIGIN and E2E_GATE_PORT)",
   );
 }
 
