@@ -48,13 +48,14 @@ export function BlankPickerRow(props: Props) {
   const [open, setOpen] = useState(false);
   const { flip, refusal } = useFlip(props);
   const { draft, choices } = props;
-  const rest = blanksByPiece(choices.garments.filter((g) => !draft.garmentColors.includes(g.code)));
+  const left = choices.garments.filter((g) => !draft.garmentColors.includes(g.code));
+  const rest = blanksByPiece(left);
   return (
     <>
       {/* .chip sets its own display, so the laptop hides this through a wrapper. */}
       <div className="lg:hidden">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="chip">
-          {open ? "Hide the colours" : `Show all ${choices.garments.length}`}
+          {open ? "Hide the colours" : `Show all ${left.length}`}
         </button>
       </div>
       <Refusal text={refusal} />

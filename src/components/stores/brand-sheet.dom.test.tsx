@@ -268,6 +268,69 @@ describe("the brand sheet", () => {
     expect(screen.getByRole("button", { name: "Remove grind" })).toBeTruthy();
   });
 
+  it("removes only the tapped one of two same words, each its own chip", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss", "boss"] } }));
+    expect(screen.getAllByRole("button", { name: "Remove boss" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove boss" })[0]!);
+    expect(screen.getAllByRole("button", { name: "Remove boss" })).toHaveLength(1);
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    errors.mockRestore();
+  });
+
+  it("saves a word typed but never added, once, and empties the box", async () => {
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss"] } }));
+    const word = screen.getByLabelText("A word we never say") as HTMLInputElement;
+    expect(word.maxLength).toBe(40);
+    fireEvent.change(word, { target: { value: "  grind  " } });
+    expect(screen.getByText("(not saved)")).toBeTruthy();
+    const kit = { ...storeWith().kit, voice: { tagline: "", avoidWords: ["boss", "grind"] } };
+    api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit, kitSaved: true });
+    expect((await save()).kit.avoidWords).toEqual(["boss", "grind"]);
+    await waitFor(() => expect(word.value).toBe(""));
+    expect(screen.queryByText("(not saved)")).toBeNull();
+    cleanup();
+    // One already listed adds nothing, so there is nothing to save.
+    open(storeWith({}, { voice: { tagline: "", avoidWords: ["boss"] } }));
+    fireEvent.change(screen.getByLabelText("A word we never say"), { target: { value: "BOSS" } });
+    expect(
+      (screen.getByRole("button", { name: "Save the brand" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("counts only the blanks not picked yet behind Show all", () => {
+    open(storeWith({}, { garmentColors: ["black"] }));
+    expect(screen.getByRole("button", { name: "Show all 2" })).toBeTruthy();
+    fireEvent.click(chip("Every blank colour", "Ivory"));
+    expect(screen.getByRole("button", { name: "Show all 1" })).toBeTruthy();
+  });
+
+  it("lights one chip when an ink and a blank share a colour", () => {
+    const twin = { code: "gold-tee", name: "Gold heather", hex: "#d4a017" };
+    open(
+      storeWith(
+        { accent: "#d4a017" },
+        {
+          garmentColors: ["gold-tee"],
+          palette: { ...DEFAULT_KIT.palette, extra: [{ name: "Gold", hex: "#d4a017" }] },
+        },
+        { choices: { ...choices, garments: [...choices.garments, twin] } },
+      ),
+    );
+    const pressed = (groupName: string) =>
+      within(group(groupName))
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    expect(pressed("Accent")).toEqual(["Gold"]);
+    expect(pressed("Also prints in")).toEqual(["Gold"]);
+    fireEvent.click(chip("Accent", "Gold heather"));
+    expect(pressed("Accent")).toEqual(["Gold heather"]);
+    fireEvent.click(chip("Also prints in", "Gold heather"));
+    expect(pressed("Also prints in")).toEqual(["Gold heather"]);
+    fireEvent.click(chip("Also prints in", "Gold heather"));
+    expect(within(group("Also prints in")).queryAllByRole("button", { pressed: true })).toEqual([]);
+  });
+
   it("says to reload when the rest of the brand was saved somewhere newer", async () => {
     open();
     fireEvent.click(chip("Accent", "Gold"));

@@ -37,6 +37,7 @@ import {
   TAGLINE_MAX,
   colourName,
   draftFromKit,
+  withTypedWord,
   kitWithDraft,
   type KitDraft,
 } from "./brand-draft";
@@ -279,6 +280,7 @@ export function StoreEditor({
   const [saved, setSaved] = useState({ look: store.look, kit: store.kit });
   const [own, setLook] = useState<StoreLook>(store.look);
   const [draft, setDraftNow] = useState<KitDraft>(() => draftFromKit(store.kit));
+  const [typedWord, setTypedWord] = useState("");
   const [maker, setMaker] = useState(shop.maker);
   const [pieces, setPieces] = useState(store.pieces);
   const [saving, setSaving] = useState(false);
@@ -288,7 +290,9 @@ export function StoreEditor({
   const [describeNote, setDescribeNote] = useState("");
   const [logoNote, setLogoNote] = useState("");
   const savedDraft = useMemo(() => draftFromKit(saved.kit), [saved.kit]);
-  const dirty = JSON.stringify([own, draft]) !== JSON.stringify([saved.look, savedDraft]);
+  // What Save sends: a word typed but never added still counts.
+  const sending = withTypedWord(draft, typedWord);
+  const dirty = JSON.stringify([own, sending]) !== JSON.stringify([saved.look, savedDraft]);
   // Any edit is news after a save, so the last save's word goes.
   const set = (patch: Partial<StoreLook>) => {
     setStatus("");
@@ -343,11 +347,12 @@ export function StoreEditor({
   const save = () => {
     setSaving(true);
     setStatus("");
-    void saveMyKit({ data: { look: own, kit: draft } })
+    void saveMyKit({ data: { look: own, kit: sending } })
       .then((next) => {
         setSaved({ look: next.look, kit: next.kit });
         setLook(next.look);
         setDraftNow(draftFromKit(next.kit));
+        setTypedWord("");
         // A house kit never saves from here, so its false is no news.
         setStatus(
           next.kitSaved || locked
@@ -536,7 +541,15 @@ export function StoreEditor({
             />
           </Field>
           <Field label="Words we never say" hint="Tap a word to let it back in.">
-            <Words draft={draft} setDraft={setDraft} />
+            <Words
+              draft={draft}
+              setDraft={setDraft}
+              typed={typedWord}
+              setTyped={(typed) => {
+                setStatus("");
+                setTypedWord(typed);
+              }}
+            />
           </Field>
           <Field
             label="Banner line"
@@ -799,6 +812,7 @@ export function StoreEditor({
                 setStatus("");
                 setLook(saved.look);
                 setDraftNow(savedDraft);
+                setTypedWord("");
               }}
             >
               Undo changes

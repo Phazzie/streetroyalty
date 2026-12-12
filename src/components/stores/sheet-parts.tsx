@@ -5,7 +5,7 @@
  */
 import { useContext, useState, type ReactNode } from "react";
 import { FONTS, type Font } from "@/lib/stores/look";
-import { Locked, WORDS_MAX, cleanWord, type KitDraft } from "./brand-draft";
+import { Locked, WORDS_MAX, WORD_MAX, cleanWord, type KitDraft } from "./brand-draft";
 
 const LABEL = "font-display text-[0.68rem] tracking-[0.16em] uppercase";
 
@@ -214,12 +214,16 @@ export function Refusal({ text }: { text: string }) {
 export function Words({
   draft,
   setDraft,
+  typed,
+  setTyped,
 }: {
   draft: KitDraft;
   setDraft: (patch: Partial<KitDraft>) => void;
+  /** The word in the box. The sheet holds it, so Save keeps one never added. */
+  typed: string;
+  setTyped: (typed: string) => void;
 }) {
   const locked = useContext(Locked);
-  const [typed, setTyped] = useState("");
   const [refusal, setRefusal] = useState("");
   const add = () => {
     const word = cleanWord(typed);
@@ -235,13 +239,15 @@ export function Words({
     <>
       {draft.avoidWords.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
-          {draft.avoidWords.map((word) => (
-            <li key={word}>
+          {draft.avoidWords.map((word, index) => (
+            <li key={`${index}-${word}`}>
               <button
                 type="button"
                 disabled={locked}
                 aria-label={`Remove ${word}`}
-                onClick={() => setDraft({ avoidWords: draft.avoidWords.filter((w) => w !== word) })}
+                onClick={() =>
+                  setDraft({ avoidWords: draft.avoidWords.filter((_, i) => i !== index) })
+                }
                 className="min-h-11 border-2 border-ink bg-sunk px-3 font-display text-sm uppercase line-through decoration-accent-deco decoration-[3px]"
               >
                 {word}
@@ -254,7 +260,7 @@ export function Words({
         <input
           value={typed}
           disabled={locked}
-          maxLength={40}
+          maxLength={WORD_MAX}
           aria-label="A word we never say"
           placeholder="hustle"
           onChange={(event) => setTyped(event.target.value)}

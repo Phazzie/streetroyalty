@@ -120,6 +120,17 @@ export function cleanWord(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, WORD_MAX);
 }
 
+/**
+ * The draft with a word typed but not added yet put on the list, so Save keeps it. One
+ * already listed, or past the cap, changes nothing.
+ */
+export function withTypedWord(draft: KitDraft, typed: string): KitDraft {
+  const word = cleanWord(typed);
+  if (!word || draft.avoidWords.length >= WORDS_MAX) return draft;
+  if (draft.avoidWords.some((w) => w.toLowerCase() === word.toLowerCase())) return draft;
+  return { ...draft, avoidWords: [...draft.avoidWords, word] };
+}
+
 /** Adds or removes one entry, refusing past a cap. Null means the cap refused it. */
 export function toggle<T>(list: readonly T[], entry: T, max: number, same = Object.is): T[] | null {
   if (list.some((item) => same(item, entry))) return list.filter((item) => !same(item, entry));
