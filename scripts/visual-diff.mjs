@@ -77,6 +77,7 @@ export function slug(path) {
 
 async function settle(page) {
   await page.addStyleTag({ content: FREEZE });
+  if (process.env.VISUAL_DIFF_DEBUG) console.log(`  settling ${page.url()}`);
   await page.evaluate(async () => {
     await document.fonts.ready;
     // Lazy pictures load once scrolled into view, so walk the page once.
@@ -85,12 +86,12 @@ async function settle(page) {
       await new Promise((resolve) => setTimeout(resolve, 60));
     }
     window.scrollTo(0, 0);
-    await Promise.all(
-      [...document.images].filter((img) => !img.complete).map((img) => new Promise((resolve) => {
-        img.addEventListener("load", resolve, { once: true });
-        img.addEventListener("error", resolve, { once: true });
-      })),
-    );
+    // A lazy picture that never comes into view never loads, so give up after a few seconds.
+    const loads = [...document.images].filter((img) => !img.complete).map((img) => new Promise((resolve) => {
+      img.addEventListener("load", resolve, { once: true });
+      img.addEventListener("error", resolve, { once: true });
+    }));
+    await Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, 4000))]);
   });
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(250);
