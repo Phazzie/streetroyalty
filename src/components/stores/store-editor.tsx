@@ -184,6 +184,19 @@ function PriceRow({
   );
 }
 
+/** Refunds and disputes, said only when there is some. */
+export function MoneyBack({ earnings }: { earnings: Pick<MyStore["earnings"], "takenBackCents" | "disputedCents"> }) {
+  if (earnings.takenBackCents <= 0 && earnings.disputedCents <= 0) return null;
+  return (
+    <ul className="mt-2 text-sm text-muted">
+      {earnings.takenBackCents > 0 ? <li>Taken back for refunds: {formatMoney(earnings.takenBackCents)}</li> : null}
+      {earnings.disputedCents > 0 ? (
+        <li>Held while a buyer disputes a charge: {formatMoney(earnings.disputedCents)}</li>
+      ) : null}
+    </ul>
+  );
+}
+
 export function StoreEditor({ store, shop }: { store: MyStore; shop: Shop }) {
   const [saved, setSaved] = useState<StoreLook>(store.look);
   const [look, setLook] = useState<StoreLook>(store.look);
@@ -234,6 +247,7 @@ export function StoreEditor({ store, shop }: { store: MyStore; shop: Shop }) {
                   ? "The shop is in test mode, so these are practice orders, not real money."
                   : "Payouts aren't switched on yet. Every sale is written down, and you'll be paid from this record once they are."}
               </p>
+              <MoneyBack earnings={store.earnings} />
             </>
           )}
         </section>

@@ -38,6 +38,7 @@ describe("the database handle", () => {
       "0031_store_kit.sql",
       "0034_refunds_and_expiry.sql",
       "0036_handle_holds.sql",
+      "0037_order_disputes.sql",
     ]);
   });
 

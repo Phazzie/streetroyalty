@@ -337,6 +337,12 @@ describe("stripe page lifetime", () => {
     assert.equal(dispute.disputeStatus, "lost");
     assert.equal(dispute.paymentIntentId, "pi_1");
     assert.equal(dispute.chargeMetadataOrderId, undefined);
+    assert.equal(dispute.disputeCreatedAt, undefined);
+    const dated = parseStripeEvent(JSON.stringify({
+      id: "evt_d2", type: "charge.dispute.created",
+      data: { object: { id: "dp_2", status: "needs_response", created: 1765000000 } },
+    }));
+    assert.equal(dated.disputeCreatedAt, 1765000000000);
 
     const expired = parseStripeEvent(JSON.stringify({
       id: "evt_e", type: "checkout.session.expired",

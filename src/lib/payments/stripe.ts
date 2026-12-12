@@ -36,6 +36,8 @@ export type StripeCheckoutEvent = {
   chargeAmountCents?: number;
   refundedInFull?: boolean;
   disputeStatus?: string;
+  /** When the dispute was opened, in ms, from the dispute's own `created`. */
+  disputeCreatedAt?: number;
 };
 
 export type CheckoutLine = {
@@ -364,6 +366,7 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
         amount_refunded?: unknown;
         refunded?: unknown;
         status?: unknown;
+        created?: unknown;
       };
     };
   };
@@ -387,5 +390,9 @@ export function parseStripeEvent(rawBody: string): StripeCheckoutEvent {
     chargeAmountCents: isCharge ? cents(object.amount) : undefined,
     refundedInFull: isCharge && typeof object.refunded === "boolean" ? object.refunded : undefined,
     disputeStatus: type.startsWith("charge.dispute.") ? text(object.status) : undefined,
+    disputeCreatedAt:
+      type.startsWith("charge.dispute.") && cents(object.created) !== undefined
+        ? Number(object.created) * 1000
+        : undefined,
   };
 }

@@ -168,6 +168,13 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "design_id: text",
     "piece_key: text",
   ],
+  "order_disputes": [
+    "dispute_created_at: timestamp with time zone",
+    "dispute_id: text",
+    "order_id: text",
+    "status: text",
+    "updated_at: timestamp with time zone",
+  ],
   "orders": [
     "charged_cents: integer",
     "checkout_url: text",

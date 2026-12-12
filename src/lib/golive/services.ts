@@ -139,7 +139,7 @@ export const SERVICES: ServiceSpec[] = [
       "Make a Stripe account and finish its business details, so it can take real cards.",
       "In Stripe open Developers, then API keys. Copy the live secret key into STRIPE_SECRET_KEY.",
       "Still under Developers, open Webhooks and add a destination of the kind Webhook endpoint. Its address is your site's address followed by /api/webhooks/stripe",
-      "Have it send two events: checkout.session.completed and checkout.session.async_payment_succeeded.",
+      "Have it send seven events: checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created and charge.dispute.closed.",
       "Reveal that endpoint's signing secret and copy it into STRIPE_WEBHOOK_SECRET.",
       "Switch printing on too. The site refuses real money while printing is in sandbox.",
     ],
