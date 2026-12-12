@@ -10,6 +10,7 @@ import {
   getDesign,
   getShopDesign,
   listShop,
+  publishDesign,
   unpublishDesign,
 } from "./designs.server.ts";
 import { completeSandboxPayment, startCheckout } from "./orders.server.ts";
@@ -78,13 +79,18 @@ describe("taking a piece off the rack", () => {
     expect(await statusOf(piece.id)).toBe("published");
   });
 
-  it("waits while the shop is looking at a report on it", async () => {
+  it("comes down while a report is open, and can't go back up until the shop settles it", async () => {
     const piece = await seedDesign("ada", { published: true });
     await openReport(piece.id);
-    await expect(unpublishDesign("ada", piece.id)).rejects.toThrow(
+    expect(await unpublishDesign("ada", piece.id)).toMatchObject({ status: "draft" });
+    await expect(publishDesign("ada", piece.id)).rejects.toThrow(
       "The shop is looking at a report on this piece. Try again once it's settled.",
     );
-    expect(await statusOf(piece.id)).toBe("published");
+    expect(await statusOf(piece.id)).toBe("draft");
+
+    const sql = await getSql();
+    await sql`update reports set status = 'kept' where target_id = ${piece.id}`;
+    expect(await publishDesign("ada", piece.id)).toMatchObject({ status: "published" });
   });
 
   it("keeps strangers' bag lines, marked not for sale; checkout refuses them; the owner can still buy", async () => {

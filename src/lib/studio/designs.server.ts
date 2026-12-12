@@ -374,6 +374,9 @@ export async function generateMockup(input: {
   return { mockupUrl: mockup.mockupUrl, status: mockup.status };
 }
 
+const NOT_YOURS = "That piece isn't one of yours.";
+const UNDER_REPORT = "The shop is looking at a report on this piece. Try again once it's settled.";
+
 export async function publishDesign(userId: string, designId: string): Promise<DesignRecord> {
   const sql = await getSql();
   const row = await ownedDesign(sql, userId, designId);
@@ -387,11 +390,16 @@ export async function publishDesign(userId: string, designId: string): Promise<D
     throw new Error("Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.");
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
-  const held = await sql<{ id: string }>`
-    select id from reports where kind = 'piece' and target_id = ${row.id} and status = 'removed' limit 1
+  // While a report is still open, it waits for the shop's call.
+  const held = await sql<{ status: string }>`
+    select status from reports
+    where kind = 'piece' and target_id = ${row.id} and status in ('removed', 'open')
+    order by status = 'removed' desc
+    limit 1
   `;
-  if (held[0])
+  if (held[0]?.status === "removed")
     throw new Error("The shop took this piece off the rack after a report. Ask the shop.");
+  if (held[0]) throw new Error(UNDER_REPORT);
   // Publishing opens the maker's store the first time, if the shop lets new stores open.
   await assertMayOpenStore(userId);
   const store = await ensureStore(userId);
@@ -434,28 +442,20 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   return record(saved);
 }
 
-const NOT_YOURS = "That piece isn't one of yours.";
-const UNDER_REPORT = "The shop is looking at a report on this piece. Try again once it's settled.";
-
 /**
  * The designer takes their own piece off the rack: back to draft, as the shop's report
  * takedown does. Nothing is deleted and no Printful call is made, so publishing again
- * reuses the same product. Orders already placed still print. A second tap is safe.
+ * reuses the same product. Orders already placed still print. A second tap is safe. An open
+ * report doesn't stop it: the row and picture stay for the shop to judge.
  */
 export async function unpublishDesign(userId: string, designId: string): Promise<DesignRecord> {
   const sql = await getSql();
   await sql`
     update designs set status = 'draft', updated_at = now()
     where id = ${designId} and user_id = ${userId} and status = 'published'
-      and not exists (
-        select 1 from reports r
-        where r.kind = 'piece' and r.target_id = ${designId} and r.status = 'open'
-      )
   `;
   const row = await ownedDesign(sql, userId, designId);
   if (!row) throw new Error(NOT_YOURS);
-  // Still up after the update: only an open report holds it there.
-  if (row.status === "published") throw new Error(UNDER_REPORT);
   return record(row);
 }
 
