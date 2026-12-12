@@ -7,7 +7,7 @@
 import type { DesignLayer } from "../pod/types.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { findColors } from "../say/colors.ts";
-import { clampFx } from "../text/layout.ts";
+import { clampFx, cleanWords } from "../text/layout.ts";
 import { contrastRatio } from "../contrast.ts";
 import { FONTS, FONT_NAMES } from "./fonts.ts";
 import { FAIL_CONTRAST, WARN_CONTRAST } from "./preflight.ts";
@@ -126,7 +126,7 @@ function place(row: Record<string, unknown>): Place {
 function look(row: Record<string, unknown>): TextLook {
   const out: TextLook = {};
   if (row.text != null) {
-    const text = word(row.text);
+    const text = cleanWords(row.text);
     if (text) out.text = text;
   }
   const font = matchFont(row.font);
@@ -154,7 +154,7 @@ export function parseOp(input: unknown): ChatOp | null {
   const layer = word(row.layer, 40);
   switch (row.op) {
     case "add_text": {
-      const text = word(row.text);
+      const text = cleanWords(row.text);
       if (!text) return null;
       const { text: _drop, ...rest } = look(row);
       return { op: "add_text", spot, text, ...rest, ...place(row) };
@@ -316,7 +316,7 @@ export function cleanContext(input: unknown): ChatContext | null {
         rotation: num(row.rotation, -180, 180) ?? 0,
       };
       if (brief.kind === "text") {
-        brief.text = word(row.text);
+        brief.text = cleanWords(row.text);
         brief.font = matchFont(row.font) ?? "Archivo Black";
         brief.color = hex(row.color) ?? "#ffffff";
         const arc = num(row.arc, -120, 120);
@@ -376,8 +376,8 @@ export function systemPrompt(kit: { id: string } | null = null): string {
     "Reply with JSON only: {\"reply\":\"\",\"ops\":[]}. reply is one or two short, warm, plain sentences, under 220 characters, no jargon, no emoji. Say what you changed.",
     "Positions: x and y run 0 to 1 across the print area of a spot, 0.5,0.5 is the middle, y 0 is the top. Text scale 1 sets letters 14% of the print area's height; long lines shrink to fit the width. Art scale 1 is 52% of the print area's width. Scale runs 0.15 to 3.",
     "Ops:",
-    '{"op":"add_text","spot":"front","text":"","font":"","color":"#rrggbb","x":0.5,"y":0.3,"scale":1,"rotation":0,"arc":0,"tracking":0,"stroke":"#rrggbb"} adds words. arc bends the line in degrees (-120 to 120, negative arches up). tracking is letter spacing 0 to 0.6. stroke is a sticker outline colour. outline:true prints only the outline of the letters.',
-    '{"op":"edit","layer":"<id>", ...any of text, font, color, x, y, scale, rotation, arc, tracking, outline, stroke} changes a layer. stroke:null takes the sticker outline off.',
+    '{"op":"add_text","spot":"front","text":"","font":"","color":"#rrggbb","x":0.5,"y":0.3,"scale":1,"rotation":0,"arc":0,"tracking":0,"stroke":"#rrggbb"} adds words. arc bends the line in degrees (-120 to 120, negative arches up). tracking is letter spacing 0 to 0.6. stroke is a sticker outline colour. outline:true prints only the outline of the letters. Use \\n in text for a new line, up to 6 lines; arc bends one line only.',
+    '{"op":"edit","layer":"<id>", ...any of text, font, color, x, y, scale, rotation, arc, tracking, outline, stroke} changes a layer. stroke:null takes the sticker outline off. Keep a layer\'s line breaks unless asked to change them.',
     '{"op":"nudge","layer":"<id>","dx":0,"dy":-0.08,"grow":1.2,"turn":0} moves, grows (multiplies scale) or turns a layer relative to where it is. "Bigger" is grow 1.2 to 1.3, "a lot bigger" 1.6. "Up a bit" is dy -0.06.',
     '{"op":"remove","layer":"<id>"}, {"op":"clear","spot":"front"} empties a spot, {"op":"stack","layer":"<id>","to":"front|back"}.',
     ...(stamps.length > 0 ? [stampLine] : []),

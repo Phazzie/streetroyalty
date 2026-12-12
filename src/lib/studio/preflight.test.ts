@@ -5,8 +5,10 @@ import {
   canPublish,
   effectiveDpi,
   layerReach,
+  layerWidthFraction,
   preflightVerdict,
   runPrintChecks,
+  textFit,
 } from "./preflight.ts";
 import { shapeBorderWidth, shapeBox } from "./shapes.ts";
 
@@ -191,5 +193,57 @@ describe("shapes in the print check", () => {
     assert.equal(checks.find((check) => check.key === "bounds")?.level, "warn");
     assert.equal(checks.find((check) => check.key === "dpi"), undefined);
     assert.equal(checks.find((check) => check.key === "contrast"), undefined);
+  });
+});
+
+describe("words shrink to fit, over one line or several", () => {
+  const text = (patch: Partial<Extract<DesignLayer, { type: "text" }>>) =>
+    ({ ...WORD, ...patch }) as Extract<DesignLayer, { type: "text" }>;
+  const room = AREA.widthIn * 0.92;
+  const asked = AREA.heightIn * 0.14;
+
+  it("shrinks a flat line too wide for the spot instead of squeezing it", () => {
+    const fits = textFit(text({}), AREA);
+    assert.equal(fits.shrink, 1);
+    assert.equal(fits.lines, 1);
+    const long = textFit(text({ text: "STREET ROYALTY WORLD TOUR", scale: 1.5 }), AREA);
+    assert.ok(long.shrink < 1);
+    assert.ok(Math.abs(long.widthIn - room) < 0.01, `width ${long.widthIn}`);
+    // Smaller letters, not thinner ones.
+    assert.ok(Math.abs(long.letterIn - asked * 1.5 * long.shrink * 0.8) < 0.01);
+  });
+
+  it("sizes a block from its widest line and stands it as tall as its lines", () => {
+    const one = textFit(text({ text: "NO DAYS" }), AREA);
+    const three = textFit(text({ text: "NO DAYS\nOFF\nEVER" }), AREA);
+    assert.equal(three.lines, 3);
+    assert.equal(three.widthIn, one.widthIn);
+    const size = three.letterIn / 0.8;
+    // About three lines at 1.05 apart: two gaps and one line's ink.
+    assert.ok(Math.abs(three.heightIn - (2 * 1.05 + 0.8) * size) < 1e-9);
+    assert.ok(three.heightIn > 2.7 * 1.05 * size && three.heightIn < 3.2 * 1.05 * size);
+    const loose = textFit(text({ text: "NO DAYS\nOFF\nEVER", leading: 1.6 }), AREA);
+    assert.ok(loose.heightIn > three.heightIn);
+  });
+
+  it("reaches as far as the block, so a tall block on the bottom edge spills", () => {
+    const block = text({ text: "NO DAYS\nOFF\nEVER", y: 0.5 });
+    assert.ok(layerReach(block, AREA).y * 2 * AREA.heightIn - textFit(block, AREA).heightIn < 1e-9);
+    const spills = runPrintChecks({ layers: [{ ...block, y: 0.9 }], area: AREA, garmentHex: "#141414" });
+    assert.equal(spills.find((check) => check.key === "bounds")?.level, "warn");
+    const one = runPrintChecks({ layers: [{ ...block, text: "NO DAYS", y: 0.9 }], area: AREA, garmentHex: "#141414" });
+    assert.equal(one.find((check) => check.key === "bounds")?.level, "pass");
+  });
+
+  it("gives words the share of the width the block prints at", () => {
+    const block = text({ text: "NO DAYS\nOFF" });
+    assert.equal(layerWidthFraction(block, AREA), textFit(block, AREA).widthIn / AREA.widthIn);
+    assert.equal(layerWidthFraction(block, AREA), layerWidthFraction(text({ text: "NO DAYS" }), AREA));
+    assert.ok(layerWidthFraction(text({ text: "STREET ROYALTY WORLD TOUR", scale: 3 }), AREA) <= 0.98);
+  });
+
+  it("quotes several lines as one in the ink check", () => {
+    const checks = runPrintChecks({ layers: [text({ text: "NO DAYS\nOFF" })], area: AREA, garmentHex: "#141414" });
+    assert.match(checks.find((check) => check.key === "contrast")?.detail ?? "", /^"NO DAYS \/ OFF"/);
   });
 });
