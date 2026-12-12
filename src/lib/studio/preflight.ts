@@ -7,6 +7,7 @@
 import { contrastRatio } from "../contrast.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { shownLayers } from "./layers.ts";
+import { SHAPE_SHARE, shapeExtent } from "./shapes.ts";
 import {
   arcLayout,
   clampFx,
@@ -47,6 +48,7 @@ export const WARN_CONTRAST = 3.2;
 /** Width a layer occupies, as a fraction of the print area. */
 export function layerWidthFraction(layer: DesignLayer, area?: PrintArea): number {
   if (layer.type === "image") return 0.52 * layer.scale;
+  if (layer.type === "shape") return SHAPE_SHARE * layer.scale;
   const aspect = area ? area.heightIn / Math.max(1, area.widthIn) : 1;
   return Math.min(0.98, layer.scale * layer.text.length * 0.62 * 0.14 * aspect);
 }
@@ -116,6 +118,8 @@ export function layerReach(
   if (layer.type === "image") {
     w = width * IMAGE_SHARE * layer.scale;
     h = image && image.widthPx > 0 && image.heightPx > 0 ? (w * image.heightPx) / image.widthPx : w;
+  } else if (layer.type === "shape") {
+    ({ w, h } = shapeExtent(layer, width));
   } else {
     const fit = textFit(layer, area);
     w = fit.widthIn;

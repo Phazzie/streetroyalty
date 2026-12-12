@@ -104,7 +104,7 @@ export function useLayerActions({
   function duplicate(id: string) {
     const layer = layers.find((item) => item.id === id);
     if (!layer || layers.length >= MAX_LAYERS) return;
-    const copyId = newId(layer.type === "text" ? "text" : "img");
+    const copyId = newId(layer.type === "image" ? "img" : layer.type);
     if (layer.type === "image") {
       originals.current.set(copyId, originals.current.get(id) ?? layer.src);
       const known = design.bases.current.get(id);

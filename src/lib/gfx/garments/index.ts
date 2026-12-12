@@ -1,5 +1,6 @@
 import type { DesignLayer } from "../../pod/types.ts";
 import { flipScale, isShown, layerOpacity } from "../../studio/layers.ts";
+import { shapeSvg } from "../../studio/shapes.ts";
 import {
   arcLayout,
   clampFx,
@@ -226,6 +227,7 @@ function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string):
       ? ` translate(${f(cx)} ${f(cy)}) scale(${flip.x} ${flip.y}) translate(-${f(cx)} -${f(cy)})`
       : "";
   const turn = `rotate(${f(num(layer.rotation, 0, -3600, 3600))} ${f(cx)} ${f(cy)})${mirror}`;
+  if (layer.type === "shape") return shapeSvg(layer, cx, cy, window.w, turn);
   if (layer.type === "text") {
     const text = cleanText(layer.text);
     if (!text.trim()) return "";

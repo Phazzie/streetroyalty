@@ -1,6 +1,7 @@
 import { garmentMockupSvg } from "../gfx/garments/index.ts";
 import { luminance } from "../color.ts";
 import { flipScale, isShown, layerOpacity } from "../studio/layers.ts";
+import { shapeSvg } from "../studio/shapes.ts";
 import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
 import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { shapeForGroup } from "./catalog-rules.ts";
@@ -223,6 +224,10 @@ function practiceInk(layer: DesignLayer, window: { x: number; y: number; w: numb
     flip.x !== 1 || flip.y !== 1
       ? ` translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${flip.x} ${flip.y}) translate(-${cx.toFixed(1)} -${cy.toFixed(1)})`
       : "";
+  if (layer.type === "shape") {
+    const turn = Number.isFinite(Number(layer.rotation)) ? Number(layer.rotation) : 0;
+    return shapeSvg(layer, cx, cy, window.w, `rotate(${turn.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})${mirror}`);
+  }
   if (layer.type === "text") {
     const byWidth = (window.w * 0.88) / Math.max(layer.text.length * 0.62, 1);
     const byHeight = window.h * 0.42 * layer.scale;
