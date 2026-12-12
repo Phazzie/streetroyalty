@@ -54,6 +54,8 @@ function ProductPage() {
   const [shop, setShop] = useState<Shop | null>(null);
   const [variantId, setVariantId] = useState("");
   const [error, setError] = useState("");
+  const [viaTag, setViaTag] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
   const [cartError, setCartError] = useState("");
   const [advice, setAdvice] = useState("");
@@ -86,21 +88,48 @@ function ProductPage() {
         if (!live) return;
         setPiece(null);
         setError(reason instanceof Error ? reason.message : "Missing piece.");
+        // A printed tag links here with ?via=tag.
+        setViaTag(new URLSearchParams(window.location.search).get("via") === "tag");
       });
     return () => {
       live = false;
     };
-  }, [slug, viewerId, isPending]);
+  }, [slug, viewerId, isPending, attempt]);
 
   const size = piece?.sizes.find((item) => item.variantId === variantId);
   const more = shop?.pieces.filter((item) => item.slug !== slug).slice(0, 3) ?? [];
 
   return (
     <StudioShell current="/rack">
-      {error ? (
+      {error && /not on the rack/i.test(error) ? (
+        <div className="empty-state grid max-w-xl gap-3">
+          <h1 className="font-display text-3xl leading-none uppercase">Off the rack</h1>
+          <p className="text-muted">
+            <span className="bg-surface box-decoration-clone">
+              This piece isn't on the rack any more. Its maker took it down, or the link lost a
+              letter on the way.
+            </span>
+          </p>
+          {viaTag ? (
+            <p className="text-muted">
+              <span className="bg-surface box-decoration-clone">
+                If you're wearing one, it's still yours. The tag just has nowhere to point now.
+              </span>
+            </p>
+          ) : null}
+          <p>
+            <Link to="/rack" className="chip">
+              Back to the rack
+            </Link>
+          </p>
+        </div>
+      ) : error ? (
         <div className="grid gap-4">
           <Note>{error}</Note>
-          <p>
+          <p className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => setAttempt((count) => count + 1)}>
+              Try again
+            </Button>
             <Link to="/rack" className="chip">
               Back to the rack
             </Link>

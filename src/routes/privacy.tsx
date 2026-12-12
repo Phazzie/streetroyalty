@@ -119,7 +119,8 @@ function PrivacyPage() {
       </FineSection>
       <FineSection n={5} title="Deleting it">
         <p>
-          To take a piece off the rack, or to have your account and everything in it deleted,{" "}
+          To take a piece off the rack, open <Link to="/gallery">Saved pieces</Link> and tap Take it
+          off the rack. To have your account and everything in it deleted,{" "}
           <Link to="/contact">write to us</Link> from the email on your account. We keep order
           records only as long as the law needs them for tax and accounting.
         </p>
