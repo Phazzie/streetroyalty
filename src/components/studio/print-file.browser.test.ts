@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { measureLayer, renderPreview, renderPrintFile } from "@/components/studio/print-file";
 import { createSandboxProvider } from "@/lib/pod/sandbox.ts";
+import knewaveFile from "@fontsource/knewave/files/knewave-latin-400-normal.woff2?url";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types.ts";
 import { THIN_LINE_IN } from "@/lib/studio/design-check.ts";
 import { layerReach } from "@/lib/studio/preflight.ts";
@@ -350,6 +351,22 @@ describe("the print file the studio exports", () => {
       // A hidden layer in that face prints nothing, so it stops nothing.
       await expect(renderPrintFile(TEE_FRONT, [WORD, { ...WORD, id: "h", font: "Holtwood One SC", hidden: true }])).resolves.toMatch(/^data:image\/png/);
     } finally {
+      document.fonts.delete(broken);
+    }
+  });
+
+  it("judges each face by its own letters, not by a broken copy of the fallback", async () => {
+    const knewave = new FontFace("Knewave", `url(${knewaveFile})`);
+    const broken = new FontFace("Archivo Black", "url(data:font/woff2;base64,AAAA)");
+    document.fonts.add(knewave);
+    document.fonts.add(broken);
+    try {
+      await expect(renderPrintFile(TEE_FRONT, [{ ...WORD, font: "Knewave" }])).resolves.toMatch(/^data:image\/png/);
+      expect(knewave.status).toBe("loaded");
+      // The fallback face itself, in use and broken, is still refused by its own name.
+      await expect(renderPrintFile(TEE_FRONT, [WORD])).rejects.toThrow("The letters for Archivo Black did not load");
+    } finally {
+      document.fonts.delete(knewave);
       document.fonts.delete(broken);
     }
   });

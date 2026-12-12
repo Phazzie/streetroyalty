@@ -1,5 +1,5 @@
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
-import { fontShorthand } from "@/lib/studio/fonts";
+import { fontShorthand, studioFont } from "@/lib/studio/fonts";
 import { flipScale, isShown, layerOpacity } from "@/lib/studio/layers";
 import { shapeBox, shapeExtent, shapePaint, traceShape, type ShapeLayer } from "@/lib/studio/shapes";
 import {
@@ -59,14 +59,20 @@ function layerFaces(layers: DesignLayer[]): Map<string, string> {
   return faces;
 }
 
+/**
+ * A face asked for by its own name alone. With the fallback in the font string, a broken
+ * fallback copy would end the wait early and refuse a face that did load.
+ */
+const ownFace = (face: string) => `${studioFont(face).weight} 40px "${studioFont(face).name}"`;
+
 /** Waits for every face the layers use, so the print file never falls back to a system font. */
 export async function loadLayerFonts(layers: DesignLayer[]): Promise<void> {
   if (typeof document === "undefined" || !document.fonts?.load) return;
   const faces = layerFaces(layers);
-  // The fallback in every shorthand sets whatever any face lacks.
+  // Archivo Black is the fallback in every shorthand, so it waits for every letter too.
   faces.set("Archivo Black", [...faces.values(), faces.get("Archivo Black") ?? ""].join(" ").trim());
   await Promise.all(
-    [...faces].map(([face, words]) => document.fonts.load(fontShorthand(face, 40), words || undefined).catch(() => undefined)),
+    [...faces].map(([face, words]) => document.fonts.load(ownFace(face), words || undefined).catch(() => undefined)),
   );
 }
 
@@ -79,7 +85,7 @@ function missingFace(layers: DesignLayer[]): string | undefined {
   if (typeof document === "undefined" || !document.fonts?.check) return undefined;
   const served = new Set([...document.fonts].map((face) => face.family.replace(/["']/g, "")));
   const shown = layerFaces(layers.filter(isShown));
-  return [...shown].find(([face, words]) => words && served.has(face) && !document.fonts.check(fontShorthand(face, 40), words))?.[0];
+  return [...shown].find(([face, words]) => words && served.has(face) && !document.fonts.check(ownFace(face), words))?.[0];
 }
 
 /**

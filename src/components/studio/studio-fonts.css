@@ -13,7 +13,6 @@
 @import "@fontsource/big-shoulders-display/latin-900";
 @import "@fontsource/audiowide/latin-400.css";
 @import "@fontsource/bowlby-one-sc/latin-400.css";
-@import "@fontsource/sedgwick-ave-display/latin-400.css";
 @import "@fontsource/knewave/latin-400.css";
 @import "@fontsource/holtwood-one-sc/latin-400.css";
 @import "@fontsource/press-start-2p/latin-400.css";
@@ -54,4 +53,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-dots span { animation: none; opacity: 0.6; }
+}
+
+/*
+ * The type shelf's focus ring: bone and set off the card, so a card the keyboard is on never
+ * reads as the picked one (red edge and red shadow). Scoped here, so the site's red ring
+ * stays as it is everywhere else.
+ */
+.type-shelf :focus-visible {
+  outline: 2px solid var(--color-paper);
+  outline-offset: 3px;
 }

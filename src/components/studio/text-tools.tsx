@@ -185,7 +185,7 @@ export function TypeShelf({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
   const [shelf, setShelf] = useState<FontShelf>(current.shelf);
   const words = [...(textLines(layer.text)[0] ?? "")].slice(0, 32).join("");
   return (
-    <div className="relative border-2 border-line bg-night px-1.5 pt-2 pb-1.5">
+    <div className="type-shelf relative border-2 border-line bg-night px-1.5 pt-2 pb-1.5">
       {/* The backing's corner, peeled up off the panel, as on the Shapes sheet. */}
       <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-4 bg-surface [clip-path:polygon(0_0,100%_0,100%_100%)]" />
       <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-4 bg-paper [clip-path:polygon(0_0,100%_100%,0_100%)]" />
@@ -202,7 +202,7 @@ export function TypeShelf({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
               type="button"
               aria-pressed={on}
               onClick={() => setShelf(name)}
-              className={`min-h-10 border-2 px-0.5 font-display text-[0.62rem] leading-tight tracking-[0.06em] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper ${on ? "border-accent bg-surface text-paper" : "border-night-line text-quiet hover:border-line hover:text-paper"}`}
+              className={`min-h-11 border-2 px-0.5 font-display text-xs leading-tight tracking-[0.04em] uppercase ${on ? "border-accent bg-surface text-paper" : "border-night-line text-quiet hover:border-line hover:text-paper"}`}
             >
               {name}
               {name === current.shelf ? <span aria-hidden="true" className="ml-1 inline-block size-1.5 rounded-full bg-accent-deco align-middle" /> : null}
@@ -220,7 +220,7 @@ export function TypeShelf({ layer, onPatch }: { layer: TextLayer; onPatch: Patch
               aria-pressed={on}
               aria-label={`Font: ${font.name}, ${font.vibe}`}
               onClick={() => onPatch({ font: font.name })}
-              className={`group flex min-h-14 min-w-0 flex-col justify-between gap-1 border-2 bg-paper px-2 pt-1.5 pb-1 text-left text-night transition-[translate,box-shadow] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper motion-reduce:transition-none ${on ? "-translate-x-px -translate-y-px border-accent shadow-[3px_3px_0_var(--color-accent)]" : "border-paper hover:-translate-y-px"}`}
+              className={`group flex min-h-14 min-w-0 flex-col justify-between gap-1 border-2 bg-paper px-2 pt-1.5 pb-1 text-left text-night transition-[translate,box-shadow] duration-150 ease-out motion-reduce:transition-none ${on ? "-translate-x-px -translate-y-px border-accent shadow-[3px_3px_0_var(--color-accent)]" : "border-paper hover:-translate-y-px"}`}
             >
               <span
                 className="block overflow-hidden py-0.5 whitespace-nowrap [mask-image:linear-gradient(to_right,black_78%,transparent)]"

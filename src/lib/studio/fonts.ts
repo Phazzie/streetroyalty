@@ -5,7 +5,7 @@
  * every licence lets us print the letters on clothes we sell (we never sell the files).
  *
  * `width` is how wide a line sets against Archivo Black, measured in Chromium over a few
- * sample lines: the first 14 on 2026-11-26, the 8 after them on 2026-12-12. The print
+ * sample lines: the first 14 on 2026-11-26, the 7 after them on 2026-12-12. The print
  * check and the drawn mockups use it to guess a line's width without a browser; the print
  * file and the studio canvas measure the real thing.
  */
@@ -41,7 +41,6 @@ export const FONTS: readonly StudioFont[] = [
   { name: "Outfit", vibe: "Plain", weight: 400, width: 0.8, shelf: "Block", licence: "OFL-1.1" },
   { name: "Audiowide", vibe: "Racing", weight: 400, width: 1.05, shelf: "Block", licence: "OFL-1.1" },
   { name: "Bowlby One SC", vibe: "Poster", weight: 400, width: 1, shelf: "Block", licence: "OFL-1.1" },
-  { name: "Sedgwick Ave Display", vibe: "Graffiti", weight: 400, width: 0.75, shelf: "Hand", licence: "OFL-1.1" },
   { name: "Knewave", vibe: "Brush", weight: 400, width: 0.79, shelf: "Hand", licence: "OFL-1.1" },
   { name: "Holtwood One SC", vibe: "Western", weight: 400, width: 1.17, shelf: "Old school", licence: "OFL-1.1" },
   { name: "Press Start 2P", vibe: "Pixel", weight: 400, width: 1.51, shelf: "Loud", licence: "OFL-1.1" },
