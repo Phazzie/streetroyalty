@@ -85,10 +85,17 @@ export const SVG_POLICY = `default-src 'none'; style-src 'unsafe-inline'; img-sr
  */
 export const PUBLIC_CACHE = "public, max-age=300, s-maxage=3600";
 
-export function pictureHeaders(type: PictureType): Headers {
+/**
+ * A draft shown to its owner, or any piece shown to an admin: the viewer's browser only,
+ * never a CDN. Its address changes whenever the piece is published or taken down (each flip
+ * moves updated_at), so a private copy never stands in for a public one.
+ */
+export const PRIVATE_CACHE = "private, max-age=300";
+
+export function pictureHeaders(type: PictureType, access: "public" | "private" = "public"): Headers {
   const headers = new Headers({
     "content-type": type,
-    "cache-control": PUBLIC_CACHE,
+    "cache-control": access === "private" ? PRIVATE_CACHE : PUBLIC_CACHE,
     "x-content-type-options": "nosniff",
   });
   if (type === "image/svg+xml") {

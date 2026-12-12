@@ -304,6 +304,13 @@ describe("a maker's activity", () => {
   });
 });
 
+/** A piece's picture as a list links it: its own address, stamped with when it last changed. */
+async function address(id: string): Promise<string> {
+  const sql = await getSql();
+  const rows = await sql<{ updated_at: string }>`select updated_at from designs where id = ${id}`;
+  return `/api/pieces/${id}/picture?v=${new Date(rows[0]!.updated_at).getTime()}`;
+}
+
 describe("the crowned shelf", () => {
   it("lists the published pieces a person crowned, newest first, with who made them", async () => {
     const tee = await seedDesign("bo", { title: "Second Act Tee", published: true });
@@ -318,21 +325,21 @@ describe("the crowned shelf", () => {
       {
         slug: loud.slug,
         title: "Loud Pack Hoodie",
-        mockupUrl: loud.mockupUrl,
+        mockupUrl: await address(loud.id),
         maker: { name: "A maker", handle: null },
         crownedAt: "2026-11-16T10:00:00.000Z",
       },
       {
         slug: tee.slug,
         title: "Second Act Tee",
-        mockupUrl: tee.mockupUrl,
+        mockupUrl: await address(tee.id),
         maker: { name: "Bo Second", handle: "bo" },
         crownedAt: "2026-11-15T10:00:00.000Z",
       },
       {
         slug: own.slug,
         title: "Do Better Hoodie",
-        mockupUrl: own.mockupUrl,
+        mockupUrl: await address(own.id),
         maker: { name: "Ada Royal", handle: "ada" },
         crownedAt: "2026-11-14T10:00:00.000Z",
       },
