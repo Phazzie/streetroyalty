@@ -258,7 +258,7 @@ function Ticket({
   const note =
     order.stuck === "held"
       ? { label: "Printful said", text: order.holdReason }
-      : { label: "Printer said", text: order.failureReason };
+      : { label: order.stuck === "canceled" ? "Printful said" : "Printer said", text: order.failureReason };
 
   async function act(kind: "print" | "handled") {
     if (busy) return;

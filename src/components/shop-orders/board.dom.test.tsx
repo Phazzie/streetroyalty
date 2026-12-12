@@ -80,6 +80,7 @@ describe("the shop orders rail", () => {
     const canceled = await screen.findByRole("article", { name: /Order BBBBBBBB, canceled at printful/ });
     expect(within(canceled).getByText(/Refund it in Stripe/)).toBeTruthy();
     expect(within(canceled).getByText("pf-456")).toBeTruthy();
+    expect(within(canceled).getByText("Printful said")).toBeTruthy();
     expect(within(canceled).getByText("Printful canceled it: Out of stock")).toBeTruthy();
     expect(within(canceled).getByRole("button", { name: "I refunded it" })).toBeTruthy();
     expect(within(canceled).queryByRole("button", { name: "Send to print again" })).toBeNull();
