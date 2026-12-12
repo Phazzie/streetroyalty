@@ -200,7 +200,7 @@ style.
 Content sits in a centred column up to 80rem wide with side gutters. The hero runs full
 bleed. Product grids go from two columns on a phone to four on a laptop. Drawers and
 dialogs are capped near 28rem and slide in from the right. Touch targets are at least
-2.5rem, usually 3rem.
+2.75rem (44px), usually 3rem. A text link inside a sentence is the one exception.
 
 ## Elevation & Depth
 

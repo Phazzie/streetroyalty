@@ -85,11 +85,11 @@ function CartPage() {
             </div>
             {line.forSale ? (
               <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
-                <Button variant="ghost" aria-label={`Fewer ${line.title}`} disabled={pendingId === line.id} onClick={() => nudge(line.id, -1)}>
+                <Button variant="ghost" className="max-sm:min-w-11" aria-label={`Fewer ${line.title}`} disabled={pendingId === line.id} onClick={() => nudge(line.id, -1)}>
                   −
                 </Button>
                 <span className="min-w-6 text-center">{line.quantity}</span>
-                <Button variant="ghost" aria-label={`More ${line.title}`} disabled={pendingId === line.id || line.quantity >= 10} onClick={() => nudge(line.id, 1)}>
+                <Button variant="ghost" className="max-sm:min-w-11" aria-label={`More ${line.title}`} disabled={pendingId === line.id || line.quantity >= 10} onClick={() => nudge(line.id, 1)}>
                   +
                 </Button>
               </div>
