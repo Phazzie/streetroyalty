@@ -9,6 +9,8 @@ import {
   saveDesign,
   storePrintFile,
 } from "../studio/designs.server.ts";
+import { keepMockup } from "../studio/keep-mockup.server.ts";
+import { parseMockupUrl } from "../studio/validate.ts";
 import {
   ALL_LAUNCH_PIECES,
   launchLayers,
@@ -97,8 +99,11 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
       printFile,
       userId: maker.id,
     }));
+    // Printful's link dies after a day, so the copy is kept here, where a failed one can fall back.
+    const picture = parseMockupUrl(mockupUrl);
+    if (picture?.kind === "printful") mockupUrl = await keepMockup(picture.url);
   } catch {
-    // Printful's photo is still rendering or can't be fetched. The flat drawing is honest too.
+    // Printful's photo is still rendering, can't be fetched or can't be copied. The flat drawing is honest too.
     mockupUrl = garmentMockupSvg({
       shape: blankDrawShape(blank),
       colorHex: variant.colorHex,

@@ -1,6 +1,8 @@
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
+import { server } from "../../test/msw/server.ts";
 import { rackList, rackPiece } from "../social/rack.server.ts";
 import {
   ALL_LAUNCH_PIECES,
@@ -84,6 +86,22 @@ describe("the label's launch pieces", () => {
     expect((await stockLabel([LAUNCH_PIECES[1]!])).failed).toEqual([LAUNCH_PIECES[1]!.key]);
     const sql = await getSql();
     expect(await sql`select id from designs where user_id = ${LABEL_MAKER.id}`).toEqual([]);
+  });
+
+  it("falls back to the drawn picture when Printful's photo can't be copied", async () => {
+    const photo = "https://printful-upload.s3-accelerate.amazonaws.com/tmp/label/front.jpg";
+    const designs = await import("../studio/designs.server.ts");
+    vi.spyOn(designs, "generateMockup").mockResolvedValue({ mockupUrl: photo, status: "completed" });
+    server.use(http.get(photo, () => new HttpResponse("gone", { status: 404 })));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const piece = LAUNCH_PIECES[1]!;
+    expect(await stockLabel([piece])).toEqual({ made: [piece.key], failed: [] });
+    const sql = await getSql();
+    const rows = await sql<{ mockup_url: string }>`
+      select mockup_url from designs where user_id = ${LABEL_MAKER.id} and title = ${piece.title}
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.mockup_url).toMatch(/^data:image\/svg\+xml/);
   });
 
   it("stocks the rack once per server, and only outside tests unless asked", async () => {
