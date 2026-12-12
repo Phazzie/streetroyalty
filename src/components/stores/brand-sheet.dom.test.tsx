@@ -1,0 +1,368 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { FRONT_VIEWS, type StoreFrontProps } from "@/components/makers/fronts/store-front";
+import { STORE_FRONTS } from "@/lib/brand/fronts";
+import { DEFAULT_KIT, type BrandKit } from "@/lib/brand/kit";
+import { CHEY_KIT } from "@/lib/brand/kits/chey";
+import type { MakerProfile } from "@/lib/social/types";
+import { DEFAULT_LOOK, type StoreLook } from "@/lib/stores/look";
+import type { MyStore } from "@/lib/stores/my-store.server";
+import { INKS } from "@/lib/studio/inks";
+
+const api = vi.hoisted(() => ({
+  saveMyKit: vi.fn(),
+  describeMyStore: vi.fn(),
+  setMyPiecePrice: vi.fn(),
+}));
+vi.mock("@/lib/stores/api", () => api);
+vi.mock("@/lib/social/api", () => ({ updateProfile: vi.fn(), toggleCrown: vi.fn() }));
+// The last blocker the editor asked the router for.
+const blocker = vi.hoisted(() => ({
+  opts: null as null | {
+    shouldBlockFn: () => boolean;
+    enableBeforeUnload?: boolean;
+    disabled?: boolean;
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, ...rest }: { children: ReactNode; className?: string; hidden?: boolean }) => (
+    <a href="/" className={rest.className} hidden={rest.hidden}>
+      {children}
+    </a>
+  ),
+  useNavigate: () => () => undefined,
+  useBlocker: (opts: NonNullable<typeof blocker.opts>) => {
+    blocker.opts = opts;
+  },
+}));
+
+// The real store front, with every set of props it was drawn with kept for the checks.
+const drawn = vi.hoisted(() => [] as StoreFrontProps[]);
+vi.mock("@/components/makers/fronts/store-front", async (original) => {
+  const real = await original<typeof import("@/components/makers/fronts/store-front")>();
+  return {
+    ...real,
+    StoreFront: (props: StoreFrontProps) => {
+      drawn.push(props);
+      return <real.StoreFront {...props} />;
+    },
+  };
+});
+
+const { StoreEditor } = await import("./store-editor.tsx");
+
+const maker = {
+  handle: "bigmike",
+  name: "Big Mike Customs",
+  bio: "",
+  joinedAt: "2026-01-02T00:00:00.000Z",
+  pieces: 0,
+  followers: 0,
+  following: 0,
+  crowns: 0,
+  followedByMe: false,
+  isMe: true,
+} as MakerProfile;
+
+const choices: MyStore["choices"] = {
+  inks: INKS.map(({ name, hex }) => ({ name, hex })),
+  garments: [
+    { code: "black", name: "Black", hex: "#1b1b1c" },
+    { code: "ivory", name: "Ivory", hex: "#fff4d9" },
+    { code: "violet", name: "Violet", hex: "#9a8ad2" },
+  ],
+  spots: [
+    { placement: "front", title: "Front" },
+    { placement: "back", title: "Back" },
+    { placement: "sleeve_left", title: "Left sleeve" },
+    { placement: "label_inside", title: "Inside label" },
+    { placement: "embroidery_chest_left", title: "Left chest (stitched)" },
+  ],
+};
+
+function storeWith(
+  look: Partial<StoreLook> = {},
+  kit: Partial<BrandKit> = {},
+  rest: Partial<MyStore> = {},
+): MyStore {
+  const full = { ...DEFAULT_LOOK, ...look };
+  return {
+    handle: "bigmike",
+    name: "Big Mike Customs",
+    kind: "designer",
+    look: full,
+    pieces: [],
+    earnings: {
+      owedCents: 0,
+      practice: true,
+      piecesSold: 0,
+      waitingCents: 0,
+      takenBackCents: 0,
+      disputedCents: 0,
+    },
+    rules: { houseBps: 0, minKeepCents: 0, fees: undefined },
+    kit: {
+      ...DEFAULT_KIT,
+      name: "Big Mike Customs",
+      store: { ...DEFAULT_KIT.store, ground: full.ground },
+      palette: { ...DEFAULT_KIT.palette, accent: full.accent },
+      ...kit,
+    },
+    kitLocked: null,
+    choices,
+    ...rest,
+  } as MyStore;
+}
+
+function open(store = storeWith()) {
+  drawn.length = 0;
+  return render(
+    <StoreEditor
+      store={store}
+      shop={{ maker, pieces: [], more: false, next: null, look: store.look, face: {} as never }}
+      onProfile={() => undefined}
+    />,
+  );
+}
+
+const group = (name: string) => screen.getByRole("group", { name });
+const chip = (groupName: string, name: string) =>
+  within(group(groupName)).getByRole("button", { name: new RegExp(`^${name}`) });
+const lastFront = () => drawn[drawn.length - 1]!;
+
+async function save() {
+  api.saveMyKit.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Save the brand" }));
+  await waitFor(() => expect(api.saveMyKit).toHaveBeenCalled());
+  return api.saveMyKit.mock.calls[0]![0].data as { look: StoreLook; kit: Record<string, unknown> };
+}
+
+describe("the brand sheet", () => {
+  it("numbers its sections like a spec sheet, with the profile form bare", () => {
+    open();
+    for (const title of [
+      "01 Name",
+      "02 Mark",
+      "03 Palette",
+      "04 Type",
+      "05 Voice",
+      "06 Store front",
+    ]) {
+      expect(screen.getByRole("heading", { level: 3, name: new RegExp(`^${title}`) })).toBeTruthy();
+    }
+    expect(screen.getByText("Handle")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "See your page" })).toBeNull();
+    expect(screen.getByText(/Earned so far/)).toBeTruthy();
+    expect(screen.getByText(/Your prices/)).toBeTruthy();
+  });
+
+  it("sets the accent from an ink, and names it in the palette's readout", async () => {
+    open();
+    fireEvent.click(chip("Accent", "Gold"));
+    expect(chip("Accent", "Gold").getAttribute("aria-pressed")).toBe("true");
+    expect(
+      screen.getByRole("heading", { name: /^03 Palette/ }).parentElement?.textContent,
+    ).toContain("Night · Gold");
+    expect((await save()).look.accent).toBe("#d4a017");
+  });
+
+  it("disables an ink too faint on the ground, with the reason", () => {
+    open();
+    fireEvent.click(within(group("Ground")).getByRole("radio", { name: /Bone/ }));
+    const white = chip("Accent", "White") as HTMLButtonElement;
+    expect(white.disabled).toBe(true);
+    expect(white.textContent).toContain("Too faint on Bone");
+    expect((chip("Accent", "Royal") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows a saved accent that isn't an ink as its own chip until it changes", () => {
+    open(storeWith({ accent: "#9aa3ad" }));
+    expect(chip("Accent", "Current \\(not an ink\\)").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chip("Accent", "Red"));
+    expect(within(group("Accent")).queryByText("Current (not an ink)")).toBeNull();
+    cleanup();
+    open(storeWith({ accent: "#e0182d" }));
+    expect(chip("Accent", "House red \\(current\\)")).toBeTruthy();
+  });
+
+  it("offers only the fronts that are drawn, and the awning only on the corner store", () => {
+    open();
+    const fronts = within(group("Store front")).getAllByRole("radio");
+    expect(fronts.map((f) => f.getAttribute("value"))).toEqual(
+      STORE_FRONTS.filter((id) => FRONT_VIEWS[id]),
+    );
+    expect(screen.queryByRole("group", { name: "Awning" })).toBeNull();
+    fireEvent.click(within(group("Store front")).getByRole("radio", { name: /Corner store/ }));
+    expect(group("Awning")).toBeTruthy();
+  });
+
+  it("saves exactly the look and the seven kit fields", async () => {
+    open(
+      storeWith(
+        {},
+        {
+          garmentColors: ["live-only"],
+          rules: { markSpots: ["back"] },
+          voice: { tagline: "", avoidWords: ["boss"] },
+          palette: { ...DEFAULT_KIT.palette, extra: [{ name: "Gold", hex: "#d4a017" }] },
+        },
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "Late, never sorry." } });
+    fireEvent.click(within(group("Body face")).getByRole("radio", { name: /Serif/ }));
+    api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit: storeWith().kit, kitSaved: true });
+    const sent = await save();
+    expect(Object.keys(sent).sort()).toEqual(["kit", "look"]);
+    expect(sent.kit).toEqual({
+      // Every list starts from the kit, so a pick the choices can't show now is kept.
+      extra: [{ name: "Gold", hex: "#d4a017" }],
+      garmentColors: ["live-only"],
+      typeBody: "serif",
+      tagline: "Late, never sorry.",
+      avoidWords: ["boss"],
+      markSpots: ["back"],
+      front: "poster",
+    });
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
+  });
+
+  it("says to reload when the rest of the brand was saved somewhere newer", async () => {
+    open();
+    fireEvent.click(chip("Accent", "Gold"));
+    api.saveMyKit.mockResolvedValue({ look: DEFAULT_LOOK, kit: storeWith().kit, kitSaved: false });
+    await save();
+    expect(
+      (
+        await screen.findAllByText(
+          "Your look saved. The rest of your brand was changed somewhere newer; reload to see it.",
+        )
+      ).length,
+    ).toBe(2);
+  });
+
+  it("leaves room inside the app's root, under the bar, only while something is unsaved", () => {
+    const { container } = open();
+    const room = () => document.body.querySelector<HTMLElement>("[data-save-bar-room]");
+    const bar = () => screen.getByRole("button", { name: "Save the brand" }).parentElement!;
+    expect(room()).toBeNull();
+    expect(bar().className).toContain("max-lg:hidden");
+    fireEvent.click(chip("Accent", "Gold"));
+    // Never body's own child, where it would paint over the fixed bar and take its taps.
+    expect(room()?.parentElement).toBe(container);
+    expect(room()?.className).toContain("pointer-events-none");
+    expect(bar().className).not.toContain("max-lg:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(room()).toBeNull();
+    expect(bar().className).toContain("max-lg:hidden");
+  });
+
+  it("locks the whole sheet while a save is out, so nothing typed meanwhile is lost", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "First." } });
+    let answer: (value: unknown) => void = () => undefined;
+    api.saveMyKit.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await save();
+    const sheet = screen.getByRole("group", { name: "Brand sheet" }) as HTMLFieldSetElement;
+    expect(sheet.disabled).toBe(true);
+    expect(sheet.contains(screen.getByLabelText("Tagline"))).toBe(true);
+    expect(sheet.contains(screen.getByLabelText("Banner line"))).toBe(true);
+    expect(sheet.contains(chip("Accent", "Gold"))).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Undo changes" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    const kit = { ...storeWith().kit, voice: { tagline: "First.", avoidWords: [] } };
+    answer({ look: DEFAULT_LOOK, kit, kitSaved: true });
+    await waitFor(() => expect(sheet.disabled).toBe(false));
+    expect((screen.getByLabelText("Tagline") as HTMLInputElement).value).toBe("First.");
+  });
+
+  it("drops the last save's word at the next edit", async () => {
+    open();
+    fireEvent.click(chip("Accent", "Gold"));
+    const look = { ...DEFAULT_LOOK, accent: "#d4a017" };
+    api.saveMyKit.mockResolvedValue({ look, kit: storeWith(look).kit, kitSaved: true });
+    await save();
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
+    expect(screen.queryByRole("button", { name: "Undo changes" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Banner line"), { target: { value: "Again." } });
+    expect(screen.queryByText("Saved. Your store page wears it now.")).toBeNull();
+  });
+
+  it("asks before leaving only while something is unsaved", () => {
+    open();
+    expect(blocker.opts?.disabled).toBe(true);
+    expect(blocker.opts?.enableBeforeUnload).toBe(false);
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "Unsaved." } });
+    expect(blocker.opts?.disabled).toBe(false);
+    expect(blocker.opts?.enableBeforeUnload).toBe(true);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    expect(blocker.opts?.shouldBlockFn()).toBe(true);
+    confirm.mockReturnValueOnce(true);
+    expect(blocker.opts?.shouldBlockFn()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith("Leave without saving? Your brand changes will be lost.");
+    vi.unstubAllGlobals();
+  });
+
+  it("previews the real store front, compact, and follows every pick before saving", () => {
+    open();
+    expect(lastFront().compact).toBe(true);
+    expect(lastFront().action).toBeNull();
+    expect(lastFront().maker.isMe).toBe(false);
+    fireEvent.click(within(group("Ground")).getByRole("radio", { name: /Olive/ }));
+    expect(lastFront().face.ground).toBe("#33361f");
+    fireEvent.click(chip("Accent", "Gold"));
+    expect(lastFront().face.accent).toBe("#d4a017");
+    fireEvent.click(within(group("Headline face")).getByRole("radio", { name: /Typewriter/ }));
+    fireEvent.click(within(group("Body face")).getByRole("radio", { name: /Serif/ }));
+    expect([lastFront().face.display, lastFront().face.body]).toEqual(["mono", "serif"]);
+    fireEvent.change(screen.getByLabelText("Tagline"), { target: { value: "Church clothes." } });
+    expect(lastFront().face.tagline).toBe("Church clothes.");
+    fireEvent.click(within(group("Store front")).getByRole("radio", { name: /Corner store/ }));
+    expect(lastFront().face.front).toBe("corner");
+    expect(screen.getByText("(not saved)")).toBeTruthy();
+  });
+});
+
+describe("a house store's brand sheet", () => {
+  const house = () =>
+    storeWith({ banner: "Old line" }, CHEY_KIT as unknown as BrandKit, {
+      kitLocked: "house",
+      kind: "house",
+    });
+
+  it("shows sections 02 to 06 from the file, read-only, and still saves its look", async () => {
+    open(house());
+    expect(screen.getAllByText("This brand's kit ships with the site.").length).toBeGreaterThan(0);
+    expect((chip("Accent", "House red \\(current\\)") as HTMLButtonElement).disabled).toBe(true);
+    expect((within(group("Ground")).getAllByRole("radio")[0] as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByLabelText("Tagline") as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Style it for me" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByText(/the mark$/).closest("label")?.hidden).toBe(true);
+    expect(lastFront().face.accent).toBe(CHEY_KIT.palette.accent);
+    const banner = screen.getByLabelText("Banner line") as HTMLInputElement;
+    expect(banner.disabled).toBe(false);
+    fireEvent.change(banner, { target: { value: "New line" } });
+    api.saveMyKit.mockResolvedValue({
+      look: { ...DEFAULT_LOOK, banner: "New line" },
+      kit: CHEY_KIT,
+      kitSaved: false,
+    });
+    const sent = await save();
+    expect(sent.look.banner).toBe("New line");
+    // kitSaved is false for a house shop too; that isn't news to its designer.
+    expect((await screen.findAllByText("Saved. Your store page wears it now.")).length).toBe(2);
+  });
+
+  it("says a kit saved by newer code needs a reload", () => {
+    open(storeWith({}, {}, { kitLocked: "newer" }));
+    expect(
+      screen.getAllByText("Saved by a newer version of the site. Reload.").length,
+    ).toBeGreaterThan(0);
+  });
+});
