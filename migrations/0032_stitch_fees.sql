@@ -15,3 +15,13 @@ create table if not exists stitch_fees (
   primary key (design_id, print_file_id)
 );
 create index if not exists stitch_fees_maker_id_idx on stitch_fees (maker_id);
+
+-- The print files each order line carried to the printer, written with the order. A fee is
+-- due only when a paid order really carried its file, whatever the piece was saved as since.
+create table if not exists order_files (
+  order_id text not null,
+  design_id text not null,
+  print_file_id text not null,
+  primary key (order_id, design_id, print_file_id)
+);
+create index if not exists order_files_design_file_idx on order_files (design_id, print_file_id);

@@ -271,13 +271,23 @@ describe("the stitch file fee on a designer's earnings", () => {
     return { orderId: started.orderId, maker: lines.reduce((sum, line) => sum + Number(line.maker_cents), 0) };
   }
 
-  /** The designer agreed a fee for one stitched file of `designId`, `ago` before now. */
-  async function agree(designId: string, ago = "1 hour", placement = "embroidery_front", fee = FEE) {
+  /**
+   * The designer agreed a fee for one stitched file of `designId`, `ago` before now: by
+   * default the piece's own file, the one its orders carry; `file` names an older one.
+   */
+  async function agree(designId: string, ago = "1 hour", options: { file?: string; fee?: number } = {}) {
     const sql = await getSql();
+    const [row] = await sql<{ print_file_id: string }>`select print_file_id from designs where id = ${designId}`;
     await sql`
       insert into stitch_fees (design_id, placement, print_file_id, maker_id, fee_cents, accepted_at)
-      values (${designId}, ${placement}, ${crypto.randomUUID()}, 'ada', ${fee}, now() - ${ago}::interval)
+      values (${designId}, 'embroidery_front', ${options.file ?? row?.print_file_id}, 'ada', ${options.fee ?? FEE}, now() - ${ago}::interval)
     `;
+  }
+
+  /** Says `orderId` carried `file` to the printer in place of the piece's file of today. */
+  async function carried(orderId: string, file: string) {
+    const sql = await getSql();
+    await sql`update order_files set print_file_id = ${file} where order_id = ${orderId}`;
   }
 
   async function setOrder(orderId: string, change: { status?: string; ago?: string }) {
@@ -306,7 +316,7 @@ describe("the stitch file fee on a designer's earnings", () => {
   it("is capped by that piece's own earnings and never taken from another piece", async () => {
     const stitched = await seedDesign("ada", { published: true });
     const printed = await seedDesign("ada", { published: true, title: "Plain Tee" });
-    await agree(stitched.id, "1 hour", "embroidery_front", 99_000);
+    await agree(stitched.id, "1 hour", { fee: 99_000 });
     const order = await sale("bo", [stitched, printed]);
     const sql = await getSql();
     const [printedLine] = await sql<{ maker_cents: number }>`
@@ -326,7 +336,8 @@ describe("the stitch file fee on a designer's earnings", () => {
 
   it("takes one fee for two agreements with no order between them", async () => {
     const piece = await seedDesign("ada", { published: true });
-    await agree(piece.id, "2 hours");
+    // The first file was replaced before anyone bought it; only the second is ever ordered.
+    await agree(piece.id, "2 hours", { file: "old-file" });
     await agree(piece.id, "1 hour");
     const order = await sale("bo", [piece]);
     expect(await earningsFor("ada")).toMatchObject({ owedCents: order.maker - FEE, stitchFeesCents: FEE });
@@ -334,10 +345,12 @@ describe("the stitch file fee on a designer's earnings", () => {
 
   it("takes one fee when one sale came before the first agreement and one after the second", async () => {
     const piece = await seedDesign("ada", { published: true });
-    await agree(piece.id, "3 hours");
+    await agree(piece.id, "3 hours", { file: "old-file" });
     await agree(piece.id, "1 hour");
     const early = await sale("bo", [piece]);
     await setOrder(early.orderId, { ago: "4 hours" });
+    // It carried the first file (a practice order, say), but before that file was agreed.
+    await carried(early.orderId, "old-file");
     const late = await sale("bo", [piece]);
     expect(await earningsFor("ada")).toMatchObject({ owedCents: early.maker + late.maker - FEE, stitchFeesCents: FEE });
   });
@@ -405,8 +418,9 @@ describe("the stitch file fee on a designer's earnings", () => {
 
   it("is not due for a file whose only order was refunded in full before it went to print", async () => {
     const piece = await seedDesign("ada", { published: true });
-    await agree(piece.id, "3 hours");
+    await agree(piece.id, "3 hours", { file: "old-file" });
     const first = await sale("bo", [piece]);
+    await carried(first.orderId, "old-file");
     // Paid, but not with the printer yet when the refund lands, so it never goes to print.
     await setOrder(first.orderId, { status: "paid", ago: "2 hours" });
     await dbStore(await getSql()).recordRefund(first.orderId, { amountRefundedCents: 9000, chargeAmountCents: 9000, refundedInFull: true });

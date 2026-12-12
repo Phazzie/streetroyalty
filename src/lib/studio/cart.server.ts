@@ -300,6 +300,8 @@ export async function priceCart(userId: string) {
       unitCents: price.unitCents,
       makingCents: price.makingCents,
       makerId: row.user_id,
+      // Every file this line sends the printer, so a stitch file fee matches what was ordered.
+      printFileIds: [...new Set(spots.map((spot) => spot.printFileId ?? "").filter(Boolean))],
       files,
       placement: row.placement,
       technique: row.technique,

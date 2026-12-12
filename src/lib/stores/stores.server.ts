@@ -81,6 +81,8 @@ export type SaleLine = {
   unitCents: number;
   makingCents: number;
   makerId: string;
+  /** The print files the line carries to the printer. A stitch file fee is due only for these. */
+  printFileIds?: readonly string[];
 };
 
 export function saleLineKey(line: Pick<SaleLine, "designId" | "variantId">): string {
@@ -115,6 +117,13 @@ export async function recordSaleSplits(
       )
       on conflict do nothing
     `;
+    for (const file of line.printFileIds ?? []) {
+      await sql`
+        insert into order_files (order_id, design_id, print_file_id)
+        values (${orderId}, ${line.designId}, ${file})
+        on conflict do nothing
+      `;
+    }
   }
 }
 
@@ -147,9 +156,10 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   // dispute holds them. sale_splits is never edited.
   //
   // Stitch file fees (stitch_fees, one row per stitched file the designer agreed to): a row
-  // is due once its file was really ordered, by an owed order of that piece made at or after
-  // the agreement and before the file left the piece (ended_at) or the next agreement for the
-  // same spot. An order refunded in full
+  // is due once its file was really ordered: an owed order of that piece, made at or after
+  // the agreement, that carried that very file to the printer (order_files). Matching the
+  // file, not the time, means a save made while an order was starting never loses the fee
+  // of a file the order still sends. An order refunded in full
   // before it went to print never reached Printful, so it makes nothing due. Each piece pays
   // its due fees out of its own owed cents from its first due agreement on, never more than
   // it earned and never from another piece. A refunded or lost first sale keeps its fee due:
@@ -163,7 +173,7 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
     fees: number | string;
   }>`
     with lines as (
-      select s.design_id, o.created_at, s.maker_cents, s.quantity, o.status, o.payment_status, o.dispute_status, o.refunded_cents,
+      select s.order_id, s.design_id, o.created_at, s.maker_cents, s.quantity, o.status, o.payment_status, o.dispute_status, o.refunded_cents,
         -- What the charge took; orders refunded before charged_cents existed fall back to the order.
         greatest(coalesce(o.charged_cents, o.total_cents + o.tax_cents), 0) as paid
       from sale_splits s
@@ -190,24 +200,18 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
         case when dispute_status = 'open' then maker_cents else 0 end as held
       from priced
     ),
-    agreed as (
-      select f.design_id, f.fee_cents, f.accepted_at, f.ended_at,
-        lead(f.accepted_at) over (partition by f.design_id, f.placement order by f.accepted_at, f.print_file_id) as next_at
-      from stitch_fees f
-      where f.maker_id = ${ownerId}
-    ),
     due as (
-      select a.design_id, sum(a.fee_cents) as fee, min(a.accepted_at) as since
-      from agreed a
-      where exists (
+      select f.design_id, sum(f.fee_cents) as fee, min(f.accepted_at) as since
+      from stitch_fees f
+      where f.maker_id = ${ownerId} and exists (
         select 1 from ruled r
-        where r.design_id = a.design_id and r.bucket = 'owed'
+        join order_files c on c.order_id = r.order_id and c.design_id = r.design_id
+        where r.design_id = f.design_id and c.print_file_id = f.print_file_id
+          and r.bucket = 'owed'
           and not (r.refunded_in_full and r.status = 'paid')
-          and r.created_at >= a.accepted_at
-          and (a.next_at is null or r.created_at < a.next_at)
-          and (a.ended_at is null or r.created_at < a.ended_at)
+          and r.created_at >= f.accepted_at
       )
-      group by a.design_id
+      group by f.design_id
     ),
     fees as (
       select coalesce(sum(least(d.fee, (
