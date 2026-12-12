@@ -6,7 +6,7 @@ import { LayerInspector } from "@/components/studio/layer-inspector";
 import { LookIcon } from "@/components/studio/look-icons";
 import { ShapeGlyph, ShapeInspector, ShapeSheet } from "@/components/studio/shape-tools";
 import { Panel } from "@/components/studio/shell";
-import { BendTools, LineTools, WordsField } from "@/components/studio/text-tools";
+import { BendTools, LineTools, TypeShelf, WordsField } from "@/components/studio/text-tools";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
 import { suggestLines } from "@/lib/ai/api";
@@ -184,6 +184,9 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                   <LineTools layer={active} onPatch={(patch) => patchLayer(active.id, patch)} />
                 </>
               ) : undefined
+            }
+            fontTools={
+              active.type === "text" ? <TypeShelf layer={active} onPatch={(patch) => patchLayer(active.id, patch)} /> : undefined
             }
             textTools={
               active.type === "text" ? <BendTools layer={active} onPatch={(patch) => patchLayer(active.id, patch)} /> : undefined

@@ -18,9 +18,12 @@
   --chey-tower: #17171b;
   /* The poster's surfaces and lines, held at her fixed values. */
   --pf-surface: var(--chey-asphalt);
+  --pf-raised: var(--color-raised);
   --pf-line: var(--chey-line);
   --pf-muted: var(--chey-steel);
   --pf-accent-deep: var(--chey-brick);
+  /* The dot between her tape's words has always taken the hushed red. */
+  --pf-tape-dot: var(--chey-red);
   --color-accent: #d01229;
   --color-accent-fg: var(--chey-bone);
   background: var(--chey-night);

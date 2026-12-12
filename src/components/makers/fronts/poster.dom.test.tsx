@@ -35,7 +35,7 @@ describe("the poster parts", () => {
   it("makes the store name the page's one h1, in two faces", () => {
     render(<PosterHero kicker="Made to order" name={["Big Mike", "Customs"]} />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.textContent).toBe("Big MikeCustoms");
+    expect(h1.textContent).toBe("Big Mike Customs");
     expect(h1.querySelector(".pf-shout")?.textContent).toBe("Big Mike");
     expect(h1.querySelector(".pf-hush")?.textContent).toBe("Customs");
   });
@@ -50,6 +50,14 @@ describe("the poster parts", () => {
     const tape = container.firstElementChild;
     expect(tape?.getAttribute("aria-hidden")).toBe("true");
     expect(tape?.textContent).toContain("Made to order");
+  });
+
+  it("sets the tape's words in the on-accent colour, never the ink", () => {
+    const { container } = render(<PosterTape words={["Ada"]} />);
+    const word = container.querySelector(".pf-marquee > span");
+    expect(word?.className).toContain("text-[var(--pf-on-accent)]");
+    expect(word?.className).not.toContain("--pf-ink");
+    expect(container.querySelector(".pf-tape-dot")).not.toBeNull();
   });
 
   it("puts a piece on a card with its real price, linked to its page", () => {
