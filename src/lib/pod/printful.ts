@@ -2,7 +2,7 @@ import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./
 import { compareSizes, readAvailability, sameSize } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
-import { PodError, PRINT_DPI, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
+import { PodError, PRINT_DPI, type CatalogPage, type CatalogPlacement, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
 type FetchLike = typeof fetch;
 
@@ -53,6 +53,51 @@ function text(value: unknown, fallback = ""): string {
 /** A colour the studio can show as a swatch: Printful named it and gave a hex. */
 function realColour(name: string, hex: string): boolean {
   return Boolean(name) && name !== "Default" && /^#[0-9a-f]{6}$/i.test(hex);
+}
+
+/** The neck labels a house top can print. They are offered only where Printful's live data allows. */
+const LABEL_SPOTS = new Set(["label_inside", "label_outside"]);
+
+/**
+ * Whether Printful's live listing of a label lets the studio print it: DTG from one file.
+ * The inside label also needs Printful's own label ("native") as an option, since an order
+ * sends no label options and so relies on that default.
+ */
+function labelPrintable(placement: string, listed: Record<string, unknown> | undefined): boolean {
+  if (!listed) return false;
+  const technique = text(listed.technique ?? listed.technique_key).toLowerCase();
+  if (technique !== "dtg") return false;
+  const layers = asArray(listed.layers).map((layer) => text(asRecord(layer)?.type));
+  if (layers.length > 0 && !layers.includes("file")) return false;
+  if (placement !== "label_inside") return true;
+  return asArray(listed.placement_options).some((entry) => {
+    const option = asRecord(entry);
+    return text(option?.name) === "inside_label_type" && asArray(option?.values).some((value) => text(value) === "native");
+  });
+}
+
+/**
+ * Each spot's conflicts, kept to the spots offered and made symmetric: Printful prints
+ * only one of a pair, whichever side lists it. Left out when a spot has none.
+ */
+function withConflicts<T extends { placement: string; conflicts?: string[] }>(
+  spots: T[],
+  listed: (placement: string) => readonly string[],
+): T[] {
+  const keys = spots.map((spot) => spot.placement);
+  const pairs = new Set<string>();
+  for (const key of keys) {
+    for (const other of listed(key)) {
+      if (other === key || !keys.includes(other)) continue;
+      pairs.add(`${key}|${other}`);
+      pairs.add(`${other}|${key}`);
+    }
+  }
+  return spots.map((spot) => {
+    const { conflicts: _old, ...rest } = spot;
+    const conflicts = keys.filter((other) => pairs.has(`${spot.placement}|${other}`));
+    return (conflicts.length > 0 ? { ...rest, conflicts } : rest) as T;
+  });
 }
 
 function sleep(ms: number): Promise<void> {
@@ -135,7 +180,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   }
 
   function mapVariant(raw: Record<string, unknown>, productId: string, priceCents: number | null, currency: string): CatalogVariant {
-    const areas = asArray(raw.placement_dimensions).map((entry) => {
+    const listed = asArray(raw.placement_dimensions).map((entry) => {
       const area = asRecord(entry);
       if (!area) return null;
       const widthIn = Number(area.width);
@@ -149,6 +194,14 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       };
       return spec;
     }).filter((area): area is PrintArea => area !== null);
+    // One area per placement, where it first appears. Printful lists the inside label five
+    // times (one 2.5 x 0.94 strip, four 2.5 x 2.5 squares); the smallest is its own label strip.
+    const areas: PrintArea[] = [];
+    for (const area of listed) {
+      const at = areas.findIndex((item) => item.placement === area.placement);
+      if (at < 0) areas.push(area);
+      else if (area.heightIn < areas[at]!.heightIn) areas[at] = area;
+    }
     const wholesale = priceCents;
     const color = text(raw.color, "Default");
     return {
@@ -222,20 +275,35 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     });
     const id = text(raw.id);
     // A house piece offers only the DTG spots the studio can print, with the
-    // surcharge Printful adds for each one.
+    // surcharge Printful adds for each one. A label only when Printful lists it live.
     const house = houseBlankByPrintfulId(id);
-    const offered = house
-      ? house.placements.map((spot) => ({
-          placement: spot.placement,
-          technique: house.technique,
-          title: spot.title,
-          ...(spot.extraCents > 0
-            ? {
-                extraRetailCents: applyMarkup(spot.extraCents, markup),
-                extraWholesaleCents: spot.extraCents,
-              }
-            : {}),
-        }))
+    const live = new Map<string, Record<string, unknown>>();
+    for (const entry of asArray(raw.placements)) {
+      const placement = asRecord(entry);
+      const key = text(placement?.placement ?? placement?.id);
+      if (placement && key && !live.has(key)) live.set(key, placement);
+    }
+    const offered: CatalogPlacement[] = house
+      ? withConflicts(
+          house.placements
+            .filter((spot) => !LABEL_SPOTS.has(spot.placement) || labelPrintable(spot.placement, live.get(spot.placement)))
+            .map((spot) => ({
+              placement: spot.placement,
+              technique: house.technique,
+              title: spot.title,
+              ...(spot.extraCents > 0
+                ? {
+                    extraRetailCents: applyMarkup(spot.extraCents, markup),
+                    extraWholesaleCents: spot.extraCents,
+                  }
+                : {}),
+            })),
+          // Printful's live list, never less than the hand list.
+          (key) => [
+            ...asArray(live.get(key)?.conflicting_placements).map((other) => text(other)),
+            ...(house.placements.find((spot) => spot.placement === key)?.conflicts ?? []),
+          ],
+        )
       : placements;
     return {
       id,
@@ -413,14 +481,43 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     }
   }
 
-  function layerPosition(area: PrintArea | undefined) {
+  /**
+   * Drops a label spot unless every in-stock variant has a print area for it. Anything
+   * that misses a spot's area falls back to the first one, the front, and a label printed
+   * from a front-sized file would come out wrong.
+   */
+  function labelsWithAreas(spots: CatalogPlacement[], variants: readonly CatalogVariant[]): CatalogPlacement[] {
+    const selling = variants.filter((variant) => variant.inStock);
+    const sized = (placement: string) =>
+      selling.length > 0 && selling.every((variant) => variant.printAreas.some((area) => area.placement === placement));
+    const kept = spots.filter((spot) => !LABEL_SPOTS.has(spot.placement) || sized(spot.placement));
+    if (kept.length === spots.length) return spots;
+    return withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []);
+  }
+
+  /**
+   * Where a file sits in its print area, in inches. It fills the area, unless its own shape
+   * differs (a file saved before a print size changed): then it is fitted inside, centred,
+   * so Printful never stretches it.
+   */
+  function layerPosition(area: PrintArea | undefined, pixels?: { width: number; height: number }) {
     if (!area) return undefined;
-    return {
-      width: Number(area.widthIn.toFixed(2)),
-      height: Number(area.heightIn.toFixed(2)),
-      top: 0,
-      left: 0,
-    };
+    let width = area.widthIn;
+    let height = area.heightIn;
+    let top = 0;
+    let left = 0;
+    const shape = pixels && pixels.width > 0 && pixels.height > 0 ? pixels.width / pixels.height : 0;
+    if (shape > 0 && Math.abs(shape / (width / height) - 1) > 0.01) {
+      if (shape > width / height) {
+        height = width / shape;
+        top = (area.heightIn - height) / 2;
+      } else {
+        width = height * shape;
+        left = (area.widthIn - width) / 2;
+      }
+    }
+    const inches = (value: number) => Number(value.toFixed(2));
+    return { width: inches(width), height: inches(height), top: inches(top), left: inches(left) };
   }
 
   function orderItem(item: DraftOrderRequest["items"][number]) {
@@ -438,7 +535,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
             technique: item.technique,
             layers: [
               file.area
-                ? { type: "file", url: file.url, position: layerPosition(file.area) }
+                ? { type: "file", url: file.url, position: layerPosition(file.area, file.pixels) }
                 : { type: "file", url: file.url },
             ],
           }))
@@ -585,7 +682,10 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       const technique = product.techniques.find((item) => item.isDefault)?.key ?? product.techniques[0]?.key;
       // A house piece keeps to the colours the studio shows in sandbox too.
       const house = houseBlankByPrintfulId(productId);
-      if (house) return { ...product, variants: await houseVariants(house, productId, technique) };
+      if (house) {
+        const variants = await houseVariants(house, productId, technique);
+        return { ...product, placements: labelsWithAreas(product.placements, variants), variants };
+      }
       const loaded = await loadVariants(productId, technique);
       return { ...product, variants: loaded.variants };
     },

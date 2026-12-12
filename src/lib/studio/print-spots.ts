@@ -28,3 +28,30 @@ export function extraSpotCents(
     0,
   );
 }
+
+/**
+ * Each pair of printed spots the printer prints only one of, once, as `[earlier, later]` in
+ * the spots' own order. `printed` is the spots that have art. A pair counts when either
+ * side lists the other.
+ */
+export function clashPairs(
+  spots: readonly { placement: string; conflicts?: readonly string[] }[],
+  printed: readonly string[],
+): [string, string][] {
+  const has = new Set(printed);
+  const shown = spots.filter((spot) => has.has(spot.placement));
+  const pairs: [string, string][] = [];
+  shown.forEach((earlier, index) => {
+    for (const later of shown.slice(index + 1)) {
+      if (earlier.conflicts?.includes(later.placement) || later.conflicts?.includes(earlier.placement)) {
+        pairs.push([earlier.placement, later.placement]);
+      }
+    }
+  });
+  return pairs;
+}
+
+/** The pairs of printed spots this product says can't be printed together. The save and the design check both use it. */
+export function spotClashes(product: CatalogProduct | null, printed: readonly string[]): [string, string][] {
+  return clashPairs(product?.placements ?? [], printed);
+}

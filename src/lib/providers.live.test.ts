@@ -121,4 +121,52 @@ describe.skipIf(!env("PRINTFUL_API_KEY"))("Printful", () => {
     expect(product.variants.length).toBeGreaterThan(0);
     expect(product.variants.some((variant) => variant.printAreas.length > 0)).toBe(true);
   });
+
+  // Two real draft orders on the hoodie (380, Black M), each deleted at once. A draft costs
+  // nothing until it is confirmed, and this never confirms. Opt-in, run by hand once before
+  // the neck labels go live: LIVE_PRINTFUL_DRAFT=1 and a public print file in LIVE_PRINT_FILE_URL.
+  it.skipIf(env("LIVE_PRINTFUL_DRAFT") !== "1" || !env("LIVE_PRINT_FILE_URL"))(
+    "takes a draft order with a neck label beside another spot, the way the app sends it",
+    async () => {
+      const provider = createPrintfulProvider({
+        apiKey: env("PRINTFUL_API_KEY"),
+        storeId: env("PRINTFUL_STORE_ID") || undefined,
+      });
+      const url = env("LIVE_PRINT_FILE_URL");
+      const area = (placement: string, widthIn: number, heightIn: number) => ({ placement, widthIn, heightIn, dpi: 150 });
+      const pairs = [
+        [area("back", 12, 16), area("label_inside", 2.5, 0.94)],
+        [area("front", 12, 12), area("label_outside", 3, 3)],
+      ];
+      const made: string[] = [];
+      try {
+        for (const [index, spots] of pairs.entries()) {
+          const order = await provider.createDraftOrder({
+            externalId: `label-check-${Date.now()}-${index}`,
+            shippingMethod: "STANDARD",
+            currency: "USD",
+            recipient: { name: "Label Check", address1: "19749 Dearborn St", city: "Chatsworth", stateCode: "CA", countryCode: "US", zip: "91311" },
+            items: [
+              {
+                externalId: `label-check-item-${index}`,
+                variantId: "10780",
+                quantity: 1,
+                retailCents: 6000,
+                name: "Label check hoodie",
+                placement: spots[0]!.placement,
+                technique: "dtg",
+                fileUrl: url,
+                files: spots.map((spot) => ({ placement: spot.placement, url, area: spot })),
+              },
+            ],
+          });
+          if (order.id) made.push(order.id);
+          expect(order.confirmed).toBe(false);
+          expect(order.status).toBe("draft");
+        }
+      } finally {
+        for (const id of made) await provider.cancelOrder(id);
+      }
+    },
+  );
 });
