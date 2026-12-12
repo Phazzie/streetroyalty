@@ -1,31 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { MyColoursContext, TODAY, useMyColours, type MyColours } from "@/components/studio/use-my-colours";
 import { INKS } from "@/lib/studio/inks";
 import type { KitColours } from "@/lib/studio/studio-kit";
 
 type Choice = "brand" | "all";
-
-export type MyColours = {
-  /** The brand's inks, or the studio's list when the brand picked none. */
-  inks: readonly { name: string; hex: string }[];
-  /** Garment colour codes the brand picked. Empty means every colour. */
-  garments: readonly string[];
-  showAll: boolean;
-  setShowAll: (showAll: boolean) => void;
-  hasInks: boolean;
-  hasGarments: boolean;
-};
-
-// No provider, or no brand colours: today's studio, every ink, no switch.
-const TODAY: MyColours = {
-  inks: INKS,
-  garments: [],
-  showAll: true,
-  setShowAll: () => {},
-  hasInks: false,
-  hasGarments: false,
-};
-
-const MyColoursContext = createContext<MyColours>(TODAY);
 
 /** Where this browser keeps a piece's All colours switch. Nothing personal. */
 const key = (designId: string) => `sr-colours:${designId}`;
@@ -72,7 +50,12 @@ export function MyColoursProvider({
   useEffect(() => {
     const was = lastId.current;
     lastId.current = designId;
-    if (!hasBrand || !designId) return;
+    // A new piece in the same studio starts on the brand's colours again.
+    if (!designId) {
+      if (was) setChoice("brand");
+      return;
+    }
+    if (!hasBrand) return;
     // A first save: the choice made on the new piece stays with it.
     if (!was) writeChoice(designId, choiceNow.current);
     else setChoice(readChoice(designId) ?? "brand");
@@ -95,12 +78,6 @@ export function MyColoursProvider({
   }, [colours, hasBrand, hasInks, hasGarments, choice, designId]);
 
   return <MyColoursContext.Provider value={value}>{children}</MyColoursContext.Provider>;
-}
-
-// The hook sits with its provider; a hot reload of this file reloads the studio, which is fine.
-// eslint-disable-next-line react-refresh/only-export-components
-export function useMyColours(): MyColours {
-  return useContext(MyColoursContext);
 }
 
 /** The switch between the brand's colours and every colour. Shows only for a brand with colours. */

@@ -1,6 +1,7 @@
 import { BlankPicker } from "@/components/studio/blank-picker";
 import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
-import { AllColoursChip, useMyColours } from "@/components/studio/my-colours";
+import { AllColoursChip } from "@/components/studio/my-colours";
+import { useMyColours } from "@/components/studio/use-my-colours";
 import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";

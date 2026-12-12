@@ -4,7 +4,8 @@ import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { shownInks } from "@/lib/studio/my-colours";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
 import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
-import { AllColoursChip, useMyColours } from "@/components/studio/my-colours";
+import { AllColoursChip } from "@/components/studio/my-colours";
+import { useMyColours } from "@/components/studio/use-my-colours";
 import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
 import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 

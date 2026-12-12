@@ -135,7 +135,6 @@ vi.mock("@/lib/studio/api", () => {
   };
 });
 
-vi.mock("@/lib/studio/studio-kit-api", () => ({ myStudioKit: async () => ({ id: "", name: "" }) }));
 vi.mock("@/components/studio/use-studio-kit", () => ({
   useStudioKit: () => harness.kit,
   forgetStudioKits: () => undefined,

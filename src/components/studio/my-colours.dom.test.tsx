@@ -148,6 +148,29 @@ describe("remembering All colours", () => {
     expect(chip()?.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("starts a new piece in the same studio on the brand's colours, and stores that on its first save", () => {
+    const view = render(
+      <MyColoursProvider colours={CHEY} designId="d1">
+        <Picker start="#e0182d" />
+      </MyColoursProvider>,
+    );
+    fireEvent.click(chip()!);
+    expect(window.localStorage.getItem("sr-colours:d1")).toBe("all");
+    view.rerender(
+      <MyColoursProvider colours={CHEY} designId="">
+        <Picker start="#e0182d" />
+      </MyColoursProvider>,
+    );
+    expect(chip()?.getAttribute("aria-pressed")).toBe("false");
+    view.rerender(
+      <MyColoursProvider colours={CHEY} designId="d3">
+        <Picker start="#e0182d" />
+      </MyColoursProvider>,
+    );
+    expect(window.localStorage.getItem("sr-colours:d3")).toBe("brand");
+    expect(swatchNames()).toHaveLength(6);
+  });
+
   it("opens on the brand's colours once they arrive after the picker shows", () => {
     const view = render(
       <MyColoursProvider colours={undefined} designId="d1">
