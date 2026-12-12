@@ -12,8 +12,10 @@ import {
   sizeCode,
 } from "./house-blanks.ts";
 
+const STITCHED_TOP = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
+
 describe("the house pieces", () => {
-  it("are real Printful products, with no hat and no made-up colour", () => {
+  it("are real Printful products, with no made-up colour", () => {
     assert.deepEqual(
       HOUSE_BLANKS.map((blank) => [blank.id, blank.printfulId]),
       [
@@ -23,6 +25,8 @@ describe("the house pieces", () => {
         ["longsleeve-block", 753],
         ["jogger-court", 412],
         ["tote-corner", 367],
+        ["cap-dad", 206],
+        ["beanie-cuffed", 266],
       ],
     );
     assert.equal(houseBlank("hat-dad"), null);
@@ -33,8 +37,8 @@ describe("the house pieces", () => {
         assert.match(color.hex, /^#[0-9a-f]{6}$/i);
         assert.deepEqual(Object.keys(color.variants), blank.sizes, `${blank.id} ${color.name}`);
       }
-      // Only DTG spots: the studio exports one flat picture per spot.
-      for (const spot of blank.placements) assert.doesNotMatch(spot.placement, /embroidery|dtf/);
+      // No DTF: it needs another kind of file than the one flat picture per spot.
+      for (const spot of blank.placements) assert.doesNotMatch(spot.placement, /dtf/);
     }
   });
 
@@ -48,7 +52,7 @@ describe("the house pieces", () => {
         extraCents: 249,
         widthIn: 3,
         heightIn: 3,
-        conflicts: ["back"],
+        conflicts: ["back", "embroidery_chest_left"],
       });
     }
     for (const id of ["hoodie-pullover", "crew-sweat"]) {
@@ -58,7 +62,7 @@ describe("the house pieces", () => {
         extraCents: 99,
         widthIn: 2.5,
         heightIn: 0.94,
-        conflicts: ["label_outside"],
+        conflicts: ["label_outside", ...STITCHED_TOP],
       });
       assert.deepEqual(spot(id, "label_outside"), {
         placement: "label_outside",
@@ -66,17 +70,24 @@ describe("the house pieces", () => {
         extraCents: 249,
         widthIn: 3,
         heightIn: 3,
-        conflicts: ["back", "label_inside"],
+        conflicts: ["back", "label_inside", ...STITCHED_TOP],
       });
-      // After the sleeves, inside before outside.
-      assert.deepEqual(
-        houseBlank(id)?.placements.map((item) => item.placement),
-        ["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"],
-      );
+      // After the sleeves, inside before outside, then the stitched spots.
+      assert.deepEqual(houseBlank(id)?.placements.map((item) => item.placement), [
+        "front",
+        "back",
+        "sleeve_left",
+        "sleeve_right",
+        "label_inside",
+        "label_outside",
+        ...STITCHED_TOP,
+      ]);
     }
     for (const id of ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"]) {
-      assert.deepEqual(spot(id, "back")?.conflicts, ["label_outside"], id);
-      for (const key of ["front", "sleeve_left", "sleeve_right"]) assert.equal(spot(id, key)?.conflicts, undefined);
+      const stitched = houseBlank(id)!.placements.filter((item) => item.technique === "embroidery").map((item) => item.placement);
+      assert.deepEqual(spot(id, "back")?.conflicts, ["label_outside", ...stitched], id);
+      // The printed spots clash only with the stitched ones.
+      for (const key of ["front", "sleeve_left", "sleeve_right"]) assert.deepEqual(spot(id, key)?.conflicts, stitched, id);
     }
     // No two tops share a spot object or its conflicts list.
     const backs = ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"].map((id) => spot(id, "back")!);
@@ -94,7 +105,14 @@ describe("the house pieces", () => {
     // the same on every variant the shop lists. label_inside is listed five times; the
     // studio uses the 2.5 x 0.94 strip (Printful's native inside label).
     const catalog: Record<number, Record<string, [number, number]>> = {
-      586: { front: [12, 16], back: [12, 16], sleeve_left: [4, 3.5], sleeve_right: [4, 3.5], label_outside: [3, 3] },
+      586: {
+        front: [12, 16],
+        back: [12, 16],
+        sleeve_left: [4, 3.5],
+        sleeve_right: [4, 3.5],
+        label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+      },
       380: {
         front: [12, 12],
         back: [12, 16],
@@ -102,6 +120,9 @@ describe("the house pieces", () => {
         sleeve_right: [3, 12],
         label_inside: [2.5, 0.94],
         label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+        embroidery_wrist_left: [2, 3],
+        embroidery_wrist_right: [2, 3],
       },
       411: {
         front: [12, 16],
@@ -110,8 +131,18 @@ describe("the house pieces", () => {
         sleeve_right: [3, 12],
         label_inside: [2.5, 0.94],
         label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+        embroidery_wrist_left: [2, 3],
+        embroidery_wrist_right: [2, 3],
       },
-      753: { front: [12, 16], back: [12, 16], sleeve_left: [3, 12], sleeve_right: [3, 12], label_outside: [3, 3] },
+      753: {
+        front: [12, 16],
+        back: [12, 16],
+        sleeve_left: [3, 12],
+        sleeve_right: [3, 12],
+        label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+      },
       412: {
         leg_front_left: [3.5, 14.5],
         leg_front_right: [3.5, 14.5],
@@ -119,6 +150,8 @@ describe("the house pieces", () => {
         leg_back_right: [3.5, 14.5],
       },
       367: { front: [10, 10], back: [10, 10] },
+      206: { embroidery_front: [4, 1.75], embroidery_back: [2, 1] },
+      266: { embroidery_front: [5, 1.75] },
     };
     for (const blank of HOUSE_BLANKS) {
       const sizes = Object.fromEntries(blank.placements.map((item) => [item.placement, [item.widthIn, item.heightIn]]));
@@ -169,6 +202,115 @@ describe("the house pieces", () => {
         blank.colors.some((color) => color.code === piece.color),
         `${piece.blank} has no colour ${piece.color}`,
       );
+    }
+  });
+});
+
+describe("the stitched spots", () => {
+  const spot = (id: string, key: string) => houseBlank(id)?.placements.find((item) => item.placement === key);
+
+  it("puts a left chest on the four tops and wrists on the hoodie and crew, at Printful's sizes and our surcharges", () => {
+    const surcharge: Record<string, number> = { "tee-heavy": 325, "longsleeve-block": 295, "hoodie-pullover": 357, "crew-sweat": 325 };
+    for (const [id, cents] of Object.entries(surcharge)) {
+      assert.deepEqual(
+        { ...spot(id, "embroidery_chest_left"), conflicts: undefined },
+        { placement: "embroidery_chest_left", title: "Left chest (stitched)", extraCents: cents, widthIn: 4, heightIn: 4, technique: "embroidery", conflicts: undefined },
+        id,
+      );
+      const wrists = ["embroidery_wrist_left", "embroidery_wrist_right"].map((key) => spot(id, key));
+      if (id === "hoodie-pullover" || id === "crew-sweat") {
+        assert.deepEqual(wrists.map((item) => [item?.title, item?.widthIn, item?.heightIn, item?.extraCents, item?.technique]), [
+          ["Left wrist (stitched)", 2, 3, cents, "embroidery"],
+          ["Right wrist (stitched)", 2, 3, cents, "embroidery"],
+        ]);
+      } else {
+        assert.deepEqual(wrists, [undefined, undefined], id);
+      }
+    }
+    for (const id of ["jogger-court", "tote-corner"]) {
+      assert.equal(houseBlank(id)!.placements.some((item) => item.technique === "embroidery"), false, id);
+    }
+  });
+
+  it("keeps a piece printed or stitched: every stitched spot clashes with every printed one, both ways", () => {
+    for (const blank of HOUSE_BLANKS) {
+      const stitched = blank.placements.filter((item) => (item.technique ?? blank.technique) === "embroidery");
+      const printed = blank.placements.filter((item) => (item.technique ?? blank.technique) !== "embroidery");
+      for (const a of stitched) for (const b of printed) {
+        assert.ok(a.conflicts?.includes(b.placement), `${blank.id} ${a.placement} / ${b.placement}`);
+        assert.ok(b.conflicts?.includes(a.placement), `${blank.id} ${b.placement} / ${a.placement}`);
+      }
+      // Every list is two-way.
+      for (const a of blank.placements) for (const other of a.conflicts ?? []) {
+        assert.ok(blank.placements.find((item) => item.placement === other)?.conflicts?.includes(a.placement), `${blank.id} ${a.placement} / ${other}`);
+      }
+    }
+    // Printful's own pairs: a wrist or the sleeves.
+    for (const id of ["hoodie-pullover", "crew-sweat"]) {
+      for (const wrist of ["embroidery_wrist_left", "embroidery_wrist_right"]) {
+        for (const sleeve of ["sleeve_left", "sleeve_right"]) {
+          assert.ok(spot(id, wrist)?.conflicts?.includes(sleeve));
+          assert.ok(spot(id, sleeve)?.conflicts?.includes(wrist));
+        }
+      }
+    }
+  });
+
+  it("offers the dad hat and the beanie, stitched in one size, in Printful's colours", () => {
+    const cap = houseBlank("cap-dad")!;
+    const beanie = houseBlank("beanie-cuffed")!;
+    for (const blank of [cap, beanie]) {
+      assert.equal(blank.technique, "embroidery");
+      assert.deepEqual(blank.sizes, ["One size"]);
+      for (const item of blank.placements) assert.equal(item.conflicts, undefined, item.placement);
+    }
+    assert.deepEqual(
+      cap.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents]),
+      [
+        ["embroidery_front", "Front", 4, 1.75, 0],
+        ["embroidery_back", "Back", 2, 1, 350],
+      ],
+    );
+    assert.deepEqual(
+      beanie.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents]),
+      [["embroidery_front", "Front", 5, 1.75, 0]],
+    );
+    // v2 catalog-variants and /prices, read 2026-12-12 (list prices).
+    const row = (blank: typeof cap) => blank.colors.map((item) => [item.code, item.hex, item.variants["One size"]!.id, item.variants["One size"]!.cents]);
+    assert.deepEqual(row(cap), [
+      ["black", "#181717", 7854, 1795], ["white", "#ffffff", 7853, 1795], ["khaki", "#b49771", 7855, 1795],
+      ["stone", "#d6bdad", 7859, 1795], ["navy", "#182031", 7857, 1795], ["light-blue", "#b5cbda", 7856, 1795],
+      ["pink", "#fab2ba", 7858, 1795], ["cranberry", "#a3001b", 12735, 1795], ["dark-grey", "#39353a", 12736, 1795],
+      ["spruce", "#183a31", 8745, 1494], ["green-camo", "#415446", 9794, 1494],
+    ]);
+    assert.deepEqual(row(beanie), [
+      ["black", "#0c0c0c", 8936, 1625], ["white", "#ffffff", 8938, 1625], ["heather-grey", "#a19f9b", 8937, 1625],
+      ["dark-grey", "#2d2a2a", 12881, 1625], ["navy", "#141323", 8940, 1625], ["royal", "#222985", 17496, 1625],
+      ["red", "#b91616", 8939, 1625], ["baby-pink", "#ffc6cd", 17494, 1625], ["gold", "#ffa913", 12882, 1625],
+      ["olive", "#41401d", 17495, 1625], ["spruce", "#005234", 8941, 1625], ["brown", "#1f0a03", 12880, 1625],
+    ]);
+    assert.equal(printfulVariantFor("cap-dad-black-one-size"), "7854");
+    assert.equal(printfulVariantFor("beanie-cuffed-gold-one-size"), "12882");
+  });
+
+  it("never sells a stitched top below what Printful charges for it", () => {
+    // Printful, 2026-12-12 (v2 /prices, discounted): the variant where embroidery costs the
+    // most over DTG on each top, and Printful's surcharge for each stitched spot after the first.
+    const printful = [
+      { id: "hoodie-pullover", dtg: 2877, embroidery: 3234, extra: 325 },
+      { id: "crew-sweat", dtg: 2095, embroidery: 2325, extra: 325 },
+      { id: "tee-heavy", dtg: 1738, embroidery: 2014, extra: 325 },
+      { id: "longsleeve-block", dtg: 1705, embroidery: 1882, extra: 274 },
+    ];
+    for (const top of printful) {
+      const blank = houseBlank(top.id)!;
+      const stitched = blank.placements.filter((item) => item.technique === "embroidery").map((item) => item.placement);
+      // One spot on the tee and long-sleeve, up to three on the hoodie and crew.
+      for (let n = 1; n <= stitched.length; n += 1) {
+        const ours = top.dtg + placementExtraCents(blank, stitched.slice(0, n));
+        const theirs = top.embroidery + top.extra * (n - 1);
+        assert.ok(ours >= theirs, `${top.id} with ${n} stitched spots: ${ours} < ${theirs}`);
+      }
     }
   });
 });

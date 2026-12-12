@@ -169,4 +169,67 @@ describe.skipIf(!env("PRINTFUL_API_KEY"))("Printful", () => {
       }
     },
   );
+
+  // Three real draft orders, each deleted at once and never confirmed: the dad hat (206, Black)
+  // stitched on the front, the hoodie (380, Black S) stitched on the left chest and left wrist,
+  // and the hat again with the SAME file, to see whether Printful charges the stitch file fee
+  // twice. Each draft's costs.digitization is logged. Opt-in, run by hand once before stitched
+  // pieces go live, with the shop owner's OK: LIVE_PRINTFUL_DRAFT=1 and LIVE_PRINT_FILE_URL.
+  it.skipIf(env("LIVE_PRINTFUL_DRAFT") !== "1" || !env("LIVE_PRINT_FILE_URL"))(
+    "takes stitched draft orders the way the app sends them, and shows the stitch file fee",
+    async () => {
+      const apiKey = env("PRINTFUL_API_KEY");
+      const storeId = env("PRINTFUL_STORE_ID");
+      const provider = createPrintfulProvider({ apiKey, storeId: storeId || undefined });
+      const url = env("LIVE_PRINT_FILE_URL");
+      const area = (placement: string, widthIn: number, heightIn: number) => ({ placement, widthIn, heightIn, dpi: 150 });
+      const drafts = [
+        { variantId: "7854", spots: [area("embroidery_front", 4, 1.75)] },
+        { variantId: "10779", spots: [area("embroidery_chest_left", 4, 4), area("embroidery_wrist_left", 2, 3)] },
+        { variantId: "7854", spots: [area("embroidery_front", 4, 1.75)] },
+      ];
+      /** Printful works a draft's costs out after it is made, so ask a few times. */
+      async function digitization(id: string): Promise<unknown> {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const response = await fetch(`https://api.printful.com/v2/orders/${encodeURIComponent(id)}`, {
+            headers: { Authorization: `Bearer ${apiKey}`, ...(storeId ? { "X-PF-Store-Id": storeId } : {}) },
+          });
+          const costs = ((await response.json()) as { data?: { costs?: { calculation_status?: string; digitization?: unknown } } }).data?.costs;
+          if (costs && costs.calculation_status !== "calculating") return costs.digitization;
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+        return "not worked out yet";
+      }
+      const made: string[] = [];
+      try {
+        for (const [index, draft] of drafts.entries()) {
+          const order = await provider.createDraftOrder({
+            externalId: `stitch-check-${Date.now()}-${index}`,
+            shippingMethod: "STANDARD",
+            currency: "USD",
+            recipient: { name: "Stitch Check", address1: "19749 Dearborn St", city: "Chatsworth", stateCode: "CA", countryCode: "US", zip: "91311" },
+            items: [
+              {
+                externalId: `stitch-check-item-${index}`,
+                variantId: draft.variantId,
+                quantity: 1,
+                retailCents: 6000,
+                name: "Stitch check",
+                placement: draft.spots[0]!.placement,
+                technique: "embroidery",
+                fileUrl: url,
+                files: draft.spots.map((spot) => ({ placement: spot.placement, url, area: spot })),
+              },
+            ],
+          });
+          if (order.id) made.push(order.id);
+          expect(order.confirmed).toBe(false);
+          expect(order.status).toBe("draft");
+          console.info(`[live] stitched draft ${index + 1} (${draft.variantId}): digitization ${JSON.stringify(await digitization(order.id))}`);
+        }
+      } finally {
+        for (const id of made) await provider.cancelOrder(id);
+      }
+    },
+  );
 });

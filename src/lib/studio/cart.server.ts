@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { isStitched, STITCHED } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
@@ -211,6 +212,9 @@ export async function priceCart(userId: string) {
   const lines = [];
   for (const row of rows) {
     if (!row.print_file_id) throw new Error(`${row.title} is missing a print file.`);
+    // Live orders of a stitched piece wait for the stitch file fee step, so the shop is never
+    // billed a fee nobody pays back. Refused before Printful is asked anything.
+    if (readPodMode(process.env) === "live" && designSpots(row).some(isStitched)) throw new Error("Stitched pieces aren't on sale yet.");
     const templateId = rowTemplate(row);
     const catalogId = catalogIdFor(printer, templateId, row.provider_catalog_id ?? row.product_id);
     if (!catalogId) throw new Error(`${row.title} is not bound to this printer yet.`);
@@ -229,6 +233,19 @@ export async function priceCart(userId: string) {
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
       throw new Error(`${row.title} is missing a print file. Open it in the studio and save it again.`);
+    // A stitched spot, the main one included, is made only where Printful stitches it today,
+    // at today's stitched price.
+    const stitched = spots.filter(isStitched);
+    const unmade = stitched.find(
+      (spot) =>
+        !product.placements.some((item) => item.placement === spot.placement && item.technique === STITCHED) ||
+        !variant.printAreas.some((area) => area.placement === spot.placement),
+    );
+    // One technique per piece: a stitched spot beside a printed one can't be made either.
+    // The order line takes the row's technique, so it must match its spots.
+    const techniqueOff = (stitched.length > 0) !== (row.technique === STITCHED);
+    if (unmade || techniqueOff || (stitched.length > 0 && stitched.length < spots.length))
+      throw new Error(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
     // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
     // size prints today. Refuse it here, before pricing, rather than at Printful. The main
     // spot keeps its old fallback unless it is a label.

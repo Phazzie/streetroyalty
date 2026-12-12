@@ -67,7 +67,8 @@ export function plain(value: string, fallback: string): string {
 
 /** Where the print sits on the body, said the way a person would point at it. */
 export function printSpot(piece: PieceKind, placement: string): string {
-  const spot = plain(placement.replaceAll("_", " "), "front");
+  // A stitched spot sits where its printed twin would: "embroidery_chest_left" is the chest left.
+  const spot = plain(placement.replace(/^embroidery_/, "").replaceAll("_", " "), "front");
   const side = /left/.test(spot) ? "left" : /right/.test(spot) ? "right" : "";
   if (piece.wear === "legs") {
     // Printful's leg spots: leg_front_left, leg_back_right, …
