@@ -77,6 +77,7 @@ function useCheyPieces(): State {
       makerPage({ data: { handle: CHEY_KIT.handle } })
         .then((shop) => {
           if (!live) return;
+          if ("moved" in shop) throw new Error("Her pieces did not load.");
           // Her launch order first (hoodie, tee, crew, joggers), anything newer after.
           const rank = (piece: RackPiece) => {
             const at = CHEY_PIECES.findIndex((item) => item.title === piece.title);

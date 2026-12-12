@@ -38,7 +38,7 @@ test("one account cannot see or reach another account's design, cart or order", 
   await expect(bo.getByText("No orders yet.")).toBeVisible();
 
   await bo.goto("/gallery");
-  await expect(bo.getByRole("heading", { name: "Your rack" })).toBeVisible();
+  await expect(bo.getByRole("heading", { name: "Saved pieces" })).toBeVisible();
   await expect(bo.getByText(title)).toHaveCount(0);
 
   // What Ada published is public, by design. Bo can see it on the rack and buy it.

@@ -1,6 +1,7 @@
 export { authorizePrintFile, loadCatalog, loadProduct, readStudioConfig } from "./shared.server.ts";
 export {
   createCollection,
+  deleteDraft,
   generateMockup,
   getDesign,
   getShopDesign,
@@ -11,6 +12,7 @@ export {
   readPrintFile,
   saveDesign,
   storePrintFile,
+  unpublishDesign,
 } from "./designs.server.ts";
 export { addToCart, listCart, nudgeCart, quoteShipping, updateCart } from "./cart.server.ts";
 export {
