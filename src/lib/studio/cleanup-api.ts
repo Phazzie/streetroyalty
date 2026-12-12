@@ -15,8 +15,10 @@ export const lookAtArt = createServerFn({ method: "POST" })
     facts: input?.facts,
   }))
   .handler(async ({ data, context }) => {
-    const { lookAtPicture } = await import("./cleanup.server.ts");
-    return lookAtPicture(context.userId, data);
+    return withPublicErrors("cleanup", FALLBACK.cleanup, async () => {
+      const { lookAtPicture } = await import("./cleanup.server.ts");
+      return lookAtPicture(context.userId, data);
+    });
   });
 
 export const cleanUpArt = createServerFn({ method: "POST" })

@@ -64,18 +64,21 @@ export function isPublicError(error: unknown): error is PublicError {
 /**
  * The sentence a person reads for `error`: a `PublicError`'s own words, the busy sentence for
  * a 429 from Printful or Stripe, else `fallback`. Anything that is not a `PublicError` is
- * logged once under `where` (name, status, code and message only: never bodies or addresses).
+ * logged once under `where`: name, status, code and a short reason. Printful and Stripe repeat
+ * what was sent to them (an address, an email) in their messages, so theirs is cut to the words
+ * before the first colon.
  */
 export function publicText(error: unknown, fallback: string, where: string): string {
   if (isPublicError(error)) return error.message;
   const { name, code, message } = described(error);
+  const from = outsideCall(error);
+  const said = typeof message === "string" ? message : String(error);
   console.error(`[${where}]`, {
     name: typeof name === "string" ? name : typeof error,
     status: statusOf(error),
     code: typeof code === "string" || typeof code === "number" ? code : undefined,
-    message: typeof message === "string" ? message : String(error),
+    reason: (from ? (said.split(/[:\n]/)[0] ?? "") : said).trim().slice(0, from ? 80 : 200),
   });
-  const from = outsideCall(error);
   if (from && statusOf(error) === 429) return from === "printer" ? PRINTER_BUSY : PAYMENTS_BUSY;
   // A timeout (ours is a 504, the platform's a TimeoutError or AbortError) gets the fallback,
   // which already says to try again.
@@ -109,8 +112,7 @@ export async function withPublicErrors<T>(
   } catch (error) {
     if (passesThrough(error) || isPublicError(error)) throw error;
     const said = publicText(error, fallback, where);
-    // Never a 401: the browser reads that as "sign in", and this failure was not the shopper's.
-    const status = statusOf(error);
-    throw new PublicError(map?.(error) ?? said, status && status !== 401 ? status : 500);
+    // Our own status, never the outside one: a 401 would read as "sign in", a 404 or a 200 as nonsense.
+    throw new PublicError(map?.(error) ?? said, outsideCall(error) ? 503 : 500);
   }
 }
