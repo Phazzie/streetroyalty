@@ -15,5 +15,25 @@ orderStoreContract("SQL", async () => {
     async ageClaim(id) {
       await sql`update orders set updated_at = now() - interval '1 hour' where id = ${id}`;
     },
+    async setSession(id, sessionId) {
+      await sql`update orders set payment_session_id = ${sessionId} where id = ${id}`;
+    },
+    async money(id) {
+      const [row] = await sql<{
+        payment_intent_id: string | null;
+        refunded_cents: number;
+        handled: boolean;
+        dispute_status: string | null;
+      }>`
+        select payment_intent_id, refunded_cents, shop_handled_at is not null as handled, dispute_status
+        from orders where id = ${id}
+      `;
+      return {
+        paymentIntentId: row?.payment_intent_id ?? null,
+        refundedCents: Number(row?.refunded_cents ?? 0),
+        handled: row?.handled === true,
+        disputeStatus: row?.dispute_status ?? null,
+      };
+    },
   };
 });

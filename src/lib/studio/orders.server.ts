@@ -6,6 +6,7 @@ import {
   CLAIM_HOLD_MS,
   HOLDABLE,
   IN_PROGRESS,
+  REFUNDED_UNPAID_NOTE,
   assertFulfillmentAllowed,
   assertLivePaymentHasPrinter,
   fulfillPaidOrder,
@@ -24,6 +25,7 @@ import type { PodProvider, Recipient } from "../pod/types.ts";
 import { PodError } from "../pod/types.ts";
 import {
   TAX_CODES,
+  checkoutSessionForPaymentIntent,
   createCheckoutSession,
   expireCheckoutSession,
   retrieveCheckoutSession,
@@ -390,7 +392,10 @@ export function dbStore(sql: Sql): OrderStore {
       const rows = await sql<
         FulfillmentOrder & { provider_order_id: string | null; payment_status: string }
       >`
-        select id, status, payment_status, total_cents, provider_order_id from orders where id = ${id}
+        select id, status, payment_status, total_cents, provider_order_id,
+          -- The same stop rule as claimForPrint: refunded, disputed (open or lost), or handled.
+          (shop_handled_at is not null or refunded_cents > 0 or coalesce(dispute_status in ('open', 'lost'), false)) as stopped
+        from orders where id = ${id}
       `;
       const row = rows[0] as Record<string, unknown> | undefined;
       if (!row) return null;
@@ -400,6 +405,7 @@ export function dbStore(sql: Sql): OrderStore {
         paymentStatus: row.payment_status === "paid" ? "paid" : "unpaid",
         totalCents: Number(row.total_cents),
         providerOrderId: row.provider_order_id ? String(row.provider_order_id) : null,
+        ...(row.stopped === true ? { stopped: true as const } : {}),
       };
     },
     async findByExternalId(externalId) {
@@ -419,8 +425,9 @@ export function dbStore(sql: Sql): OrderStore {
         update orders
         set status = 'paid', payment_status = 'paid', updated_at = now()
         where id = ${id}
-          -- Once the shop has dealt with an order (refunded it, say), nothing sends it to print.
-          and shop_handled_at is null
+          -- Once the shop has dealt with an order, any refund, or an open or lost dispute: nothing prints it.
+          and shop_handled_at is null and refunded_cents = 0
+          and (dispute_status is null or dispute_status not in ('open', 'lost'))
           and (
             status = any(string_to_array(${CLAIMABLE.join(",")}, ','))
             or (status = 'paid' and updated_at < ${staleBefore}::timestamptz)
@@ -432,7 +439,9 @@ export function dbStore(sql: Sql): OrderStore {
     async markSubmitted(id, providerStatus) {
       await sql`
         update orders
-        set status = 'submitted', payment_status = 'paid', failure_reason = null, provider_status = ${providerStatus}, updated_at = now()
+        set status = 'submitted', payment_status = 'paid', failure_reason = null, provider_status = ${providerStatus}, updated_at = now(),
+          -- A refund that landed mid-send marked it handled; Printful has it now, so it goes back on the board.
+          shop_handled_at = case when refunded_cents > 0 then null else shop_handled_at end
         where id = ${id}
       `;
       await sendOrderMail(sql, id, "placed");
@@ -513,6 +522,105 @@ export function dbStore(sql: Sql): OrderStore {
         `;
       }
     },
+    async recordPaymentIntent(id, paymentIntentId) {
+      // Leaves updated_at alone, as recordTax does: it times the print claim.
+      await sql`
+        update orders set payment_intent_id = ${paymentIntentId}
+        where id = ${id} and payment_intent_id is null
+      `;
+    },
+    async findByPaymentIntent(paymentIntentId) {
+      const rows = await sql<{ id: string }>`
+        select id from orders where payment_intent_id = ${paymentIntentId} order by created_at limit 1
+      `;
+      return rows[0] ? this.getOrder(rows[0].id) : null;
+    },
+    async expireCheckout(id, sessionId) {
+      const session = sessionId ?? null;
+      // The page is shut for good either way, so the next checkout need not ask Stripe about it.
+      await sql`
+        update orders set payment_expires_at = now()
+        where id = ${id} and payment_status = 'unpaid' and payment_session_id = ${session}
+          and (payment_expires_at is null or payment_expires_at > now())
+      `;
+      const changed = await sql<{ id: string }>`
+        update orders set status = 'canceled', updated_at = now()
+        where id = ${id} and status = 'awaiting_payment' and payment_status = 'unpaid'
+          and (payment_session_id is null or payment_session_id = ${session})
+        returning id
+      `;
+      if (changed.length === 0) return false;
+      await sql`delete from checkout_claims where order_id = ${id}`;
+      return true;
+    },
+    async recordRefund(id, refund) {
+      const amount = refund.amountRefundedCents;
+      const charge = refund.chargeAmountCents ?? null;
+      const flagged = refund.refundedInFull === true;
+      const holdable = HOLDABLE.join(",");
+      // One statement: every expression reads the row as it was. "In full" is the charge's own
+      // flag or its own amount, never the order total.
+      await sql`
+        with next as (
+          select o.id,
+            ${flagged}::boolean or coalesce(greatest(o.refunded_cents, ${amount}) >= nullif(coalesce(${charge}::int, o.charged_cents), 0), false) as full_refund
+          from orders o where o.id = ${id}
+        )
+        update orders o set
+          charged_cents = coalesce(${charge}::int, o.charged_cents, case when ${flagged}::boolean then ${amount}::int end),
+          refunded_cents = greatest(o.refunded_cents, ${amount}),
+          refunded_at = coalesce(o.refunded_at, now()),
+          -- Not with the printer yet: it never goes to print, and it leaves the shop's rail.
+          shop_handled_at = case
+            when next.full_refund and o.status not in ('submitted', 'shipped', 'delivered')
+              then coalesce(o.shop_handled_at, now())
+            else o.shop_handled_at
+          end,
+          -- Refunded before its payment was seen: held, so a late payment notice prints nothing.
+          status = case
+            when next.full_refund and o.payment_status = 'unpaid' and o.status = any(string_to_array(${holdable}, ','))
+              then 'needs_review' else o.status
+          end,
+          failure_reason = case
+            when next.full_refund and o.payment_status = 'unpaid' and o.status = any(string_to_array(${holdable}, ','))
+              then ${REFUNDED_UNPAID_NOTE} else o.failure_reason
+          end,
+          payment_status = case
+            when next.full_refund and o.status = any(string_to_array(${holdable}, ',')) then 'paid'
+            else o.payment_status
+          end
+        from next where o.id = next.id
+      `;
+    },
+    async recordDispute(id, dispute) {
+      const at = dispute.createdAt == null ? null : new Date(dispute.createdAt).toISOString();
+      // Each dispute keeps its own row. Lost is final for its row; a late "created" never
+      // reopens a closed one (it changes nothing once the row exists).
+      await sql`
+        insert into order_disputes (dispute_id, order_id, status, dispute_created_at)
+        values (${dispute.disputeId}, ${id}, ${dispute.status}, ${at}::timestamptz)
+        on conflict (dispute_id) do update set
+          status = case
+            when excluded.status = 'open' or order_disputes.status = 'lost' then order_disputes.status
+            else excluded.status
+          end,
+          dispute_created_at = coalesce(order_disputes.dispute_created_at, excluded.dispute_created_at),
+          updated_at = now()
+      `;
+      // The order's dispute is derived from its rows: lost if any is lost, else open if any is
+      // open, else won. Earnings and the print claim read this cache.
+      await sql`
+        update orders o set dispute_status = d.status, dispute_id = d.dispute_id, disputed_at = d.at
+        from (
+          select status, dispute_id, coalesce(dispute_created_at, updated_at) as at
+          from order_disputes where order_id = ${id}
+          order by case status when 'lost' then 0 when 'open' then 1 else 2 end,
+            coalesce(dispute_created_at, updated_at) desc, dispute_id
+          limit 1
+        ) d
+        where o.id = ${id}
+      `;
+    },
   };
 }
 
@@ -549,6 +657,7 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
   }>`select id from orders where id = ${session.orderId} and user_id = ${userId}`;
   if (!rows[0]) throw new Error("Order not found.");
   await recordPaidTax(dbStore(sql), session.orderId, session);
+  if (session.paymentIntentId) await dbStore(sql).recordPaymentIntent(session.orderId, session.paymentIntentId);
   const result = await settleCardPayment(dbStore(sql), getPodProvider(), {
     orderId: session.orderId,
     paid: session.paid,
@@ -566,7 +675,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
   const rows = await sql<Record<string, unknown>>`
     select id, status, payment_status, currency, subtotal_cents, shipping_cents, total_cents, tax_cents, shipping_method,
       provider_order_id, provider_status, tracking_number, tracking_url, sandbox,
-      created_at::text as created_at, items_json
+      created_at::text as created_at, items_json, refunded_cents
     from orders where user_id = ${userId} order by created_at desc limit 40
   `;
   return rows.map((row) => ({
@@ -578,6 +687,7 @@ export async function listOrders(userId: string): Promise<OrderSummary[]> {
     shippingCents: Number(row.shipping_cents),
     taxCents: Number(row.tax_cents ?? 0),
     totalCents: Number(row.total_cents),
+    refundedCents: Number(row.refunded_cents ?? 0),
     shippingMethod: String(row.shipping_method),
     providerOrderId: row.provider_order_id ? String(row.provider_order_id) : null,
     providerStatus: row.provider_status ? String(row.provider_status) : null,
@@ -603,6 +713,13 @@ export async function receiveStripeWebhook(
     provider: getPodProvider(),
     podMode: config.podMode,
     paymentsMode: config.paymentsMode,
+    findOrderForPaymentIntent:
+      config.paymentsMode === "sandbox"
+        ? undefined
+        : (paymentIntentId) =>
+            checkoutSessionForPaymentIntent(paymentIntentId, {
+              secretKey: readStripeSecret(config.paymentsMode),
+            }),
   });
 }
 

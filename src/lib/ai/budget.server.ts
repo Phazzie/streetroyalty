@@ -18,8 +18,12 @@ import { usageDay } from "./limits.ts";
  * the cap off.
  */
 
-/** One person's share of a service's day: who they are today, and the most they may spend. */
-export type PersonShare = { who: string; capMicro: number };
+/**
+ * One person's share of a service's day: who they are today, and the most they may spend.
+ * `pool`, when set, is a shared row they are also held under (Claude's open pot: what is
+ * left for everyone without a set-aside).
+ */
+export type PersonShare = { who: string; capMicro: number; pool?: { meter: string; capMicro: number } };
 
 /** The meter row that holds one person's spend on one service. */
 export function personMeter(provider: string, who: string): string {
@@ -66,9 +70,10 @@ async function adjust(sql: Sql, day: string, meter: string, delta: number, ran: 
 
 /**
  * Holds `microUsd` of today's budget for one call, if today's spend is still under
- * `capMicro`, and, when a person is named, their own spend is still under their share.
- * True when the hold was granted. A call that starts just under a cap may finish a
- * little over it; nothing starts once it is reached.
+ * `capMicro`, and, when a person is named, their own spend is still under their share
+ * (and their pool's spend under its cap, when they have one). True when the hold was
+ * granted. A call that starts just under a cap may finish a little over it; nothing
+ * starts once it is reached.
  */
 export async function reserveSpend(
   provider: string,
@@ -79,38 +84,41 @@ export async function reserveSpend(
 ): Promise<boolean> {
   if (!(capMicro > 0)) return false;
   if (person && !(person.capMicro > 0 && person.who)) return false;
+  if (person?.pool && !(person.pool.capMicro > 0 && person.pool.meter)) return false;
   const amount = Math.max(0, Math.ceil(microUsd));
   const day = usageDay(now);
-  let personHeld = false;
+  // Person, then pool, then site. Every hold made so far, so a refusal can hand them back.
+  const steps: { meter: string; cap: number }[] = [];
+  if (person) steps.push({ meter: personMeter(provider, person.who), cap: person.capMicro });
+  if (person?.pool) steps.push({ meter: person.pool.meter, cap: person.pool.capMicro });
+  steps.push({ meter: provider, cap: capMicro });
+  const held: string[] = [];
   try {
     const sql = await getSql();
-    if (person) {
-      personHeld = await hold(sql, day, personMeter(provider, person.who), amount, person.capMicro);
-      if (!personHeld) return false;
+    for (const step of steps) {
+      if (!(await hold(sql, day, step.meter, amount, step.cap))) break;
+      held.push(step.meter);
     }
-    if (await hold(sql, day, provider, amount, capMicro)) return true;
-    // The site's day is spent: hand the person's hold back, since nothing will run.
-    if (person) await adjust(sql, day, personMeter(provider, person.who), -amount, 0);
-    return false;
+    if (held.length === steps.length) return true;
   } catch (error) {
     console.error("ai spend reserve", error);
-    if (person && personHeld) {
-      // Best effort. If this fails too, the person's meter reads high, never low.
-      try {
-        await adjust(await getSql(), day, personMeter(provider, person.who), -amount, 0);
-      } catch {
-        /* reads high */
-      }
-    }
-    return false;
   }
+  // A later row refused or the write failed: nothing will run, so hand back every earlier hold.
+  for (const meter of held.reverse()) {
+    try {
+      await adjust(await getSql(), day, meter, -amount, 0);
+    } catch {
+      // Best effort. If this fails too, the row reads high, never low.
+    }
+  }
+  return false;
 }
 
 /**
  * Swaps a call's hold for what it really cost, and counts the call. Pass 0 as the
  * cost when the call never ran, to hand the hold back. Pass the same `who` the hold was
- * made for, so the person's share is settled too. If this write fails the hold stays
- * counted, which can only make the meter read high.
+ * made for, so the person's share is settled too, and the same pool meter, if any. If this
+ * write fails the hold stays counted, which can only make the meter read high.
  */
 export async function settleSpend(
   provider: string,
@@ -118,6 +126,7 @@ export async function settleSpend(
   actualMicro: number,
   now = new Date(),
   who?: string,
+  poolMeter?: string,
 ): Promise<void> {
   const reserved = Math.max(0, Math.ceil(reservedMicro));
   const actual = Math.max(0, Math.ceil(actualMicro));
@@ -127,6 +136,7 @@ export async function settleSpend(
     const sql = await getSql();
     await adjust(sql, day, provider, actual - reserved, ran);
     if (who) await adjust(sql, day, personMeter(provider, who), actual - reserved, ran);
+    if (poolMeter) await adjust(sql, day, poolMeter, actual - reserved, ran);
   } catch (error) {
     console.error("ai spend settle", error);
   }

@@ -47,6 +47,8 @@ export type FulfillmentOrder = {
   paymentStatus: "unpaid" | "paid";
   totalCents: number;
   providerOrderId: string | null;
+  /** Refunded, disputed (open or lost) or marked handled by the shop: it never goes to print. */
+  stopped?: true;
 };
 
 export type ProviderEvent = {
@@ -94,6 +96,48 @@ export interface OrderStore {
   recordEvent(id: string, provider: string, type: string): Promise<void>;
   /** Drop the cart rows that this paid order just bought. */
   clearPurchasedLines(orderId: string): Promise<void>;
+  /** Keep Stripe's PaymentIntent id, which refunds and disputes are found by. The first one stays. */
+  recordPaymentIntent(id: string, paymentIntentId: string): Promise<void>;
+  findByPaymentIntent(paymentIntentId: string): Promise<FulfillmentOrder | null>;
+  /**
+   * Stripe closed this order's page unpaid. Cancels it only while it still awaits that page
+   * (or no page), unpaid, and frees its cart claim. True only for the call that canceled it.
+   */
+  expireCheckout(id: string, sessionId: string | undefined): Promise<boolean>;
+  /**
+   * Stripe's running refund total for the charge; it never goes down. Once the charge is
+   * refunded in full, an order not yet with the printer never goes to print.
+   */
+  recordRefund(id: string, refund: ChargeRefund): Promise<void>;
+  /**
+   * One row per dispute: open starts it, won or lost closes it, lost is final, and a late open
+   * changes nothing. The order reads lost if any dispute is lost, else open if any is open, else won.
+   */
+  recordDispute(
+    id: string,
+    dispute: { status: DisputeStatus; disputeId: string; /** The dispute's own created time, ms. */ createdAt?: number },
+  ): Promise<void>;
+}
+
+export type DisputeStatus = "open" | "won" | "lost";
+
+export type ChargeRefund = {
+  amountRefundedCents: number;
+  /** What the charge took. Refunded in full is measured against this, never the order total. */
+  chargeAmountCents?: number;
+  /** Stripe's own `refunded` flag on the charge. */
+  refundedInFull?: boolean;
+};
+
+/** Said on an order whose charge was refunded in full before its payment reached the site. */
+export const REFUNDED_UNPAID_NOTE =
+  "Stripe refunded this charge in full before its payment reached the site. Nothing was printed.";
+
+/** Refunded in full, by the charge's own numbers. */
+export function chargeRefundedInFull(refund: ChargeRefund, chargedCents?: number | null): boolean {
+  if (refund.refundedInFull) return true;
+  const charged = refund.chargeAmountCents ?? chargedCents;
+  return charged != null && charged > 0 && refund.amountRefundedCents >= charged;
 }
 
 export type FulfillmentResult =
@@ -175,6 +219,9 @@ export function decidePaymentFulfillment(
   if (order.status === "submitted" || order.status === "shipped" || order.status === "delivered") {
     return { ok: true, action: "ignored", reason: "already_fulfilled" };
   }
+  // claimForPrint enforces the same rule atomically; this read only answers without a retry loop.
+  // Refunded in part or disputed before its payment reached the site: held for a human.
+  if (order.stopped) return { ok: false, reason: order.paymentStatus === "unpaid" ? "refunded_before_paid" : "stopped" };
   if (!order.providerOrderId) return { ok: false, reason: "missing_provider_order" };
   if (!canTransition(order.status, "submitted")) return { ok: false, reason: "illegal_transition" };
   return { ok: true, action: "confirmed" };
@@ -257,6 +304,8 @@ const HOLD_REASONS: Record<string, string> = {
     "Stripe captured an amount that does not match this order. The print was not submitted. Refund the charge in Stripe.",
   canceled:
     "Payment arrived for an order that was already canceled. Nothing was printed. Refund the charge in Stripe.",
+  refunded_before_paid:
+    "Refunded in part or disputed before its payment reached the site, so nothing was printed. Check it in Stripe and refund the rest, then mark it handled.",
 };
 
 /**
@@ -389,6 +438,69 @@ export async function processPrintfulWebhook(args: {
   return { status: 200, body: { ok: true, orderId: order.id, status: next ?? order.status } };
 }
 
+/** Stripe closed a page nobody paid: the buyer walked away, or a delayed payment failed. */
+const CLOSED_PAGE_EVENTS = ["checkout.session.expired", "checkout.session.async_payment_failed"];
+/** These carry a charge or a dispute, not our session, so the order is found by the payment. */
+const CHARGE_EVENTS = ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"];
+
+type StripeEventArgs = Parameters<typeof processStripeWebhook>[0];
+type StripeEvent = ReturnType<typeof parseStripeEvent>;
+
+async function closeUnpaidOrder(args: StripeEventArgs, event: StripeEvent) {
+  const order = event.orderId ? await args.store.getOrder(event.orderId) : null;
+  if (!order) return { ignored: true };
+  const canceled = await args.store.expireCheckout(order.id, event.objectId);
+  // Only the delivery that canceled the order lets go of its draft. A leftover draft is never billed.
+  if (canceled && order.providerOrderId) {
+    await args.provider.cancelOrder(order.providerOrderId).catch((error: unknown) => {
+      console.error("printful draft cancel failed", error instanceof Error ? error.message : error);
+    });
+  }
+  return { ok: true, orderId: order.id, action: canceled ? "canceled" : "unchanged" };
+}
+
+/** The charge's own order id first, then the payment, then Stripe's record of the session. */
+async function findChargeOrder(args: StripeEventArgs, event: StripeEvent) {
+  const tagged = event.chargeMetadataOrderId
+    ? await args.store.getOrder(event.chargeMetadataOrderId)
+    : null;
+  if (tagged || !event.paymentIntentId) return tagged;
+  const stored = await args.store.findByPaymentIntent(event.paymentIntentId);
+  if (stored || !args.findOrderForPaymentIntent) return stored;
+  const found = await args.findOrderForPaymentIntent(event.paymentIntentId);
+  return found ? args.store.getOrder(found) : null;
+}
+
+function disputeOutcome(event: StripeEvent): DisputeStatus | undefined {
+  if (event.type === "charge.dispute.created") return event.disputeStatus === "lost" ? "lost" : "open";
+  if (event.disputeStatus === "lost") return "lost";
+  const kept = ["won", "warning_closed", "prevented"];
+  return event.disputeStatus && kept.includes(event.disputeStatus) ? "won" : undefined;
+}
+
+async function applyChargeEvent(args: StripeEventArgs, event: StripeEvent) {
+  const order = await findChargeOrder(args, event);
+  if (!order) {
+    // Ids only: never the buyer or the card.
+    console.warn("stripe event for no known order", event.id, event.paymentIntentId ?? "no payment intent");
+    return { ignored: true };
+  }
+  if (event.paymentIntentId) await args.store.recordPaymentIntent(order.id, event.paymentIntentId);
+  if (event.type === "charge.refunded") {
+    if (event.amountRefundedCents == null) return { ignored: true, orderId: order.id };
+    await args.store.recordRefund(order.id, {
+      amountRefundedCents: event.amountRefundedCents,
+      chargeAmountCents: event.chargeAmountCents,
+      refundedInFull: event.refundedInFull,
+    });
+    return { ok: true, orderId: order.id, action: "refund" };
+  }
+  const status = disputeOutcome(event);
+  if (!status || !event.objectId) return { ignored: true, orderId: order.id };
+  await args.store.recordDispute(order.id, { status, disputeId: event.objectId, createdAt: event.disputeCreatedAt });
+  return { ok: true, orderId: order.id, action: `dispute_${status}` };
+}
+
 export async function processStripeWebhook(args: {
   rawBody: string;
   signature: string | null;
@@ -398,6 +510,8 @@ export async function processStripeWebhook(args: {
   podMode: "live" | "sandbox";
   paymentsMode: PaymentsMode;
   now?: number;
+  /** Asks Stripe which order a payment belongs to, for orders older than payment_intent_id. */
+  findOrderForPaymentIntent?: (paymentIntentId: string) => Promise<string | undefined>;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!args.secret) return { status: 503, body: { error: "webhook secret is not configured" } };
   if (!verifyStripeSignature(args.rawBody, args.signature, args.secret, args.now)) {
@@ -411,6 +525,30 @@ export async function processStripeWebhook(args: {
   }
   if (!event.id) return { status: 400, body: { error: "missing event id" } };
   if (await args.store.hasEvent(event.id)) return { status: 200, body: { duplicate: true } };
+  // A test-mode event must never confirm a real print order, and a real payment must
+  // never land in a practice shop. Events that say which they are get checked.
+  // Real Stripe events always say which mode they came from. Live takes only live events,
+  // test only test events, and the no-card sandbox takes neither.
+  const expectedLivemode =
+    args.paymentsMode === "live" ? true : args.paymentsMode === "test" ? false : null;
+  const otherMode = event.livemode !== undefined && event.livemode !== expectedLivemode;
+  const closing = CLOSED_PAGE_EVENTS.includes(event.type);
+  if (closing || CHARGE_EVENTS.includes(event.type)) {
+    // Refunds, disputes and closed pages never hold or change an order from the other mode.
+    if (otherMode) {
+      await args.store.recordEvent(event.id, "stripe", event.type);
+      return { status: 200, body: { ok: false, reason: "mode_mismatch" } };
+    }
+    try {
+      const body = closing ? await closeUnpaidOrder(args, event) : await applyChargeEvent(args, event);
+      // Recorded only once handled: a throw above leaves it for Stripe to send again.
+      await args.store.recordEvent(event.id, "stripe", event.type);
+      return { status: 200, body };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "webhook failed";
+      return { status: 500, body: { error: message } };
+    }
+  }
   const relevant =
     event.type === "checkout.session.completed" ||
     event.type === "checkout.session.async_payment_succeeded";
@@ -419,13 +557,7 @@ export async function processStripeWebhook(args: {
     return { status: 200, body: { ignored: true } };
   }
   await recordPaidTax(args.store, event.orderId, event);
-  // A test-mode event must never confirm a real print order, and a real payment must
-  // never land in a practice shop. Events that say which they are get checked.
-  // Real Stripe events always say which mode they came from. Live takes only live events,
-  // test only test events, and the no-card sandbox takes neither.
-  const expectedLivemode =
-    args.paymentsMode === "live" ? true : args.paymentsMode === "test" ? false : null;
-  if (event.livemode !== undefined && event.livemode !== expectedLivemode) {
+  if (otherMode) {
     // Holding marks the order paid, so only an event that actually took money is held.
     if (!event.paid) {
       await args.store.recordEvent(event.id, "stripe", event.type);
@@ -440,6 +572,8 @@ export async function processStripeWebhook(args: {
     await args.store.recordEvent(event.id, "stripe", event.type);
     return { status: 200, body: { ok: false, reason: "mode_mismatch" } };
   }
+  // Kept only from this mode's payments, so a refund or dispute can find the order.
+  if (event.paymentIntentId) await args.store.recordPaymentIntent(event.orderId, event.paymentIntentId);
   // Only once money was actually taken. A completed session whose payment has not
   // cleared goes down the normal path, which answers "unpaid" and changes nothing.
   if (event.paid && args.paymentsMode === "live" && args.podMode !== "live") {

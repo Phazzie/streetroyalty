@@ -31,6 +31,19 @@ beforeEach(async () => {
 });
 
 describe("the shop orders board", () => {
+  it("drops a stalled order once it is marked handled, as a full refund does", async () => {
+    await seedOrderRow(
+      { id: "gone", status: "paid", paymentStatus: "paid", totalCents: 3500, providerOrderId: null },
+      { userId: "dee", items: ITEMS },
+    );
+    await setRow("gone", { updatedMinutesAgo: 10 });
+    expect((await listShopOrders("boss")).stuck.map((row) => row.id)).toEqual(["gone"]);
+    await dbStore(await getSql()).recordRefund("gone", { amountRefundedCents: 3500, chargeAmountCents: 3500, refundedInFull: true });
+    const board = await listShopOrders("boss");
+    expect(board.stuck).toEqual([]);
+    expect(board.recent.find((row) => row.id === "gone")?.stuck).toBeNull();
+  });
+
   it("puts every stuck paid order up top, with the buyer and the printer's note", async () => {
     const order = (
       id: string,

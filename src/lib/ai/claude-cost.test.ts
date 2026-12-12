@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { costMicroUsd, dailyCapMicroUsd, maxCostMicroUsd, microToCents, namedBudgetFor, parsePersonBudgets, personCapForEmail } from "./claude-cost.ts";
+import {
+  OPEN_POT_METER,
+  SET_ASIDE_MAX_SHARE,
+  costMicroUsd,
+  dailyCapMicroUsd,
+  maxCostMicroUsd,
+  microToCents,
+  namedBudgetFor,
+  openPotMicroUsd,
+  parsePersonBudgets,
+  personCapForEmail,
+  setAsideFor,
+} from "./claude-cost.ts";
 
 describe("what a Claude call costs", () => {
   it("prices each kind of token at its own rate", () => {
@@ -80,5 +92,35 @@ describe("per-person Claude budgets", () => {
     expect(personCapForEmail("ana@example.com", { ...env, AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
     // A budget can also be smaller than the usual share.
     expect(personCapForEmail("ana@example.com", {}, new Map([["ana@example.com", 500_000]]))).toBe(500_000);
+  });
+});
+
+describe("setting a bigger budget aside from the site's day", () => {
+  const env = {}; // $6.33 a day, $1.50 usual share
+  const day = 6_333_333;
+
+  it("keeps only budgets above the usual share, and never more than the site's day", () => {
+    expect(setAsideFor(500_000, env)).toBe(0);
+    expect(setAsideFor(1_500_000, env)).toBe(0);
+    expect(setAsideFor(4_000_000, env)).toBe(4_000_000);
+    expect(setAsideFor(10_000_000, env)).toBe(day);
+    // A zero usual share turns Claude off for everyone, so nothing is kept either.
+    expect(setAsideFor(4_000_000, { AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+  });
+
+  it("leaves everyone else what is not set aside, and at least a third of the day", () => {
+    expect(SET_ASIDE_MAX_SHARE).toBeCloseTo(2 / 3);
+    expect(openPotMicroUsd(env, 0)).toBe(day);
+    expect(openPotMicroUsd(env, 4_000_000)).toBe(2_333_333);
+    // Two-thirds of $6.33 is $4.22 kept, so others keep $2.11.
+    expect(openPotMicroUsd(env, day)).toBe(2_111_111);
+    expect(openPotMicroUsd(env, 50_000_000)).toBe(2_111_111);
+    expect(openPotMicroUsd(env, -5)).toBe(day);
+    expect(openPotMicroUsd({ AI_CLAUDE_MONTHLY_USD: "0" }, 4_000_000)).toBe(0);
+  });
+
+  it("uses a meter row no person's row can be named", () => {
+    expect(OPEN_POT_METER).toBe("claude:open");
+    expect(OPEN_POT_METER).not.toMatch(/^claude:[uv]:/);
   });
 });

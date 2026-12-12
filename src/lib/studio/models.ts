@@ -97,6 +97,8 @@ export type OrderSummary = {
   taxCents: number;
   /** Before tax. What the buyer paid is totalCents + taxCents. */
   totalCents: number;
+  /** Stripe's running refund total for the charge. 0 when nothing was refunded. */
+  refundedCents: number;
   shippingMethod: string;
   providerOrderId: string | null;
   providerStatus: string | null;
