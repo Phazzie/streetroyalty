@@ -298,7 +298,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
                   }
                 : {}),
             })),
-          (key) => asArray(live.get(key)?.conflicting_placements).map((other) => text(other)),
+          // Printful's live list, never less than the hand list.
+          (key) => [
+            ...asArray(live.get(key)?.conflicting_placements).map((other) => text(other)),
+            ...(house.placements.find((spot) => spot.placement === key)?.conflicts ?? []),
+          ],
         )
       : placements;
     return {
@@ -491,14 +495,29 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     return withConflicts(kept, (key) => kept.find((spot) => spot.placement === key)?.conflicts ?? []);
   }
 
-  function layerPosition(area: PrintArea | undefined) {
+  /**
+   * Where a file sits in its print area, in inches. It fills the area, unless its own shape
+   * differs (a file saved before a print size changed): then it is fitted inside, centred,
+   * so Printful never stretches it.
+   */
+  function layerPosition(area: PrintArea | undefined, pixels?: { width: number; height: number }) {
     if (!area) return undefined;
-    return {
-      width: Number(area.widthIn.toFixed(2)),
-      height: Number(area.heightIn.toFixed(2)),
-      top: 0,
-      left: 0,
-    };
+    let width = area.widthIn;
+    let height = area.heightIn;
+    let top = 0;
+    let left = 0;
+    const shape = pixels && pixels.width > 0 && pixels.height > 0 ? pixels.width / pixels.height : 0;
+    if (shape > 0 && Math.abs(shape / (width / height) - 1) > 0.01) {
+      if (shape > width / height) {
+        height = width / shape;
+        top = (area.heightIn - height) / 2;
+      } else {
+        width = height * shape;
+        left = (area.widthIn - width) / 2;
+      }
+    }
+    const inches = (value: number) => Number(value.toFixed(2));
+    return { width: inches(width), height: inches(height), top: inches(top), left: inches(left) };
   }
 
   function orderItem(item: DraftOrderRequest["items"][number]) {
@@ -516,7 +535,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
             technique: item.technique,
             layers: [
               file.area
-                ? { type: "file", url: file.url, position: layerPosition(file.area) }
+                ? { type: "file", url: file.url, position: layerPosition(file.area, file.pixels) }
                 : { type: "file", url: file.url },
             ],
           }))

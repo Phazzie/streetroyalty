@@ -90,10 +90,11 @@ function spot(
 
 // Printful prints the back or the outside label (it sits just under the back collar), and
 // the inside or the outside label, never both of a pair.
-const BACK = spot("back", "Back", 5.95, 12, 16, ["label_outside"]);
-const INSIDE_LABEL = spot("label_inside", "Inside label", 0.99, 2.5, 0.94, ["label_outside"]);
-const OUTSIDE_LABEL = spot("label_outside", "Outside label", 2.49, 3, 3, ["back"]);
-const OUTSIDE_LABEL_WITH_INSIDE = spot("label_outside", "Outside label", 2.49, 3, 3, ["back", "label_inside"]);
+// Each top gets its own copies, so no two pieces share a spot or its list.
+const backSpot = () => spot("back", "Back", 5.95, 12, 16, ["label_outside"]);
+const insideLabel = () => spot("label_inside", "Inside label", 0.99, 2.5, 0.94, ["label_outside"]);
+const outsideLabel = (withInside: boolean) =>
+  spot("label_outside", "Outside label", 2.49, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
 
 /** Prices by size, the same across a product's colours. */
 function sized(ids: number[], sizes: string[], prices: number[], stock: (0 | 1)[] = []): Row[] {
@@ -121,10 +122,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      BACK,
+      backSpot(),
       spot("sleeve_left", "Left sleeve", 2.49, 4, 3.5),
       spot("sleeve_right", "Right sleeve", 2.49, 4, 3.5),
-      OUTSIDE_LABEL,
+      outsideLabel(false),
     ],
     sizes: TEE_SIZES,
     colors: [
@@ -149,11 +150,11 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 12),
-      BACK,
+      backSpot(),
       spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      INSIDE_LABEL,
-      OUTSIDE_LABEL_WITH_INSIDE,
+      insideLabel(),
+      outsideLabel(true),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -178,11 +179,11 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      BACK,
+      backSpot(),
       spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      INSIDE_LABEL,
-      OUTSIDE_LABEL_WITH_INSIDE,
+      insideLabel(),
+      outsideLabel(true),
     ],
     sizes: HOODIE_SIZES,
     colors: [
@@ -207,10 +208,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = [
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      BACK,
+      backSpot(),
       spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      OUTSIDE_LABEL,
+      outsideLabel(false),
     ],
     sizes: HOODIE_SIZES,
     colors: [

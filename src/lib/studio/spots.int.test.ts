@@ -188,3 +188,27 @@ describe("the neck labels", () => {
     expect(again.retailCents).toBe(applyMarkup(2784, 2.2) + applyMarkup(595, 2.2) + applyMarkup(99, 2.2));
   });
 });
+
+describe("a print file saved at an older print size", () => {
+  it("travels with its own pixel size, so the order fits it instead of stretching it", async () => {
+    // The crewneck front was 12 x 14 inches before it moved to Printful's 12 x 16.
+    const saved = await saveDesign("ada", {
+      title: "Old crew",
+      productId: "crew-sweat",
+      variantId: "crew-sweat-black-m",
+      placement: "front",
+      layers: word("OLD"),
+      printFile: pngDataUrl(1800, 2100),
+      mockupUrl: MOCK,
+    });
+    await publishDesign("ada", saved.id);
+    await addToCart("bo", saved.id, "crew-sweat-black-m");
+    const [line] = (await priceCart("bo")).lines;
+    expect(line?.files).toHaveLength(1);
+    expect(line?.files?.[0]).toMatchObject({
+      placement: "front",
+      pixels: { width: 1800, height: 2100 },
+      area: { placement: "front", widthIn: 12, heightIn: 16 },
+    });
+  });
+});

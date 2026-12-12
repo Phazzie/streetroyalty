@@ -78,6 +78,10 @@ describe("the house pieces", () => {
       assert.deepEqual(spot(id, "back")?.conflicts, ["label_outside"], id);
       for (const key of ["front", "sleeve_left", "sleeve_right"]) assert.equal(spot(id, key)?.conflicts, undefined);
     }
+    // No two tops share a spot object or its conflicts list.
+    const backs = ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"].map((id) => spot(id, "back")!);
+    assert.equal(new Set(backs).size, 4);
+    assert.equal(new Set(backs.map((item) => item.conflicts)).size, 4);
     for (const id of ["jogger-court", "tote-corner"]) {
       const blank = houseBlank(id)!;
       assert.equal(blank.placements.some((item) => /label/.test(item.placement)), false, id);

@@ -58,4 +58,20 @@ describe("piece cards", () => {
     const count = shelves([], 2.2).reduce((sum, shelf) => sum + shelf.pieces.length, 0);
     expect(count).toBe(HOUSE_BLANKS.length);
   });
+
+  it("shows the neck labels on the tops' cards in practice mode, and leaves them off live until checked", () => {
+    const spotsOf = (labels?: boolean) =>
+      Object.fromEntries(
+        shelves([], 2.2, labels === undefined ? {} : { labels })
+          .flatMap((shelf) => shelf.pieces)
+          .map((card) => [card.id, card.spots.map((spot) => spot.placement)]),
+      );
+    const practice = spotsOf(true);
+    expect(practice["hoodie-pullover"]).toEqual(["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"]);
+    expect(practice["tee-heavy"]).toContain("label_outside");
+    for (const live of [spotsOf(false), spotsOf()]) {
+      expect(Object.values(live).flat().some((placement) => /label/.test(placement))).toBe(false);
+      expect(live["hoodie-pullover"]).toEqual(["front", "back", "sleeve_left", "sleeve_right"]);
+    }
+  });
 });

@@ -186,6 +186,12 @@ export async function saveDesign(
     const [earlier, later] = clash.map((key) => product.placements.find((item) => item.placement === key)?.title ?? key);
     throw new Error(`Printful prints the ${earlier} or the ${later}, not both. Clear one.`);
   }
+  // Every printed spot needs its own print area on this size and colour, or its file would be cut to another spot's.
+  const unsized = [placement, ...extraSpots].find((spot) => !variant.printAreas.some((area) => area.placement === spot.placement));
+  if (unsized) {
+    const name = product.placements.find((item) => item.placement === unsized.placement)?.title ?? unsized.placement;
+    throw new Error(`Printful can't print the ${name} on that size and colour. Pick another, or clear the ${name}.`);
+  }
   const sql = await getSql();
   if (input.collectionId) {
     const owned = await sql<{

@@ -2,7 +2,7 @@ import { getSql } from "../db.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
-import { canBuyDesign, parseRecipient } from "./validate.ts";
+import { canBuyDesign, imageDimensions, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import type { CartLine } from "./models.ts";
 import {
@@ -179,6 +179,29 @@ export async function listCart(userId: string): Promise<CartLine[]> {
   }));
 }
 
+/** The pixel size of stored print files, read from the start of each file. */
+async function filePixels(ids: string[]): Promise<Map<string, { width: number; height: number }>> {
+  const wanted = [...new Set(ids.filter(Boolean))];
+  if (wanted.length === 0) return new Map();
+  const sql = await getSql();
+  const rows = await sql<{ id: string; mime: string; head: string }>`
+    select id, mime, substr(data_base64, 1, 80000) as head from print_files
+    where id = any(string_to_array(${wanted.join(",")}, ','))
+  `;
+  const sizes = new Map<string, { width: number; height: number }>();
+  for (const row of rows) {
+    const size = imageDimensions(row.mime, row.head);
+    if (size) sizes.set(row.id, size);
+  }
+  return sizes;
+}
+
+/** True when a file's shape is not its print area's, as with a file saved before a print size changed. */
+function offShape(pixels: { width: number; height: number } | undefined, area: { widthIn: number; heightIn: number } | undefined) {
+  if (!pixels || !area || !(pixels.height > 0) || !(area.heightIn > 0)) return false;
+  return Math.abs(pixels.width / pixels.height / (area.widthIn / area.heightIn) - 1) > 0.01;
+}
+
 export async function priceCart(userId: string) {
   const rows = await cartRows(userId);
   if (rows.length === 0) throw new Error("The cart is empty.");
@@ -206,15 +229,21 @@ export async function priceCart(userId: string) {
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
       throw new Error(`${row.title} is missing a print file. Open it in the studio and save it again.`);
+    // Each file's own size travels with it, so one saved at an older print size is fitted
+    // into today's area instead of stretched. A one-spot piece whose file is off shape is
+    // sent as a one-file list for the same reason.
+    const pixels = await filePixels(spots.map((spot) => spot.printFileId ?? ""));
+    const spotFiles = spots.map((spot) => {
+      const own = pixels.get(spot.printFileId ?? "");
+      return {
+        placement: spot.placement,
+        url: fileUrl(spot.printFileId ?? ""),
+        area: variant.printAreas.find((item) => item.placement === spot.placement) ?? undefined,
+        ...(own ? { pixels: own } : {}),
+      };
+    });
     const files =
-      spots.length > 1
-        ? spots.map((spot) => ({
-            placement: spot.placement,
-            url: fileUrl(spot.printFileId ?? ""),
-            area:
-              variant.printAreas.find((item) => item.placement === spot.placement) ?? undefined,
-          }))
-        : undefined;
+      spots.length > 1 || spotFiles.some((file) => offShape(file.pixels, file.area)) ? spotFiles : undefined;
     // The designer's price, every printed spot, and never below the floor.
     const price = pricePiece(row, product, variant);
     if (!price) throw new Error(`${row.title} is not available in that size.`);

@@ -904,6 +904,20 @@ describe("the neck labels in live mode", () => {
     assert.equal("conflicts" in product.placements[0]!, false);
   });
 
+  it("keeps the hand list's conflicts when Printful's live listing gives none", async () => {
+    const product = await live({
+      placements: placements((list) => list.map(({ conflicting_placements: _gone, ...item }) => item)),
+    }).getProduct("380");
+    assert.deepEqual(conflictsOf(product), {
+      front: [],
+      back: ["label_outside"],
+      sleeve_left: [],
+      sleeve_right: [],
+      label_inside: ["label_outside"],
+      label_outside: ["back", "label_inside"],
+    });
+  });
+
   it("leaves out a label Printful's live list doesn't carry, and every conflict with it", async () => {
     const product = await live({
       placements: placements((list) => list.filter((item) => item.placement !== "label_inside")),
@@ -1051,6 +1065,47 @@ describe("the neck labels in live mode", () => {
     ]);
     assert.equal(JSON.stringify(calls[0]?.body).includes("placement_options"), false);
     assert.equal(JSON.stringify(calls[0]?.body).includes("inside_label_type"), false);
+  });
+
+  it("fits a file saved at an older print size inside today's area, centred, never stretched", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { id: 58, status: "draft" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    const area = (placement: string, widthIn: number, heightIn: number) => ({ placement, widthIn, heightIn, dpi: 150 });
+    await provider.createDraftOrder({
+      externalId: "ord-4",
+      shippingMethod: "STANDARD",
+      currency: "USD",
+      recipient: { name: "Ada", address1: "1 Main", city: "Austin", stateCode: "TX", countryCode: "US", zip: "78701" },
+      items: [
+        {
+          externalId: "item-4",
+          variantId: "11256",
+          quantity: 1,
+          retailCents: 9000,
+          name: "Crew",
+          placement: "front",
+          technique: "dtg",
+          fileUrl: "https://shop.example/f",
+          files: [
+            // 12 x 14 inches, saved before the front became 12 x 16.
+            { placement: "front", url: "https://shop.example/f", area: area("front", 12, 16), pixels: { width: 1800, height: 2100 } },
+            // 3.5 x 12 inches, saved before the sleeve became 3 x 12.
+            { placement: "sleeve_left", url: "https://shop.example/s", area: area("sleeve_left", 3, 12), pixels: { width: 525, height: 1800 } },
+            // Already 12 x 16: fills the area as before.
+            { placement: "back", url: "https://shop.example/b", area: area("back", 12, 16), pixels: { width: 1800, height: 2400 } },
+          ],
+        },
+      ],
+    });
+    const item = (calls[0]?.body as { order_items: { placements: { layers: { position: unknown }[] }[] }[] }).order_items[0]!;
+    assert.deepEqual(
+      item.placements.map((entry) => entry.layers[0]?.position),
+      [
+        { width: 12, height: 14, top: 1, left: 0 },
+        { width: 3, height: 10.29, top: 0.86, left: 0 },
+        { width: 12, height: 16, top: 0, left: 0 },
+      ],
+    );
   });
 
   it("keeps a placement listed once exactly where Printful put it", async () => {
