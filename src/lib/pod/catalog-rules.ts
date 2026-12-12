@@ -350,7 +350,8 @@ export function readVariants(input: unknown, prices: CatalogPrices, spots: reado
         id,
         size: str(item.size) || "One size",
         color: str(item.color) || "Default",
-        hex: str(item.color_code) || "#111111",
+        // Empty when Printful gives no colour code, so a house piece can leave the colour out.
+        hex: str(item.color_code),
         ...(image ? { imageUrl: image } : {}),
         cents,
         areas,
@@ -401,7 +402,7 @@ export function pricedSummary(summary: CatalogSummary, prices: CatalogPrices, va
   });
   const cents = variants.map((variant) => variant.cents);
   // Colours and sizes as Printful actually sells them, in its order.
-  const colors = [...new Map(variants.map((variant) => [variant.color, { name: variant.color, hex: variant.hex }])).values()];
+  const colors = [...new Map(variants.map((variant) => [variant.color, { name: variant.color, hex: variant.hex || "#111111" }])).values()];
   const sizes = [...new Set(variants.map((variant) => variant.size))];
   return {
     ...summary,
@@ -433,6 +434,13 @@ function sizeRank(size: string): number | null {
  */
 export function sortSizes<T extends string>(sizes: readonly T[]): T[] {
   return [...sizes].sort(compareSizes);
+}
+
+/** The same size, even under two names ("XXL" and "2XL"). */
+export function sameSize(a: string, b: string): boolean {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  const rank = sizeRank(a);
+  return rank != null && rank === sizeRank(b);
 }
 
 /** Small before big, for sorting anything by its size. Stable sorts keep other labels in order. */

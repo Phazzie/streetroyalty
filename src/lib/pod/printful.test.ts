@@ -264,6 +264,74 @@ describe("printful client", () => {
       assert.equal(product.variants.some((item) => item.id === "800002"), false);
     });
 
+    it("never lists one size twice under two names", async () => {
+      const black = tee.colors[0]!;
+      const product = await providerWith([
+        ...handRows(),
+        { id: "800003", size: "XXL", color: black.name, hex: black.hex, cents: 1500, areas },
+      ]).getProduct("586");
+      const sizes = product.variants.filter((item) => item.color === black.name).map((item) => item.size);
+      assert.deepEqual(sizes, tee.sizes);
+    });
+
+    it("still offers every colour when the synced copy can't be read, from Printful's own pages", async () => {
+      const hand = houseVariantIds(tee);
+      const extra = [
+        { id: 900_001, size: "XL", color: "Bay", color_code: "#b6c3a4" },
+        { id: 900_002, size: "S", color: "Bay", color_code: "#b6c3a4" },
+        // Unpriced, out of stock, nameless and hexless: none can be sold, so none is offered.
+        { id: 900_003, size: "M", color: "Bay", color_code: "#b6c3a4" },
+        { id: 900_004, size: "L", color: "Bay", color_code: "#b6c3a4", in_stock: false },
+        { id: 900_005, size: "M", color: "Moss" },
+        { id: 900_006, size: "M", color_code: "#123456" },
+      ];
+      const rows = [
+        ...hand.map((id) => ({ ...variant, id: Number(id), color: "Black", color_code: "#1b1b1c" })),
+        ...extra.map((row) => ({ name: "Tee", placement_dimensions: variant.placement_dimensions, ...row })),
+      ];
+      const priced = [...hand, "900001", "900002", "900004", "900005", "900006"];
+      const { fetchImpl } = mockFetch((call) => {
+        if (call.url.includes("/catalog-variants")) return { json: { data: rows, paging: { total: rows.length } } };
+        if (call.url.includes("/prices")) {
+          return {
+            json: {
+              data: {
+                currency: "USD",
+                variants: priced.map((id) => ({ id: Number(id), techniques: [{ technique_key: "dtg", price: "15.60" }] })),
+              },
+            },
+          };
+        }
+        return { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } };
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const provider = createPrintfulProvider({
+          apiKey: "pk_test",
+          fetchImpl,
+          pieces: {
+            piece: async () => {
+              throw new Error("db down");
+            },
+            productForVariant: async () => null,
+          },
+        });
+        const product = await provider.getProduct("586");
+        const ids = product.variants.map((item) => item.id);
+        for (const id of hand) assert.ok(ids.includes(id), `hand-listed ${id} went missing`);
+        assert.deepEqual(
+          product.variants.filter((item) => item.color === "Bay").map((item) => [item.id, item.size, item.wholesaleCents]),
+          [
+            ["900002", "S", 1560],
+            ["900001", "XL", 1560],
+          ],
+        );
+        for (const id of ["900003", "900004", "900005", "900006"]) assert.equal(ids.includes(id), false, `${id} offered`);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it("offers only the sizes a new colour has in the rows", async () => {
       const product = await providerWith([...handRows(), ...newColour(1, ["L", "S"])]).getProduct("586");
       const sizes = product.variants.filter((item) => item.color === "Colour 1").map((item) => item.size);
@@ -297,6 +365,7 @@ describe("printful client", () => {
     });
 
     it("leaves out a new colour the rows give no name or hex for", async () => {
+      // What readVariants stores when Printful leaves out the colour name or code.
       const nameless = newColour(1).map((row) => ({ ...row, color: "Default" }));
       const hexless = newColour(2).map((row) => ({ ...row, hex: "" }));
       const product = await providerWith([...handRows(), ...nameless, ...hexless]).getProduct("586");

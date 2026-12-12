@@ -10,6 +10,7 @@ import {
   REASONS,
   retailFromCents,
   shapeForGroup,
+  sameSize,
   sizeRange,
   sortSizes,
   spotTitle,
@@ -196,6 +197,22 @@ describe("prices and variants", () => {
   it("reads nothing from a shape it doesn't know", () => {
     expect(readPrices(null).variants.size).toBe(0);
     expect(readVariants({ nope: true }, prices, summary.spots)).toEqual([]);
+  });
+
+  it("leaves the hex empty when Printful gives none, and the summary still draws the colour", () => {
+    const data = catalogVariants(71).data.map((row) => (row.id === 7101 ? { ...row, color_code: undefined } : row));
+    const read = readVariants(data, prices, summary.spots);
+    expect(read.find((item) => item.id === "7101")?.hex).toBe("");
+    const priced = pricedSummary(summary, prices, read.filter((item) => item.color === "Black" && item.hex === ""));
+    expect(priced.colors).toEqual([{ name: "Black", hex: "#111111" }]);
+  });
+
+  it("knows two names for one size", () => {
+    expect(sameSize("XXL", "2XL")).toBe(true);
+    expect(sameSize("xxxl", "3XL")).toBe(true);
+    expect(sameSize("One size", "one size")).toBe(true);
+    expect(sameSize("XL", "2XL")).toBe(false);
+    expect(sameSize("30", "32")).toBe(false);
   });
 
   it("says a size range plainly", () => {

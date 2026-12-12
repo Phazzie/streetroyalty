@@ -1,5 +1,5 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
-import { compareSizes } from "./catalog-rules.ts";
+import { compareSizes, sameSize } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
@@ -48,6 +48,11 @@ function asArray(value: unknown): unknown[] {
 
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value.trim() : value != null && typeof value !== "object" ? String(value) : fallback;
+}
+
+/** A colour the studio can show as a swatch: Printful named it and gave a hex. */
+function realColour(name: string, hex: string): boolean {
+  return Boolean(name) && name !== "Default" && /^#[0-9a-f]{6}$/i.test(hex);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -276,7 +281,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     productId: string,
     technique?: string,
     allPages = false,
-  ): Promise<{ variants: CatalogVariant[]; currency: string }> {
+  ): Promise<{ variants: CatalogVariant[]; currency: string; named: Set<string> }> {
     const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
     const read = (path: string, count: (payload: unknown) => number) =>
       allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
@@ -289,69 +294,88 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const prices = new Map<string, { technique: string; cents: number }[]>();
     collectPrices(pricePages, prices);
     const currency = text(asRecord(pricePages[0])?.currency, "USD") || "USD";
-    const variants = variantPages
+    const entries = variantPages
       .flatMap(asArray)
       .map((entry) => asRecord(entry))
-      .filter((entry): entry is Record<string, unknown> => entry !== null)
-      .map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
-    return { variants, currency };
+      .filter((entry): entry is Record<string, unknown> => entry !== null);
+    const variants = entries.map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
+    // Variants Printful gave a real colour name and code, before mapVariant fills in stand-ins.
+    const named = new Set(entries.filter((entry) => realColour(text(entry.color), text(entry.color_code))).map((entry) => text(entry.id)));
+    return { variants, currency, named };
   }
 
   /**
    * A house piece's sizes and colours. Read from the shop's synced copy of the catalog when
    * it has the piece: that copy has every page, real prices and real US stock, and costs no
-   * Printful call. It offers every colour and size the copy holds, the hand-listed colours
-   * first. A hand-listed size the copy leaves out is out of stock there, so it stays on the
-   * picker as sold out. Without the copy, every page is read live, for the hand list only.
+   * Printful call. A hand-listed size the copy leaves out is out of stock there, so it stays
+   * on the picker as sold out. Without the copy, every page is read live. Either way every
+   * other colour and size Printful sells is offered too, so a piece on one still opens.
    */
   async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
-    const keep = houseVariantIds(house);
     const piece = await syncedPiece(productId);
     if (piece) {
       const rows = pieceVariants(piece, markup);
       const synced = new Map(rows.map((variant) => [variant.id, variant]));
+      const named = new Set(piece.variants.filter((row) => realColour(row.color, row.hex)).map((row) => row.id));
       const areas = houseAreas(house);
-      const colours = new Map<string, CatalogVariant[]>();
-      for (const color of house.colors) {
-        colours.set(
-          color.code,
-          Object.entries(color.variants).map(([size, known]): CatalogVariant => {
-            const found = synced.get(String(known.id));
-            if (found) return found;
-            return {
-              id: String(known.id),
-              productId,
-              name: `${house.name} / ${color.name} / ${size}`,
-              size,
-              color: color.name,
-              colorCode: colorCodeFor(color.name),
-              colorHex: color.hex,
-              wholesaleCents: known.cents,
-              retailCents: applyMarkup(known.cents, markup),
-              currency: "USD",
-              printAreas: areas,
-              inStock: false,
-            };
-          }),
-        );
-      }
-      // Every other colour and size Printful makes in stock. A colour with no name or hex
-      // can't be shown as a swatch, so it is left out.
-      const listed = new Set(keep);
-      for (const row of rows) {
-        if (listed.has(row.id)) continue;
-        const own = colours.get(row.colorCode ?? "");
-        if (!own && (row.color === "Default" || !/^#[0-9a-f]{6}$/i.test(row.colorHex))) continue;
-        // A hand-listed size keeps its own id, so saved sandbox pieces still map to it.
-        if (own?.some((item) => item.size === row.size)) continue;
-        if (own) own.push(row);
-        else colours.set(row.colorCode ?? row.color, [row]);
-      }
-      return [...colours.values()].flatMap((sizes) => sizes.sort((a, b) => compareSizes(a.size, b.size)));
+      const hand = house.colors.map((color) =>
+        Object.entries(color.variants).map(([size, known]): CatalogVariant => {
+          const found = synced.get(String(known.id));
+          if (found) return found;
+          return {
+            id: String(known.id),
+            productId,
+            name: `${house.name} / ${color.name} / ${size}`,
+            size,
+            color: color.name,
+            colorCode: colorCodeFor(color.name),
+            colorHex: color.hex,
+            wholesaleCents: known.cents,
+            retailCents: applyMarkup(known.cents, markup),
+            currency: "USD",
+            printAreas: areas,
+            inStock: false,
+          };
+        }),
+      );
+      return everyColour(house, hand, rows, named);
     }
-    const wanted = new Set(keep);
     const loaded = await loadVariants(productId, technique, true);
-    return loaded.variants.filter((item) => wanted.has(item.id));
+    const byId = new Map(loaded.variants.map((variant) => [variant.id, variant]));
+    const hand = house.colors.map((color) =>
+      Object.values(color.variants).flatMap((known) => byId.get(String(known.id)) ?? []),
+    );
+    // Printful's own pages carry no US stock and may miss a price: only what can be sold.
+    const sellable = loaded.variants.filter((variant) => variant.inStock && variant.wholesaleCents != null);
+    return everyColour(house, hand, sellable, loaded.named);
+  }
+
+  /**
+   * The hand-listed colours first, then every other colour in `rows` with a real name and
+   * hex, each colour's sizes small to big. A hand-listed size keeps its own id, so saved
+   * sandbox pieces still map to it, and is never listed twice under another name or id.
+   */
+  function everyColour(
+    house: HouseBlank,
+    hand: CatalogVariant[][],
+    rows: readonly CatalogVariant[],
+    named: ReadonlySet<string>,
+  ): CatalogVariant[] {
+    const listed = new Set(houseVariantIds(house));
+    const colours = new Map<string, CatalogVariant[]>(house.colors.map((color, index) => [color.code, hand[index] ?? []]));
+    // A row joins a hand-listed colour by its code or its name, so one colour never splits in two.
+    const byName = new Map(house.colors.flatMap((color) => [[color.name.trim().toLowerCase(), color.code], [colorCodeFor(color.name), color.code]]));
+    for (const row of rows) {
+      if (listed.has(row.id)) continue;
+      const code = row.colorCode ?? colorCodeFor(row.color);
+      const key = byName.get(row.color.trim().toLowerCase()) ?? byName.get(code) ?? code;
+      const own = colours.get(key);
+      if (!own && !named.has(row.id)) continue;
+      if (own?.some((item) => sameSize(item.size, row.size))) continue;
+      if (own) own.push(row);
+      else colours.set(key, [row]);
+    }
+    return [...colours.values()].flatMap((sizes) => sizes.sort((a, b) => compareSizes(a.size, b.size)));
   }
 
   /**
