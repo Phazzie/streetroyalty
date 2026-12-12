@@ -1,4 +1,5 @@
 import type { DesignLayer } from "@/lib/pod/types";
+import { ink } from "@/lib/studio/inks";
 import type { ImageFacts } from "@/lib/studio/preflight";
 import { layerReach } from "@/lib/studio/preflight";
 import type { PrintArea } from "@/lib/pod/types";
@@ -30,7 +31,8 @@ export function patchLayers(layers: DesignLayer[], id: string, patch: Partial<De
 
 /** New words take the house pink, or lime when the piece already has pink words, so they stand apart. */
 export function nextTextInk(layers: DesignLayer[]): string {
-  return layers.find((layer) => layer.type === "text")?.color === "#ff2d95" ? "#d6ff3c" : "#ff2d95";
+  const pink = ink("Hot pink");
+  return layers.find((layer) => layer.type === "text")?.color === pink ? ink("Lime") : pink;
 }
 
 /** A new line of words: high on a bare spot, lower down when the spot already has art. */

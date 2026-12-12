@@ -1,5 +1,6 @@
 import type { DesignLayer, Recipient } from "../pod/types.ts";
 import { clampFx } from "./textfx.ts";
+import { clampOpacity, type LayerLook } from "./layers.ts";
 
 import { FONT_NAMES } from "./fonts.ts";
 
@@ -18,7 +19,7 @@ function clamp(value: number, min: number, max: number): number {
 export function parseLayers(input: unknown): DesignLayer[] {
   if (!Array.isArray(input) || input.length === 0) throw new Error("Add at least one layer.");
   if (input.length > MAX_LAYERS) throw new Error("Eight layers is the limit.");
-  return input.map((entry, index) => {
+  const layers = input.map((entry, index): DesignLayer => {
     if (!entry || typeof entry !== "object") throw new Error("A layer is incomplete.");
     const layer = entry as Record<string, unknown>;
     const shared = {
@@ -33,7 +34,7 @@ export function parseLayers(input: unknown): DesignLayer[] {
       if (!isArtworkSrc(src)) throw new Error("Artwork has to be a PNG, JPEG, WebP, or GIF.");
       if (src.length > MAX_LAYER_SRC)
         throw new Error("That artwork is too heavy. Use a smaller file.");
-      return { ...shared, type: "image" as const, src };
+      return { ...shared, type: "image" as const, src, ...lookExtras(layer) };
     }
     const font = STUDIO_FONTS.includes(String(layer.font))
       ? String(layer.font)
@@ -45,8 +46,24 @@ export function parseLayers(input: unknown): DesignLayer[] {
       .trim()
       .slice(0, 80);
     if (!text) throw new Error("Text layers need words.");
-    return { ...shared, type: "text" as const, text, font, color, ...textExtras(layer) };
+    return { ...shared, type: "text" as const, text, font, color, ...textExtras(layer), ...lookExtras(layer) };
   });
+  // Nothing would print, so it is the same as no layers at all.
+  if (layers.every((layer) => layer.hidden)) throw new Error("Add at least one layer.");
+  return layers;
+}
+
+/** Opacity, flips, lock and hide, written only when they differ from the default, like textExtras. */
+function lookExtras(layer: Record<string, unknown>): LayerLook {
+  // Anything that is not a number is left off, which every renderer draws at full.
+  const opacity = clampOpacity(layer.opacity);
+  return {
+    ...(opacity < 1 ? { opacity } : {}),
+    ...(layer.flipX === true ? { flipX: true } : {}),
+    ...(layer.flipY === true ? { flipY: true } : {}),
+    ...(layer.locked === true ? { locked: true } : {}),
+    ...(layer.hidden === true ? { hidden: true } : {}),
+  };
 }
 
 function textExtras(layer: Record<string, unknown>): {

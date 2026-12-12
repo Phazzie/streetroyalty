@@ -660,3 +660,42 @@ describe("rows that are not what the type promises", () => {
     ).not.toThrow();
   });
 });
+
+describe("layer looks", () => {
+  const draw = (layers: DesignLayer[]) =>
+    garmentMockupMarkup({ shape: "tee", colorHex: "#141414", placement: "front", layers });
+
+  it("leaves a hidden layer off the piece", () => {
+    const svg = draw([{ ...WORD, hidden: true }, PICTURE]);
+    expect(svg).not.toContain(">CROWN</text>");
+    expect(svg).toContain('href="data:image/png;base64,AAAA"');
+    expect(draw([{ ...WORD, hidden: true }])).toBe(draw([]));
+  });
+
+  it("draws a see-through layer at its opacity, clamped to a quarter", () => {
+    expect(draw([{ ...WORD, opacity: 0.5 }])).toMatch(
+      /<g opacity="0\.5"><text [^>]*>CROWN<\/text><\/g>/,
+    );
+    expect(draw([{ ...PICTURE, opacity: 0.1 }])).toMatch(/<g opacity="0\.25"><image /);
+    expect(() => parseXml(draw([{ ...WORD, opacity: 0.5, arc: 40 }]))).not.toThrow();
+  });
+
+  it("mirrors a flipped layer about its own centre", () => {
+    const svg = draw([{ ...WORD, flipX: true }]);
+    expect(svg).toMatch(
+      /<text [^>]*transform="rotate\(0 [^)]*\) translate\(([\d.]+) ([\d.]+)\) scale\(-1 1\) translate\(-\1 -\2\)"/,
+    );
+    expect(draw([{ ...PICTURE, flipY: true }])).toMatch(/<image [^>]*scale\(1 -1\)/);
+  });
+
+  it("draws exactly as before when the looks are at their defaults", () => {
+    const plain = draw([WORD, PICTURE]);
+    expect(
+      draw([
+        { ...WORD, opacity: 1, flipX: false, hidden: false },
+        { ...PICTURE, flipY: false, locked: true },
+      ]),
+    ).toBe(plain);
+    expect(plain).not.toContain('opacity="1"');
+  });
+});

@@ -1,5 +1,7 @@
 /** Shared print-on-demand types. Safe to import from client code. */
 
+import type { DesignLayer } from "../studio/layers.ts";
+
 export type PodMode = "live" | "sandbox";
 
 /** Printful asks for print files at 150 DPI or more on anything that is not a paper print. */
@@ -81,34 +83,7 @@ export type CatalogPage = {
   limit: number;
 };
 
-export type DesignLayer =
-  | {
-      id: string;
-      type: "image";
-      src: string;
-      x: number;
-      y: number;
-      scale: number;
-      rotation: number;
-    }
-  | {
-      id: string;
-      type: "text";
-      text: string;
-      font: string;
-      color: string;
-      x: number;
-      y: number;
-      scale: number;
-      rotation: number;
-      /** Bend in degrees. Absent means flat, which is how older layers were saved. */
-      arc?: number;
-      outline?: boolean;
-      /** Letter spacing as a fraction of the font size. */
-      tracking?: number;
-      /** A sticker outline round the letters, in this colour. Absent means none. */
-      stroke?: string;
-    };
+export type { DesignLayer };
 
 export type MockupRequest = {
   productId: string;
