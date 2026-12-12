@@ -1349,6 +1349,21 @@ describe("stitched spots in live mode", () => {
     assert.ok(product.variants.every((item) => item.inStock && item.wholesaleCents === 1650));
   });
 
+  it("never sells a hat at another technique's price: no embroidery price, no price at all", async () => {
+    const { fetchImpl } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) {
+        return { json: { data: [{ id: 7854, size: "One size", color: "Black", color_code: "#181717", placement_dimensions: [{ placement: "embroidery_front", width: 4, height: 1.75 }] }] } };
+      }
+      if (call.url.includes("/prices")) {
+        return { json: { data: { currency: "USD", variants: [{ id: 7854, techniques: [{ technique_key: "dtfilm", discounted_price: "9.00" }] }] } } };
+      }
+      if (call.url.includes("/availability")) return { json: { data: [] } };
+      return { json: { data: { id: 206, type: "EMBROIDERY", techniques: [{ key: "embroidery", is_default: true }], placements: [{ placement: "embroidery_front", technique: "embroidery", layers: file }] } } };
+    });
+    const product = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl }).getProduct("206");
+    assert.deepEqual(product.variants.map((item) => [item.id, item.wholesaleCents, item.retailCents]), [["7854", null, null]]);
+  });
+
   it("offers no stitched spot on a house top served from synced rows without stitched areas, and prices one from rows with them", async () => {
     const { fetchImpl } = mockFetch(() => ({
       json: { data: { id: 380, name: "Hoodie", techniques: [{ key: "dtg", is_default: true }], placements: listing() } },

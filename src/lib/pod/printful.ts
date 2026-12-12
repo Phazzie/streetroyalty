@@ -255,12 +255,18 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     }
   }
 
-  function priceFor(prices: Map<string, { technique: string; cents: number }[]>, variantId: string, technique?: string): number | null {
+  function priceFor(
+    prices: Map<string, { technique: string; cents: number }[]>,
+    variantId: string,
+    technique?: string,
+    exact = false,
+  ): number | null {
     const list = prices.get(variantId);
     if (!list || list.length === 0) return null;
     if (technique) {
       const match = list.find((item) => item.technique === technique);
       if (match) return match.cents;
+      if (exact) return null;
     }
     return list[0]?.cents ?? null;
   }
@@ -394,7 +400,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       .flatMap(asArray)
       .map((entry) => asRecord(entry))
       .filter((entry): entry is Record<string, unknown> => entry !== null);
-    const variants = entries.map((entry) => mapVariant(entry, productId, priceFor(prices, text(entry.id), technique), currency));
+    // A house piece (read over every page) takes only its own technique's price: another
+    // technique's, such as a hat's DTF film, is not what Printful charges for the piece.
+    const variants = entries.map((entry) =>
+      mapVariant(entry, productId, priceFor(prices, text(entry.id), technique, allPages), currency),
+    );
     // Variants Printful gave a real colour name and code, before mapVariant fills in stand-ins.
     const named = new Set(entries.filter((entry) => realColour(text(entry.color), text(entry.color_code))).map((entry) => text(entry.id)));
     return { variants, currency, named, stitch };

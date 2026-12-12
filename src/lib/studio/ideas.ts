@@ -7,6 +7,7 @@
  * with no model behind it.
  */
 import type { PieceCard } from "../pod/piece-cards.ts";
+import { isStitched } from "../pod/embroidery.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { luminance } from "../color.ts";
 import { contrastRatio } from "../contrast.ts";
@@ -77,7 +78,7 @@ const clip = (value: unknown, max: number) =>
  */
 export function designable(pieces: readonly IdeaPiece[]): IdeaPiece[] {
   return pieces
-    .map((piece) => ({ ...piece, spots: piece.spots.filter((spot) => !spot.placement.startsWith("embroidery_")) }))
+    .map((piece) => ({ ...piece, spots: piece.spots.filter((spot) => !isStitched(spot)) }))
     .filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
 }
 
