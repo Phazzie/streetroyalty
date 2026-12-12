@@ -23,6 +23,8 @@ export type StoreHarness = {
   }>;
   /** Whether Printful's hold is on now, with Printful's words and the approval sheet link. */
   hold(id: string): Promise<{ held: boolean; reason: string | null; link: string | null }>;
+  /** Mark the order handled by the shop, as Mark handled does. */
+  handle(id: string): Promise<void>;
 };
 
 export const STATUSES: OrderStatus[] = [
@@ -494,6 +496,46 @@ export function orderStoreContract(name: string, make: () => Promise<StoreHarnes
         await harness.store.applyHold("ord-2", { at: T3, reason: "Newest" });
         await harness.store.applyHold("ord-2", { at: T2, reason: "Older" });
         expect(await harness.hold("ord-2")).toMatchObject({ held: true, reason: "Newest" });
+      });
+
+      it("fills in Printful's words from a notice in the same second as a bare onhold update", async () => {
+        await harness.seed(order("submitted"));
+        const sheet = "https://www.printful.com/dashboard/approval/2";
+        await harness.store.applyHold("ord-1", { at: T1, reason: "", statusOnly: true });
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Approve the stitch file", link: sheet });
+        expect(await harness.hold("ord-1")).toEqual({ held: true, reason: "Approve the stitch file", link: sheet });
+      });
+
+      it("keeps an open hold's words when a later notice brings none", async () => {
+        await harness.seed(order("submitted"));
+        const sheet = "https://www.printful.com/dashboard/approval/3";
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Approve the stitch file", link: sheet });
+        await harness.store.applyHold("ord-1", { at: T2, reason: "", statusOnly: true });
+        expect(await harness.hold("ord-1")).toEqual({ held: true, reason: "Approve the stitch file", link: sheet });
+        // A later notice with its own words replaces them.
+        await harness.store.applyHold("ord-1", { at: T3, reason: "Billing" });
+        expect(await harness.hold("ord-1")).toMatchObject({ reason: "Billing", link: sheet });
+      });
+
+      it("keeps the latest release when an older one arrives after it", async () => {
+        await harness.seed(order("submitted"));
+        await harness.store.applyHold("ord-1", { at: T1, reason: "Address" });
+        await harness.store.clearHold("ord-1", T3);
+        await harness.store.clearHold("ord-1", T2);
+        await harness.store.applyHold("ord-1", { at: "2026-12-02T22:00:00.000Z", reason: "Late" });
+        expect(await held()).toBe(false);
+      });
+
+      it("puts a handled paid order back for the shop when Printful cancels it, unless it was refunded in full", async () => {
+        await harness.seed(order("failed", "ord-1"));
+        await harness.seed(order("failed", "ord-2"));
+        await harness.handle("ord-1");
+        await harness.store.applyProviderUpdate("ord-1", { status: "canceled" });
+        expect(await harness.money("ord-1")).toMatchObject({ handled: false });
+        await harness.store.recordRefund("ord-2", { amountRefundedCents: 4000, chargeAmountCents: 4000, refundedInFull: true });
+        expect((await harness.money("ord-2")).handled).toBe(true);
+        await harness.store.applyProviderUpdate("ord-2", { status: "canceled" });
+        expect((await harness.money("ord-2")).handled).toBe(true);
       });
 
       it("settles on the same answer whatever order a hold and its release arrive in", async () => {

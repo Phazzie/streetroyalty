@@ -214,15 +214,24 @@ export async function sendShopAlert(
 export async function sendHoldAlert(
   sql: Sql,
   orderId: string,
-  send: typeof sendEmail = sendEmail,
-  env: NodeJS.ProcessEnv = process.env,
+  options: {
+    send?: typeof sendEmail;
+    env?: NodeJS.ProcessEnv;
+    /** Only a hold that has Printful's words or a sheet: a retry never sends a bare "No note." */
+    withDetails?: boolean;
+  } = {},
 ): Promise<SendResult | { sent: false; reason: string }> {
+  const { send = sendEmail, env = process.env, withDetails = false } = options;
   try {
+    // A refunded or disputed order is on the board as that instead: approving its hold would
+    // have Printful make and bill an order whose money went back.
     const rows = await sql<Row & { hold_reason: string | null; hold_link: string | null }>`
       update orders set hold_alerted_at = now()
       where id = ${orderId} and hold_alerted_at is null and payment_status = 'paid'
         and held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)
         and status not in ('canceled', 'shipped', 'delivered')
+        and refunded_cents = 0 and (dispute_status is null or dispute_status not in ('open', 'lost'))
+        and (not ${withDetails}::boolean or coalesce(hold_reason, '') <> '' or hold_link is not null)
       returning id, hold_reason, hold_link, recipient_json, items_json, (total_cents + tax_cents) as total_cents, currency, sandbox,
         tracking_url, tracking_number
     `;

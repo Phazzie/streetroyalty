@@ -494,6 +494,13 @@ export function dbStore(sql: Sql): OrderStore {
               then coalesce(${printerCancelNote(patch)}::text, failure_reason)
             else failure_reason
           end,
+          -- Printful canceling a paid order the shop had handled (a failure sorted out) is news:
+          -- back on the rail, unless it was refunded in full.
+          shop_handled_at = case
+            when ${next}::text = 'canceled' and status <> 'canceled' and status = any(string_to_array(${from}, ','))
+              and payment_status = 'paid' and refunded_cents < total_cents + tax_cents then null
+            else shop_handled_at
+          end,
           tracking_number = coalesce(${patch.trackingNumber ?? null}, tracking_number),
           tracking_url = coalesce(${patch.trackingUrl ?? null}, tracking_url),
           updated_at = now()
@@ -501,6 +508,8 @@ export function dbStore(sql: Sql): OrderStore {
       `;
       await sendOrderMail(sql, id, "shipped");
       await sendShopAlert(sql, id);
+      // A hold email that found no mail sender tries again, as the shop alert does.
+      await sendHoldAlert(sql, id, { withDetails: true });
     },
     async hasEvent(id) {
       const rows = await sql<{ id: string }>`select id from webhook_events where id = ${id}`;
@@ -632,21 +641,33 @@ export function dbStore(sql: Sql): OrderStore {
     },
     async applyHold(id, hold) {
       // One statement, reading the row as it was. Leaves updated_at alone: it times the print claim.
+      // A notice at the same time as the open hold fills in its blanks (order_updated and the
+      // approval notice can share a second); an open hold keeps words a bare notice doesn't bring.
+      const reason = hold.reason.slice(0, 500);
       const held = await sql<{ id: string }>`
         update orders set
-          held_at = ${hold.at}::timestamptz,
-          hold_reason = ${hold.reason.slice(0, 500)},
-          hold_link = ${hold.link ?? null},
-          -- A new hold is emailed again; the same hold read twice is not.
+          held_at = greatest(held_at, ${hold.at}::timestamptz),
+          hold_reason = case
+            when held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at) and ${reason} = ''
+              then hold_reason
+            else ${reason}
+          end,
+          hold_link = case
+            when held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at) and ${hold.link ?? null}::text is null
+              then hold_link
+            else ${hold.link ?? null}
+          end,
+          -- A new hold is emailed again; more about the same hold is not.
           hold_alerted_at = case
             when held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at) then hold_alerted_at
           end
         where id = ${id} and payment_status = 'paid'
-          and (held_at is null or held_at < ${hold.at}::timestamptz)
+          and (held_at is null or held_at <= ${hold.at}::timestamptz)
           and (hold_cleared_at is null or hold_cleared_at < ${hold.at}::timestamptz)
         returning id
       `;
-      if (held.length > 0) await sendHoldAlert(sql, id);
+      // An order status alone has no words for the email; the hold notice brings them.
+      if (held.length > 0 && !hold.statusOnly) await sendHoldAlert(sql, id);
     },
     async clearHold(id, at) {
       // Always the latest release seen, so one that arrives before its hold still ends it.

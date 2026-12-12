@@ -128,6 +128,8 @@ export type ShopOrder = {
   holdReason: string | null;
   /** The approval sheet for the current hold, https on printful.com only. */
   holdLink: string | null;
+  /** The buyer disputed the charge (open or lost), so the shop answers the dispute rather than refunding. */
+  disputed: boolean;
   trackingUrl: string | null;
   createdAt: string;
   updatedAt: string;
@@ -136,7 +138,8 @@ export type ShopOrder = {
    * Why it is on the board: the printer refused it ("failed"), Printful took it and
    * then reported it failed ("printer"), the money did not match ("needs_review"),
    * Printful canceled it before it was refunded ("canceled"), Printful is holding it
-   * ("held"), it was refunded in full while Printful still has it ("refunded"),
+   * ("held"), money went back while Printful still has it ("refunded": refunded in full,
+   * or held after any refund or an open or lost dispute),
    * or a send to the printer died midway ("stalled").
    */
   stuck: "failed" | "printer" | "needs_review" | "canceled" | "held" | "refunded" | "stalled" | null;

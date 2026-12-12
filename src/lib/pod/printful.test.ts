@@ -1616,6 +1616,8 @@ describe("signing up for Printful's webhooks", () => {
     ]) {
       expect(asked).toContain(type);
     }
+    // Printful sends shipment_delivered but refuses it in the list, so it is never asked for.
+    expect(asked).not.toContain("shipment_delivered");
     expect(registration.events).toEqual(asked);
     expect(calls[0]).toMatchObject({ method: "POST", url: expect.stringContaining("/v2/webhooks") });
   });

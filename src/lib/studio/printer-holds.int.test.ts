@@ -185,7 +185,76 @@ describe("a paid order Printful holds", () => {
   });
 });
 
+describe("Printful's onhold update and its hold notice together", () => {
+  it("emails once with the words and sheet when the bare update comes first in the same second", async () => {
+    await order("t1", "submitted");
+    await post("t1", "order_updated", "2026-12-01T10:00:00Z", { status: "onhold" });
+    expect(outbox).toEqual([]);
+    await post("t1", "order_put_hold_approval", "2026-12-01T10:00:00Z", { status: "onhold", reason: REASON, approvalFiles: [SHEET] });
+    expect((await listShopOrders("boss")).stuck[0]).toMatchObject({ stuck: "held", holdReason: REASON, holdLink: SHEET });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]?.text).toContain(`Printful said: ${REASON}`);
+    expect(outbox[0]?.text).toContain(SHEET);
+  });
+
+  it("keeps the words and sheet when the bare update comes a second later", async () => {
+    await order("t2", "submitted");
+    await post("t2", "order_put_hold_approval", "2026-12-01T10:00:00Z", { status: "onhold", reason: REASON, approvalFiles: [SHEET] });
+    await post("t2", "order_updated", "2026-12-01T10:00:01Z", { status: "onhold" });
+    expect((await listShopOrders("boss")).stuck[0]).toMatchObject({ stuck: "held", holdReason: REASON, holdLink: SHEET });
+    expect(outbox).toHaveLength(1);
+  });
+
+  it("sends the hold email on a later notice once mail works, as the shop alert does", async () => {
+    mail.on = false;
+    await order("t3", "submitted");
+    await post("t3", "order_put_hold", "2026-12-01T10:00:00Z", { status: "onhold", reason: "Billing" });
+    expect((await row("t3")).hold_alerted_at).toBeNull();
+    mail.on = true;
+    await post("t3", "order_updated", "2026-12-01T11:00:00Z", { status: "onhold" });
+    expect(outbox.map((email) => email.subject)).toEqual(["[Test] Order T3 is held at Printful"]);
+    await post("t3", "order_updated", "2026-12-01T12:00:00Z", { status: "onhold" });
+    expect(outbox).toHaveLength(1);
+  });
+});
+
+describe("a hold on an order whose money went back", () => {
+  it.each([
+    ["refunded in part", async (id: string) => dbStore(await getSql()).recordRefund(id, { amountRefundedCents: 500, chargeAmountCents: 3780 })],
+    ["disputed", async (id: string) => dbStore(await getSql()).recordDispute(id, { status: "open", disputeId: `dp_${id}` })],
+  ])("shows as money back, not a hold to approve, and sends no hold email (%s)", async (_name, moneyBack) => {
+    const id = _name === "disputed" ? "m2" : "m1";
+    await order(id, "submitted");
+    await moneyBack(id);
+    await post(id, "order_put_hold_approval", "2026-12-01T10:00:00Z", { status: "onhold", reason: REASON, approvalFiles: [SHEET] });
+    expect(await rail()).toEqual([[id, "refunded"]]);
+    expect(outbox).toEqual([]);
+    expect(await markShopOrderHandled("boss", id)).toEqual({ orderId: id, handled: true });
+    expect(await rail()).toEqual([]);
+  });
+});
+
 describe("a paid order Printful cancels", () => {
+  it("comes back on the rail and emails when the shop had already handled its failure", async () => {
+    await order("c5", "submitted");
+    await post("c5", "order_failed", "2026-12-01T10:00:00Z", { status: "failed", reason: "Bad file" });
+    expect(await markShopOrderHandled("boss", "c5")).toEqual({ orderId: "c5", handled: true });
+    expect(await rail()).toEqual([]);
+    await post("c5", "order_canceled", "2026-12-01T11:00:00Z", { status: "canceled" });
+    expect(await rail()).toEqual([["c5", "canceled"]]);
+    expect(outbox.map((email) => email.subject)).toEqual([
+      "[Test] Order C5 did not print",
+      "[Test] Order C5 was canceled at Printful",
+    ]);
+  });
+
+  it("marks a canceled ticket disputed when the buyer disputed the charge", async () => {
+    await order("c6", "submitted");
+    await dbStore(await getSql()).recordDispute("c6", { status: "open", disputeId: "dp_c6" });
+    await post("c6", "order_canceled", "2026-12-01T10:00:00Z", { status: "canceled" });
+    expect((await listShopOrders("boss")).stuck[0]).toMatchObject({ stuck: "canceled", disputed: true });
+  });
+
   it("hangs on the rail and the shop hears once, until someone says they refunded it", async () => {
     await order("c1", "submitted");
     await post("c1", "order_canceled", "2026-12-01T10:00:00Z", { status: "canceled", reason: "Out of stock" });

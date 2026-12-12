@@ -31,16 +31,25 @@ function stalledBefore(): string {
 function stuckKind(row: Record<string, unknown>, stale: string): ShopOrder["stuck"] {
   const status = String(row.status);
   const open = !row.shop_handled_at;
-  const refundedInFull = Number(row.refunded_cents ?? 0) >= Number(row.total_cents);
+  const refunded = Number(row.refunded_cents ?? 0);
+  const refundedInFull = refunded >= Number(row.total_cents);
+  // Money went back (any refund, or a dispute open or lost): a hold must not be approved.
+  const moneyBack = refunded > 0 || disputed(row);
+  const held = heldNow(row.held, status);
   if (open && status === "needs_review") return "needs_review";
   if (open && status === "failed") return sentToPrinter(row.provider_status) ? "printer" : "failed";
   if (open && status === "canceled" && sentToPrinter(row.provider_status) && !refundedInFull) return "canceled";
-  if (heldNow(row.held, status)) return "held";
-  if (open && status === "submitted" && Number(row.refunded_cents ?? 0) > 0 && refundedInFull) return "refunded";
+  if (open && ((status === "submitted" && refunded > 0 && refundedInFull) || (held && moneyBack))) return "refunded";
+  if (held && !moneyBack) return "held";
   if (open && status === "paid" && new Date(String(row.updated_at)).getTime() < new Date(stale).getTime()) {
     return "stalled";
   }
   return null;
+}
+
+/** The buyer disputed the charge and it is not settled in the shop's favour. */
+function disputed(row: Record<string, unknown>): boolean {
+  return row.dispute_status === "open" || row.dispute_status === "lost";
 }
 
 function toShopOrder(row: Record<string, unknown>, stale: string): ShopOrder {
@@ -59,6 +68,7 @@ function toShopOrder(row: Record<string, unknown>, stale: string): ShopOrder {
     printfulOrderId: row.provider_order_id ? String(row.provider_order_id) : null,
     holdReason: row.hold_reason ? String(row.hold_reason) : null,
     holdLink: row.hold_link ? String(row.hold_link) : null,
+    disputed: disputed(row),
     trackingUrl: row.tracking_url ? String(row.tracking_url) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -85,7 +95,7 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
   const sql = await getSql();
   const stale = stalledBefore();
   const stuck = await sql<Record<string, unknown>>`
-    select id, status, (total_cents + tax_cents) as total_cents, refunded_cents, currency, sandbox, recipient_json, items_json,
+    select id, status, (total_cents + tax_cents) as total_cents, refunded_cents, dispute_status, currency, sandbox, recipient_json, items_json,
       failure_reason, provider_status, provider_order_id, hold_reason, hold_link, tracking_url, shop_handled_at,
       (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held,
       created_at::text as created_at, updated_at::text as updated_at
@@ -96,13 +106,15 @@ export async function listShopOrders(userId: string): Promise<ShopOrderBoard> {
       or (status = 'canceled' and shop_handled_at is null and lower(coalesce(provider_status, '')) not in ('', 'draft')
         and refunded_cents < total_cents + tax_cents)
       or (status not in ('canceled', 'shipped', 'delivered') and held_at is not null
-        and (hold_cleared_at is null or hold_cleared_at < held_at))
+        and (hold_cleared_at is null or hold_cleared_at < held_at)
+        -- Held after money went back shows as refunded, until the shop marks it handled.
+        and (shop_handled_at is null or (refunded_cents = 0 and coalesce(dispute_status not in ('open', 'lost'), true))))
       or (status = 'submitted' and shop_handled_at is null and refunded_cents > 0 and refunded_cents >= total_cents + tax_cents)
     )
     order by created_at asc limit 200
   `;
   const recent = await sql<Record<string, unknown>>`
-    select id, status, (total_cents + tax_cents) as total_cents, refunded_cents, currency, sandbox, recipient_json, items_json,
+    select id, status, (total_cents + tax_cents) as total_cents, refunded_cents, dispute_status, currency, sandbox, recipient_json, items_json,
       failure_reason, provider_status, provider_order_id, hold_reason, hold_link, tracking_url, shop_handled_at,
       (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held,
       created_at::text as created_at, updated_at::text as updated_at
@@ -182,7 +194,7 @@ export async function markShopOrderHandled(userId: string, orderId: string) {
   await assertRunsShop(userId);
   const sql = await getSql();
   const [row] = await sql<Record<string, unknown>>`
-    select status, (total_cents + tax_cents) as total_cents, refunded_cents, provider_status, shop_handled_at,
+    select status, (total_cents + tax_cents) as total_cents, refunded_cents, dispute_status, provider_status, shop_handled_at,
       (held_at is not null and (hold_cleared_at is null or hold_cleared_at < held_at)) as held,
       updated_at::text as updated_at
     from orders where id = ${orderId} and payment_status = 'paid'

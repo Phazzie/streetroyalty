@@ -26,6 +26,7 @@ const ticket = (id: string, patch: Partial<ShopOrder>): ShopOrder => ({
   printfulOrderId: "pf-123",
   holdReason: null,
   holdLink: null,
+  disputed: false,
   trackingUrl: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
@@ -85,6 +86,19 @@ describe("the shop orders rail", () => {
     expect(within(canceled).getByRole("button", { name: "I refunded it" })).toBeTruthy();
     expect(within(canceled).queryByRole("button", { name: "Send to print again" })).toBeNull();
     expect(within(canceled).queryByRole("link", { name: "Open approval sheet" })).toBeNull();
+  });
+
+  it("never asks for a refund on a canceled order the buyer disputed", async () => {
+    api.shopOrders.mockResolvedValue({
+      ...BOARD,
+      stuck: [ticket("dddddddd-0000-4000-8000-000000000004", { status: "canceled", stuck: "canceled", disputed: true })],
+    });
+    render(<ShopOrdersBoard />);
+    const canceled = await screen.findByRole("article", { name: /canceled at printful/ });
+    expect(within(canceled).getByText(/answer the dispute in Stripe/)).toBeTruthy();
+    expect(within(canceled).queryByText(/Refund it in Stripe/)).toBeNull();
+    expect(within(canceled).queryByRole("button", { name: "I refunded it" })).toBeNull();
+    expect(within(canceled).getByRole("button", { name: "Mark handled" })).toBeTruthy();
   });
 
   it("says when email alerts are off, and not when they are on", async () => {

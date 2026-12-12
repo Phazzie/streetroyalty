@@ -35,6 +35,9 @@ orderStoreContract("SQL", async () => {
         disputeStatus: row?.dispute_status ?? null,
       };
     },
+    async handle(id) {
+      await sql`update orders set shop_handled_at = now() where id = ${id}`;
+    },
     async hold(id) {
       const [row] = await sql<{ held: boolean; hold_reason: string | null; hold_link: string | null }>`
         select coalesce(held_at > hold_cleared_at or (held_at is not null and hold_cleared_at is null), false) as held,

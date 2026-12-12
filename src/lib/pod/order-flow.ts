@@ -122,10 +122,12 @@ export interface OrderStore {
     dispute: { status: DisputeStatus; disputeId: string; /** The dispute's own created time, ms. */ createdAt?: number },
   ): Promise<void>;
   /**
-   * Printful held this paid order at `at` (ISO). It lands only when newer than both the last hold
-   * and the last release, so a late delivery never reopens a newer release. The shop is told.
+   * Printful held this paid order at `at` (ISO). It lands only when no older than the last hold and
+   * newer than the last release, so a late delivery never reopens a newer release. While a hold is
+   * open, a notice with no words or sheet keeps the ones it has. The shop is told, unless the hold
+   * is only an order status saying onhold: the hold notice itself brings the words for the email.
    */
-  applyHold(id: string, hold: { at: string; reason: string; link?: string }): Promise<void>;
+  applyHold(id: string, hold: { at: string; reason: string; link?: string; statusOnly?: boolean }): Promise<void>;
   /** A hold ended at `at`. The latest release is kept even when it arrives before its hold. */
   clearHold(id: string, at: string): Promise<void>;
 }
@@ -496,7 +498,12 @@ export async function processPrintfulWebhook(args: {
   // A hold sits beside the status, so the print, payment and earnings rules never see it.
   const hold = holdChange(event);
   if (hold === "hold") {
-    await args.store.applyHold(order.id, { at: event.occurredAt, reason: event.failureReason ?? "", link: event.holdLink });
+    await args.store.applyHold(order.id, {
+      at: event.occurredAt,
+      reason: event.failureReason ?? "",
+      link: event.holdLink,
+      statusOnly: !HOLD_NOTICES.includes(event.type),
+    });
   } else if (hold === "release") {
     await args.store.clearHold(order.id, event.occurredAt);
   }

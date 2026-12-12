@@ -24,6 +24,9 @@ orderStoreContract("in memory", async () => {
         disputeStatus: known?.disputeStatus ?? null,
       };
     },
+    async handle(id) {
+      store.money.set(id, { refundedCents: 0, disputes: new Map(), ...store.money.get(id), handled: true });
+    },
     async hold(id) {
       const known = store.holds.get(id);
       return { held: store.isHeld(id), reason: known?.reason ?? null, link: known?.link ?? null };

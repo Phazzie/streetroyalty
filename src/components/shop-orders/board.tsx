@@ -53,7 +53,7 @@ const JAM: Record<Stuck, { word: string; color: string; what: string }> = {
   refunded: {
     word: "Refunded, still at Printful",
     color: "var(--color-wine-red)",
-    what: "Refunded in full in Stripe, but Printful still has the order. Cancel it there if it hasn't started, then mark it handled.",
+    what: "The money went back in Stripe (a refund or a dispute), but Printful still has the order. Don't approve anything there: cancel it if it hasn't started, then mark it handled.",
   },
   stalled: {
     word: "Stalled",
@@ -72,6 +72,10 @@ function settleWarning(stuck: Stuck): string {
   }
   return "Only take it off the rail once it is dealt with: refunded in Stripe, or sorted out with the buyer. Nothing is sent to the printer.";
 }
+
+/** A printer cancel whose buyer disputed the charge: Stripe settles the money, so no refund on top. */
+const DISPUTED_CANCEL =
+  "The buyer paid and then disputed the charge, and Printful canceled the order. Nothing will ship. Don't refund it too: answer the dispute in Stripe, then mark it handled.";
 
 /** Tickets whose order Printful already has, so its own order number helps find it there. */
 const AT_PRINTFUL: Stuck[] = ["printer", "canceled", "held", "refunded"];
@@ -325,7 +329,9 @@ function Ticket({
       </header>
 
       <div className="grid gap-3 p-3">
-        <p className="text-sm">{jam.what}</p>
+        <p className="text-sm">
+          {order.stuck === "canceled" && order.disputed ? DISPUTED_CANCEL : jam.what}
+        </p>
         <p className="text-sm">
           <span className="font-display text-[0.7rem] tracking-widest text-muted uppercase">
             Buyer{" "}
@@ -424,7 +430,7 @@ function Ticket({
                 disabled={busy || Boolean(stamp)}
                 onClick={() => setAsking(true)}
               >
-                {order.stuck === "needs_review" || order.stuck === "canceled"
+                {order.stuck === "needs_review" || (order.stuck === "canceled" && !order.disputed)
                   ? "I refunded it"
                   : "Mark handled"}
               </Button>

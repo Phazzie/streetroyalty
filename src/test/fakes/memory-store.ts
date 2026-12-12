@@ -125,7 +125,15 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     async applyProviderUpdate(id, patch) {
       const order = orders.get(id);
       if (!order) return;
-      if (patch.status && canTransition(order.status, patch.status)) order.status = patch.status;
+      if (patch.status && canTransition(order.status, patch.status)) {
+        // A cancel after the shop handled the order is news: it goes back on the rail.
+        const known = money.get(id);
+        const owed = order.totalCents + (taxes.get(id) ?? 0);
+        if (patch.status === "canceled" && order.status !== "canceled" && order.paymentStatus === "paid" && known && known.refundedCents < owed) {
+          known.handled = false;
+        }
+        order.status = patch.status;
+      }
     },
     async hasEvent(id) {
       return events.includes(id);
@@ -195,8 +203,15 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
       if (!order || order.paymentStatus !== "paid") return;
       const at = Date.parse(hold.at);
       const known = holds.get(id) ?? { reason: null, link: null };
-      if ((known.heldAt != null && known.heldAt >= at) || (known.clearedAt != null && known.clearedAt >= at)) return;
-      holds.set(id, { ...known, heldAt: at, reason: hold.reason, link: hold.link ?? null });
+      if ((known.heldAt != null && known.heldAt > at) || (known.clearedAt != null && known.clearedAt >= at)) return;
+      // An open hold keeps its words and sheet unless this notice brings its own.
+      const open = isHeld(id);
+      holds.set(id, {
+        ...known,
+        heldAt: Math.max(known.heldAt ?? at, at),
+        reason: open && !hold.reason ? known.reason : hold.reason,
+        link: open && !hold.link ? known.link : (hold.link ?? null),
+      });
     },
     async clearHold(id, at) {
       if (!orders.has(id)) return;
