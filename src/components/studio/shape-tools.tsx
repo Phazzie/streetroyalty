@@ -119,15 +119,14 @@ export function ShapeInspector({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label>Shape</Label>
-        <div className="grid grid-cols-5 gap-1 border-2 border-line bg-night p-1" role="radiogroup" aria-label="Shape">
+        <div className="grid grid-cols-5 gap-1 border-2 border-line bg-night p-1" role="group" aria-label="Shape">
           {SHAPE_KINDS.map((option) => {
             const on = option === kind;
             return (
               <button
                 key={option}
                 type="button"
-                role="radio"
-                aria-checked={on}
+                aria-pressed={on}
                 onClick={() => {
                   if (on) return;
                   // A new kind starts at its own proportions; a line is never outline only.

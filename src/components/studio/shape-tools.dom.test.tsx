@@ -91,8 +91,8 @@ describe("the sticker sheet", () => {
       await vi.waitFor(() => expect(rows()[0]).toBe(name));
       // Picked: its row is pressed and the shape inspector shows its kind.
       expect(within(list()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
-      const kinds = screen.getByRole("radiogroup", { name: "Shape" });
-      expect(within(kinds).getByRole("radio", { name }).getAttribute("aria-checked")).toBe("true");
+      const kinds = screen.getByRole("group", { name: "Shape" });
+      expect(within(kinds).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
       // The words under it are pink, so the shape comes in lime to stand apart.
       expect(pressed("Lime", "Ink")).toBe("true");
       undo();
@@ -127,7 +127,7 @@ describe("the sticker sheet", () => {
 describe("the shape inspector in the studio", () => {
   it("changes ink, fill, border, stretch and kind, and undo puts each back", async () => {
     await withStar();
-    const kinds = () => screen.getByRole("radiogroup", { name: "Shape" });
+    const kinds = () => screen.getByRole("group", { name: "Shape" });
     const stretch = () => screen.getByRole("slider", { name: "Stretch" }) as HTMLInputElement;
 
     fireEvent.click(within(screen.getByRole("group", { name: "Ink" })).getByRole("button", { name: "Royal" }));
@@ -148,8 +148,8 @@ describe("the shape inspector in the studio", () => {
 
     // A star is always square, so it has no stretch until it becomes a rectangle.
     expect(screen.queryByRole("slider", { name: "Stretch" })).toBeNull();
-    fireEvent.click(within(kinds()).getByRole("radio", { name: "Rectangle" }));
-    expect(within(kinds()).getByRole("radio", { name: "Rectangle" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(kinds()).getByRole("button", { name: "Rectangle" }));
+    expect(within(kinds()).getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("true");
     expect(rows()[0]).toBe("Rectangle");
     expect(stretch().value).toBe("1.6");
     await settle();
@@ -159,7 +159,7 @@ describe("the shape inspector in the studio", () => {
     await vi.waitFor(() => expect(stretch().value).toBe("1.6"));
     undo();
     await vi.waitFor(() => expect(rows()[0]).toBe("Star"));
-    expect(within(kinds()).getByRole("radio", { name: "Star" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(kinds()).getByRole("button", { name: "Star" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("works the 3.1b look controls on a shape: lock, hide, opacity and flips", async () => {
@@ -238,16 +238,16 @@ describe("the inspector's swatches", () => {
     shapeInspector({ id: "t", type: "text", text: "HI", font: "Archivo Black", color: "#ffffff", x: 0.5, y: 0.5, scale: 1, rotation: 0 });
     expect(within(screen.getByRole("group", { name: "Ink" })).getByText("Any colour")).toBeTruthy();
     expect(within(screen.getByRole("group", { name: "Sticker outline" })).getByRole("button", { name: "No outline" })).toBeTruthy();
-    expect(screen.queryByRole("radiogroup", { name: "Shape" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Shape" })).toBeNull();
   });
 
   it("drops stretch on a kind swap and outline on a swap to a line; an outline drops the border", () => {
     const onPatch = shapeInspector({ ...STAR, shape: "rect", stretch: 3, outline: true });
-    fireEvent.click(screen.getByRole("radio", { name: "Circle" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Circle" }));
     expect(onPatch).toHaveBeenLastCalledWith({ shape: "circle", stretch: undefined });
-    fireEvent.click(screen.getByRole("radio", { name: "Line" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Line" }));
     expect(onPatch).toHaveBeenLastCalledWith({ shape: "line", stretch: undefined, outline: undefined });
-    fireEvent.click(screen.getByRole("radio", { name: "Rectangle" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Rectangle" }));
     expect(onPatch).toHaveBeenCalledTimes(2);
     fireEvent.click(within(screen.getByRole("group", { name: "Sticker border" })).getByRole("button", { name: "Black" }));
     expect(onPatch).toHaveBeenLastCalledWith({ stroke: "#111111", outline: undefined });

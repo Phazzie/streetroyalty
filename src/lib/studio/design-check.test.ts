@@ -421,6 +421,7 @@ describe("the thin-line check", () => {
     const { issues } = check([shape({ scale: 0.15 }), words({ id: "w2", text: "hi", scale: 0.15, y: 0.2 })], { area: SLEEVE });
     expect(issues.filter((issue) => issue.kind === "thin-line").every((issue) => issue.level === "warn")).toBe(true);
     const kinds = issues.filter((issue) => issue.level === "warn").map((issue) => issue.kind);
-    if (kinds.includes("tiny-words")) expect(kinds.indexOf("tiny-words")).toBeLessThan(kinds.indexOf("thin-line"));
+    expect(kinds).toContain("tiny-words");
+    expect(kinds.indexOf("tiny-words")).toBeLessThan(kinds.indexOf("thin-line"));
   });
 });
