@@ -32,6 +32,7 @@ import {
   type Ground,
   type StoreLook,
 } from "../stores/look.ts";
+import { DEFAULT_FRONT, STORE_FRONTS } from "./fronts.ts";
 
 export const KIT_VERSION = 1;
 
@@ -154,6 +155,8 @@ const common = {
         .readonly(),
     })
     .catch(() => storeOf(DEFAULT_LOOK)),
+  /** Which store front the page wears. Top level, so a look (which owns `store`) never drops it. */
+  front: z.enum(STORE_FRONTS).catch(DEFAULT_FRONT),
 };
 
 const SCHEMAS = {
@@ -309,12 +312,14 @@ export function kitFromLook(look: StoreLook, store: { name: string; handle: stri
     voice: { tagline: "", avoidWords: [] },
     rules: { markSpots: [] },
     store: storeOf(look),
+    front: DEFAULT_FRONT,
   };
 }
 
 /**
  * A kit with a look's fields put in, the way kitFromLook fills them: mark, ground, ink,
- * accent, fonts and the store block. Everything a look doesn't hold stays the kit's.
+ * accent, fonts and the store block. Everything a look doesn't hold stays the kit's. A body
+ * face that matched the headline follows the look's font; one picked on its own stays.
  */
 export function kitWithLook(kit: BrandKit, look: StoreLook): BrandKit {
   const ground = GROUNDS[look.ground];
@@ -322,7 +327,10 @@ export function kitWithLook(kit: BrandKit, look: StoreLook): BrandKit {
     ...kit,
     marks: { ...kit.marks, primary: look.logo },
     palette: { ...kit.palette, ground: ground.hex, ink: ground.ink, accent: look.accent },
-    type: { display: look.font, body: look.font },
+    type: {
+      display: look.font,
+      body: kit.type.body === kit.type.display ? look.font : kit.type.body,
+    },
     store: storeOf(look),
   };
 }

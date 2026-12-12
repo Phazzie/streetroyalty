@@ -4,6 +4,7 @@
  * layout. Pure, so the browser previews exactly what the server will save.
  */
 import { contrastRatio } from "../contrast.ts";
+import { INKS } from "../studio/inks.ts";
 
 export const GROUNDS = {
   night: { label: "Night", hex: "#0b0b0d", ink: "#f2ead9" },
@@ -174,7 +175,7 @@ export function describeSystemPrompt(): string {
     "You style a streetwear designer's online store from a short description of its mood.",
     "You only pick from a fixed menu. Answer with one JSON object and nothing else.",
     `ground: one of ${Object.keys(GROUNDS).join(", ")} (the page colour).`,
-    "accent: one #rrggbb colour that reads clearly on that ground (at least 3:1 contrast).",
+    `accent: the hex of one of these inks that reads clearly on that ground (at least 3:1 contrast): ${INKS.map((ink) => `${ink.name} ${ink.hex}`).join(", ")}.`,
     `font: one of ${Object.keys(FONTS).join(", ")} (loud = heavy display, serif = editorial, narrow = condensed, mono = typewriter).`,
     `awning: one of ${Object.keys(AWNINGS).join(", ")} (the striped awning over the shop front).`,
     `banner: one line under the store name, at most ${BANNER_MAX} characters, in the designer's voice.`,
@@ -187,21 +188,48 @@ export function describePrompt(storeName: string, description: string): string {
   return `Store name: ${storeName}\nWhat the designer said about it: ${description}`;
 }
 
-/** Claude's answer, or null when it isn't a look. Whatever it picks still goes through cleanLook. */
+/** The rgb channels of a #rrggbb colour. */
+function channels(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/**
+ * The ink nearest a colour (plain RGB distance) among the inks that read on the ground. A
+ * colour that isn't one snaps from the default accent. With no ink that reads, the
+ * readable fallback.
+ */
+export function inkAccent(hex: string, ground: Ground): string {
+  const [r, g, b] = channels(HEX.test(hex) ? hex : DEFAULT_LOOK.accent);
+  let best: { hex: string; distance: number } | null = null;
+  for (const ink of INKS) {
+    if (!accentReads(ink.hex, ground)) continue;
+    const [ir, ig, ib] = channels(ink.hex);
+    const distance = (ir - r) ** 2 + (ig - g) ** 2 + (ib - b) ** 2;
+    if (!best || distance < best.distance) best = { hex: ink.hex, distance };
+  }
+  return best?.hex ?? readableAccent(hex, ground);
+}
+
+/**
+ * Claude's answer, or null when it isn't a look. Whatever it picks still goes through
+ * cleanLook, and its accent is snapped to an ink.
+ */
 export function parseDescribedLook(text: string, current: StoreLook): StoreLook | null {
   const match = /\{[\s\S]*\}/.exec(text);
   if (!match) return null;
   try {
     const raw = JSON.parse(match[0]) as Record<string, unknown>;
     if (!raw || typeof raw !== "object") return null;
-    return cleanLook({
+    const look = cleanLook({
       ...current,
       ground: raw.ground,
-      accent: raw.accent,
       font: raw.font,
       awning: raw.awning,
       banner: raw.banner,
     });
+    const accent = typeof raw.accent === "string" ? raw.accent.trim() : "";
+    return { ...look, accent: inkAccent(accent, look.ground) };
   } catch {
     return null;
   }

@@ -3,6 +3,8 @@
  * default (fully solid, not flipped, not locked, shown), which is how older layers were
  * saved, so they parse and draw exactly as before.
  */
+import type { ShapeKind } from "./shapes.ts";
+
 export type LayerLook = {
   /** 0.25 to 1. DTG prints faint, see-through ink badly, so a quarter is the floor. */
   opacity?: number;
@@ -40,6 +42,22 @@ export type DesignLayer =
       /** Letter spacing as a fraction of the font size. */
       tracking?: number;
       /** A sticker outline round the letters, in this colour. Absent means none. */
+      stroke?: string;
+    } & LayerLook)
+  | ({
+      id: string;
+      type: "shape";
+      shape: ShapeKind;
+      color: string;
+      x: number;
+      y: number;
+      scale: number;
+      rotation: number;
+      /** Width over height. Rectangle, circle and line only; absent means the kind's own. */
+      stretch?: number;
+      /** Outline only, no fill. Never on a line. */
+      outline?: boolean;
+      /** A sticker border in a second ink. Never with an outline. */
       stroke?: string;
     } & LayerLook);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK, GROUNDS, cleanLook, type StoreLook } from "../stores/look.ts";
-import { DEFAULT_KIT, kitFromLook, lookFromKit, parseKit, readKit } from "./kit.ts";
+import { DEFAULT_KIT, kitFromLook, kitWithLook, lookFromKit, parseKit, readKit } from "./kit.ts";
 import { CHEY_KIT } from "./kits/chey.ts";
 import { PLATFORM_KIT } from "./kits/platform.ts";
 
@@ -276,6 +276,70 @@ describe("readKit, the way in for a stored kit", () => {
     expect(readKit(CHEY_KIT, { name: "x", handle: "y" }, "house")).toStrictEqual({
       ok: true,
       kit: CHEY_KIT,
+    });
+  });
+});
+
+describe("the store front", () => {
+  const kit = kitFromLook(LOOKS["described look"]!, STORE);
+
+  it("reads as the poster when a kit has none, an unknown one, or is a look from before kits", () => {
+    const { front: _none, ...without } = kit;
+    for (const raw of [without, { ...kit, front: "nope" }]) {
+      expect(parseKit(raw).front).toBe("poster");
+      const read = readKit(raw, STORE);
+      expect(read.ok && read.kit.front).toBe("poster");
+    }
+    const old = readKit(LOOKS["described look"], STORE);
+    expect(old.ok && old.kit.front).toBe("poster");
+    expect(DEFAULT_KIT.front).toBe("poster");
+  });
+
+  it("keeps a picked front through parseKit, readKit and a new look", () => {
+    const corner = { ...kit, front: "corner" as const };
+    expect(parseKit(corner)).toStrictEqual(corner);
+    expect(readKit(JSON.stringify(corner), STORE)).toStrictEqual({ ok: true, kit: corner });
+    expect(kitWithLook(corner, LOOKS.bone!).front).toBe("corner");
+  });
+});
+
+describe("the body face", () => {
+  const base = kitFromLook(cleanLook({ font: "loud" }), STORE);
+
+  it("follows the look's font while it matches the headline", () => {
+    expect(kitWithLook(base, cleanLook({ font: "mono" })).type).toStrictEqual({
+      display: "mono",
+      body: "mono",
+    });
+  });
+
+  it("stays when it was picked on its own", () => {
+    const picked = { ...base, type: { display: "loud" as const, body: "serif" as const } };
+    expect(kitWithLook(picked, cleanLook({ font: "mono" })).type).toStrictEqual({
+      display: "mono",
+      body: "serif",
+    });
+  });
+});
+
+describe("the house kits' new fields", () => {
+  it("give Chey her serif second face and the poster, and change nothing else 1.4 reads", () => {
+    expect(CHEY_KIT.type).toStrictEqual({ display: "loud", body: "serif" });
+    expect(CHEY_KIT.front).toBe("poster");
+    expect(PLATFORM_KIT.front).toBe("poster");
+    expect(CHEY_KIT.id).toBe("chey-society");
+    expect(CHEY_KIT.name).toBe("Chey Society");
+    expect(CHEY_KIT.house.makerId).toBe("label-chey-society");
+    expect(CHEY_KIT.palette).toStrictEqual({
+      ground: "#0a0a0b",
+      ink: "#f2ece4",
+      accent: "#e0182d",
+      accentText: "#ff3b4f",
+      extra: [
+        { name: "Fill red", hex: "#d01229" },
+        { name: "Red on paper", hex: "#c40f27" },
+        { name: "Wine", hex: "#4a0d1a" },
+      ],
     });
   });
 });

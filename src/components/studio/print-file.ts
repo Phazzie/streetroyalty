@@ -1,6 +1,7 @@
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { fontShorthand } from "@/lib/studio/fonts";
 import { flipScale, isShown, layerOpacity } from "@/lib/studio/layers";
+import { shapeBox, shapeExtent, shapePaint, traceShape, type ShapeLayer } from "@/lib/studio/shapes";
 import {
   arcLayout,
   clampFx,
@@ -208,6 +209,8 @@ function paintLayer(
     } else {
       drawCurvedText(ctx, layer.text, fx, layer.color, layer.font, px, maxWidth, stroke);
     }
+  } else if (layer.type === "shape") {
+    paintShape(ctx, width, layer);
   } else if (image) {
     const dw = width * IMAGE_SHARE * layer.scale;
     const dh = dw * (image.height / Math.max(1, image.width));
@@ -233,6 +236,7 @@ export function measureLayer(
     const ratio = image && image.width > 0 ? image.height / image.width : 1;
     return { w, h: w * ratio };
   }
+  if (layer.type === "shape") return shapeExtent(layer, width);
   const px = Math.max(4, height * TEXT_EM * layer.scale);
   const maxWidth = width * LINE_FIT;
   const fx = clampFx({ arc: layer.arc, outline: layer.outline, tracking: layer.tracking });
@@ -254,6 +258,23 @@ export function measureLayer(
   const cells = arcLayout(layer.text, fx);
   const size = fitFontSize(px, lineSpanEm(cells), maxWidth);
   return { w: lineSpanEm(cells) * size + pad, h: (lineRiseEm(cells) - 0.25) * size + pad };
+}
+
+/** A shape, already turned and flipped: its sticker border first, then the fill or the outline. */
+function paintShape(ctx: CanvasRenderingContext2D, width: number, layer: ShapeLayer) {
+  const box = shapeBox(layer, width);
+  const paint = shapePaint(layer, box.w, box.h);
+  traceShape(ctx, paint.commands);
+  ctx.lineJoin = "round";
+  if (paint.line) {
+    ctx.strokeStyle = paint.line.color;
+    ctx.lineWidth = paint.line.width;
+    ctx.stroke();
+  }
+  if (paint.fill) {
+    ctx.fillStyle = paint.fill;
+    ctx.fill();
+  }
 }
 
 /** Ink, outline, or sticker outline, at a stroke that matches the studio preview. */

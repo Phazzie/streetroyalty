@@ -4,6 +4,7 @@ import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
 import { CleanUpCard } from "@/components/studio/clean-up-card";
 import { LayerInspector } from "@/components/studio/layer-inspector";
 import { LookIcon } from "@/components/studio/look-icons";
+import { ShapeGlyph } from "@/components/studio/shape-tools";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { copy } from "@/lib/copy";
 import { fontShorthand } from "@/lib/studio/fonts";
 import { restackFromKey, togglePatch } from "@/lib/studio/layer-edits";
 import { studioErrorText } from "@/lib/studio/notes";
+import { layerName } from "@/lib/studio/shapes";
 
 /**
  * The layers of the spot on screen: add words or art, the stack, the picked layer's
@@ -74,7 +76,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
             const on = selected === layer.id;
             const top = index === 0;
             const bottom = index === layers.length - 1;
-            const name = layer.type === "text" ? layer.text : "Artwork";
+            const name = layerName(layer);
             const hidden = layer.hidden === true;
             const locked = layer.locked === true;
             return (
@@ -100,6 +102,8 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                       <span style={{ font: fontShorthand(layer.font, 16), color: layer.color }} aria-hidden="true">
                         Aa
                       </span>
+                    ) : layer.type === "shape" ? (
+                      <ShapeGlyph layer={layer} />
                     ) : (
                       <img src={layer.src} alt="" className="size-full object-contain" />
                     )}

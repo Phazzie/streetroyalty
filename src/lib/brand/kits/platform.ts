@@ -27,6 +27,7 @@ export const PLATFORM_KIT = {
   rules: { markSpots: [] },
   // Off-menu ground above (#0a0a0b); night is the nearest menu ground, for a store page.
   store: { ground: "night", awning: "pieces", banner: "", lead: [] },
+  front: "poster",
   site: {
     /** Under an app icon on a phone. */
     shortName: "Chey",

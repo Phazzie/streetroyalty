@@ -4,6 +4,7 @@ import { garmentStage } from "@/lib/gfx/garments";
 import { LookIcon } from "@/components/studio/look-icons";
 import { loadLayerFonts, measureLayer, paintLayers } from "@/components/studio/print-file";
 import { isShown } from "@/lib/studio/layers";
+import { layerName } from "@/lib/studio/shapes";
 
 export type StageView = "garment" | "flat";
 
@@ -400,7 +401,7 @@ export function DesignStage({
           const box = boxes.get(layer.id);
           if (!box) return null;
           const soft = softIds?.has(layer.id);
-          const name = layer.type === "text" ? `Text: ${layer.text}` : "Artwork";
+          const name = layer.type === "image" ? "Artwork" : `${layer.type === "text" ? "Text" : "Shape"}: ${layerName(layer)}`;
           return (
             <button
               key={layer.id}

@@ -16,6 +16,8 @@ import {
   parseRecipient,
   printQualityWarning,
 } from "./validate.ts";
+import { INKS } from "./inks.ts";
+import { SHAPE_KINDS } from "./shapes.ts";
 
 const ONE_PX_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -151,5 +153,107 @@ describe("a URL the printer can reach", () => {
     assert.equal(isPublicHttpUrl("http://11.0.0.1/x"), true);
     assert.equal(isPublicHttpUrl("http://192.169.0.1/x"), true);
     assert.equal(isPublicHttpUrl("https://10.example.com/x"), true);
+  });
+});
+
+describe("shape layers", () => {
+  const shape = (extra: Record<string, unknown> = {}) => ({
+    id: "s",
+    type: "shape",
+    shape: "star",
+    color: "#ff2d95",
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+    ...extra,
+  });
+  const once = (layer: Record<string, unknown>) => parseLayers([layer])[0] as Record<string, unknown>;
+
+  it("round-trip every kind, and a shape at its defaults carries no extra keys", () => {
+    for (const kind of SHAPE_KINDS) {
+      const first = parseLayers([shape({ shape: kind })]);
+      assert.deepEqual(parseLayers(JSON.parse(JSON.stringify(first))), first);
+      assert.deepEqual(Object.keys(first[0] ?? {}).sort(), ["color", "id", "rotation", "scale", "shape", "type", "x", "y"]);
+    }
+    const dressed = parseLayers([
+      shape({ shape: "rect", stretch: 2, stroke: "#FFFFFF", opacity: 0.5, flipX: true, flipY: true, locked: true, hidden: true }),
+    ]);
+    assert.deepEqual(parseLayers(JSON.parse(JSON.stringify(dressed))), dressed);
+    assert.deepEqual(dressed[0], {
+      id: "s",
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+      type: "shape",
+      shape: "rect",
+      color: "#ff2d95",
+      stretch: 2,
+      stroke: "#ffffff",
+      opacity: 0.5,
+      flipX: true,
+      flipY: true,
+      locked: true,
+      hidden: true,
+    });
+  });
+
+  it("refuse a kind the studio does not draw", () => {
+    assert.throws(() => parseLayers([shape({ shape: "hexagon" })]), /That shape is not one the studio draws\./);
+    assert.throws(() => parseLayers([shape({ shape: undefined })]), /That shape is not one the studio draws\./);
+  });
+
+  it("keep any hex as it was saved, in lower case, and make anything else Hot pink", () => {
+    assert.equal(once(shape({ color: "#123456" })).color, "#123456");
+    assert.equal(once(shape({ color: "red" })).color, "#ff2d95");
+    assert.equal(once(shape({ color: undefined })).color, "#ff2d95");
+    for (const item of INKS) {
+      for (const written of [item.hex.toUpperCase(), item.hex.toLowerCase()]) {
+        const first = once(shape({ color: written }));
+        assert.equal(first.color, item.hex.toLowerCase());
+        // Reading a saved piece never repaints it.
+        assert.deepEqual(once(first), first);
+      }
+    }
+  });
+
+  it("drop a border with an outline, an outline on a line, and a border that is not a hex", () => {
+    const outlined = once(shape({ outline: true, stroke: "#ffffff" }));
+    assert.equal(outlined.outline, true);
+    assert.equal("stroke" in outlined, false);
+    assert.equal("outline" in once(shape({ shape: "line", outline: true })), false);
+    assert.equal(once(shape({ shape: "line", outline: true, stroke: "#111111" })).stroke, "#111111");
+    assert.equal("stroke" in once(shape({ stroke: "white" })), false);
+    assert.equal("outline" in once(shape({ outline: "yes" })), false);
+  });
+
+  it("clamp stretch per kind, keep it only off its default, and never on a star or badge", () => {
+    assert.equal(once(shape({ shape: "line", stretch: 999 })).stretch, 120);
+    assert.equal(once(shape({ shape: "line", stretch: 1 })).stretch, 4);
+    assert.equal("stretch" in once(shape({ shape: "line", stretch: 12 })), false);
+    assert.equal(once(shape({ shape: "rect", stretch: 10 })).stretch, 4);
+    assert.equal("stretch" in once(shape({ shape: "rect", stretch: 1.6 })), false);
+    assert.equal(once(shape({ shape: "circle", stretch: 0.1 })).stretch, 0.25);
+    assert.equal("stretch" in once(shape({ shape: "circle", stretch: "wide" })), false);
+    assert.equal("stretch" in once(shape({ shape: "star", stretch: 3 })), false);
+    assert.equal("stretch" in once(shape({ shape: "badge", stretch: 3 })), false);
+  });
+
+  it("share place and look rules with every other layer", () => {
+    const layer = once(shape({ x: 4, y: -2, scale: 99, rotation: 500, opacity: 0, src: "https://cdn.test/a.png", text: "HI" }));
+    assert.deepEqual(
+      { x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation, opacity: layer.opacity },
+      { x: 1, y: 0, scale: 3, rotation: 180, opacity: 0.25 },
+    );
+    assert.equal("src" in layer, false);
+    assert.equal("text" in layer, false);
+  });
+
+  it("count toward the eight-layer limit", () => {
+    const words = { id: "w", type: "text", text: "SR", font: "Anton", color: "#ffffff", x: 0.5, y: 0.5, scale: 1, rotation: 0 };
+    const nine = [...Array.from({ length: 5 }, () => shape()), ...Array.from({ length: 4 }, () => words)];
+    assert.throws(() => parseLayers(nine), /Eight layers is the limit\./);
+    assert.equal(parseLayers(nine.slice(1)).length, 8);
   });
 });
