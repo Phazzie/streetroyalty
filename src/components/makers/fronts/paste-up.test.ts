@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_KIT } from "@/lib/brand/kit";
+import { CHEY_KIT } from "@/lib/brand/kits/chey";
 import { contrastRatio } from "@/lib/contrast";
 import { faceWithLook, storeFace, type StoreFace } from "@/lib/social/store-face";
 import { ink } from "@/lib/studio/inks";
@@ -9,6 +11,11 @@ import {
   EDGES,
   hashId,
   mixHex,
+  nameStrips,
+  NAME_STRIPS_MAX,
+  paperMuted,
+  PAPER_TEXT_CONTRAST,
+  stripScale,
   paperColours,
   paperFor,
   PAPER_MIN_CONTRAST,
@@ -50,6 +57,14 @@ describe("colours on paper (lead decision 2)", () => {
       expect(colours.onStrip).toBe(face.ink);
       expect(contrastRatio(colours.onStrip, colours.strip)).toBeGreaterThan(7);
     }
+  });
+
+  it("puts Red on night on an accent strip with the ground on it (its onAccent)", () => {
+    const face = on("night", ink("Red"));
+    const colours = paperColours(face);
+    expect(colours.strip).toBe(face.accent);
+    expect(face.onAccent).toBe(face.ground);
+    expect(colours.onStrip).toBe(face.ground);
   });
 
   it("keeps an accent that reads at 3:1 on the paper, with onAccent on its strip", () => {
@@ -102,6 +117,7 @@ describe("colours on paper (lead decision 2)", () => {
     const face = on("night", ink("Cream"));
     expect(wheatpasteVars(face)).toEqual({
       "--wp-paper": paperFor(face),
+      "--wp-muted": paperMuted(face.ground, paperFor(face)),
       "--wp-price": face.ground,
       "--wp-strip": face.ground,
       "--wp-on-strip": face.ink,
@@ -182,5 +198,86 @@ describe("torn shapes", () => {
     );
     expect(new Set(Object.values(WALL_SHAPES)).size).toBe(names.length);
     for (const shape of Object.values(WALL_SHAPES)) expect(shape).toMatch(/^polygon\([\d.% ,]+\)$/);
+  });
+});
+
+/** Every ground with every ink the editor offers, plus Chey's own kit. */
+const allFaces = () => [
+  storeFace(CHEY_KIT),
+  ...(Object.keys(GROUNDS) as Ground[]).flatMap((ground) =>
+    ["Red", "Cream", "Lime", "Mint", "Black", "White", "Royal"].map((name) =>
+      on(ground, ink(name as Parameters<typeof ink>[0])),
+    ),
+  ),
+];
+
+describe("type on paper", () => {
+  it("sets what a piece is at 4.5:1 or better on every ground", () => {
+    for (const face of allFaces()) {
+      const { paper, muted } = paperColours(face);
+      expect(contrastRatio(muted, paper)).toBeGreaterThanOrEqual(PAPER_TEXT_CONTRAST);
+    }
+    // Softened where it can be, not just the ground.
+    const night = on("night", ink("Red"));
+    expect(paperColours(night).muted).not.toBe(night.ground);
+    // The line under a bill's title is drawn in it.
+    const css = readFileSync(new URL("./wheatpaste.css", import.meta.url), "utf8");
+    expect(css.match(/\.wp-meta \{[^}]*\}/)?.[0]).toContain("color: var(--wp-muted);");
+    // Nothing softer reads: the ground itself.
+    expect(paperMuted("#777777", "#999999")).toBe("#777777");
+  });
+
+  it("rings a focused cosign in two tones that clear 3:1 on paper, white or black", () => {
+    const css = readFileSync(new URL("./wheatpaste.css", import.meta.url), "utf8");
+    expect(css).toMatch(
+      /\.wp-bill \.crb:focus-visible \{\s*outline-color: var\(--pf-ground\);\s*box-shadow: 0 0 0 6px var\(--wp-paper\);/,
+    );
+    for (const face of allFaces()) {
+      const paper = paperFor(face);
+      for (const behind of [paper, "#ffffff", "#000000"]) {
+        const best = Math.max(contrastRatio(face.ground, behind), contrastRatio(paper, behind));
+        expect(best).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("never sets the price or the tagline strip below large-text size", () => {
+    const css = readFileSync(new URL("./wheatpaste.css", import.meta.url), "utf8");
+    const minimum = (rule: string) =>
+      css.match(new RegExp(`\\.${rule} \\{[^}]*font-size: clamp\\(([\\d.]+)rem`))?.[1];
+    // 1.5rem is large text even in the serif, which is set at weight 400.
+    expect(Number(minimum("wp-price"))).toBeGreaterThanOrEqual(1.5);
+    expect(Number(minimum("wp-tagline"))).toBeGreaterThanOrEqual(1.2);
+  });
+
+  it("fades the stencil as a whole, so a colour emoji fades with it", () => {
+    const css = readFileSync(new URL("./wheatpaste.css", import.meta.url), "utf8");
+    const stencil = css.match(/\.wp-stencil \{[^}]*\}/)?.[0] ?? "";
+    expect(stencil).toMatch(/opacity: 0\.\d+;/);
+    expect(stencil).not.toMatch(/color-mix/);
+  });
+});
+
+describe("a name's strips", () => {
+  it("are a word each up to four words", () => {
+    expect(nameStrips("Cy (preview)")).toEqual(["Cy", "(preview)"]);
+    expect(nameStrips("Big Mike Customs Co")).toEqual(["Big", "Mike", "Customs", "Co"]);
+    expect(stripScale(NAME_STRIPS_MAX)).toBe(1);
+  });
+
+  it("pack a long name's words onto fewer, smaller strips, every word kept in order", () => {
+    const name = "The Very Long Name Of A Store That Somebody Typed In Full";
+    const strips = nameStrips(name);
+    expect(strips.join(" ")).toBe(name);
+    expect(strips.length).toBeLessThanOrEqual(6);
+    for (const strip of strips) expect([...strip].length).toBeLessThanOrEqual(12);
+    expect(stripScale(strips.length)).toBeLessThan(1);
+    expect(stripScale(40)).toBe(0.6);
+    // A word longer than a dozen letters gets its own strip, with room for itself.
+    expect(nameStrips("a b c d Wildflowermammoth e")).toEqual([
+      "a b c d",
+      "Wildflowermammoth",
+      "e",
+    ]);
   });
 });

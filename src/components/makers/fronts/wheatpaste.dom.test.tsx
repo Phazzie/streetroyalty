@@ -235,6 +235,42 @@ describe("the Wheatpaste front", () => {
     expect(screen.getByText("Placeholder maker. Clash on purpose.")).toBeTruthy();
   });
 
+  it("shows the bio only when it says something the tagline doesn't", () => {
+    draw({ face: { ...wheatpaste, tagline: maker.bio } });
+    expect(screen.getAllByText(maker.bio)).toHaveLength(1);
+    expect(screen.getByText(maker.bio).className).toContain("wp-tagline");
+  });
+
+  it("gives the editor's preview a short header", () => {
+    const header = (container: HTMLElement) =>
+      container.querySelector(".wp-room > div:not(.wp-stencil)")?.className ?? "";
+    const { container, unmount } = draw();
+    expect(header(container)).toContain("md:pt-14");
+    unmount();
+    const compact = draw({ compact: true });
+    expect(header(compact.container)).toContain("pt-6 pb-8");
+    expect(header(compact.container)).not.toContain("md:pt-14");
+  });
+
+  it("staggers the paste-up down the wall: the window first, then the rack after it", () => {
+    const many = Array.from({ length: 5 }, (_, index) => piece(`id-${index}`, `Tee ${index}`));
+    const { container } = draw({ pieces: many, look: { ...DEFAULT_LOOK, lead: ["id-3", "id-1"] } });
+    const order = bills(container).map((bill) => bill.style.getPropertyValue("--wp-i"));
+    expect(order).toEqual(["0", "1", "2", "3", "4"]);
+    const titles = bills(container).map((bill) => bill.querySelector("h3")?.textContent);
+    expect(titles).toEqual(["Tee 3", "Tee 1", "Tee 0", "Tee 2", "Tee 4"]);
+  });
+
+  it("packs a long name onto a few smaller strips, every word kept", () => {
+    const name = "The Very Long Name Of A Store That Somebody Typed In Full";
+    draw({ maker: { ...maker, name } });
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toBe(name);
+    const strips = h1.querySelectorAll(".wp-strip");
+    expect(strips.length).toBeLessThanOrEqual(6);
+    expect(h1.querySelector("[data-name-size]")?.getAttribute("data-name-size")).toMatch(/^calc\(/);
+  });
+
   it("prints a pale accent on night in the ground colour, on the paper", () => {
     for (const name of ["Cream", "Lime"] as const) {
       const face = {

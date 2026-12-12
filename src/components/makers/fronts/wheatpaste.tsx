@@ -13,7 +13,14 @@ import { formatMoney } from "@/lib/pod/money";
 import { nameFit, posterVars } from "@/lib/social/store-face";
 import type { RackPiece } from "@/lib/social/types";
 import { useNameFit } from "./name-fit";
-import { billFor, stripTurns, WALL_SHAPES, wheatpasteVars } from "./paste-up";
+import {
+  billFor,
+  nameStrips,
+  stripScale,
+  stripTurns,
+  WALL_SHAPES,
+  wheatpasteVars,
+} from "./paste-up";
 import type { FrontViewProps } from "./store-front";
 import "./wheatpaste.css";
 
@@ -165,10 +172,14 @@ export function WheatpasteFront({
   compact = false,
 }: FrontViewProps) {
   const paste = !compact;
-  const words = maker.name.trim().split(/\s+/);
+  const words = nameStrips(maker.name);
   const turns = stripTurns(words.length);
-  // One size for every strip, from the longest word; the fit pass shrinks one that won't fit.
-  const size = nameFit([maker.name, ""], face.display, face.body).first;
+  // One size for every strip, from the longest strip (its spaces count as letters), smaller
+  // when there are many; the fit pass shrinks one that still won't fit.
+  const longest = words.map((strip) => strip.replace(/\s/g, "x")).join(" ");
+  const guess = nameFit([longest, ""], face.display, face.body).first;
+  const scale = stripScale(words.length);
+  const size = scale === 1 ? guess : `calc(${guess} * ${scale.toFixed(2)})`;
   const nameRef = useNameFit(size, undefined, maker.name);
   const bill = (start: number, big: boolean) => (piece: RackPiece, index: number) => (
     <Bill

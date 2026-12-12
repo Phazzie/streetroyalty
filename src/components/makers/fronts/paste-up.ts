@@ -33,6 +33,21 @@ export function paperFor(face: StoreFace): string {
   return mixHex(face.ink, face.ground, PAPER_INK);
 }
 
+/** Small type on paper (what a piece is) reads at this against it. */
+export const PAPER_TEXT_CONTRAST = 4.5;
+
+/**
+ * The quiet line on paper: the wall's colour softened toward the paper, as far as it can go
+ * and still read at 4.5:1. Pure ground when nothing softer reads.
+ */
+export function paperMuted(ground: string, paper: string): string {
+  for (let share = 0.7; share < 1; share += 0.05) {
+    const muted = mixHex(ground, paper, share);
+    if (contrastRatio(muted, paper) >= PAPER_TEXT_CONTRAST) return muted;
+  }
+  return ground;
+}
+
 /**
  * The colours that go on paper. The price takes the accent (its text red first) only where
  * it reads at 3:1 on the paper, else the ground. The tagline strip and the tape are the
@@ -48,14 +63,16 @@ export function paperColours(face: StoreFace) {
     price,
     strip: accentStrip ? face.accent : face.ground,
     onStrip: accentStrip ? face.onAccent : face.ink,
+    muted: paperMuted(face.ground, paper),
   };
 }
 
 /** The CSS variables the Wheatpaste front draws with, on top of the poster's (posterVars). */
 export function wheatpasteVars(face: StoreFace): Record<string, string> {
-  const { paper, price, strip, onStrip } = paperColours(face);
+  const { paper, price, strip, onStrip, muted } = paperColours(face);
   return {
     "--wp-paper": paper,
+    "--wp-muted": muted,
     "--wp-price": price,
     "--wp-strip": strip,
     "--wp-on-strip": onStrip,
@@ -103,6 +120,32 @@ export function billFor(id: string): {
     tape: TAPE_CORNERS[(hash >>> 12) % TAPE_CORNERS.length],
     under: ((hash >>> 16) & 3) === 0,
   };
+}
+
+/** Past this many words a name's short words share strips, and the strips get smaller. */
+export const NAME_STRIPS_MAX = 4;
+
+/**
+ * A store's name as the strips it is pasted up in: a word to a strip, or for a long name the
+ * words packed onto strips of about a dozen letters, so the header stays about a screen tall.
+ */
+export function nameStrips(name: string): string[] {
+  const words = name.trim().split(/\s+/);
+  if (words.length <= NAME_STRIPS_MAX) return words;
+  const room = Math.max(12, ...words.map((word) => [...word].length));
+  const strips: string[] = [];
+  for (const word of words) {
+    const last = strips.at(-1);
+    if (last !== undefined && [...last].length + 1 + [...word].length <= room) {
+      strips[strips.length - 1] = `${last} ${word}`;
+    } else strips.push(word);
+  }
+  return strips;
+}
+
+/** How much smaller the strips are set when there are more of them than NAME_STRIPS_MAX. */
+export function stripScale(count: number): number {
+  return count <= NAME_STRIPS_MAX ? 1 : Math.max(0.6, NAME_STRIPS_MAX / count);
 }
 
 /** Each word of a store's name on its own strip, turned a little the other way from the last. */
