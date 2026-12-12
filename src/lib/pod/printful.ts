@@ -595,14 +595,14 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   }
 
   /**
-   * A printed top's sizes Printful gives no embroidery price lose their stitched print areas,
-   * so a stitched spot can't be saved or bought in that size. A stitched blank (a hat) is
+   * A printed top's sizes Printful gives no embroidery price, or no price at all, lose their
+   * stitched print areas, so a stitched spot can't be saved or bought in that size. A stitched blank (a hat) is
    * priced by embroidery already, so it keeps them.
    */
   function unstitchedSizes(house: HouseBlank, variants: CatalogVariant[], stitch: StitchPrices): CatalogVariant[] {
     if (house.technique === STITCHED) return variants;
     return variants.map((variant) =>
-      stitch.variants.has(variant.id)
+      stitch.variants.has(variant.id) && variant.wholesaleCents != null
         ? variant
         : { ...variant, printAreas: variant.printAreas.filter((area) => !isStitched({ placement: area.placement })) },
     );

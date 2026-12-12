@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addToCart, priceCart } from "./cart.server.ts";
 import { getDesign, publishDesign, saveDesign, storePrintFile } from "./designs.server.ts";
 import { getSql } from "../db.ts";
-import { STITCH_FEE_CENTS_PER_SPOT, stitchFeeRefusal } from "../pod/embroidery.ts";
+import { stitchFeeRefusal } from "../pod/embroidery.ts";
 import { applyMarkup } from "../pod/money.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
@@ -62,7 +62,7 @@ describe("a stitched piece", () => {
     // M black is $30.50 wholesale; each stitched spot adds $3.57, marked up.
     expect(again.retailCents).toBe(applyMarkup(3050, 2.2) + 2 * applyMarkup(357, 2.2));
 
-    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2 * STITCH_FEE_CENTS_PER_SPOT));
+    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2));
 
     // Its maker can still buy it in practice mode, one file a stitched spot.
     await addToCart("ada", design.id, "hoodie-pullover-black-m");

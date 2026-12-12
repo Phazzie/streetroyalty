@@ -110,7 +110,7 @@ describe("publishing a stitched piece", () => {
     await act(async () => result.current.onPublish());
     expect(api.savePiece).not.toHaveBeenCalled();
     expect(setNote).toHaveBeenLastCalledWith(
-      "This piece is stitched. Printful charges a one-time stitch file fee of up to $6.50. Tick the box to agree it comes out of what this piece earns, then publish.",
+      "This piece is stitched. Printful charges $6.50 for each stitched spot's file, once per file. Tick the box to agree it comes out of what this piece earns, then publish.",
     );
   });
 
@@ -124,6 +124,6 @@ describe("publishing a stitched piece", () => {
     api.savePiece.mockClear();
     await act(async () => result.current.onPublish());
     expect(api.savePiece).not.toHaveBeenCalled();
-    expect(setNote).toHaveBeenLastCalledWith(expect.stringContaining("up to $13 ($6.50 for each of its 2 stitched spots)"));
+    expect(setNote).toHaveBeenLastCalledWith(expect.stringContaining("Tick the box"));
   });
 });

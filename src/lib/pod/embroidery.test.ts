@@ -19,10 +19,11 @@ describe("the stitch file fee quote", () => {
     ).toBe(650);
   });
 
-  it("says the amount, and the amount a spot when there are more", () => {
-    expect(stitchFeeRefusal(650)).toBe(
-      "This piece is stitched. Printful charges a one-time stitch file fee of up to $6.50. Tick the box to agree it comes out of what this piece earns, then publish.",
+  it("says the rate, and what publishing adds when the server knows", () => {
+    expect(stitchFeeRefusal()).toBe(
+      "This piece is stitched. Printful charges $6.50 for each stitched spot's file, once per file. Tick the box to agree it comes out of what this piece earns, then publish.",
     );
-    expect(stitchFeeRefusal(1300)).toContain("up to $13 ($6.50 for each of its 2 stitched spots)");
+    expect(stitchFeeRefusal(1)).toContain("once per file, and publishing adds 1 new file: $6.50.");
+    expect(stitchFeeRefusal(2)).toContain("once per file, and publishing adds 2 new files: $13.");
   });
 });

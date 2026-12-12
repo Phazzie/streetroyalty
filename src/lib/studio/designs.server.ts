@@ -1,5 +1,5 @@
 import { getSql } from "../db.ts";
-import { isStitched, STITCH_FEE_CENTS_PER_SPOT, stitchFeeCents, stitchFeeRefusal } from "../pod/embroidery.ts";
+import { isStitched, STITCH_FEE_CENTS_PER_SPOT, stitchesIn, stitchFeeCents, stitchFeeRefusal } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { centsToDecimal } from "../pod/money.ts";
 import type { CatalogProduct } from "../pod/types.ts";
@@ -213,12 +213,25 @@ export async function saveDesign(
   // fee agreed for it carry over. The studio sends fresh files with every save.
   const keptFile = stitchedFileKeeper(existing, templateId);
   for (const spot of extraSpots) if (spot.printFileId) spot.printFileId = keptFile(spot) ?? spot.printFileId;
-  let printFileId = existing?.print_file_id ?? null;
   const keptMain = keptFile({ placement: placement.placement, technique: placement.technique, layers });
-  if (keptMain) printFileId = keptMain;
-  else if (print) {
-    printFileId = crypto.randomUUID();
-    await sql`insert into print_files (id, user_id, mime, data_base64) values (${printFileId}, ${userId}, ${print.mime}, ${print.base64})`;
+  const newMain = !keptMain && print ? crypto.randomUUID() : null;
+  const printFileId = keptMain ?? newMain ?? existing?.print_file_id ?? null;
+  // The stitched files this save leaves printing, each on its spot.
+  const stitchedNow = [
+    ...(isStitched(placement) && printFileId ? [{ placement: placement.placement, file: printFileId }] : []),
+    ...printingSpots.flatMap((spot) => (isStitched(spot) && spot.printFileId ? [{ placement: spot.placement, file: spot.printFileId }] : [])),
+  ];
+  // A piece already on the rack can't take a stitched file by a later save that wasn't agreed
+  // at publish, where the stitch file fee is shown. A hidden spot doesn't print. Refused
+  // before anything is written.
+  if (existing?.status === "published" && storeKindFor(userId) !== "house") {
+    const stitchedSpots = [...(isStitched(placement) ? [placement] : []), ...printingSpots.filter(isStitched)];
+    const agreed = await agreedFiles(existing.id);
+    if (stitchedSpots.length > stitchedNow.length || stitchedNow.some((spot) => !agreed.has(spot.file)))
+      throw new Error("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
+  }
+  if (newMain && print) {
+    await sql`insert into print_files (id, user_id, mime, data_base64) values (${newMain}, ${userId}, ${print.mime}, ${print.base64})`;
   }
   const mockup = parseMockupUrl(input.mockupUrl) ?? existing?.mockup_url ?? null;
   const warnings: string[] = [];
@@ -272,17 +285,6 @@ export async function saveDesign(
     priced?.unitCents ??
     variant.retailCents +
       spotExtraCents(product, [placement.placement, ...printingSpots.map((spot) => spot.placement)]);
-  // A piece already on the rack can't take a stitched file by a later save that wasn't agreed
-  // at publish, where the stitch file fee is shown. A hidden spot doesn't print.
-  if (existing?.status === "published" && storeKindFor(userId) !== "house") {
-    const files = [
-      ...(isStitched(placement) ? [printFileId] : []),
-      ...printingSpots.filter(isStitched).map((spot) => spot.printFileId),
-    ];
-    const agreed = await agreedFiles(existing.id);
-    if (files.some((file) => !file || !agreed.has(file)))
-      throw new Error("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
-  }
   const storeId = storeIdFor(userId);
   if (existing) {
     await sql`
@@ -313,6 +315,14 @@ export async function saveDesign(
         store_id = ${storeId},
         updated_at = now()
       where id = ${existing.id} and user_id = ${userId}
+    `;
+    // A stitched file this save took off the piece (spot cleared, hidden or moved, or new art)
+    // is never ordered again, so its fee stops counting sales from now.
+    const still = stitchedNow.map((spot) => `${spot.placement}|${spot.file}`).join(",");
+    await sql`
+      update stitch_fees set ended_at = now()
+      where design_id = ${existing.id} and ended_at is null
+        and not (placement || '|' || print_file_id = any(string_to_array(${still}, ',')))
     `;
     const saved = await ownedDesign(sql, userId, existing.id);
     if (!saved) throw new Error("Save did not land.");
@@ -356,10 +366,12 @@ function stitchedFileKeeper(existing: DesignRow | null, templateId: string) {
   };
 }
 
-/** The stitched files of a piece whose fee its maker agreed to. */
+/** The stitched files still on a piece whose fee its maker agreed to. */
 async function agreedFiles(designId: string): Promise<Set<string>> {
   const sql = await getSql();
-  const rows = await sql<{ print_file_id: string }>`select print_file_id from stitch_fees where design_id = ${designId}`;
+  const rows = await sql<{ print_file_id: string }>`
+    select print_file_id from stitch_fees where design_id = ${designId} and ended_at is null
+  `;
   return new Set(rows.map((row) => row.print_file_id));
 }
 
@@ -433,7 +445,7 @@ export async function publishDesign(userId: string, designId: string, agreedCent
   const agreed = stitched.length > 0 && storeKindFor(userId) !== "house" ? await agreedFiles(row.id) : null;
   const unagreed = agreed ? stitched.filter((spot) => !agreed.has(spot.printFileId ?? "")) : [];
   const quote = stitchFeeCents(stitched);
-  if (unagreed.length > 0 && agreedCents !== quote) throw new Error(stitchFeeRefusal(quote));
+  if (unagreed.length > 0 && agreedCents !== quote) throw new Error(stitchFeeRefusal(unagreed.length));
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
   // While a report is still open, it waits for the shop's call.
@@ -627,11 +639,14 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
   // Each size costs what the cart will charge for it: every printed spot, and the designer's price.
   const priceOf = (variant: CatalogProduct["variants"][number]) =>
     product ? pricePiece(row, product, variant) : null;
+  const spots = designSpots(row);
   const sizes = (product?.variants ?? [])
     .filter((variant) => {
       if (variant.retailCents == null) return false;
       // Printful can't make it right now, so it isn't offered. The cart refuses it too.
       if (!variant.inStock) return false;
+      // Nor a size Printful doesn't stitch today, on a stitched piece.
+      if (!stitchesIn(variant, spots)) return false;
       if (chosen?.colorCode && variant.colorCode) return variant.colorCode === chosen.colorCode;
       return variant.id === madeIn;
     })
@@ -644,7 +659,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
         makingCents: price?.makingCents ?? null,
       };
     });
-  if (chosen?.inStock !== false && !sizes.some((size) => size.variantId === madeIn)) {
+  if (chosen?.inStock !== false && (!chosen || stitchesIn(chosen, spots)) && !sizes.some((size) => size.variantId === madeIn)) {
     sizes.push({
       variantId: row.variant_id,
       label: row.size_label,
@@ -656,7 +671,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
     ...summary(row),
     // The size it was made in, as this printer names it, so the page starts on it.
     variantId: madeIn,
-    placements: designSpots(row).map((spot) => spot.placement),
+    placements: spots.map((spot) => spot.placement),
     sizes,
     store: {
       kind: storeKindFor(row.user_id),

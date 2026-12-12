@@ -148,7 +148,8 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   //
   // Stitch file fees (stitch_fees, one row per stitched file the designer agreed to): a row
   // is due once its file was really ordered, by an owed order of that piece made at or after
-  // the agreement and before the next agreement for the same spot. An order refunded in full
+  // the agreement and before the file left the piece (ended_at) or the next agreement for the
+  // same spot. An order refunded in full
   // before it went to print never reached Printful, so it makes nothing due. Each piece pays
   // its due fees out of its own owed cents from its first due agreement on, never more than
   // it earned and never from another piece. A refunded or lost first sale keeps its fee due:
@@ -190,7 +191,7 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
       from priced
     ),
     agreed as (
-      select f.design_id, f.fee_cents, f.accepted_at,
+      select f.design_id, f.fee_cents, f.accepted_at, f.ended_at,
         lead(f.accepted_at) over (partition by f.design_id, f.placement order by f.accepted_at, f.print_file_id) as next_at
       from stitch_fees f
       where f.maker_id = ${ownerId}
@@ -202,7 +203,9 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
         select 1 from ruled r
         where r.design_id = a.design_id and r.bucket = 'owed'
           and not (r.refunded_in_full and r.status = 'paid')
-          and r.created_at >= a.accepted_at and (a.next_at is null or r.created_at < a.next_at)
+          and r.created_at >= a.accepted_at
+          and (a.next_at is null or r.created_at < a.next_at)
+          and (a.ended_at is null or r.created_at < a.ended_at)
       )
       group by a.design_id
     ),

@@ -278,7 +278,7 @@ export function useSave({
         }
         // A stitched piece waits for its maker to agree the stitch file fee, before any save.
         if (stitchFeeCents > 0 && agreedFeeCents !== stitchFeeCents) {
-          setNote(stitchFeeRefusal(stitchFeeCents));
+          setNote(stitchFeeRefusal());
           showStitchFee();
           return;
         }

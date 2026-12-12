@@ -1309,6 +1309,7 @@ describe("stitched spots in live mode", () => {
     placements?: Record<string, unknown>[];
     dims?: (id: number) => typeof DIMS;
     embroidery?: (id: number) => string | undefined;
+    dtg?: (id: number) => string | undefined;
     spotPrice?: string;
   } = {}) {
     const { fetchImpl, calls } = mockFetch((call) => {
@@ -1336,7 +1337,7 @@ describe("stitched spots in live mode", () => {
                 return {
                   id,
                   techniques: [
-                    { technique_key: "dtg", discounted_price: "26.50" },
+                    ...(options.dtg && !options.dtg(id) ? [] : [{ technique_key: "dtg", discounted_price: options.dtg?.(id) ?? "26.50" }]),
                     ...(stitched ? [{ technique_key: "embroidery", discounted_price: stitched }] : []),
                   ],
                 };
@@ -1432,6 +1433,11 @@ describe("stitched spots in live mode", () => {
     assert.deepEqual(unpriced?.printAreas.map((area) => area.placement), ["front", "back", "sleeve_left", "sleeve_right"]);
     const priced = partial.variants.find((variant) => variant.id === String(handIds[3]));
     assert.ok(priced?.printAreas.some((area) => area.placement === "embroidery_chest_left"));
+    // A size with an embroidery price but no price of its own loses them too.
+    const unpricedTop = await live({ dtg: (id) => (id === handIds[3] ? undefined : "26.50") }).provider.getProduct("380");
+    const bare = unpricedTop.variants.find((variant) => variant.id === String(handIds[3]));
+    assert.equal(bare?.wholesaleCents, null);
+    assert.equal(bare?.printAreas.some((area) => area.placement.startsWith("embroidery_")), false);
   });
 
   it("lists no stitched spot on a top when no variants are read, but keeps a hat's", async () => {

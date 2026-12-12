@@ -21,12 +21,18 @@ const LIVE = {
   PRINT_FILE_SIGNING_SECRET: "a-long-print-secret",
 };
 
+type HatOptions = { id?: string; title?: string; front?: string; back?: string };
+
 /** A dad hat stitched on the front, and on the back too when `back` has words. Each save sends fresh files, as the studio does. */
-async function hat(userId: string, options: { id?: string; title?: string; front?: string; back?: string } = {}) {
+async function hat(userId: string, options: HatOptions = {}) {
+  return saveDesign(userId, await hatInput(userId, options));
+}
+
+async function hatInput(userId: string, options: HatOptions = {}) {
   const spots = options.back
     ? [{ placement: "embroidery_back", layers: word(options.back), printFileId: await storePrintFile(userId, pngDataUrl(400, 200)) }]
     : undefined;
-  return saveDesign(userId, {
+  return {
     id: options.id,
     title: options.title ?? "Cap",
     productId: "cap-dad",
@@ -34,9 +40,9 @@ async function hat(userId: string, options: { id?: string; title?: string; front
     placement: "embroidery_front",
     layers: word(options.front ?? "SR"),
     printFile: pngDataUrl(800, 350),
-    mockupUrl: MOCK,
+    mockupUrl: MOCK as string | undefined,
     spots,
-  });
+  };
 }
 
 async function feeRows(designId: string) {
@@ -69,10 +75,10 @@ afterEach(() => {
 describe("publishing a stitched piece", () => {
   it("is refused without the fee agreed, or with another amount, and nothing is written", async () => {
     const design = await hat("ada", { back: "BK" });
-    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2 * FEE));
-    await expect(publishDesign("ada", design.id, FEE)).rejects.toThrow(stitchFeeRefusal(2 * FEE));
-    expect(stitchFeeRefusal(2 * FEE)).toBe(
-      "This piece is stitched. Printful charges a one-time stitch file fee of up to $13 ($6.50 for each of its 2 stitched spots). Tick the box to agree it comes out of what this piece earns, then publish.",
+    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2));
+    await expect(publishDesign("ada", design.id, FEE)).rejects.toThrow(stitchFeeRefusal(2));
+    expect(stitchFeeRefusal(2)).toBe(
+      "This piece is stitched. Printful charges $6.50 for each stitched spot's file, once per file, and publishing adds 2 new files: $13. Tick the box to agree it comes out of what this piece earns, then publish.",
     );
     expect(await feeRows(design.id)).toEqual([]);
     expect((await getDesign("ada", design.id)).status).toBe("draft");
@@ -111,7 +117,8 @@ describe("publishing a stitched piece", () => {
     await unpublishDesign("ada", design.id);
     await hat("ada", { id: design.id, back: "NEW" });
     expect(await fileOf("ada", design.id, "embroidery_front")).toBe(front);
-    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2 * FEE));
+    // Only the back's file is new, so that is what publishing adds.
+    await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(1));
     await publishDesign("ada", design.id, 2 * FEE);
     const rows = await feeRows(design.id);
     expect(rows.map((row) => row.placement).sort()).toEqual(["embroidery_back", "embroidery_back", "embroidery_front"]);
@@ -147,6 +154,64 @@ describe("publishing a stitched piece", () => {
   });
 });
 
+describe("a refusal after the fee check", () => {
+  it("writes no fee row: a stitched piece with the right fee but no mockup, or taken down after a report", async () => {
+    const bare = await saveDesign("ada", { ...(await hatInput("ada")), mockupUrl: undefined });
+    await expect(publishDesign("ada", bare.id, FEE)).rejects.toThrow("Generate a mockup before publishing.");
+    expect(await feeRows(bare.id)).toEqual([]);
+
+    const reported = await hat("ada");
+    const sql = await getSql();
+    await sql`
+      insert into reports (id, reporter_id, kind, target_id, reason, status)
+      values ('rp_1', 'bo', 'piece', ${reported.id}, 'other', 'removed')
+    `;
+    await expect(publishDesign("ada", reported.id, FEE)).rejects.toThrow("The shop took this piece off the rack after a report. Ask the shop.");
+    expect(await feeRows(reported.id)).toEqual([]);
+  });
+});
+
+describe("a stitched file that leaves the piece", () => {
+  let buyers = 0;
+  /** One paid sandbox order of the hat; answers its maker cents. */
+  async function buyHat(designId: string) {
+    const buyer = await seedUser(`hat-buyer-${(buyers += 1)}`);
+    await addToCart(buyer, designId, "cap-dad-black-one-size");
+    const started = await startCheckout(buyer, { recipient: RECIPIENT, shippingMethod: "STANDARD" });
+    await completeSandboxPayment(buyer, started.orderId);
+    const sql = await getSql();
+    const lines = await sql<{ maker_cents: number }>`select maker_cents from sale_splits where order_id = ${started.orderId}`;
+    return lines.reduce((sum, line) => sum + Number(line.maker_cents), 0);
+  }
+
+  it("takes no fee for a stitched spot cleared before any sale", async () => {
+    const design = await hat("ada", { back: "BK" });
+    await publishDesign("ada", design.id, 2 * FEE);
+    // While on the rack, the back is cleared: only the front's file is ever ordered.
+    await expect(hat("ada", { id: design.id })).resolves.toMatchObject({ status: "published" });
+    const maker = await buyHat(design.id);
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: maker - FEE, stitchFeesCents: FEE });
+  });
+
+  it("takes the fee of the file a sale really ordered after unpublish, new art and publishing again", async () => {
+    const design = await hat("ada", { back: "BK" });
+    await publishDesign("ada", design.id, 2 * FEE);
+    await unpublishDesign("ada", design.id);
+    await hat("ada", { id: design.id, back: "NEW" });
+    await publishDesign("ada", design.id, 2 * FEE);
+    const maker = await buyHat(design.id);
+    // The front, and the new back: the old back's file was never ordered.
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: maker - 2 * FEE, stitchFeesCents: 2 * FEE });
+
+    // Unpublished again, the back cleared, and back up with no new tick: the next sale adds nothing.
+    await unpublishDesign("ada", design.id);
+    await hat("ada", { id: design.id });
+    await expect(publishDesign("ada", design.id)).resolves.toMatchObject({ status: "published" });
+    const next = await buyHat(design.id);
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: maker + next - 2 * FEE, stitchFeesCents: 2 * FEE });
+  });
+});
+
 describe("saving a stitched piece on the rack", () => {
   it("goes through for a new name, and is refused for new stitched art", async () => {
     const design = await hat("ada");
@@ -156,6 +221,16 @@ describe("saving a stitched piece on the rack", () => {
       "This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.",
     );
     expect((await getDesign("ada", design.id)).layers.map((layer) => (layer.type === "text" ? layer.text : ""))).toEqual(["SR"]);
+  });
+
+  it("leaves no print file behind when it refuses", async () => {
+    const design = await hat("ada");
+    await publishDesign("ada", design.id, FEE);
+    const sql = await getSql();
+    const count = async () => Number((await sql<{ n: number }>`select count(*) as n from print_files where user_id = 'ada'`)[0]?.n);
+    const before = await count();
+    await expect(hat("ada", { id: design.id, front: "NEW" })).rejects.toThrow(/remix it and stitch the copy/);
+    expect(await count()).toBe(before);
   });
 });
 
@@ -250,6 +325,16 @@ describe("the stitch file fee on a designer's earnings", () => {
     await agree(piece.id, "1 hour");
     const order = await sale("bo", [piece]);
     expect(await earningsFor("ada")).toMatchObject({ owedCents: order.maker - FEE, stitchFeesCents: FEE });
+  });
+
+  it("takes one fee when one sale came before the first agreement and one after the second", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await agree(piece.id, "3 hours");
+    await agree(piece.id, "1 hour");
+    const early = await sale("bo", [piece]);
+    await setOrder(early.orderId, { ago: "4 hours" });
+    const late = await sale("bo", [piece]);
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: early.maker + late.maker - FEE, stitchFeesCents: FEE });
   });
 
   it("takes nothing for a sale made before the agreement", async () => {
