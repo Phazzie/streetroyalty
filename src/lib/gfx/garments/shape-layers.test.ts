@@ -71,4 +71,11 @@ describe("shape layers on drawn mockups", () => {
     expect(withShape.replace(path ?? "", "")).toBe(words);
     expect(markup([{ ...STAR, hidden: true }, WORD])).toBe(words);
   });
+
+  it("draw a word with the same tag as before shapes existed (frozen from 3.1b)", () => {
+    const tag = markup([WORD]).match(/<text[^>]*>CROWN<\/text>/)?.[0];
+    expect(tag).toBe(
+      `<text x="240" y="254.4" fill="#d6ff3c" stroke="#111111" stroke-width="4.2" stroke-linejoin="round" paint-order="stroke" font-family="'Archivo Black','Arial Black','Arial Bold',Impact,'Helvetica Neue',Arial,sans-serif" font-weight="900" font-size="23.5" text-anchor="middle" dominant-baseline="central" textLength="91.3" lengthAdjust="spacingAndGlyphs" transform="rotate(-6 240 254.4)">CROWN</text>`,
+    );
+  });
 });
