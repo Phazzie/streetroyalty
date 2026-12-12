@@ -74,6 +74,10 @@ export type CatalogProduct = {
   colors: CatalogColor[];
   sizes: string[];
   variants: CatalogVariant[];
+  /** What a piece that is both printed and stitched adds, at retail. Absent where mixing isn't offered. */
+  mixedExtraRetailCents?: number;
+  /** What a piece that is both printed and stitched adds, at the printer's price. */
+  mixedExtraWholesaleCents?: number;
 };
 
 export type CatalogPage = {
@@ -157,9 +161,10 @@ export type DraftOrderItem = {
    * single `placement` / `fileUrl` pair. A file with an `area` is placed in
    * that print area; one without fills its placement. `pixels` is the file's own size: a
    * file whose shape differs from its area (saved before a print size changed) is fitted
-   * inside the area and centred, never stretched.
+   * inside the area and centred, never stretched. `technique` is the file's own, set only on a
+   * piece both printed and stitched; absent means the item's.
    */
-  files?: { placement: string; url: string; area?: PrintArea; pixels?: { width: number; height: number } }[];
+  files?: { placement: string; url: string; area?: PrintArea; pixels?: { width: number; height: number }; technique?: string }[];
 };
 
 export type DraftOrderRequest = {

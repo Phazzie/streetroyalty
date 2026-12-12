@@ -5,6 +5,7 @@ import { shapeSvg } from "../studio/shapes.ts";
 import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
 import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { shapeForGroup } from "./catalog-rules.ts";
+import { isMixed } from "./embroidery.ts";
 import { HOUSE_BLANKS, houseAreas, sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
@@ -60,6 +61,8 @@ type Blank = {
   sizes: BlankSize[];
   wholesaleCents: number;
   shape: "tee" | "hoodie" | "hat" | "beanie" | "crew" | "tote" | "joggers";
+  /** What a piece both printed and stitched adds, in cents. */
+  mixCents?: number;
 };
 
 const TECHNIQUE_TITLES: Record<string, string> = { dtg: "DTG printing", embroidery: "Embroidery" };
@@ -94,6 +97,7 @@ function houseBlanks(): Blank[] {
       ...blank.colors.flatMap((item) => Object.values(item.variants).map((v) => v.cents)),
     ),
     shape: blank.shape,
+    ...(blank.mixCents ? { mixCents: blank.mixCents } : {}),
   }));
 }
 
@@ -162,6 +166,10 @@ function toProduct(blank: Blank, markup: number, withVariants: boolean): Catalog
     colors: blank.colors.map((color) => ({ code: color.code, name: color.name, hex: color.hex })),
     sizes: blank.sizes.map((size) => size.name),
     variants: withVariants ? variantsFor(blank, markup) : [],
+    // Practice mode makes a top printed and stitched at once, for the mix charge.
+    ...(blank.mixCents && isMixed(blank.placements.map((item) => item.technique))
+      ? { mixedExtraRetailCents: applyMarkup(blank.mixCents, markup), mixedExtraWholesaleCents: blank.mixCents }
+      : {}),
   };
 }
 

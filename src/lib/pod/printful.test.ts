@@ -940,6 +940,25 @@ describe("printful photo sets", () => {
     assert.equal(body.products[0]?.placements[1]?.layers[0]?.position, undefined);
   });
 
+  it("sends each spot's own technique when it has one, else the set's", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: [{ id: 56, status: "completed" }] } }));
+    const provider = createPrintfulProvider({ apiKey: "k", fetchImpl, mockupPoll: { attempts: 0, delayMs: 0 } });
+    await provider.createPhotoSet({
+      productId: "380",
+      variantId: "10779",
+      technique: "dtg",
+      spots: [
+        { placement: "front", url: "https://shop/f.png" },
+        { placement: "embroidery_wrist_left", url: "https://shop/w.png", technique: "embroidery" },
+      ],
+    });
+    const body = calls[0]?.body as { products: { placements: { placement: string; technique: string }[] }[] };
+    assert.deepEqual(body.products[0]?.placements.map((item) => [item.placement, item.technique]), [
+      ["front", "dtg"],
+      ["embroidery_wrist_left", "embroidery"],
+    ]);
+  });
+
   it("reports a failed task with Printful's reason and refuses an empty piece", async () => {
     const { fetchImpl } = mockFetch(() => ({
       json: { data: { id: 9, status: "failed", failure_reasons: [{ detail: "Bad file" }] } },
@@ -1312,6 +1331,7 @@ describe("stitched spots in live mode", () => {
     embroidery?: (id: number) => string | undefined;
     dtg?: (id: number) => string | undefined;
     spotPrice?: string;
+    mixed?: boolean;
   } = {}) {
     const { fetchImpl, calls } = mockFetch((call) => {
       if (call.url.includes("/catalog-variants")) {
@@ -1361,7 +1381,10 @@ describe("stitched spots in live mode", () => {
         },
       };
     });
-    return { provider: createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 }), calls };
+    return {
+      provider: createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2, ...(options.mixed === undefined ? {} : { mixed: options.mixed }) }),
+      calls,
+    };
   }
 
   const spotOf = (product: { placements: { placement: string }[] }, key: string) =>
@@ -1385,6 +1408,53 @@ describe("stitched spots in live mode", () => {
     // The studio draws a hoodie, not Printful's T-SHIRT, and lists both techniques, DTG first.
     assert.equal(product.type, "Hoodie");
     assert.deepEqual(product.techniques.map((item) => [item.key, item.isDefault]), [["dtg", true], ["embroidery", false]]);
+  });
+
+  it("keeps live mode printed or stitched while MIXED_LIVE is off: the front and a wrist clash, and no mix charge", async () => {
+    const shipped = await live().provider.getProduct("380");
+    // The conflicts as they were before mixing existed, for this listing.
+    const before: Record<string, string[]> = {
+      front: STITCHED,
+      back: STITCHED,
+      sleeve_left: STITCHED,
+      sleeve_right: STITCHED,
+      embroidery_chest_left: ["front", "back", "sleeve_left", "sleeve_right"],
+      embroidery_wrist_left: ["front", "back", "sleeve_left", "sleeve_right"],
+      embroidery_wrist_right: ["front", "back", "sleeve_left", "sleeve_right"],
+    };
+    assert.deepEqual(Object.fromEntries(shipped.placements.map((item) => [item.placement, item.conflicts])), before);
+    assert.equal("mixedExtraWholesaleCents" in shipped, false);
+    assert.equal("mixedExtraRetailCents" in shipped, false);
+    // The shipped default is the switch, off: the same product as asking for it off.
+    assert.deepEqual(JSON.stringify(shipped), JSON.stringify(await live({ mixed: false }).provider.getProduct("380")));
+    const listed = await live().provider.listProducts({ offset: 1, limit: 1 });
+    assert.equal(listed.products[0]?.id, "380");
+    assert.equal("mixedExtraWholesaleCents" in listed.products[0]!, false);
+  });
+
+  it("with the switch on, lists only Printful's pairs and our front or left chest, and carries the mix charge", async () => {
+    // The switch is passed in, as only tests do: the shipped MIXED_LIVE stays off.
+    const product = await live({ mixed: true }).provider.getProduct("380");
+    assert.deepEqual(Object.fromEntries(product.placements.map((item) => [item.placement, item.conflicts])), {
+      front: ["embroidery_chest_left"],
+      back: undefined,
+      sleeve_left: ["embroidery_wrist_left", "embroidery_wrist_right"],
+      sleeve_right: ["embroidery_wrist_left", "embroidery_wrist_right"],
+      embroidery_chest_left: ["front"],
+      embroidery_wrist_left: ["sleeve_left", "sleeve_right"],
+      embroidery_wrist_right: ["sleeve_left", "sleeve_right"],
+    });
+    assert.equal(product.mixedExtraWholesaleCents, 675);
+    assert.equal(product.mixedExtraRetailCents, applyMarkup(675, 2));
+    // Without variants, a top lists no stitched spot, so nothing to mix and no charge.
+    const listed = await live({ mixed: true }).provider.listProducts({ offset: 1, limit: 1 });
+    assert.equal("mixedExtraWholesaleCents" in listed.products[0]!, false);
+    // Nor once every stitched spot has dropped out: not listed, or no embroidery price to sell it at.
+    const unlisted = await live({ mixed: true, placements: listing((list) => list.filter((item) => item.technique !== "embroidery")) }).provider.getProduct("380");
+    assert.equal("mixedExtraWholesaleCents" in unlisted, false);
+    const unpriced = await live({ mixed: true, embroidery: () => undefined }).provider.getProduct("380");
+    assert.equal(unpriced.placements.some((item) => item.technique === "embroidery"), false);
+    assert.equal("mixedExtraWholesaleCents" in unpriced, false);
   });
 
   it("leaves out a wrist Printful doesn't list, or lists for another technique, and every conflict with it", async () => {
@@ -1608,6 +1678,41 @@ describe("stitched spots in live mode", () => {
     ]);
     const body = JSON.stringify(calls[0]?.body);
     for (const word of ["layer_options", "placement_options", "thread_colors", "3d_puff", "unlimited_color"]) assert.equal(body.includes(word), false, word);
+  });
+
+  it("orders a printed and stitched piece with each file's own technique, and a file with none takes the item's", async () => {
+    const { fetchImpl, calls } = mockFetch(() => ({ json: { data: { id: 60, status: "draft" } } }));
+    const provider = createPrintfulProvider({ apiKey: "pk_test", fetchImpl });
+    const area = (placement: string, widthIn: number, heightIn: number) => ({ placement, widthIn, heightIn, dpi: 150 });
+    const order = (files: { placement: string; url: string; area: ReturnType<typeof area>; technique?: string }[]) =>
+      provider.createDraftOrder({
+        externalId: "ord-6",
+        shippingMethod: "STANDARD",
+        currency: "USD",
+        recipient: { name: "Ada", address1: "1 Main", city: "Austin", stateCode: "TX", countryCode: "US", zip: "78701" },
+        items: [{ externalId: "item-6", variantId: "10779", quantity: 1, retailCents: 9000, name: "Hoodie", placement: "front", technique: "dtg", fileUrl: "https://shop.example/f", files }],
+      });
+    await order([
+      { placement: "front", url: "https://shop.example/f", area: area("front", 12, 12), technique: "dtg" },
+      { placement: "embroidery_wrist_left", url: "https://shop.example/w", area: area("embroidery_wrist_left", 2, 3), technique: "embroidery" },
+    ]);
+    const item = (index: number) => (calls[index]?.body as { order_items: Record<string, unknown>[] }).order_items[0]!;
+    assert.deepEqual(item(0).placements, [
+      { placement: "front", technique: "dtg", layers: [{ type: "file", url: "https://shop.example/f", position: { width: 12, height: 12, top: 0, left: 0 } }] },
+      {
+        placement: "embroidery_wrist_left",
+        technique: "embroidery",
+        layers: [{ type: "file", url: "https://shop.example/w", position: { width: 2, height: 3, top: 0, left: 0 } }],
+      },
+    ]);
+    const body = JSON.stringify(calls[0]?.body);
+    for (const word of ["layer_options", "placement_options"]) assert.equal(body.includes(word), false, word);
+    // Files with no technique of their own, as every piece of one technique sends them.
+    await order([
+      { placement: "front", url: "https://shop.example/f", area: area("front", 12, 12) },
+      { placement: "back", url: "https://shop.example/b", area: area("back", 12, 16) },
+    ]);
+    assert.deepEqual((item(1).placements as { technique: string }[]).map((placement) => placement.technique), ["dtg", "dtg"]);
   });
 });
 

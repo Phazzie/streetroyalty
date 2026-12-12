@@ -10,6 +10,7 @@ import {
   placementExtraCents,
   printfulVariantFor,
   sizeCode,
+  techniqueClashes,
 } from "./house-blanks.ts";
 
 const STITCHED_TOP = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
@@ -52,7 +53,7 @@ describe("the house pieces", () => {
         extraCents: id === "tee-heavy" ? 275 : 249,
         widthIn: 3,
         heightIn: 3,
-        conflicts: ["back", "embroidery_chest_left"],
+        conflicts: ["back"],
       });
     }
     for (const id of ["hoodie-pullover", "crew-sweat"]) {
@@ -62,7 +63,7 @@ describe("the house pieces", () => {
         extraCents: 150,
         widthIn: 2.5,
         heightIn: 0.94,
-        conflicts: ["label_outside", ...STITCHED_TOP],
+        conflicts: ["label_outside"],
       });
       assert.deepEqual(spot(id, "label_outside"), {
         placement: "label_outside",
@@ -70,7 +71,7 @@ describe("the house pieces", () => {
         extraCents: 275,
         widthIn: 3,
         heightIn: 3,
-        conflicts: ["back", "label_inside", ...STITCHED_TOP],
+        conflicts: ["back", "label_inside"],
       });
       // After the sleeves, inside before outside, then the stitched spots.
       assert.deepEqual(houseBlank(id)?.placements.map((item) => item.placement), [
@@ -84,10 +85,11 @@ describe("the house pieces", () => {
       ]);
     }
     for (const id of ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"]) {
-      const stitched = houseBlank(id)!.placements.filter((item) => item.technique === "embroidery").map((item) => item.placement);
-      assert.deepEqual(spot(id, "back")?.conflicts, ["label_outside", ...stitched], id);
-      // The printed spots clash only with the stitched ones.
-      for (const key of ["front", "sleeve_left", "sleeve_right"]) assert.deepEqual(spot(id, key)?.conflicts, stitched, id);
+      assert.deepEqual(spot(id, "back")?.conflicts, ["label_outside"], id);
+      // The front clashes only with the stitched left chest; the sleeves only with the wrists.
+      assert.deepEqual(spot(id, "front")?.conflicts, ["embroidery_chest_left"], id);
+      const wrists = id === "hoodie-pullover" || id === "crew-sweat" ? ["embroidery_wrist_left", "embroidery_wrist_right"] : undefined;
+      for (const key of ["sleeve_left", "sleeve_right"]) assert.deepEqual(spot(id, key)?.conflicts, wrists, id);
     }
     // No two tops share a spot object or its conflicts list.
     const backs = ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"].map((id) => spot(id, "back")!);
@@ -268,27 +270,43 @@ describe("the stitched spots", () => {
     }
   });
 
-  it("keeps a piece printed or stitched: every stitched spot clashes with every printed one, both ways", () => {
+  it("lets a top be printed and stitched at once: only Printful's wrist or sleeves, and our front or left chest, clash", () => {
     for (const blank of HOUSE_BLANKS) {
-      const stitched = blank.placements.filter((item) => (item.technique ?? blank.technique) === "embroidery");
-      const printed = blank.placements.filter((item) => (item.technique ?? blank.technique) !== "embroidery");
-      for (const a of stitched) for (const b of printed) {
-        assert.ok(a.conflicts?.includes(b.placement), `${blank.id} ${a.placement} / ${b.placement}`);
-        assert.ok(b.conflicts?.includes(a.placement), `${blank.id} ${b.placement} / ${a.placement}`);
-      }
       // Every list is two-way.
       for (const a of blank.placements) for (const other of a.conflicts ?? []) {
         assert.ok(blank.placements.find((item) => item.placement === other)?.conflicts?.includes(a.placement), `${blank.id} ${a.placement} / ${other}`);
       }
     }
-    // Printful's own pairs: a wrist or the sleeves.
     for (const id of ["hoodie-pullover", "crew-sweat"]) {
       for (const wrist of ["embroidery_wrist_left", "embroidery_wrist_right"]) {
-        for (const sleeve of ["sleeve_left", "sleeve_right"]) {
-          assert.ok(spot(id, wrist)?.conflicts?.includes(sleeve));
-          assert.ok(spot(id, sleeve)?.conflicts?.includes(wrist));
-        }
+        assert.deepEqual(spot(id, wrist)?.conflicts, ["sleeve_left", "sleeve_right"], `${id} ${wrist}`);
       }
+      for (const key of ["front", "back", "label_inside", "label_outside"]) {
+        assert.equal(spot(id, key)?.conflicts?.some((other) => other.startsWith("embroidery_wrist")) ?? false, false, `${id} ${key}`);
+      }
+    }
+    for (const id of ["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"]) {
+      assert.deepEqual(spot(id, "embroidery_chest_left")?.conflicts, ["front"], id);
+      assert.deepEqual(spot(id, "front")?.conflicts, ["embroidery_chest_left"], id);
+    }
+  });
+
+  it("charges a top printed and stitched its front's v2 list price, and nothing else carries a mix charge", () => {
+    assert.deepEqual(
+      HOUSE_BLANKS.map((blank) => [blank.printfulId, blank.mixCents]),
+      [[586, 675], [380, 675], [411, 675], [753, 595], [412, undefined], [367, undefined], [206, undefined], [266, undefined]],
+    );
+  });
+
+  it("lists, for live mode until MIXED_LIVE flips, each spot's spots of the other technique", () => {
+    const clashes = techniqueClashes(houseBlank("hoodie-pullover")!);
+    const printed = ["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"];
+    for (const key of printed) assert.deepEqual(clashes[key], STITCHED_TOP, key);
+    for (const key of STITCHED_TOP) assert.deepEqual(clashes[key], printed, key);
+    assert.deepEqual(techniqueClashes(houseBlank("tee-heavy")!).embroidery_chest_left, ["front", "back", "sleeve_left", "sleeve_right", "label_outside"]);
+    // Nothing to keep apart on a piece of one technique.
+    for (const id of ["cap-dad", "beanie-cuffed", "jogger-court", "tote-corner"]) {
+      for (const list of Object.values(techniqueClashes(houseBlank(id)!))) assert.deepEqual(list, [], id);
     }
   });
 

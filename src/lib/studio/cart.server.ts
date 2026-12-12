@@ -1,6 +1,6 @@
 import { getSql } from "../db.ts";
 import { isHouseMaker } from "../brand/house.ts";
-import { isStitched, STITCHED, stitchesIn } from "../pod/embroidery.ts";
+import { isMixed, isStitched, STITCHED, stitchesIn } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
@@ -253,11 +253,19 @@ export async function priceCart(userId: string) {
     const unmade = stitched.find(
       (spot) => !product.placements.some((item) => item.placement === spot.placement && item.technique === STITCHED),
     );
-    // One technique per piece: a stitched spot beside a printed one can't be made either.
-    // The order line takes the row's technique, so it must match its spots.
-    const techniqueOff = (stitched.length > 0) !== (row.technique === STITCHED);
-    if (unmade || techniqueOff || (stitched.length > 0 && stitched.length < spots.length))
+    // Each spot the product lists is made the way it lists it today, printed or stitched; the
+    // main spot carries the row's technique, which the order line sends.
+    const offTechnique = spots.some((spot) => {
+      const listed = product.placements.find((item) => item.placement === spot.placement);
+      return listed != null && (spot.technique === STITCHED) !== (listed.technique === STITCHED);
+    });
+    if (unmade || offTechnique)
       throw new PublicError(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
+    const mixed = isMixed(spots.map((spot) => (isStitched(spot) ? STITCHED : spot.technique)));
+    // Printed and stitched at once only where the product carries the mix charge: practice
+    // mode, and live once MIXED_LIVE flips. Never sold without the charge.
+    if (mixed && product.mixedExtraWholesaleCents == null)
+      throw new PublicError(`${row.title} is printed and stitched, and Printful doesn't make that here yet. Ask the maker to update the piece.`);
     // Printful stitches the piece, just not in this size (no embroidery price for it today).
     if (!stitchesIn(variant, stitched))
       throw new PublicError(`${row.title} can't be stitched in that size right now. Pick another size.`);
@@ -276,13 +284,16 @@ export async function priceCart(userId: string) {
     // into today's area instead of stretched. A one-spot piece whose file is off shape is
     // sent as a one-file list for the same reason.
     const pixels = await filePixels(spots.map((spot) => spot.printFileId ?? ""));
+    // A piece printed and stitched sends each file's own technique; one technique sends none.
     const spotFiles = spots.map((spot) => {
       const own = pixels.get(spot.printFileId ?? "");
+      const listed = product.placements.find((item) => item.placement === spot.placement);
       return {
         placement: spot.placement,
         url: fileUrl(spot.printFileId ?? ""),
         area: variant.printAreas.find((item) => item.placement === spot.placement) ?? undefined,
         ...(own ? { pixels: own } : {}),
+        ...(mixed ? { technique: isStitched(spot) ? STITCHED : (listed?.technique ?? row.technique) } : {}),
       };
     });
     const files =

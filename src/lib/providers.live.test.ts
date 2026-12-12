@@ -232,4 +232,74 @@ describe.skipIf(!env("PRINTFUL_API_KEY"))("Printful", () => {
       }
     },
   );
+
+  // Two real draft orders, each deleted at once and never confirmed: the hoodie (380, Black S)
+  // printed on the front and stitched on the left wrist, and the tee (586, Black S) printed on
+  // the back and stitched on the left chest, each file with its own technique. Each draft's
+  // costs and item prices are logged, to check the mix charge against Printful's real figure.
+  // Opt-in, run by hand once before MIXED_LIVE flips, with the shop owner's OK:
+  // LIVE_PRINTFUL_DRAFT=1 and LIVE_PRINT_FILE_URL.
+  it.skipIf(env("LIVE_PRINTFUL_DRAFT") !== "1" || !env("LIVE_PRINT_FILE_URL"))(
+    "takes printed and stitched draft orders, each file with its own technique, and shows what they cost",
+    async () => {
+      const apiKey = env("PRINTFUL_API_KEY");
+      const storeId = env("PRINTFUL_STORE_ID");
+      const provider = createPrintfulProvider({ apiKey, storeId: storeId || undefined });
+      const url = env("LIVE_PRINT_FILE_URL");
+      const file = (placement: string, technique: string, widthIn: number, heightIn: number) => ({
+        placement,
+        url,
+        technique,
+        area: { placement, widthIn, heightIn, dpi: 150 },
+      });
+      const drafts = [
+        { variantId: "10779", files: [file("front", "dtg", 12, 12), file("embroidery_wrist_left", "embroidery", 2, 3)] },
+        { variantId: "15114", files: [file("back", "dtg", 12, 16), file("embroidery_chest_left", "embroidery", 4, 4)] },
+      ];
+      /** Printful works a draft's costs out after it is made, so ask a few times. */
+      async function costs(id: string): Promise<unknown> {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const response = await fetch(`https://api.printful.com/v2/orders/${encodeURIComponent(id)}`, {
+            headers: { Authorization: `Bearer ${apiKey}`, ...(storeId ? { "X-PF-Store-Id": storeId } : {}) },
+          });
+          const data = ((await response.json()) as { data?: { costs?: { calculation_status?: string }; order_items?: { price?: unknown }[] } }).data;
+          if (data?.costs && data.costs.calculation_status !== "calculating") {
+            return { costs: data.costs, itemPrices: (data.order_items ?? []).map((item) => item.price) };
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+        return "not worked out yet";
+      }
+      const made: string[] = [];
+      try {
+        for (const [index, draft] of drafts.entries()) {
+          const order = await provider.createDraftOrder({
+            externalId: `mix-check-${Date.now()}-${index}`,
+            shippingMethod: "STANDARD",
+            currency: "USD",
+            recipient: { name: "Mix Check", address1: "19749 Dearborn St", city: "Chatsworth", stateCode: "CA", countryCode: "US", zip: "91311" },
+            items: [
+              {
+                externalId: `mix-check-item-${index}`,
+                variantId: draft.variantId,
+                quantity: 1,
+                retailCents: 6000,
+                name: "Mix check",
+                placement: draft.files[0]!.placement,
+                technique: "dtg",
+                fileUrl: url,
+                files: draft.files,
+              },
+            ],
+          });
+          if (order.id) made.push(order.id);
+          expect(order.confirmed).toBe(false);
+          expect(order.status).toBe("draft");
+          console.info(`[live] mixed draft ${index + 1} (${draft.variantId}): ${JSON.stringify(await costs(order.id))}`);
+        }
+      } finally {
+        for (const id of made) await provider.cancelOrder(id);
+      }
+    },
+  );
 });

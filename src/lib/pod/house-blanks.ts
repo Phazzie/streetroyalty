@@ -18,8 +18,9 @@
  * The tops print by DTG. The neck labels are DTG from one flat file like any other spot,
  * so the tops Printful prints them on list them. A stitched spot (the left chest, the
  * wrists, the hat and the beanie) takes the same flat file: Printful turns it into thread.
- * DTF needs another kind of file, so it is left out. A piece is printed or stitched, never
- * both, until Printful's mix of the two is worked out. Print sizes are Printful's own, from
+ * DTF needs another kind of file, so it is left out. A top can be printed and stitched at once
+ * (Printful: "Print and stitch on a single product"), except a stitched left chest over a
+ * printed front; live mode waits for `MIXED_LIVE`. Print sizes are Printful's own, from
  * `/v2/catalog-products/{id}/catalog-variants`; the stitched spots' surcharges are the
  * larger of Printful's placement price and, on a top, the most its embroidery base costs
  * over its DTG base (read 2026-12-12).
@@ -65,6 +66,11 @@ export type HouseBlank = {
   sizes: string[];
   colors: HouseColor[];
   shape: "tee" | "hoodie" | "crew" | "tote" | "joggers" | "hat" | "beanie";
+  /**
+   * What a piece both printed and stitched adds, in cents: Printful's v2 list price of the
+   * front, read 2026-12-12. Only on a top with printed and stitched spots.
+   */
+  mixCents?: number;
 };
 
 type Row = [size: string, id: number, dollars: number, inStock?: 0 | 1];
@@ -113,31 +119,39 @@ const stitch = (placement: string, title: string, extraDollars: number, widthIn:
   ...spot(placement, title, extraDollars, widthIn, heightIn, conflicts),
   technique: STITCHED,
 });
-const chestLeft = (extraDollars: number) => stitch("embroidery_chest_left", "Left chest (stitched)", extraDollars, 4, 4);
+// Our rule, not Printful's: the stitched chest sits inside the printed front, and Printful
+// warns against stitching over heavy ink.
+const chestLeft = (extraDollars: number) => stitch("embroidery_chest_left", "Left chest (stitched)", extraDollars, 4, 4, ["front"]);
 // Printful stitches a wrist or prints the sleeves, never both.
 const wrists = (extraDollars: number) => [
   stitch("embroidery_wrist_left", "Left wrist (stitched)", extraDollars, 2, 3, ["sleeve_left", "sleeve_right"]),
   stitch("embroidery_wrist_right", "Right wrist (stitched)", extraDollars, 2, 3, ["sleeve_left", "sleeve_right"]),
 ];
 
-/**
- * Every list two-way, and one technique per piece: each stitched spot clashes with each
- * printed spot of the blank. Printful can mix some of them; the studio doesn't yet.
- */
-function oneTechnique(blank: HouseBlank): HouseBlank {
-  const kind = (item: HousePlacement) => item.technique ?? blank.technique;
+/** Every list two-way: a spot lists each spot that lists it. */
+function twoWay(blank: HouseBlank): HouseBlank {
   const placements = blank.placements.map((item) => {
     const { conflicts: own = [], ...rest } = item;
     const conflicts = blank.placements
-      .filter(
-        (other) =>
-          other !== item &&
-          (kind(other) !== kind(item) || own.includes(other.placement) || Boolean(other.conflicts?.includes(item.placement))),
-      )
+      .filter((other) => other !== item && (own.includes(other.placement) || Boolean(other.conflicts?.includes(item.placement))))
       .map((other) => other.placement);
     return conflicts.length > 0 ? { ...rest, conflicts } : rest;
   });
   return { ...blank, placements };
+}
+
+/**
+ * Each spot's list of the blank's spots of the other technique: what keeps a piece printed or
+ * stitched, never both, where mixing isn't offered (live, until `MIXED_LIVE`).
+ */
+export function techniqueClashes(blank: HouseBlank): Record<string, string[]> {
+  const kind = (item: HousePlacement) => item.technique ?? blank.technique;
+  return Object.fromEntries(
+    blank.placements.map((item) => [
+      item.placement,
+      blank.placements.filter((other) => kind(other) !== kind(item)).map((other) => other.placement),
+    ]),
+  );
 }
 
 /** One size, one variant per colour. */
@@ -184,6 +198,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       outsideLabel(false, 2.75),
       chestLeft(3.5),
     ],
+    mixCents: 675,
     sizes: TEE_SIZES,
     colors: [
       color("black", "Black", "#1b1b1c", sized([15114, 15115, 15116, 15117, 15118, 16326, 17500], TEE_SIZES, TEE_PRICES)),
@@ -216,6 +231,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       chestLeft(3.57),
       ...wrists(3.57),
     ],
+    mixCents: 675,
     sizes: HOODIE_SIZES,
     colors: [
       color("black", "Black", "#080808", sized([10779, 10780, 10781, 10782, 10783, 13416], HOODIE_SIZES, HOODIE_PRICES_BLACK)),
@@ -247,6 +263,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       chestLeft(3.5),
       ...wrists(3.5),
     ],
+    mixCents: 675,
     sizes: HOODIE_SIZES,
     colors: [
       color("black", "Black", "#101010", sized([11254, 11255, 11256, 11257, 11258, 13258], HOODIE_SIZES, CREW_PRICES_BLACK)),
@@ -276,6 +293,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       outsideLabel(false, 2.49),
       chestLeft(2.95),
     ],
+    mixCents: 595,
     sizes: HOODIE_SIZES,
     colors: [
       color("black", "Black", "#080808", sized([19412, 19419, 19426, 19433, 19440, 19447], HOODIE_SIZES, LONG_PRICES)),
@@ -381,7 +399,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     ],
     shape: "beanie",
   },
-] satisfies HouseBlank[]).map(oneTechnique);
+] satisfies HouseBlank[]).map(twoWay);
 
 /** Sandbox ids of the regular pieces, in studio order. */
 export const HOUSE_BLANK_IDS = HOUSE_BLANKS.map((blank) => blank.id);

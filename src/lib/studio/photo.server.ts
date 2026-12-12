@@ -8,13 +8,13 @@
 import { createHmac } from "node:crypto";
 import { getSql } from "../db.ts";
 import { usageSalt } from "../ai/salt.ts";
-import { isStitched, STITCHED } from "../pod/embroidery.ts";
+import { isStitched, MIXED_LIVE, STITCHED } from "../pod/embroidery.ts";
 import { houseBlank, houseBlankByPrintfulId, printfulVariantFor } from "../pod/house-blanks.ts";
 import { createPrintfulProvider, type PhotoSet, type PrintfulProvider } from "../pod/printful.ts";
 import type { CatalogProduct, PrintArea } from "../pod/types.ts";
 import { fileUrl } from "./shared.server.ts";
 import { isPublicHttpUrl } from "./validate.ts";
-import { syncedPieces } from "../pod/index.ts";
+import { readPodMode, syncedPieces } from "../pod/index.ts";
 import { FALLBACK, PublicError } from "../errors.ts";
 import { safeEqualText } from "../pod/signature.ts";
 import { assertPhotoAllowed, assertPhotoPollAllowed } from "./photo-limit.ts";
@@ -27,8 +27,11 @@ export type PhotoResult = {
   photos: { placement: string; url: string }[];
 };
 
-/** `at` is the moment the caps count under; tests pass their own clock. */
-type Deps = { provider?: PrintfulProvider; at?: Date };
+/**
+ * `at` is the moment the caps count under; tests pass their own clock. `mixed` is whether a
+ * piece may be printed and stitched at once; it defaults to `MIXED_LIVE`, and only tests pass it.
+ */
+type Deps = { provider?: PrintfulProvider; at?: Date; mixed?: boolean };
 
 const HOUR = 60 * 60 * 1000;
 
@@ -113,6 +116,15 @@ async function photoTarget(
   return piece ? { printfulId: piece.summary.id, technique: "dtg", placements: piece.summary.spots } : null;
 }
 
+/** Said when a photo set would be printed and stitched before Printful has proven it takes one. */
+function notBoth(): PublicError {
+  return new PublicError(
+    readPodMode(process.env) === "live"
+      ? "Printful makes a piece stitched or printed, not both. Clear one."
+      : "Real photos of a printed and stitched piece aren't ready yet.",
+  );
+}
+
 export async function makePhotoMockup(
   userId: string,
   input: { productId: string; variantId: string; spots: unknown },
@@ -133,9 +145,12 @@ export async function makePhotoMockup(
     input.spots,
     blank.placements.map((spot) => spot.placement),
   );
-  // One task, one technique: a stitched spot is embroidered, the rest printed the blank's way.
-  const techniques = new Set(spots.map((spot) => (isStitched(spot) ? STITCHED : blank.technique)));
-  if (techniques.size > 1) throw new PublicError("Printful makes a piece stitched or printed, not both. Clear one.");
+  // A stitched spot is embroidered, the rest printed the blank's way. Both in one task only once
+  // mixing is on, and only for a product that carries the mix charge (checked once it is read).
+  const kind = (spot: { placement: string }) => (isStitched(spot) ? STITCHED : blank.technique);
+  const techniques = new Set(spots.map(kind));
+  const mixed = techniques.size > 1;
+  if (mixed && !(deps.mixed ?? MIXED_LIVE)) throw notBoth();
   const urls = spots.map((spot) => ({ ...spot, url: fileUrl(spot.fileId) }));
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
@@ -159,6 +174,7 @@ export async function makePhotoMockup(
   if (spots.some((spot) => gated.some((item) => item.placement === spot.placement) && !offered.has(spot.placement))) {
     throw new PublicError("That spot is not on this piece.");
   }
+  if (mixed && product.mixedExtraWholesaleCents == null) throw notBoth();
   // Printful's own print areas, so the art lands where the print file puts it. With no area
   // Printful would guess where the art goes, so nothing is sent.
   const areas: PrintArea[] = product.variants.find((item) => item.id === variantId)?.printAreas ?? [];
@@ -170,11 +186,12 @@ export async function makePhotoMockup(
   const set = await provider.createPhotoSet({
     productId: String(blank.printfulId),
     variantId,
-    technique: [...techniques][0] ?? blank.technique,
+    technique: mixed ? blank.technique : ([...techniques][0] ?? blank.technique),
     spots: urls.map((spot) => ({
       placement: spot.placement,
       url: spot.url,
       area: areas.find((area) => area.placement === spot.placement),
+      ...(mixed ? { technique: kind(spot) } : {}),
     })),
   });
   // Printful's own reason stays in the log; the designer reads a plain sentence.

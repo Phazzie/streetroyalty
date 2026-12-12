@@ -122,6 +122,7 @@ describe("real photo mockups", () => {
     expect(sent[0]?.variantId).toMatch(/^\d+$/);
     expect(sent[0]?.technique).toBe("dtg");
     expect(sent[0]?.spots.map((spot) => spot.placement)).toEqual(["front", "back"]);
+    expect(sent[0]?.spots.some((spot) => "technique" in spot)).toBe(false);
     expect(sent[0]?.spots[0]?.url).toMatch(/^https:\/\/streetroyalty\.com\//);
     expect(sent[0]?.spots.map((spot) => spot.area?.placement)).toEqual(["front", "back"]);
     expect(result.ticket).toBe(photoTicket("ada", "77"));
@@ -182,7 +183,7 @@ describe("real photo mockups", () => {
     expect(checked.sent[0]?.spots.map((spot) => spot.placement)).toEqual(["front", "label_inside"]);
   });
 
-  it("ask for a stitched piece's photos as embroidery, only on stitched spots Printful offered, never mixed with print", async () => {
+  it("ask for a stitched piece's photos as embroidery, only on stitched spots Printful offered", async () => {
     const chest = await storePrintFile("ada", pngDataUrl(600, 600));
     const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
     const front = await storePrintFile("ada", pngDataUrl(1800, 1800));
@@ -202,8 +203,18 @@ describe("real photo mockups", () => {
     // A stitched spot Printful's product didn't offer is refused.
     const unchecked = fakePrintful({ product: offered(["front", "embroidery_chest_left"]) });
     await expect(ask(unchecked.provider, stitched)).rejects.toThrow(/not on this piece/);
-    // So is a stitched spot beside a printed one.
-    await expect(ask(checked.provider, [{ placement: "front", printFileId: front }, stitched[0]!])).rejects.toThrow(/stitched or printed/);
+    // A stitched spot beside a printed one, before mixing is on: not yet in practice mode, and
+    // live as before, both before Printful is asked anything.
+    const mixed = [{ placement: "front", printFileId: front }, stitched[1]!];
+    const looked = checked.looked.length;
+    await expect(ask(checked.provider, mixed)).rejects.toThrow("Real photos of a printed and stitched piece aren't ready yet.");
+    process.env.POD_MODE = "live";
+    try {
+      await expect(ask(checked.provider, mixed)).rejects.toThrow("Printful makes a piece stitched or printed, not both. Clear one.");
+    } finally {
+      process.env.POD_MODE = "sandbox";
+    }
+    expect(checked.looked).toHaveLength(looked);
     expect(unchecked.sent).toHaveLength(0);
     expect(checked.sent).toHaveLength(1);
 
@@ -215,6 +226,30 @@ describe("real photo mockups", () => {
       { provider: cap.provider },
     );
     expect(cap.sent[0]).toMatchObject({ technique: "embroidery", productId: "206", variantId: "7854" });
+  });
+
+  it("ask for a printed and stitched piece's photos with each spot's own technique, once mixing is on, on a product with the mix charge", async () => {
+    const front = await storePrintFile("ada", pngDataUrl(1800, 1800));
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    const spots = [
+      { placement: "front", printFileId: front },
+      { placement: "embroidery_wrist_left", printFileId: wrist },
+    ];
+    const ask = (provider: PrintfulProvider) =>
+      makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider, mixed: true });
+    // Mixing on, but Printful's product carries no mix charge: still refused.
+    const uncharged = fakePrintful({ product: offering(["front", "embroidery_wrist_left"]) });
+    await expect(ask(uncharged.provider)).rejects.toThrow("Real photos of a printed and stitched piece aren't ready yet.");
+    expect(uncharged.sent).toHaveLength(0);
+    const { provider, sent } = fakePrintful({
+      product: { ...offering(["front", "embroidery_wrist_left"]), mixedExtraWholesaleCents: 675 },
+    });
+    await ask(provider);
+    expect(sent[0]?.technique).toBe("dtg");
+    expect(sent[0]?.spots.map((spot) => [spot.placement, spot.technique])).toEqual([
+      ["front", "dtg"],
+      ["embroidery_wrist_left", "embroidery"],
+    ]);
   });
 
   it("send nothing, and log why, when Printful's product details do not load", async () => {

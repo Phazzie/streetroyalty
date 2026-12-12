@@ -180,6 +180,18 @@ describe("a regular piece with art on every spot", () => {
     expect(starter().length).toBeGreaterThan(0);
     expect(screen.queryAllByRole("button", { name: "NEW" })).toEqual([]);
   });
+
+  it("names the mix charge for a printed front and a stitched wrist, apart from the wrist's own", async () => {
+    render(<Editor designId="" />);
+    expect(await screen.findByRole("heading", { name: "Heavyweight Tee" })).toBeTruthy();
+    fireEvent.click(document.querySelector('[data-piece-id="hoodie-pullover"]')!);
+    expect(await screen.findByRole("heading", { name: "Premium Pullover Hoodie" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Left wrist \(stitched\)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByRole("button", { name: "Left wrist (stitched), has art" })).toBeTruthy();
+    // The wrist is $3.57 and printing and stitching one piece $6.75 at Printful, each marked up 2x and rounded up.
+    expect(screen.getByText("Includes $8 for the stitched and extra spots, and $14 for printing and stitching one piece.")).toBeTruthy();
+  });
 });
 
 describe("a brand's garment colours", () => {

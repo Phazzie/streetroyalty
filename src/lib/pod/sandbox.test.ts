@@ -513,12 +513,11 @@ describe("the neck labels in practice mode", () => {
   it("offers the hoodie both labels, with what each can't be printed with, and a print area for each", async () => {
     const hoodie = await provider.getProduct("hoodie-pullover");
     const spot = (key: string) => hoodie.placements.find((item) => item.placement === key);
-    const stitched = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
-    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 150, conflicts: ["label_outside", ...stitched] });
-    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 275, conflicts: ["back", "label_inside", ...stitched] });
-    expect(spot("back")?.conflicts).toEqual(["label_outside", ...stitched]);
-    // The front clashes only with the stitched spots.
-    expect(spot("front")?.conflicts).toEqual(stitched);
+    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 150, conflicts: ["label_outside"] });
+    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 275, conflicts: ["back", "label_inside"] });
+    expect(spot("back")?.conflicts).toEqual(["label_outside"]);
+    // The front clashes only with the stitched left chest.
+    expect(spot("front")?.conflicts).toEqual(["embroidery_chest_left"]);
     expect(hoodie.variants.length).toBeGreaterThan(0);
     for (const variant of hoodie.variants) {
       expect(variant.printAreas.find((area) => area.placement === "label_inside")).toMatchObject({ widthIn: 2.5, heightIn: 0.94 });
@@ -577,13 +576,16 @@ describe("stitched spots in practice mode", () => {
     }
   });
 
-  it("offers the hoodie a stitched left chest and wrists, each clashing with every printed spot", async () => {
+  it("offers the hoodie a stitched left chest and wrists, clashing only with the front and the sleeves", async () => {
     const hoodie = await provider.getProduct("hoodie-pullover");
-    const printed = ["front", "back", "sleeve_left", "sleeve_right", "label_inside", "label_outside"];
-    const stitched = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
-    for (const key of stitched) {
-      expect(hoodie.placements.find((item) => item.placement === key)).toMatchObject({ technique: "embroidery", conflicts: printed });
+    const spot = (key: string) => hoodie.placements.find((item) => item.placement === key);
+    expect(spot("embroidery_chest_left")).toMatchObject({ technique: "embroidery", conflicts: ["front"] });
+    for (const key of ["embroidery_wrist_left", "embroidery_wrist_right"]) {
+      expect(spot(key)).toMatchObject({ technique: "embroidery", conflicts: ["sleeve_left", "sleeve_right"] });
     }
+    // The front and a wrist don't list each other: practice mode prints and stitches one piece.
+    expect(spot("front")?.conflicts).not.toContain("embroidery_wrist_left");
+    expect(spot("embroidery_wrist_left")?.conflicts).not.toContain("front");
     expect(hoodie.placements.find((item) => item.placement === "embroidery_chest_left")).toMatchObject({
       title: "Left chest (stitched)",
       extraWholesaleCents: 357,
@@ -595,5 +597,18 @@ describe("stitched spots in practice mode", () => {
       ["embroidery", false],
     ]);
     expect(placementExtraCents(houseBlank("hoodie-pullover"), ["embroidery_chest_left"])).toBe(357);
+  });
+  it("charges a top printed and stitched the mix charge, marked up, and a hat none", async () => {
+    const hoodie = await provider.getProduct("hoodie-pullover");
+    expect(hoodie.mixedExtraWholesaleCents).toBe(675);
+    expect(hoodie.mixedExtraRetailCents).toBe(applyMarkup(675, 2.2));
+    expect((await provider.getProduct("longsleeve-block")).mixedExtraWholesaleCents).toBe(595);
+    for (const id of ["cap-dad", "beanie-cuffed", "tote-corner", "jogger-court"]) {
+      const product = await provider.getProduct(id);
+      expect(product.mixedExtraWholesaleCents, id).toBeUndefined();
+      expect(product.mixedExtraRetailCents, id).toBeUndefined();
+    }
+    const listed = await provider.listProducts();
+    expect(listed.products.find((item) => item.id === "crew-sweat")?.mixedExtraWholesaleCents).toBe(675);
   });
 });
