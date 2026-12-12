@@ -11,6 +11,7 @@ import {
   retailFromCents,
   shapeForGroup,
   sizeRange,
+  sortSizes,
   spotTitle,
 } from "./catalog-rules.ts";
 import { catalogAvailability, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
@@ -201,5 +202,22 @@ describe("prices and variants", () => {
     expect(sizeRange(["S", "M", "L", "3XL"])).toBe("S to 3XL");
     expect(sizeRange(["One size"])).toBe("One size");
     expect(sizeRange([])).toBe("");
+  });
+
+  it("reads a size range low to high, whatever order Printful lists the sizes in", () => {
+    expect(sizeRange(["4XL", "XL", "S", "M"])).toBe("S to 4XL");
+    expect(sizeRange(["XS", "2XL"])).toBe("XS to 2XL");
+    expect(sizeRange(["XXL", "M"])).toBe("M to XXL");
+    expect(sizeRange(["One size"])).toBe("One size");
+  });
+
+  it("sorts garment sizes and leaves other labels in their order", () => {
+    expect(sortSizes(["2XL", "XXS", "5XL", "m", "XS", "L", "3XL", "S", "XL", "4XL"])).toEqual([
+      "XXS", "XS", "S", "m", "L", "XL", "2XL", "3XL", "4XL", "5XL",
+    ]);
+    expect(sortSizes(["XXL", "XL", "XXXL"])).toEqual(["XL", "XXL", "XXXL"]);
+    expect(sortSizes(["15oz", "11oz"])).toEqual(["15oz", "11oz"]);
+    expect(sortSizes(["32", "30", "34"])).toEqual(["32", "30", "34"]);
+    expect(sortSizes(["One size"])).toEqual(["One size"]);
   });
 });

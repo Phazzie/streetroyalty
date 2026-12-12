@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { HOUSE_BLANKS, houseVariantIds } from "./house-blanks.ts";
+import { applyMarkup } from "./money.ts";
 import { createPrintfulProvider, studioCatalog } from "./printful.ts";
 import { PodError } from "./types.ts";
 import { buildMockupSvg, createSandboxProvider } from "./sandbox.ts";
@@ -181,6 +182,126 @@ describe("printful client", () => {
     assert.equal(found?.wholesaleCents, 1234);
     // Only the product itself is read from Printful: sizes, prices and stock come from the copy.
     assert.equal(calls.length, 1);
+  });
+
+  describe("a house piece's colours in live mode", () => {
+    const tee = HOUSE_BLANKS.find((blank) => blank.printfulId === 586)!;
+    const areas = [{ placement: "front", widthIn: 12, heightIn: 16 }];
+    type Row = { id: string; size: string; color: string; hex: string; cents: number; areas: typeof areas };
+
+    /** Synced rows for the hand-listed colours, as Printful names them. */
+    function handRows(skip: readonly string[] = []): Row[] {
+      return tee.colors.flatMap((color) =>
+        Object.entries(color.variants)
+          .filter(([, known]) => !skip.includes(String(known.id)))
+          .map(([size, known]) => ({ id: String(known.id), size, color: color.name, hex: color.hex, cents: known.cents + 7, areas })),
+      );
+    }
+
+    /** Printful lists sizes high to low here on purpose: the studio must still read them low to high. */
+    function newColour(index: number, sizes = ["4XL", "3XL", "2XL", "XL", "L", "M", "S"]): Row[] {
+      return sizes.map((size, i) => ({
+        id: String(900_000 + index * 10 + i),
+        size,
+        color: `Colour ${index}`,
+        hex: `#${(0x100000 + index * 4099).toString(16).slice(-6)}`,
+        cents: 1500 + index,
+        areas,
+      }));
+    }
+
+    function providerWith(rows: Row[]) {
+      const { fetchImpl } = mockFetch(() => ({
+        json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } },
+      }));
+      return createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl,
+        markup: 2,
+        pieces: {
+          async piece() {
+            return {
+              summary: { id: "586", name: "Tee", type: "T-SHIRT", group: "tees", description: "", colors: [], sizes: [], spots: [] },
+              variants: rows,
+            };
+          },
+          async productForVariant() {
+            return null;
+          },
+        },
+      });
+    }
+
+    it("offers every colour the synced rows hold, with the rows' ids and prices", async () => {
+      const extra = Array.from({ length: 43 }, (_, index) => newColour(index + 1)).flat();
+      const rows = [...handRows(), ...extra];
+      const product = await providerWith(rows).getProduct("586");
+      assert.equal(new Set(product.variants.map((item) => item.colorCode)).size, 50);
+      assert.equal(product.variants.length, rows.length);
+      for (const row of rows) {
+        const offered = product.variants.find((item) => item.id === row.id);
+        assert.ok(offered, `row ${row.id} is not offered`);
+        assert.equal(offered.wholesaleCents, row.cents);
+        assert.equal(offered.retailCents, applyMarkup(row.cents, 2));
+        assert.equal(offered.colorHex, row.hex);
+        assert.equal(offered.inStock, true);
+      }
+      // The hand-listed colours come first, and each colour's sizes read low to high.
+      assert.equal(product.variants[0]?.color, tee.colors[0]!.name);
+      const colour1 = product.variants.filter((item) => item.color === "Colour 1").map((item) => item.size);
+      assert.deepEqual(colour1, ["S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
+    });
+
+    it("adds a size the hand list lacks to its colour, but never a second copy of a listed size", async () => {
+      const black = tee.colors[0]!;
+      const product = await providerWith([
+        ...handRows(),
+        { id: "800001", size: "XS", color: black.name, hex: black.hex, cents: 1500, areas },
+        { id: "800002", size: "M", color: black.name, hex: black.hex, cents: 1500, areas },
+      ]).getProduct("586");
+      const sizes = product.variants.filter((item) => item.color === black.name).map((item) => item.size);
+      assert.deepEqual(sizes, ["XS", ...tee.sizes]);
+      assert.equal(product.variants.some((item) => item.id === "800002"), false);
+    });
+
+    it("offers only the sizes a new colour has in the rows", async () => {
+      const product = await providerWith([...handRows(), ...newColour(1, ["L", "S"])]).getProduct("586");
+      const sizes = product.variants.filter((item) => item.color === "Colour 1").map((item) => item.size);
+      assert.deepEqual(sizes, ["S", "L"]);
+    });
+
+    it("gives the same answer as before when the rows hold only today's colours", async () => {
+      const rows = handRows();
+      const product = await providerWith(rows).getProduct("586");
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      assert.deepEqual(
+        product.variants.map((item) => item.id),
+        houseVariantIds(tee),
+      );
+      for (const item of product.variants) {
+        const row = byId.get(item.id)!;
+        assert.deepEqual(
+          [item.size, item.color, item.colorHex, item.wholesaleCents, item.inStock],
+          [row.size, row.color, row.hex, row.cents, true],
+        );
+      }
+    });
+
+    it("shows a hand-listed size the rows leave out as sold out, next to the new colours", async () => {
+      const gone = String(tee.colors[1]!.variants["2XL"]!.id);
+      const product = await providerWith([...handRows([gone]), ...newColour(1)]).getProduct("586");
+      const missing = product.variants.find((item) => item.id === gone);
+      assert.equal(missing?.inStock, false);
+      assert.equal(missing?.size, "2XL");
+      assert.equal(missing?.color, tee.colors[1]!.name);
+    });
+
+    it("leaves out a new colour the rows give no name or hex for", async () => {
+      const nameless = newColour(1).map((row) => ({ ...row, color: "Default" }));
+      const hexless = newColour(2).map((row) => ({ ...row, hex: "" }));
+      const product = await providerWith([...handRows(), ...nameless, ...hexless]).getProduct("586");
+      assert.equal(product.variants.length, houseVariantIds(tee).length);
+    });
   });
 
   it("reads only the first page for a product the shop does not sell, since anyone can ask for one", async () => {

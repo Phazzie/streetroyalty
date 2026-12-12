@@ -3,7 +3,7 @@
  * with its surcharge, and only the variants Printful priced. Sandbox and live both build
  * a non-house piece from this, so the studio shows the same piece either way.
  */
-import type { CatalogPiece } from "./catalog-rules.ts";
+import { sortSizes, type CatalogPiece } from "./catalog-rules.ts";
 import { sizeCode } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { PRINT_DPI, type CatalogProduct, type CatalogVariant } from "./types.ts";
@@ -60,7 +60,7 @@ export function pieceProduct(piece: CatalogPiece, markup: number): CatalogProduc
         : {}),
     })),
     colors: summary.colors.map((color) => ({ ...color, code: colorCodeFor(color.name) })),
-    sizes: summary.sizes,
+    sizes: sortSizes(summary.sizes),
     variants: pieceVariants(piece, markup),
   };
 }

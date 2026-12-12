@@ -1,4 +1,5 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
+import { compareSizes } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
@@ -299,35 +300,54 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   /**
    * A house piece's sizes and colours. Read from the shop's synced copy of the catalog when
    * it has the piece: that copy has every page, real prices and real US stock, and costs no
-   * Printful call. A size the studio sells that the copy leaves out is out of stock there,
-   * so it stays on the picker as sold out. Without the copy, every page is read live.
+   * Printful call. It offers every colour and size the copy holds, the hand-listed colours
+   * first. A hand-listed size the copy leaves out is out of stock there, so it stays on the
+   * picker as sold out. Without the copy, every page is read live, for the hand list only.
    */
   async function houseVariants(house: HouseBlank, productId: string, technique?: string): Promise<CatalogVariant[]> {
     const keep = houseVariantIds(house);
     const piece = await syncedPiece(productId);
     if (piece) {
-      const synced = new Map(pieceVariants(piece, markup).map((variant) => [variant.id, variant]));
+      const rows = pieceVariants(piece, markup);
+      const synced = new Map(rows.map((variant) => [variant.id, variant]));
       const areas = houseAreas(house);
-      return house.colors.flatMap((color) =>
-        Object.entries(color.variants).map(([size, known]): CatalogVariant => {
-          const found = synced.get(String(known.id));
-          if (found) return found;
-          return {
-            id: String(known.id),
-            productId,
-            name: `${house.name} / ${color.name} / ${size}`,
-            size,
-            color: color.name,
-            colorCode: colorCodeFor(color.name),
-            colorHex: color.hex,
-            wholesaleCents: known.cents,
-            retailCents: applyMarkup(known.cents, markup),
-            currency: "USD",
-            printAreas: areas,
-            inStock: false,
-          };
-        }),
-      );
+      const colours = new Map<string, CatalogVariant[]>();
+      for (const color of house.colors) {
+        colours.set(
+          color.code,
+          Object.entries(color.variants).map(([size, known]): CatalogVariant => {
+            const found = synced.get(String(known.id));
+            if (found) return found;
+            return {
+              id: String(known.id),
+              productId,
+              name: `${house.name} / ${color.name} / ${size}`,
+              size,
+              color: color.name,
+              colorCode: colorCodeFor(color.name),
+              colorHex: color.hex,
+              wholesaleCents: known.cents,
+              retailCents: applyMarkup(known.cents, markup),
+              currency: "USD",
+              printAreas: areas,
+              inStock: false,
+            };
+          }),
+        );
+      }
+      // Every other colour and size Printful makes in stock. A colour with no name or hex
+      // can't be shown as a swatch, so it is left out.
+      const listed = new Set(keep);
+      for (const row of rows) {
+        if (listed.has(row.id)) continue;
+        const own = colours.get(row.colorCode ?? "");
+        if (!own && (row.color === "Default" || !/^#[0-9a-f]{6}$/i.test(row.colorHex))) continue;
+        // A hand-listed size keeps its own id, so saved sandbox pieces still map to it.
+        if (own?.some((item) => item.size === row.size)) continue;
+        if (own) own.push(row);
+        else colours.set(row.colorCode ?? row.color, [row]);
+      }
+      return [...colours.values()].flatMap((sizes) => sizes.sort((a, b) => compareSizes(a.size, b.size)));
     }
     const wanted = new Set(keep);
     const loaded = await loadVariants(productId, technique, true);
