@@ -52,14 +52,14 @@ describe("the like button", () => {
 
   it("says Cosign beside the count at every size, and only the big one wears a mark", () => {
     const small = render(<CrownButton designId="d1" crowns={1} crowned={false} handle="ada" />);
-    const button = screen.getByRole("button", { name: "Cosign this piece. 1 cosign" });
+    const button = screen.getByRole("button", { name: "Cosign 1: 1 cosign. Press to add yours." });
     expect(button.textContent).toContain("Cosign");
     expect(button.textContent).toContain("1");
     expect(sources(small.container)).toEqual([]);
     small.unmount();
 
     render(<CrownButton designId="d1" crowns={4} crowned size="md" handle="ada" />);
-    const pressed = screen.getByRole("button", { name: "Take your cosign back. 4 cosigns" });
+    const pressed = screen.getByRole("button", { name: "Cosigned 4: 4 cosigns, yours included. Press to take yours back." });
     expect(pressed.textContent).toContain("Cosigned");
     expect(pressed.getAttribute("aria-pressed")).toBe("true");
   });
@@ -76,7 +76,7 @@ describe("the like button", () => {
 
     fireEvent.click(screen.getByRole("button"));
 
-    const button = screen.getByRole("button", { name: "Take your cosign back. 3 cosigns" });
+    const button = screen.getByRole("button", { name: "Cosign 3: 3 cosigns, yours included. Press to take yours back." });
     expect(button.getAttribute("aria-pressed")).toBe("true");
     // The small button keeps one word, so it never grows over the card's badge.
     expect(button.textContent).toBe("Cosign3");
@@ -93,7 +93,7 @@ describe("the like button", () => {
     fireEvent.click(screen.getByRole("button"));
 
     expect(await screen.findByText("Your cosign did not save. Try again.")).toBeTruthy();
-    const button = screen.getByRole("button", { name: "Cosign this piece. 2 cosigns" });
+    const button = screen.getByRole("button", { name: "Cosign 2: 2 cosigns. Press to add yours." });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(button.getAttribute("data-fresh")).not.toBe("true");
   });
@@ -104,6 +104,22 @@ describe("the like button", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login" });
     expect(mocks.toggleCrown).not.toHaveBeenCalled();
+  });
+
+  it("starts its spoken name with the words shown on it, at every size and state", () => {
+    for (const size of ["sm", "md"] as const) {
+      for (const crowned of [false, true]) {
+        const { unmount } = render(
+          <CrownButton designId="d1" crowns={3} crowned={crowned} size={size} />,
+        );
+        const button = screen.getByRole("button");
+        const shown = (button.textContent ?? "").replace(/\s+/g, " ").trim();
+        expect(shown).toMatch(/^Cosign(ed)? ?3$/);
+        const words = shown.replace(/(\D)(\d)/, "$1 $2");
+        expect(button.getAttribute("aria-label")?.startsWith(words)).toBe(true);
+        unmount();
+      }
+    }
   });
 
   it("draws no crown anywhere", () => {

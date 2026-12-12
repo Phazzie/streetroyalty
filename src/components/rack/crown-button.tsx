@@ -98,7 +98,12 @@ export function CrownButton({
   }
 
   const count = `${state.crowns} ${state.crowns === 1 ? "cosign" : "cosigns"}`;
-  const label = state.crowned ? `Take your cosign back. ${count}` : `Cosign this piece. ${count}`;
+  // The small one keeps one word, so a press never pushes it over the card's badge.
+  const word = state.crowned && size === "md" ? "Cosigned" : "Cosign";
+  // The spoken name starts with the words on the button, so voice control can press it.
+  const label = state.crowned
+    ? `${word} ${state.crowns}: ${count}, yours included. Press to take yours back.`
+    : `${word} ${state.crowns}: ${count}. Press to add yours.`;
 
   return (
     <span className={cn("inline-flex flex-col items-end gap-1", className)}>
@@ -128,9 +133,9 @@ export function CrownButton({
             size === "md" ? "text-xs" : "crb-mark text-[0.7rem]",
           )}
         >
-          {/* The small one keeps one word, so a press never pushes it over the card's badge. */}
-          {state.crowned && size === "md" ? "Cosigned" : "Cosign"}
-        </span>
+          {word}
+        </span>{" "}
+        {/* The space keeps the word and the count apart for anything reading the text. */}
         <span>{state.crowns}</span>
         {[-50, -16, 16, 50].map((turn) => (
           <span
