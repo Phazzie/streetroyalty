@@ -78,7 +78,7 @@ function ProductPage() {
         );
         if (!next.maker.handle) return;
         // The maker's follow state and their other pieces. The page works without it.
-        void makerPage({ data: { handle: next.maker.handle } })
+        void makerPage({ data: { handle: next.maker.handle, limit: 4 } })
           .then((page) => {
             if (live && !("moved" in page)) setShop(page);
           })

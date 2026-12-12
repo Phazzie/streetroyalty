@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LoadMore } from "@/components/rack/load-more";
 import { MakerLine } from "@/components/rack/maker-line";
 import { RackCard } from "@/components/rack/rack-card";
 import { StudioShell } from "@/components/studio/shell";
@@ -12,6 +13,7 @@ import { vibeTerms } from "@/lib/ai/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { rackList } from "@/lib/social/api";
+import { appendNew } from "@/lib/social/paging";
 import type { MakerRef, RackPiece, RackSort } from "@/lib/social/types";
 import { pageTitle } from "@/lib/brand/platform";
 
@@ -48,22 +50,34 @@ function RackPage() {
   const { user, isPending } = useCurrentUserState();
   const ai = useAiPrompt();
   const [pieces, setPieces] = useState<RackPiece[] | null>(null);
+  // Where the next page starts, while there is one.
+  const [next, setNext] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [terms, setTerms] = useState<string[]>([]);
   const [source, setSource] = useState<"local" | "ai" | "">("");
   const flight = useRef(createSingleFlight());
   const searchBox = useRef<HTMLInputElement>(null);
+  // Bumped on every fresh load, so a page that lands after the sort changed is dropped.
+  const loadRun = useRef(0);
   const viewerId = user?.id ?? "";
 
   useEffect(() => {
     if (isPending) return;
     let live = true;
+    const run = ++loadRun.current;
     setPieces(null);
+    setNext(null);
+    setLoadingMore(false);
+    setMoreError("");
     setError("");
     void rackList({ data: { sort } })
-      .then((next) => {
-        if (live) setPieces(next);
+      .then((page) => {
+        if (!live || run !== loadRun.current) return;
+        setPieces(page.pieces);
+        setNext(page.more ? page.next : null);
       })
       .catch((reason: unknown) => {
         if (live) setError(reason instanceof Error ? reason.message : "The rack did not load.");
@@ -95,6 +109,23 @@ function RackPage() {
   }, [pieces, query, terms, source]);
 
   const signedOutFollowing = sort === "following" && !isPending && !user;
+
+  const loadMore = async () => {
+    if (!next || loadingMore) return;
+    const run = loadRun.current;
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const page = await rackList({ data: { sort, after: next } });
+      if (run !== loadRun.current) return;
+      setPieces((current) => appendNew(current ?? [], page.pieces));
+      setNext(page.more ? page.next : null);
+    } catch {
+      if (run === loadRun.current) setMoreError("More pieces did not load. Try again.");
+    } finally {
+      if (run === loadRun.current) setLoadingMore(false);
+    }
+  };
 
   // Everyone with a piece showing, most cosigned first, so the rack reads as people and not only products.
   const makers = useMemo(() => {
@@ -239,6 +270,11 @@ function RackPage() {
           </button>
         </p>
       ) : null}
+      {next && query.trim() ? (
+        <p className="mb-4 text-sm text-muted">
+          Find looks through the pieces loaded so far. Load more to search further.
+        </p>
+      ) : null}
       {error ? <p className="border-2 border-accent p-4">{error}</p> : null}
       {signedOutFollowing ? (
         <div className="empty-state">
@@ -278,6 +314,14 @@ function RackPage() {
           />
         ))}
       </div>
+      {next && pieces ? (
+        <LoadMore
+          shown={pieces.length}
+          loading={loadingMore}
+          error={moreError}
+          onMore={() => void loadMore()}
+        />
+      ) : null}
     </StudioShell>
   );
 }

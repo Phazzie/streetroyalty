@@ -75,6 +75,7 @@ function draw(
     onCrown: (id: string, next: { crowned: boolean; crowns: number }) => void;
     ownerLink: ReactNode;
     footer: ReactNode;
+    more: ReactNode;
     compact: boolean;
   }> = {},
 ) {
@@ -88,6 +89,7 @@ function draw(
       onCrown={overrides.onCrown}
       ownerLink={overrides.ownerLink}
       footer={overrides.footer}
+      more={overrides.more}
       compact={overrides.compact}
     />,
   );
@@ -163,6 +165,21 @@ describe("the store fronts", () => {
     draw({ ownerLink: <a href="/store">Style your store</a>, footer: <p>Report this maker</p> });
     expect(screen.getByText("Style your store")).toBeTruthy();
     expect(screen.getByText("Report this maker")).toBeTruthy();
+  });
+
+  it("hangs Load more under the rack's own grid on both fronts", () => {
+    for (const front of ["poster", "corner"] as const) {
+      const { unmount } = draw({
+        face: withFront(front),
+        look: { ...DEFAULT_LOOK, lead: ["p2"] },
+        more: <button type="button">Load more</button>,
+      });
+      const rest = screen.getByRole("region", { name: "Everything else" });
+      expect(within(rest).getByRole("button", { name: "Load more" })).toBeTruthy();
+      const lead = screen.getByRole("region", { name: "In the window" });
+      expect(within(lead).queryByRole("button", { name: "Load more" })).toBeNull();
+      unmount();
+    }
   });
 
   it("puts the banner over the name, the tagline under it, and the bio once", () => {
