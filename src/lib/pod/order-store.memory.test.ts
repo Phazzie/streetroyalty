@@ -12,5 +12,17 @@ orderStoreContract("in memory", async () => {
     async ageClaim(id) {
       store.claims.set(id, Date.now() - CLAIM_HOLD_MS - 1);
     },
+    async setSession(id, sessionId) {
+      store.money.set(id, { refundedCents: 0, handled: false, ...store.money.get(id), sessionId });
+    },
+    async money(id) {
+      const known = store.money.get(id);
+      return {
+        paymentIntentId: known?.paymentIntentId ?? null,
+        refundedCents: known?.refundedCents ?? 0,
+        handled: known?.handled ?? false,
+        disputeStatus: known?.disputeStatus ?? null,
+      };
+    },
   };
 });

@@ -106,8 +106,11 @@ export async function retryFulfillment(userId: string, orderId: string) {
     updated_at: string;
     provider_status: string | null;
     shop_handled_at: unknown;
+    refunded_cents: number;
+    dispute_status: string | null;
   }>`
-    select status, payment_status, total_cents, provider_status, shop_handled_at, updated_at::text as updated_at
+    select status, payment_status, total_cents, provider_status, shop_handled_at, updated_at::text as updated_at,
+      refunded_cents, dispute_status
     from orders where id = ${orderId}
   `;
   const row = rows[0];
@@ -120,6 +123,12 @@ export async function retryFulfillment(userId: string, orderId: string) {
   }
   if (row.shop_handled_at) {
     throw new Error("This order was marked handled, so it stays off the printer.");
+  }
+  if (Number(row.refunded_cents) > 0) {
+    throw new Error("Stripe shows a refund on this order, so it stays off the printer.");
+  }
+  if (row.dispute_status === "open" || row.dispute_status === "lost") {
+    throw new Error("The buyer disputed this charge, so it stays off the printer.");
   }
   if (row.status === "failed" && sentToPrinter(row.provider_status)) {
     throw new Error(

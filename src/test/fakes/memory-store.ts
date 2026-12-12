@@ -3,6 +3,8 @@ import {
   CLAIM_HOLD_MS,
   HOLDABLE,
   canTransition,
+  chargeRefundedInFull,
+  type DisputeStatus,
   type FulfillmentOrder,
   type OrderStatus,
   type OrderStore,
@@ -17,6 +19,18 @@ export type MemoryStore = OrderStore & {
   events: string[];
   /** When each order was claimed for printing. Tests rewind this to let a claim go stale. */
   claims: Map<string, number>;
+  /** Stripe's side of each order: its page, payment, refunds and dispute. */
+  money: Map<string, OrderMoney>;
+};
+
+export type OrderMoney = {
+  sessionId?: string;
+  paymentIntentId?: string;
+  chargedCents?: number;
+  refundedCents: number;
+  handled: boolean;
+  disputeStatus?: DisputeStatus;
+  disputeId?: string;
 };
 
 /**
@@ -29,11 +43,18 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
   const events: string[] = [];
   const claims = new Map<string, number>();
   const taxes = new Map<string, number>();
+  const money = new Map<string, OrderMoney>();
+  const moneyOf = (id: string): OrderMoney => {
+    const known = money.get(id) ?? { refundedCents: 0, handled: false };
+    money.set(id, known);
+    return known;
+  };
   return {
     orders,
     events,
     claims,
     taxes,
+    money,
     async getOrder(id) {
       const order = orders.get(id);
       return order ? { ...order } : null;
@@ -48,7 +69,7 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     },
     async claimForPrint(id) {
       const order = orders.get(id);
-      if (!order) return false;
+      if (!order || money.get(id)?.handled) return false;
       const held = claims.get(id);
       const stale = order.status === "paid" && held != null && Date.now() - held >= CLAIM_HOLD_MS;
       if (!CLAIMABLE.includes(order.status) && !stale) return false;
@@ -91,6 +112,57 @@ export function memoryStore(seed: FulfillmentOrder[]): MemoryStore {
     },
     async clearPurchasedLines(orderId) {
       events.push(`cart:${orderId}`);
+    },
+    async recordPaymentIntent(id, paymentIntentId) {
+      if (!orders.has(id)) return;
+      const known = moneyOf(id);
+      known.paymentIntentId ??= paymentIntentId;
+    },
+    async findByPaymentIntent(paymentIntentId) {
+      const id = [...money.entries()].find(([, known]) => known.paymentIntentId === paymentIntentId)?.[0];
+      const order = id ? orders.get(id) : undefined;
+      return order ? { ...order } : null;
+    },
+    async expireCheckout(id, sessionId) {
+      const order = orders.get(id);
+      if (!order || order.status !== "awaiting_payment" || order.paymentStatus !== "unpaid") return false;
+      const page = money.get(id)?.sessionId;
+      if (page && page !== sessionId) return false;
+      order.status = "canceled";
+      return true;
+    },
+    async recordRefund(id, refund) {
+      const order = orders.get(id);
+      if (!order) return;
+      const known = moneyOf(id);
+      const full = chargeRefundedInFull(
+        { ...refund, amountRefundedCents: Math.max(known.refundedCents, refund.amountRefundedCents) },
+        known.chargedCents,
+      );
+      known.chargedCents = refund.chargeAmountCents ?? known.chargedCents ??
+        (refund.refundedInFull ? refund.amountRefundedCents : undefined);
+      known.refundedCents = Math.max(known.refundedCents, refund.amountRefundedCents);
+      if (!full) return;
+      if (!IN_THE_PRINTERS_HANDS.includes(order.status)) known.handled = true;
+      if (order.paymentStatus === "unpaid" && HOLDABLE.includes(order.status)) {
+        order.status = "needs_review";
+        order.paymentStatus = "paid";
+      }
+    },
+    async recordDispute(id, dispute) {
+      if (!orders.has(id)) return;
+      const known = moneyOf(id);
+      const same = !known.disputeId || !dispute.disputeId || known.disputeId === dispute.disputeId;
+      if (dispute.status === "open") {
+        const fresh =
+          !known.disputeStatus ||
+          (known.disputeStatus === "won" && dispute.disputeId && known.disputeId !== dispute.disputeId);
+        if (!fresh) return;
+      } else if (!same && known.disputeStatus !== "won") {
+        return;
+      }
+      known.disputeStatus = dispute.status;
+      known.disputeId = dispute.disputeId ?? known.disputeId;
     },
   };
 }

@@ -3,7 +3,7 @@ import { getSql } from "../db.ts";
 import { LABEL_MAKER } from "../label/launch.ts";
 import { addToCart, listCart, priceCart } from "../studio/cart.server.ts";
 import { getShopDesign } from "../studio/designs.server.ts";
-import { completeSandboxPayment, startCheckout } from "../studio/orders.server.ts";
+import { completeSandboxPayment, dbStore, startCheckout } from "../studio/orders.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { RECIPIENT, TEE, seedDesign, seedUser } from "../../test/seed.ts";
 import { floorCents } from "./pricing.ts";
@@ -283,5 +283,100 @@ describe("the split of a sale", () => {
     const sql = await getSql();
     await sql`update orders set status = 'canceled' where id = ${started.orderId}`;
     expect(await earningsFor("ada")).toMatchObject({ owedCents: 0, waitingCents: 0 });
+  });
+});
+
+describe("refunds and disputes on a designer's earnings", () => {
+  /** A paid sandbox order of one tee from each piece; answers the order and each line's maker cents. */
+  async function paidOrder(buyer: string, pieces: { id: string }[]) {
+    for (const piece of pieces) await addToCart(buyer, piece.id, TEE.variantId);
+    const started = await startCheckout(buyer, STANDARD);
+    await completeSandboxPayment(buyer, started.orderId);
+    const lines = await splits(started.orderId);
+    return { orderId: started.orderId, makers: lines.map((line) => Number(line.maker_cents)) };
+  }
+  const store = async () => dbStore(await getSql());
+
+  it("owes nothing for an order refunded in full and shows it as taken back", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const { orderId, makers } = await paidOrder("bo", [piece]);
+    const maker = makers[0] ?? 0;
+    expect(maker).toBeGreaterThan(0);
+    await (await store()).recordRefund(orderId, { amountRefundedCents: 9000, chargeAmountCents: 9000, refundedInFull: true });
+    expect(await earningsFor("ada")).toMatchObject({
+      owedCents: 0,
+      takenBackCents: maker,
+      disputedCents: 0,
+      piecesSold: 0,
+      waitingCents: 0,
+    });
+  });
+
+  it("takes back the same share of every line for a partial refund, never another order's", async () => {
+    const one = await seedDesign("ada", { published: true });
+    const two = await seedDesign("ada", { published: true });
+    const { orderId, makers } = await paidOrder("bo", [one, two]);
+    await seedUser("cy");
+    const other = await paidOrder("cy", [one]);
+    const otherMaker = other.makers[0] ?? 0;
+    // A $40 charge with $10 back: each line keeps floor(maker x 30 / 40).
+    await (await store()).recordRefund(orderId, { amountRefundedCents: 1000, chargeAmountCents: 4000 });
+    const kept = makers.map((maker) => Math.floor((maker * 3000) / 4000));
+    const total = makers.reduce((sum, maker) => sum + maker, 0);
+    expect(await earningsFor("ada")).toMatchObject({
+      owedCents: kept[0]! + kept[1]! + otherMaker,
+      takenBackCents: total - kept[0]! - kept[1]!,
+      piecesSold: 3,
+    });
+  });
+
+  it("holds the lines while a dispute is open, gives them back when won, and takes them when lost", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const { orderId, makers } = await paidOrder("bo", [piece]);
+    const maker = makers[0] ?? 0;
+    const orders = await store();
+
+    await orders.recordDispute(orderId, { status: "open", disputeId: "dp_1" });
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: 0, disputedCents: maker, takenBackCents: 0, piecesSold: 0 });
+
+    await orders.recordDispute(orderId, { status: "won", disputeId: "dp_1" });
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: maker, disputedCents: 0, takenBackCents: 0, piecesSold: 1 });
+
+    await orders.recordDispute(orderId, { status: "open", disputeId: "dp_2" });
+    await orders.recordDispute(orderId, { status: "lost", disputeId: "dp_2" });
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: 0, disputedCents: 0, takenBackCents: maker, piecesSold: 0 });
+  });
+
+  it("reverses a sale once when it is refunded and the dispute is lost too", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    const { orderId, makers } = await paidOrder("bo", [piece]);
+    const orders = await store();
+    await orders.recordRefund(orderId, { amountRefundedCents: 2000, chargeAmountCents: 4000 });
+    await orders.recordDispute(orderId, { status: "lost", disputeId: "dp_1" });
+    expect(await earningsFor("ada")).toMatchObject({ owedCents: 0, takenBackCents: makers[0] });
+  });
+
+  it("never touches another designer's earnings", async () => {
+    const mine = await seedDesign("ada", { published: true });
+    await seedUser("cy");
+    const theirs = await seedDesign("cy", { published: true });
+    const { orderId } = await paidOrder("bo", [mine]);
+    const before = await earningsFor("cy");
+    await paidOrder("bo", [theirs]);
+    const cyOwed = (await earningsFor("cy")).owedCents;
+    expect(cyOwed).toBeGreaterThan(before.owedCents);
+    await (await store()).recordRefund(orderId, { amountRefundedCents: 9000, chargeAmountCents: 9000 });
+    expect(await earningsFor("cy")).toMatchObject({ owedCents: cyOwed, takenBackCents: 0, disputedCents: 0 });
+  });
+
+  it("leaves an unpaid order refunded in full out of what is waiting", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await addToCart("bo", piece.id, TEE.variantId);
+    const started = await startCheckout("bo", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed', payment_status = 'paid' where id = ${started.orderId}`;
+    expect((await earningsFor("ada")).waitingCents).toBeGreaterThan(0);
+    await (await store()).recordRefund(started.orderId, { amountRefundedCents: 9000, chargeAmountCents: 9000 });
+    expect(await earningsFor("ada")).toMatchObject({ waitingCents: 0, owedCents: 0, takenBackCents: 0 });
   });
 });

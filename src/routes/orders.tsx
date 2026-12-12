@@ -122,6 +122,7 @@ function OrdersPage() {
                 {order.taxCents > 0 ? (
                   <span className="text-sm text-muted"> incl. {formatMoney(order.taxCents)} tax</span>
                 ) : null}
+                {order.refundedCents > 0 ? <span className="block text-sm">Refunded {formatMoney(order.refundedCents)}</span> : null}
               </p>
             </div>
             <p className="text-sm text-muted">

@@ -126,6 +126,10 @@ export type Earnings = {
   piecesSold: number;
   /** Orders started but not paid yet. */
   waitingCents: number;
+  /** Paid sales reversed by a refund (the same share of every line) or a lost dispute. */
+  takenBackCents: number;
+  /** Paid sales held while a buyer disputes the charge. Won gives them back. */
+  disputedCents: number;
   payouts: "record";
 };
 
@@ -135,18 +139,51 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
   const sql = await getSql();
   // Owed: paid and on its way to the buyer. Waiting: not paid yet, or paid but held at the
   // printer for a retry. A canceled order, or one held for a refund, counts for nothing.
-  const rows = await sql<{ bucket: string; cents: number | string; pieces: number | string }>`
-    select
-      case
-        when o.payment_status = 'paid' and o.status in ('paid', 'submitted', 'shipped', 'delivered') then 'owed'
-        when o.status in ('draft', 'awaiting_payment', 'failed') then 'waiting'
-        else 'none'
-      end as bucket,
-      coalesce(sum(s.maker_cents), 0) as cents,
-      coalesce(sum(s.quantity), 0) as pieces
-    from sale_splits s
-    join orders o on o.id = s.order_id
-    where s.maker_id = ${ownerId} and s.store_kind = 'designer' and o.sandbox = ${practice}
+  // The per-order refund and dispute rule lives here once, in "ruled", so every reader of a
+  // line's owed maker cents (4.3b's stitch fee) gets the same numbers. sale_splits is never edited.
+  const rows = await sql<{
+    bucket: string;
+    cents: number | string;
+    gross: number | string;
+    taken: number | string;
+    disputed: number | string;
+    pieces: number | string;
+  }>`
+    with lines as (
+      select s.maker_cents, s.quantity, o.status, o.payment_status, o.dispute_status, o.refunded_cents,
+        -- What the charge took; orders refunded before charged_cents existed fall back to the order.
+        greatest(coalesce(o.charged_cents, o.total_cents + o.tax_cents), 0) as paid
+      from sale_splits s
+      join orders o on o.id = s.order_id
+      where s.maker_id = ${ownerId} and s.store_kind = 'designer' and o.sandbox = ${practice}
+    ),
+    priced as (
+      select *, least(refunded_cents, paid) as back,
+        refunded_cents > 0 and refunded_cents >= paid as refunded_in_full
+      from lines
+    ),
+    ruled as (
+      select *,
+        case
+          when payment_status = 'paid' and status in ('paid', 'submitted', 'shipped', 'delivered') then 'owed'
+          when status in ('draft', 'awaiting_payment', 'failed') and not refunded_in_full then 'waiting'
+          else 'none'
+        end as bucket,
+        case
+          when dispute_status in ('open', 'lost') then 0
+          when paid = 0 then maker_cents
+          else floor(maker_cents::numeric * (paid - back) / paid)
+        end as kept,
+        case when dispute_status = 'open' then maker_cents else 0 end as held
+      from priced
+    )
+    select bucket,
+      coalesce(sum(kept), 0) as cents,
+      coalesce(sum(maker_cents), 0) as gross,
+      coalesce(sum(maker_cents - kept - held), 0) as taken,
+      coalesce(sum(held), 0) as disputed,
+      coalesce(sum(case when refunded_in_full or dispute_status in ('open', 'lost') then 0 else quantity end), 0) as pieces
+    from ruled
     group by 1
   `;
   const owed = rows.find((row) => row.bucket === "owed");
@@ -155,7 +192,9 @@ export async function earningsFor(ownerId: string): Promise<Earnings> {
     owedCents: Number(owed?.cents ?? 0),
     practice,
     piecesSold: Number(owed?.pieces ?? 0),
-    waitingCents: Number(waiting?.cents ?? 0),
+    waitingCents: Number(waiting?.gross ?? 0),
+    takenBackCents: Number(owed?.taken ?? 0),
+    disputedCents: Number(owed?.disputed ?? 0),
     payouts: readStoreSettings().payouts,
   };
 }
