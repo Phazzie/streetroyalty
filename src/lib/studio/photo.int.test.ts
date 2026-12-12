@@ -455,6 +455,27 @@ describe("the photo caps", () => {
     expect(printer.calls()).toBe(0);
   });
 
+  it("does not count a printed and stitched request refused for want of the mix charge", async () => {
+    const front = await storePrintFile("ada", pngDataUrl(1800, 1800));
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    const spots = [
+      { placement: "front", printFileId: front },
+      { placement: "embroidery_wrist_left", printFileId: wrist },
+    ];
+    const uncharged = fakePrintful({ product: offering(["front", "embroidery_wrist_left"]) });
+    await expect(
+      makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider: uncharged.provider, mixed: true, at: at(5) }),
+    ).rejects.toThrow("Real photos of a printed and stitched piece aren't ready yet.");
+    expect(uncharged.sent).toHaveLength(0);
+    expect(await usageRows()).toBe(0);
+    // With the charge it is counted once, and Printful's product is read once.
+    const charged = fakePrintful({ product: { ...offering(["front", "embroidery_wrist_left"]), mixedExtraWholesaleCents: 675 } });
+    await makePhotoMockup("ada", { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m", spots }, { provider: charged.provider, mixed: true, at: at(6) });
+    expect(charged.looked).toHaveLength(1);
+    expect(charged.sent).toHaveLength(1);
+    expect(await usageRows()).toBeGreaterThan(0);
+  });
+
   it("refuses when the counts can't be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { printer, shoot } = await shooter();

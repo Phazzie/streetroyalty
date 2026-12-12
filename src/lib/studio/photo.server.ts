@@ -155,26 +155,31 @@ export async function makePhotoMockup(
   if (urls.some((spot) => !isPublicHttpUrl(spot.url))) {
     throw new Error("Printful has to download the print file. Set APP_PUBLIC_URL to the public https origin.");
   }
+  // Printful's own product: its print areas, and the neck labels it really offers.
+  const readProduct = async (): Promise<CatalogProduct> => {
+    try {
+      return await provider.getProduct(String(blank.printfulId));
+    } catch (error) {
+      console.error("photo mockup: product", {
+        printfulId: String(blank.printfulId),
+        message: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+      });
+      throw new PublicError(FALLBACK.photos, 503);
+    }
+  };
+  // A printed and stitched piece (only once mixing is on) reads the product first, so one
+  // refused for want of the mix charge uses no allowance.
+  const early = mixed ? await readProduct() : null;
+  if (early && early.mixedExtraWholesaleCents == null) throw notBoth();
   // Counted only now, so a request that fails its own checks uses nothing.
   await assertPhotoAllowed(userId, deps.at);
-  // Printful's own product: its print areas, and the neck labels it really offers.
-  let product: CatalogProduct;
-  try {
-    product = await provider.getProduct(String(blank.printfulId));
-  } catch (error) {
-    console.error("photo mockup: product", {
-      printfulId: String(blank.printfulId),
-      message: (error instanceof Error ? error.message : String(error)).slice(0, 200),
-    });
-    throw new PublicError(FALLBACK.photos, 503);
-  }
+  const product = early ?? (await readProduct());
   // A label or a stitched spot is asked for only once Printful's product has offered it (printful.ts checks).
   const offered = new Set(product.placements.map((spot) => spot.placement));
   const gated = blank.placements.filter((spot) => /^label_/.test(spot.placement) || isStitched(spot));
   if (spots.some((spot) => gated.some((item) => item.placement === spot.placement) && !offered.has(spot.placement))) {
     throw new PublicError("That spot is not on this piece.");
   }
-  if (mixed && product.mixedExtraWholesaleCents == null) throw notBoth();
   // Printful's own print areas, so the art lands where the print file puts it. With no area
   // Printful would guess where the art goes, so nothing is sent.
   const areas: PrintArea[] = product.variants.find((item) => item.id === variantId)?.printAreas ?? [];
