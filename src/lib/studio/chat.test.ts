@@ -187,6 +187,9 @@ describe("the no-AI reader", () => {
   it("puts no stamp on for a kit without stamps, and still reads the rest of the ask", () => {
     const sky = localAnswer("put the Chicago skyline on the back in red", design(front));
     expect(sky?.ops.some((op) => op.op === "add_stamp")).toBe(false);
+    // The red was for the skyline, so the words on the front keep their colour.
+    expect(sky?.ops.some((op) => op.op === "edit")).toBe(false);
+    expect(localAnswer("a red star", design(front, "a"))).toBeNull();
     expect(sky?.reply).not.toMatch(/chicago|skyline|\bstar\b/i);
     expect(localAnswer("add a star", { ...design(front), stamps: [] })).toBeNull();
     const rest = localAnswer('a star and "NO DAYS OFF" in red on the back', design(front));

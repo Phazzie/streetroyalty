@@ -35,10 +35,14 @@ export function houseDesigners(
 
 /**
  * The studio kit for a signed-in designer: a house brand's own when they are its maker or
- * really own an email listed for it, else no kit and their store's name. Only reads. A
- * failed lookup gives no kit, so it never breaks the studio or an AI call.
+ * really own an email listed for it, else no kit and their store's name. `name: false`
+ * skips the store lookup, for callers that only need the id (the AI routes). Only reads.
+ * A failed lookup gives no kit, so it never breaks the studio or an AI call.
  */
-export async function studioKitFor(userId: string, sql?: Sql): Promise<StudioKit> {
+export async function studioKitFor(
+  userId: string,
+  { name: withName = true, sql }: { name?: boolean; sql?: Sql } = {},
+): Promise<StudioKit> {
   try {
     const maker = HOUSE_KITS.find((kit) => kit.house.makerId === userId);
     if (maker) return { id: maker.id, name: maker.name };
@@ -48,6 +52,7 @@ export async function studioKitFor(userId: string, sql?: Sql): Promise<StudioKit
       const kit = email ? designers.get(email.trim().toLowerCase()) : undefined;
       if (kit) return { id: kit.id, name: kit.name };
     }
+    if (!withName) return NO_KIT;
     const name = (await brandForMaker(userId))?.name.trim() ?? "";
     return { id: "", name: name === UNNAMED ? "" : name };
   } catch (error) {

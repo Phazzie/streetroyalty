@@ -35,13 +35,17 @@ describe("the designer's kit in the browser", () => {
     expect(mocks.myStudioKit).toHaveBeenCalledTimes(1);
   });
 
-  it("is null when the ask fails", async () => {
+  it("is null when the ask fails, and the next screen asks again", async () => {
     mocks.session = { user: { id: "bo" }, isPending: false };
-    mocks.myStudioKit.mockRejectedValue(new Error("down"));
+    mocks.myStudioKit.mockRejectedValueOnce(new Error("down"));
     const { result } = renderHook(useStudioKit);
     await waitFor(() => expect(mocks.myStudioKit).toHaveBeenCalledTimes(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(result.current).toBeNull();
+    mocks.myStudioKit.mockResolvedValueOnce({ id: "", name: "Bo" });
+    const later = renderHook(useStudioKit);
+    await waitFor(() => expect(later.result.current).toEqual({ id: "", name: "Bo" }));
+    expect(mocks.myStudioKit).toHaveBeenCalledTimes(2);
   });
 
   it("drops the last designer's kit when someone else signs in", async () => {

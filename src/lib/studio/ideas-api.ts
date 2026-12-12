@@ -46,7 +46,7 @@ export const ideaCards = createServerFn({ method: "POST" })
     if (pieces.length === 0) return { ok: false, kind: "missed" };
     const { thinkChat } = await import("../ai/brain.server.ts");
     // The designer's own stamps, looked up here, never taken from the browser.
-    const kit = await studioKitFor(context.userId);
+    const kit = await studioKitFor(context.userId, { name: false });
     const thought = await thinkChat(ideas.ideaSystemPrompt(kit), [
       { role: "user", content: ideas.ideaPrompt(pieces, data.idea, data.seed) },
     ], context.userId);

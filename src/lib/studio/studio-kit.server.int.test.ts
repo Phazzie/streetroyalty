@@ -89,6 +89,9 @@ describe("the studio kit for a signed-in designer", () => {
     await person("ada", { email: "ada@example.com", verified: true });
     await named("ada", "  Moth & Rust ");
     expect(await studioKitFor("ada")).toEqual({ id: "", name: "Moth & Rust" });
+    // The AI routes only need the id, so they skip the name.
+    expect(await studioKitFor("ada", { name: false })).toEqual({ id: "", name: "" });
+    expect(await studioKitFor(CHEY_MAKER.id, { name: false })).toEqual(CHEY);
   });
 
   it("has no name with no store, or a profile nobody named", async () => {
@@ -110,8 +113,8 @@ describe("the studio kit for a signed-in designer", () => {
 
   it("is no kit when the lookup fails, and never throws", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const broken = (() => Promise.reject(new Error("db down"))) as unknown as Parameters<typeof studioKitFor>[1];
-    expect(await studioKitFor("ada", broken)).toEqual({ id: "", name: "" });
+    const broken = (() => Promise.reject(new Error("db down"))) as unknown as NonNullable<Parameters<typeof studioKitFor>[1]>["sql"];
+    expect(await studioKitFor("ada", { sql: broken })).toEqual({ id: "", name: "" });
   });
 });
 

@@ -4,6 +4,7 @@ import { myStudioKit } from "@/lib/studio/studio-kit-api";
 import type { StudioKit } from "@/lib/studio/studio-kit";
 
 // One ask per signed-in designer per page load, shared by every screen that wants the kit.
+// A failed ask is forgotten, so the next screen to want the kit asks again.
 const asked = new Map<string, Promise<StudioKit | null>>();
 
 /** Forgets the asks. For tests. */
@@ -26,7 +27,10 @@ export function useStudioKit(): StudioKit | null {
     let live = true;
     let ask = asked.get(userId);
     if (!ask) {
-      ask = myStudioKit().catch(() => null);
+      ask = myStudioKit().catch(() => {
+        asked.delete(userId);
+        return null;
+      });
       asked.set(userId, ask);
     }
     void ask.then((kit) => {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useBlank } from "@/components/studio/use-blank";
 import { useChatLink } from "@/components/studio/use-chat-link";
-import { useDesign } from "@/components/studio/use-design";
+import { useDesign, type DesignState } from "@/components/studio/use-design";
 import { useLayerActions, useStudioKeys } from "@/components/studio/use-layer-actions";
 import { useLookOver } from "@/components/studio/use-look-over";
 import { usePhotos } from "@/components/studio/use-photos";
@@ -11,7 +11,7 @@ import { useSave } from "@/components/studio/use-save";
 import { useStudioKit } from "@/components/studio/use-studio-kit";
 import { useStudioStatus } from "@/components/studio/use-studio-status";
 import { extraSpotCents, printedSpots } from "@/lib/studio/print-spots";
-import { starterText } from "@/lib/studio/studio-kit";
+import { starterText, type StudioKit } from "@/lib/studio/studio-kit";
 
 export type StudioTab = "design" | "photo" | "worn";
 
@@ -26,12 +26,7 @@ export function useStudio(designId: string, pieceId = "") {
   const design = useDesign();
   // The designer's kit: their stamps, worked example and the words a fresh piece opens with.
   const kit = useStudioKit();
-  const { nameStarter } = design;
-  useEffect(() => {
-    if (!designId && kit?.name) nameStarter(starterText(kit));
-    // nameStarter reads the design as it stands when the kit lands.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [designId, kit]);
+  useStarterName(design, kit, designId);
   const status = useStudioStatus();
   const blank = useBlank({ designId, pieceId, design, onNote: status.setNote });
   // Every spot of this product that has art, in the product's own order.
@@ -82,3 +77,13 @@ export function useStudio(designId: string, pieceId = "") {
 }
 
 export type Studio = ReturnType<typeof useStudio>;
+
+/** A fresh piece takes the designer's brand name on its starter words once the kit lands, if still untouched. */
+export function useStarterName(design: Pick<DesignState, "nameStarter">, kit: StudioKit | null, designId: string) {
+  const { nameStarter } = design;
+  useEffect(() => {
+    if (!designId && kit?.name) nameStarter(starterText(kit));
+    // nameStarter reads the design as it stands when the kit lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designId, kit]);
+}

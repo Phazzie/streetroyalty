@@ -753,7 +753,8 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
     const patch: TextLook & Place = {};
     if (words) patch.text = words;
     if (font && target.type === "text") patch.font = font;
-    if (ink && target.type === "text" && !(offered.size > 0 && /\bskyline|star\b/.test(text))) patch.color = ink;
+    // A colour said with a stamp is the stamp's, even when the kit offers none.
+    if (ink && target.type === "text" && !/\bskyline|star\b/.test(text)) patch.color = ink;
     if (outline && target.type === "text") patch.stroke = outline;
     if (/\b(no|remove the|take off the) outline\b/.test(text)) patch.stroke = null;
     if (/\b(curve|arch|bend)\b/.test(text)) patch.arc = -40;

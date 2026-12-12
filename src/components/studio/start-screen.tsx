@@ -100,7 +100,10 @@ export function StartScreen({
   onSkip: () => void;
 }) {
   const ai = useAiPrompt();
-  const kit = useStudioKit();
+  // Read when the house looks are made, so a kit that lands mid-request is used.
+  const studioKit = useStudioKit();
+  const kit = useRef(studioKit);
+  kit.current = studioKit;
   const [shelves, setShelves] = useState<PieceShelf[]>([]);
   const pieces = useRef<Promise<IdeaPiece[]> | null>(null);
   const [lock, setLock] = useState(lastDeck?.lock ?? "");
@@ -153,7 +156,7 @@ export function StartScreen({
     const fallback = (why: string) => {
       if (id !== ask.current) return;
       setCards(
-        houseIdeas(list, next.words, next.seed, lock, kit).map((card) => ({ kind: "idea", card })),
+        houseIdeas(list, next.words, next.seed, lock, kit.current).map((card) => ({ kind: "idea", card })),
       );
       setNote(why);
     };

@@ -173,12 +173,14 @@ export function useDesign() {
    * an undo step. A landed look, a loaded design or any edit wins. True when it changed.
    */
   function nameStarter(text: string): boolean {
-    const now = live.current;
-    const [only, ...more] = now.layers;
-    if (history.current.armed || !only || more.length > 0) return false;
-    if (JSON.stringify(only) !== JSON.stringify(STARTER_LAYER) || text === STARTER_LAYER.text) return false;
-    if (Object.values(now.spotLayers).some((list) => list.length > 0)) return false;
-    setLayers([{ ...STARTER_LAYER, text }]);
+    const untouched = (list: DesignLayer[]) =>
+      !history.current.armed &&
+      list.length === 1 &&
+      JSON.stringify(list[0]) === JSON.stringify(STARTER_LAYER) &&
+      !Object.values(live.current.spotLayers).some((spot) => spot.length > 0);
+    if (text === STARTER_LAYER.text || !untouched(live.current.layers)) return false;
+    // Checked again against the layers as they are when the update lands.
+    setLayers((current) => (untouched(current) ? [{ ...STARTER_LAYER, text }] : current));
     return true;
   }
 

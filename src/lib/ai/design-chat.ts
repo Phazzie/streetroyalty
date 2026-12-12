@@ -38,7 +38,7 @@ export const designChat = createServerFn({ method: "POST" })
       import("../studio/studio-kit.server.ts"),
     ]);
     // The designer's own stamps, looked up here, never taken from the browser.
-    const kit = await studioKitFor(context.userId);
+    const kit = await studioKitFor(context.userId, { name: false });
     const thought = await thinkChat(systemPrompt(kit), [
       ...data.history.map((line) => ({ role: line.role, content: line.text })),
       { role: "user" as const, content: turnPrompt(data.context, data.message) },

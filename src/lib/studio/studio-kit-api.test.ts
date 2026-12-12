@@ -85,7 +85,7 @@ describe("the design chat", () => {
     const result = (await (designChat as unknown as Fake)({ data: chatData, userId: "cheyenne" })) as {
       ops: { op: string }[];
     };
-    expect(spy.studioKitFor).toHaveBeenCalledWith("cheyenne");
+    expect(spy.studioKitFor).toHaveBeenCalledWith("cheyenne", { name: false });
     expect(systemSent()).toContain("chicago-skyline");
     expect(result.ops.map((op) => op.op)).toEqual(["add_stamp", "add_text"]);
   });
@@ -96,7 +96,7 @@ describe("the design chat", () => {
     const result = (await (designChat as unknown as Fake)({ data: chatData, userId: "ada" })) as {
       ops: { op: string }[];
     };
-    expect(spy.studioKitFor).toHaveBeenCalledWith("ada");
+    expect(spy.studioKitFor).toHaveBeenCalledWith("ada", { name: false });
     expect(systemSent()).not.toContain("add_stamp");
     expect(result.ops.map((op) => op.op)).toEqual(["add_text"]);
   });
@@ -126,7 +126,7 @@ describe("the idea cards", () => {
     const result = (await (ideaCards as unknown as Fake)({ data: { ...forged, idea: "" }, userId: "cheyenne" })) as {
       cards: { ops: { op: string }[] }[];
     };
-    expect(spy.studioKitFor).toHaveBeenCalledWith("cheyenne");
+    expect(spy.studioKitFor).toHaveBeenCalledWith("cheyenne", { name: false });
     expect(systemSent()).toContain("chicago-skyline");
     expect(result.cards[0]!.ops.map((op) => op.op)).toEqual(["add_text", "add_stamp"]);
   });
@@ -137,7 +137,7 @@ describe("the idea cards", () => {
     const result = (await (ideaCards as unknown as Fake)({ data: { ...forged, idea: "" }, userId: "ada" })) as {
       cards: { ops: { op: string }[] }[];
     };
-    expect(spy.studioKitFor).toHaveBeenCalledWith("ada");
+    expect(spy.studioKitFor).toHaveBeenCalledWith("ada", { name: false });
     expect(systemSent()).not.toContain("add_stamp");
     expect(result.cards[0]!.ops.map((op) => op.op)).toEqual(["add_text"]);
   });
