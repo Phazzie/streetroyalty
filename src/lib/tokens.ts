@@ -64,7 +64,10 @@ export const FONT = {
   sans: '"Outfit", "Avenir Next", "Segoe UI", sans-serif',
   serif: '"Instrument Serif", Georgia, serif',
   cond: '"Big Shoulders Display", "Arial Narrow", sans-serif',
-  /** Canvas: the story card's condensed italic headlines. */
+  /**
+   * Canvas: the story card's condensed italic headlines. Upper case only: the self-hosted
+   * Archivo draws a lowercase "h" a hair differently from the Google file it replaced.
+   */
   canvasPoster: '"Archivo", "Arial Narrow", sans-serif',
   /** Canvas: the story card's labels. */
   canvasLabel: '"Archivo Black", "Arial Black", sans-serif',

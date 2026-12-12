@@ -8,7 +8,10 @@ import { GARMENT_SHAPES, garmentFlatSvg, garmentMockupMarkup } from "./index.ts"
 
 function normalise(svg: string): string {
   const text = svg.startsWith("data:") ? decodeURIComponent(svg.slice(svg.indexOf(",") + 1)) : svg;
-  return text.toLowerCase().replace(/#([0-9a-f])([0-9a-f])([0-9a-f])(?![0-9a-f])/g, "#$1$1$2$2$3$3");
+  // Only colour codes are evened out, so a change in drawn words or attributes still shows.
+  return text
+    .replace(/#[0-9a-f]{3,6}\b/gi, (code) => code.toLowerCase())
+    .replace(/#([0-9a-f])([0-9a-f])([0-9a-f])(?![0-9a-f])/g, "#$1$1$2$2$3$3");
 }
 
 const hash = (svg: string) => createHash("sha256").update(normalise(svg)).digest("hex");
