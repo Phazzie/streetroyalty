@@ -9,8 +9,8 @@ export const TRY_AGAIN_MESSAGE = "Checkout didn't start. Try again in a moment."
 export const PAYMENT_PENDING_MESSAGE =
   "A payment from your last checkout is still going through. Give it a minute, then refresh.";
 
-/** Money was taken for these and nobody has dealt with them yet, so the bag is still full. */
-const PAID_UNSETTLED = ["paid", "submitted", "failed", "needs_review"];
+/** Done with: the same bag again is a new order. */
+const SETTLED = ["shipped", "delivered"];
 
 /** An unpaid order that still has a Stripe page someone could pay. */
 export type OpenCheckout = { id: string; sessionId: string; providerOrderId: string | null };
@@ -41,8 +41,8 @@ type Claim =
 
 /**
  * Take the one open slot for this account and cart. The loser is handed the winner's order.
- * A slot whose order was canceled is retaken once its page is shut; one whose order was paid and not yet
- * dealt with is refused, so a full bag is not paid for twice. One whose hold or Stripe page ran
+ * A slot whose order was paid and not yet dealt with is refused, so a full bag is not paid for
+ * twice; one whose order was canceled, or failed before anyone paid, is retaken once its page is shut. One whose hold or Stripe page ran
  * out is retaken only after its page is closed, so the same bag never has two payable pages.
  */
 export async function claimCheckout(
@@ -74,13 +74,14 @@ export async function claimCheckout(
   };
   const orders = await sql<{
     status: string;
+    paid: boolean;
     payment_session_id: string | null;
     provider_order_id: string | null;
     expired: boolean;
     handled: boolean;
     page_live: boolean;
   }>`
-    select status, payment_session_id, provider_order_id,
+    select status, payment_status = 'paid' as paid, payment_session_id, provider_order_id,
       coalesce(payment_expires_at <= now(), false) as expired, shop_handled_at is not null as handled,
       -- Our own closes stamp payment_expires_at; pages from before it existed lasted 24 hours.
       payment_status = 'unpaid' and payment_session_id is not null
@@ -89,12 +90,15 @@ export async function claimCheckout(
   `;
   const held = orders[0];
   const age = Date.now() - new Date(row.created_at).getTime();
-  // Once the shop has refunded or sorted it out, or it shipped, the same bag again is a new order.
-  if (held && PAID_UNSETTLED.includes(held.status) && !held.handled) {
+  const open = held?.status === "awaiting_payment";
+  // The payment decides, not the status: Printful can fail an unpaid draft. Once the shop has
+  // refunded or sorted it out, or it shipped, the same bag again is a new order.
+  const paid = held && (held.paid || held.status === "paid" || held.status === "submitted");
+  if (held && !open && paid && !held.handled && !SETTLED.includes(held.status)) {
     throw new Error(ALREADY_PAID_MESSAGE);
   }
-  // Printful can cancel an unpaid draft without anyone closing its Stripe page.
-  if (held && held.status === "canceled" && held.page_live && held.payment_session_id && close) {
+  // Printful can cancel or fail an unpaid draft without anyone closing its Stripe page.
+  if (held && !open && held.page_live && held.payment_session_id && close) {
     assertClosed(
       await close({
         id: row.order_id,
@@ -103,7 +107,7 @@ export async function claimCheckout(
       }),
     );
   }
-  if (held && held.status !== "awaiting_payment") return retake();
+  if (held && !open) return retake();
   // No order yet: the other tab is still opening it, unless that start died long ago.
   if (!held) return age > HOLD_MS ? retake() : { owner: false, replay: null };
   if (age > HOLD_MS || held.expired) {

@@ -537,6 +537,49 @@ describe("one payable Stripe page per bag and per account", () => {
     },
   );
 
+  it.each(["failed", "needs_review"])(
+    "lets the same bag check out again once the page is closed, when the order is %s but was never paid",
+    async (status) => {
+      await cartWithTee();
+      const pages = stripePages();
+      const first = await startCheckout("ada", STANDARD);
+      // Printful reported the draft failed while the buyer had not paid yet.
+      const sql = await getSql();
+      await sql`update orders set status = ${status} where id = ${first.orderId}`;
+
+      const second = await startCheckout("ada", STANDARD);
+
+      expect(second.orderId).not.toBe(first.orderId);
+      expect(pages.get("cs_live_1")).toBe("expired");
+      expect(await order(first.orderId)).toMatchObject({ status, payment_status: "unpaid" });
+    },
+  );
+
+  it("still refuses the same bag when its failed order was paid", async () => {
+    await cartWithTee();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed', payment_status = 'paid' where id = ${first.orderId}`;
+    await holdRunsOut();
+
+    await expect(startCheckout("ada", STANDARD)).rejects.toThrow(ALREADY_PAID);
+    expect(printful.orders.size).toBe(1);
+  });
+
+  it("closes the live page of a failed, never-paid order before another bag checks out", async () => {
+    await cartWithTee();
+    withExpress();
+    const pages = stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed' where id = ${first.orderId}`;
+
+    await startCheckout("ada", EXPRESS);
+
+    expect(pages.get("cs_live_1")).toBe("expired");
+  });
+
   it("opens a new page for the same bag once the shop has dealt with the failed order", async () => {
     await cartWithTee();
     stripePages();

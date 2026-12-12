@@ -112,14 +112,14 @@ async function closeCheckout(
 
 /**
  * One payable Stripe page per account: close this buyer's other open pages before a new draft,
- * including those of orders Printful canceled, whose pages nobody closed.
+ * including those of unpaid orders Printful canceled or failed, whose pages nobody closed.
  */
 async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promise<void> {
   const sql = await getSql();
   // Pages made before payment_expires_at existed stay open for Stripe's old default, 24 hours.
   const open = await sql<{ id: string; payment_session_id: string; provider_order_id: string | null }>`
     select id, payment_session_id, provider_order_id from orders
-    where user_id = ${userId} and status in ('awaiting_payment', 'canceled') and payment_provider = 'stripe'
+    where user_id = ${userId} and payment_provider = 'stripe'
       and payment_status = 'unpaid' and payment_session_id is not null
       and (payment_expires_at > now()
         or (payment_expires_at is null and created_at > now() - interval '24 hours'))
