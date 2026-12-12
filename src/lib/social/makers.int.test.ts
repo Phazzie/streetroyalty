@@ -17,6 +17,13 @@ import { CHEY_MAKER } from "../label/launch.ts";
 import { DEFAULT_LOOK } from "../stores/look.ts";
 import { ensureStore, storeIdFor } from "../stores/stores.server.ts";
 
+/** The shop at a handle that has not moved. */
+async function shopAt(viewerId: string | null, handle: string) {
+  const page = await makerPage(viewerId, handle);
+  if ("moved" in page) throw new Error(`${handle} moved to ${page.moved}`);
+  return page;
+}
+
 async function namedUser(id: string, name: string): Promise<void> {
   const sql = await getSql();
   await sql`
@@ -55,9 +62,10 @@ describe("a maker profile made on first need", () => {
     await namedUser("u3", "");
     // An account called Admin does not become @admin2. It starts as a plain maker.
     expect(await ensureProfile("u1")).toMatchObject({ handle: "maker2", display_name: "Maker" });
-    expect((await ensureProfile("u2")).handle).toBe("rack2");
+    // A kept-back word starts as a plain maker too, keeping its name: Rack is not @rack2.
+    expect(await ensureProfile("u2")).toMatchObject({ handle: "maker3", display_name: "Rack" });
     // "maker" is kept back too, so a nameless account starts at the next free maker number.
-    expect(await ensureProfile("u3")).toMatchObject({ handle: "maker3", display_name: "Maker" });
+    expect(await ensureProfile("u3")).toMatchObject({ handle: "maker4", display_name: "Maker" });
   });
 
   it("never passes an account off as the house", async () => {
@@ -122,8 +130,9 @@ describe("editing a profile", () => {
       bio: "Loud colours.",
       isMe: true,
     });
-    expect((await makerPage(null, "ada_r")).maker.name).toBe("Ada R.");
-    await expect(makerPage(null, "ada_royal")).rejects.toThrow("No maker goes by that handle.");
+    expect((await shopAt(null, "ada_r")).maker.name).toBe("Ada R.");
+    // The old handle is held for her and leads to the new one.
+    expect(await makerPage(null, "ada_royal")).toEqual({ moved: "ada_r" });
   });
 
   it("says so kindly when the handle is taken, and changes nothing", async () => {
@@ -184,12 +193,12 @@ describe("following", () => {
 
   it("flips, and counts followers", async () => {
     expect(await toggleFollow("u2", "ada_royal")).toEqual({ following: true, followers: 1 });
-    expect((await makerPage("u2", "ada_royal")).maker).toMatchObject({
+    expect((await shopAt("u2", "ada_royal")).maker).toMatchObject({
       followers: 1,
       followedByMe: true,
       isMe: false,
     });
-    expect((await makerPage(null, "ada_royal")).maker.followedByMe).toBe(false);
+    expect((await shopAt(null, "ada_royal")).maker.followedByMe).toBe(false);
     expect((await myProfile("u2")).following).toBe(1);
     expect(await toggleFollow("u2", "ada_royal")).toEqual({ following: false, followers: 0 });
   });
@@ -226,7 +235,7 @@ describe("a maker's page", () => {
     await seedDesign("bo", { title: "Bo Piece", published: true });
     await toggleCrown("bo", one.id);
 
-    const page = await makerPage("bo", "ada");
+    const page = await shopAt("bo", "ada");
     expect(page.maker).toMatchObject({ handle: "ada", pieces: 1, crowns: 1, followers: 0 });
     expect(page.pieces.map((piece) => piece.title)).toEqual(["On The Rack"]);
     expect(page.pieces[0]).toMatchObject({
@@ -263,7 +272,7 @@ describe("a maker's store face", () => {
       front: "corner",
       voice: { tagline: "Hey.", avoidWords: ["x"] },
     });
-    const page = await makerPage(null, "ada");
+    const page = await shopAt(null, "ada");
     expect(page.face).toMatchObject({
       front: "corner",
       ground: "#efe6d8",
@@ -276,7 +285,7 @@ describe("a maker's store face", () => {
   it("is the default face for a maker with no store", async () => {
     await seedUser("bo", "b1@example.com");
     const { handle } = await ensureProfile("bo");
-    const page = await makerPage(null, handle);
+    const page = await shopAt(null, handle);
     expect(page.face).toStrictEqual(storeFace(DEFAULT_KIT));
     expect(page.look).toStrictEqual(DEFAULT_LOOK);
   });
@@ -288,12 +297,12 @@ describe("a maker's store face", () => {
       insert into profiles (user_id, handle, display_name, bio)
       values (${CHEY_MAKER.id}, ${CHEY_MAKER.handle}, ${CHEY_MAKER.name}, '')
     `;
-    expect((await makerPage(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
+    expect((await shopAt(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
     await storeRow(
       CHEY_MAKER.id,
       { ...DEFAULT_LOOK, ground: "bone", font: "mono" },
       { ...DEFAULT_KIT, front: "corner" },
     );
-    expect((await makerPage(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
+    expect((await shopAt(null, CHEY_MAKER.handle)).face).toStrictEqual(storeFace(CHEY_KIT));
   });
 });

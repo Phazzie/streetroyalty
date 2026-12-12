@@ -14,6 +14,13 @@ import { kitFromLook, readKit } from "./kit.ts";
 import { CHEY_KIT } from "./kits/chey.ts";
 import { readStoreKit, readStoreLook } from "./store-kit.server.ts";
 
+/** The shop at a handle that has not moved. */
+async function shopAt(viewerId: string | null, handle: string) {
+  const page = await makerPage(viewerId, handle);
+  if ("moved" in page) throw new Error(`${handle} moved to ${page.moved}`);
+  return page;
+}
+
 // Runs after saveLook has read the store row and before it writes, like a newer server
 // saving the same store in between.
 const between = vi.hoisted(() => ({ write: null as null | (() => Promise<void>) }));
@@ -183,7 +190,7 @@ describe("old code saving during a deploy", () => {
     await sql`update stores set look_json = ${JSON.stringify(cleanLook(B))} where id = ${storeIdFor("ada")}`;
 
     expect((await myStore("ada")).look).toStrictEqual(cleanLook(B));
-    expect((await makerPage(null, ada.handle)).look).toStrictEqual(cleanLook(B));
+    expect((await shopAt(null, ada.handle)).look).toStrictEqual(cleanLook(B));
     expect(await readStoreLook("ada")).toStrictEqual(cleanLook(B));
     expect(await brandForMaker("ada")).toMatchObject({ mark: LOGO_B, accent: "#b0101f" });
 
@@ -213,7 +220,7 @@ describe("a kit from newer code", () => {
       where id = ${storeIdFor("ada")}
     `;
     expect((await myStore("ada")).look).toStrictEqual(cleanLook(B));
-    expect((await makerPage(null, ada.handle)).look).toStrictEqual(cleanLook(B));
+    expect((await shopAt(null, ada.handle)).look).toStrictEqual(cleanLook(B));
     expect(await brandForMaker("ada")).toMatchObject({ mark: LOGO_B, accent: "#b0101f" });
 
     const saved = await saveLook("ada", C);
@@ -280,7 +287,7 @@ describe("house shops", () => {
   it("keep the plain front on both label shop pages, stocked on first visit", async () => {
     resetLabelStockForTests();
     vi.stubEnv("SR_LABEL_STOCK", "1");
-    expect((await makerPage(null, "cheysociety")).look).toStrictEqual(DEFAULT_LOOK);
-    expect((await makerPage(null, "streetroyalty")).look).toStrictEqual(DEFAULT_LOOK);
+    expect((await shopAt(null, "cheysociety")).look).toStrictEqual(DEFAULT_LOOK);
+    expect((await shopAt(null, "streetroyalty")).look).toStrictEqual(DEFAULT_LOOK);
   }, 60_000);
 });
