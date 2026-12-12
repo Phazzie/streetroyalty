@@ -12,3 +12,10 @@ alter table orders add column if not exists refunded_at timestamptz;
 alter table orders add column if not exists dispute_status text;
 alter table orders add column if not exists dispute_id text;
 alter table orders add column if not exists disputed_at timestamptz;
+-- One counter per account, bumped by every Stripe checkout start. A start may publish its page
+-- only while the counter still holds its number, so the newest start wins and an older one closes its own.
+create table if not exists checkout_fences (
+  user_id text primary key,
+  gen bigint not null default 0,
+  updated_at timestamptz not null default now()
+);

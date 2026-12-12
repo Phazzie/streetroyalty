@@ -459,6 +459,7 @@ describe("one payable Stripe page per bag and per account", () => {
     );
     expect(canceledAt).toBeGreaterThan(drafts[0] ?? Infinity);
     expect(canceledAt).toBeLessThan(drafts[1] ?? -1);
+    expect([...pages.values()].filter((state) => state === "open")).toHaveLength(1);
   });
 
   it("refuses a second checkout before any draft when the first page was already paid", async () => {
@@ -476,7 +477,7 @@ describe("one payable Stripe page per bag and per account", () => {
     expect(await sql`select order_id from checkout_claims`).toHaveLength(1);
   });
 
-  it("leaves one payable page when a newer start finishes while an older one is still opening", async () => {
+  it("lets the newest start win while an older one is held at Stripe, however long, and the older closes its own page", async () => {
     await cartWithTee();
     withExpress();
     const pages = stripePages();
@@ -489,36 +490,68 @@ describe("one payable Stripe page per bag and per account", () => {
     let held = false;
     server.use(
       http.post(STRIPE, async () => {
+        const id = `cs_live_${pages.size + 1}`;
+        pages.set(id, "open");
         if (!held) {
           held = true;
           reached();
           await gate;
         }
-        return passthroughToPages();
+        return HttpResponse.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
       }),
     );
-    function passthroughToPages() {
-      const id = `cs_live_${pages.size + 1}`;
-      pages.set(id, "open");
-      return HttpResponse.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
-    }
 
-    const older = startCheckout("ada", STANDARD);
-    await atStripe;
-    // The newer start runs all the way through while the older one is still opening.
-    const newer = await startCheckout("ada", EXPRESS).then(
+    const older = startCheckout("ada", STANDARD).then(
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     );
+    await atStripe;
+    // The older start has been stuck for longer than any time limit could allow for.
+    const sql = await getSql();
+    await sql`update orders set created_at = now() - interval '10 minutes'`;
+    const newer = await startCheckout("ada", EXPRESS);
     release();
-    const kept = await older;
+    const lost = await older;
 
-    expect(newer.ok).toBe(false);
-    expect(newer.ok ? "" : String(newer.error)).toContain(TRY_AGAIN);
+    expect(lost.ok).toBe(false);
+    expect(lost.ok ? "" : String(lost.error)).toContain(TRY_AGAIN);
+    expect(pages.get("cs_live_1")).toBe("expired");
     const open = [...pages].filter(([, state]) => state === "open").map(([id]) => id);
-    expect(open).toHaveLength(1);
-    expect(await order(kept.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: open[0] });
+    expect(open).toEqual(["cs_live_2"]);
+    expect(await order(newer.orderId)).toMatchObject({ status: "awaiting_payment", payment_session_id: "cs_live_2" });
     expect((await statuses()).filter((row) => row.status === "awaiting_payment")).toHaveLength(1);
+    expect((await sql<{ checkout_url: string | null }>`select checkout_url from orders where payment_session_id = 'cs_live_1'`)[0]?.checkout_url).toBeNull();
+  });
+
+  it("keeps one counter per account, made on first use and bumped by every start", async () => {
+    await cartWithTee();
+    withExpress();
+    stripePages();
+    const sql = await getSql();
+    const gen = async () => (await sql<{ gen: number }>`select gen from checkout_fences where user_id = 'ada'`)[0]?.gen;
+    expect(await gen()).toBeUndefined();
+    await startCheckout("ada", STANDARD);
+    expect(await gen()).toBe(1);
+    await startCheckout("ada", EXPRESS);
+    expect(await gen()).toBe(2);
+    // A replay of the same bag is not a new start.
+    await startCheckout("ada", EXPRESS);
+    expect(await gen()).toBe(2);
+  });
+
+  it("closes a published page whose order Printful moved to canceled or failed before a newer start publishes", async () => {
+    await cartWithTee();
+    withExpress();
+    const pages = stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    const sql = await getSql();
+    await sql`update orders set status = 'failed' where id = ${first.orderId}`;
+
+    const second = await startCheckout("ada", EXPRESS);
+
+    expect(pages.get("cs_live_1")).toBe("expired");
+    expect([...pages].filter(([, state]) => state === "open").map(([id]) => id)).toEqual(["cs_live_2"]);
+    expect(await order(second.orderId)).toMatchObject({ status: "awaiting_payment" });
   });
 
   it.each(["paid", "submitted", "failed", "needs_review"])(

@@ -111,8 +111,9 @@ async function closeCheckout(
 }
 
 /**
- * One payable Stripe page per account: close this buyer's other open pages before a new draft,
- * including those of unpaid orders Printful canceled or failed, whose pages nobody closed.
+ * One payable Stripe page per account: close every page of this buyer's unpaid orders that may
+ * still take a card before a new draft, whatever the order's status. Printful can cancel or fail
+ * an unpaid draft without anyone closing its page.
  */
 async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promise<void> {
   const sql = await getSql();
@@ -133,24 +134,17 @@ async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promis
 }
 
 /**
- * True when an older unpaid Stripe order of this buyer is still open or still opening.
- * Two starts that passed closeOtherCheckouts together both see each other here, so the
- * older keeps its page and the newer closes its own.
+ * Bump this buyer's checkout counter and keep the number. Only the start holding the latest number
+ * may publish its page, so of two starts the newest wins and the older closes its own page.
  */
-async function olderCheckoutOpen(sql: Sql, userId: string, orderId: string): Promise<boolean> {
-  const rows = await sql<{ id: string }>`
-    select other.id from orders other, orders mine
-    where mine.id = ${orderId} and other.user_id = ${userId} and other.id <> mine.id
-      and other.status = 'awaiting_payment' and other.payment_provider = 'stripe'
-      and (other.created_at, other.id) < (mine.created_at, mine.id)
-      and (
-        (other.payment_session_id is not null and (other.payment_expires_at > now()
-          or (other.payment_expires_at is null and other.created_at > now() - interval '24 hours')))
-        or (other.payment_session_id is null and other.created_at > now() - interval '2 minutes')
-      )
-    limit 1
+async function takeCheckoutFence(userId: string): Promise<number> {
+  const sql = await getSql();
+  const rows = await sql<{ gen: number }>`
+    insert into checkout_fences (user_id, gen) values (${userId}, 1)
+    on conflict (user_id) do update set gen = checkout_fences.gen + 1, updated_at = now()
+    returning gen
   `;
-  return rows.length > 0;
+  return Number(rows[0]?.gen);
 }
 
 export async function startCheckout(
@@ -211,6 +205,7 @@ export async function startCheckout(
   try {
     // Count only the request that owns the slot, after the cart has a price and before a draft.
     await assertCheckoutStartAllowed(config.podMode, config.paymentsMode, userId);
+    const fence = close ? await takeCheckoutFence(userId) : null;
     if (close) await closeOtherCheckouts(userId, close);
     const draft = await provider.createDraftOrder({
       externalId: orderId,
@@ -320,12 +315,12 @@ export async function startCheckout(
         payment_expires_at = ${new Date(session.expiresAt).toISOString()}::timestamptz, updated_at = now()
       where id = ${orderId} and user_id = ${userId}
     `;
-    if (await olderCheckoutOpen(sql, userId, orderId)) throw new Error(TRY_AGAIN_MESSAGE);
-    // The link goes on only once this start has won, and only while the order is still open:
-    // a newer checkout may have closed this page in the meantime.
+    // Publish only while this start is still the newest and its order still open. A newer start
+    // that missed this page (it had no session yet) took the fence, so this start closes its own.
     const published = await sql<{ id: string }>`
       update orders set checkout_url = ${session.url}
       where id = ${orderId} and user_id = ${userId} and status = 'awaiting_payment'
+        and exists (select 1 from checkout_fences where user_id = ${userId} and gen = ${fence})
       returning id
     `;
     if (published.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
