@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { garmentMockupSvg } from "../gfx/garments/index.ts";
 import {
   getPodProvider,
   readMarkup,
@@ -69,9 +70,14 @@ describe("the sandbox catalog", () => {
       "tote-corner",
       "cap-dad",
       "beanie-cuffed",
+      "tee-box",
+      "hoodie-oversized",
+      "hoodie-zip",
+      "hoodie-dyed",
+      "shorts-fleece",
     ]);
     const page = await provider.listProducts({ offset: 1, limit: 2 });
-    expect(page).toMatchObject({ total: 8, offset: 1, limit: 2 });
+    expect(page).toMatchObject({ total: 13, offset: 1, limit: 2 });
     expect(page.products.map((product) => product.id)).toEqual(["hoodie-pullover", "crew-sweat"]);
   });
 
@@ -610,5 +616,110 @@ describe("stitched spots in practice mode", () => {
     }
     const listed = await provider.listProducts();
     expect(listed.products.find((item) => item.id === "crew-sweat")?.mixedExtraWholesaleCents).toBe(675);
+  });
+});
+
+describe("the box tee, the three new hoodies and the fleece shorts in practice mode", () => {
+  const provider = createSandboxProvider();
+  /** The start-screen picture: the piece's own drawing in its first colour, an SR on the front. */
+  const drawn = (shape: string, colorHex: string, ink: string) =>
+    garmentMockupSvg({
+      shape,
+      colorHex,
+      placement: "front",
+      layers: [
+        {
+          id: "mark",
+          type: "text",
+          text: "SR",
+          font: "Archivo Black",
+          color: ink,
+          x: 0.5,
+          y: 0.5,
+          scale: 1.1,
+          rotation: 0,
+        },
+      ],
+    });
+
+  it("opens the full-zip hoodie with its five spots, the left chest stitched, drawn with its zip", async () => {
+    const zip = await provider.getProduct("hoodie-zip");
+    expect(zip).toMatchObject({ name: "Full-Zip Hoodie", type: "Zip Hoodie" });
+    expect(
+      zip.placements.map((item) => [
+        item.placement,
+        item.technique,
+        item.extraWholesaleCents ?? 0,
+        item.extraRetailCents ?? 0,
+        item.conflicts ?? [],
+      ]),
+    ).toEqual([
+      ["front", "dtg", 0, 0, ["embroidery_chest_left"]],
+      ["back", "dtg", 595, applyMarkup(595, 2.2), ["label_outside"]],
+      ["sleeve_left", "dtg", 595, applyMarkup(595, 2.2), []],
+      ["sleeve_right", "dtg", 595, applyMarkup(595, 2.2), []],
+      ["label_outside", "dtg", 249, applyMarkup(249, 2.2), ["back"]],
+      ["embroidery_chest_left", "embroidery", 295, applyMarkup(295, 2.2), ["front"]],
+    ]);
+    expect(zip.mixedExtraWholesaleCents).toBe(595);
+    expect(zip.variants).toHaveLength(60);
+    expect(zip.variants.find((item) => item.id === "hoodie-zip-heather-grey-m")).toMatchObject({
+      inStock: false,
+      wholesaleCents: 2749,
+      retailCents: 6100,
+    });
+    expect(zip.variants[0]?.printAreas.find((area) => area.placement === "front")).toMatchObject({
+      widthIn: 13,
+      heightIn: 13,
+    });
+    expect(zip.imageUrl).toBe(drawn("ziphoodie", "#1a1a1a", "#d6ff3c"));
+    expect(zip.imageUrl).not.toBe(drawn("hoodie", "#1a1a1a", "#d6ff3c"));
+  });
+
+  it("opens the shorts with four legs and two stitched hem corners, none clashing", async () => {
+    const shorts = await provider.getProduct("shorts-fleece");
+    expect(
+      shorts.placements.map((item) => [
+        item.placement,
+        item.technique,
+        item.extraWholesaleCents ?? 0,
+      ]),
+    ).toEqual([
+      ["leg_front_left", "dtg", 595],
+      ["leg_front_right", "dtg", 595],
+      ["leg_back_left", "dtg", 595],
+      ["leg_back_right", "dtg", 595],
+      ["embroidery_corner_left", "embroidery", 295],
+      ["embroidery_corner_right", "embroidery", 295],
+    ]);
+    expect(shorts.placements.some((item) => item.conflicts)).toBe(false);
+    expect(shorts.sizes).toEqual(["S", "M", "L", "XL", "2XL"]);
+    expect(shorts.imageUrl).toBe(drawn("shorts", "#151515", "#d6ff3c"));
+    // Mixing is allowed, and adds nothing: no leg rides free on the shorts' price.
+    expect(shorts.mixedExtraWholesaleCents).toBe(595);
+  });
+
+  it("draws the oversized hoodie without cords, and prices all five at the default markup", async () => {
+    expect((await provider.getProduct("hoodie-oversized")).imageUrl).toBe(
+      drawn("hoodienocords", "#0e0b0b", "#d6ff3c"),
+    );
+    const retail = async (id: string, sizes: string[]) => {
+      const product = await provider.getProduct(id);
+      return sizes.map((size) => product.variants.find((item) => item.size === size)!.retailCents);
+    };
+    expect(await retail("tee-box", ["S", "2XL", "3XL", "4XL"])).toEqual([4000, 4400, 4800, 5300]);
+    expect(await retail("hoodie-oversized", ["XL", "2XL", "3XL"])).toEqual([8200, 8700, 9100]);
+    expect(await retail("hoodie-zip", ["M", "2XL", "3XL"])).toEqual([6100, 6500, 7000]);
+    expect(await retail("hoodie-dyed", ["L", "2XL", "3XL"])).toEqual([9000, 9500, 9900]);
+    expect(await retail("shorts-fleece", ["S", "2XL"])).toEqual([5900, 6300]);
+    // The box tee's inside label at Printful's 3 x 1.13 strip, its native label for 99 cents.
+    const tee = await provider.getProduct("tee-box");
+    expect(tee.placements.find((item) => item.placement === "label_inside")).toMatchObject({
+      extraWholesaleCents: 99,
+      extraRetailCents: 300,
+    });
+    expect(
+      tee.variants[0]?.printAreas.find((area) => area.placement === "label_inside"),
+    ).toMatchObject({ widthIn: 3, heightIn: 1.13 });
   });
 });

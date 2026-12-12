@@ -121,6 +121,114 @@ describe("the drift check", () => {
     ]);
   });
 
+  it("finds nothing for the box tee, the three new hoodies and the shorts, in either read", () => {
+    // v2 /prices, list, 2026-12-12, the same with no region and for North America and on
+    // every colour of a size: each size's DTG and embroidery price, and each spot's price.
+    const read: Record<
+      string,
+      { dtg: number[]; embroidery: number[]; spots: Record<string, string> }
+    > = {
+      "tee-box": {
+        dtg: [17.8, 17.8, 17.8, 17.8, 19.8, 21.8, 23.8],
+        embroidery: [19.88, 19.88, 19.88, 19.88, 21.88, 23.88, 25.88],
+        spots: {
+          embroidery_chest_left: "2.95",
+          front: "5.95",
+          back: "5.95",
+          label_inside: "0.99",
+          label_outside: "2.49",
+          sleeve_left: "2.49",
+          sleeve_right: "2.49",
+        },
+      },
+      "hoodie-oversized": {
+        dtg: [37.23, 37.23, 37.23, 37.23, 39.23, 41.23],
+        embroidery: [39.27, 39.27, 39.27, 39.27, 41.27, 43.27],
+        spots: {
+          embroidery_chest_left: "2.95",
+          embroidery_wrist_left: "2.95",
+          embroidery_wrist_right: "2.95",
+          front: "5.95",
+          back: "5.95",
+          label_outside: "2.49",
+          sleeve_left: "5.95",
+          sleeve_right: "5.95",
+        },
+      },
+      "hoodie-zip": {
+        dtg: [27.49, 27.49, 27.49, 27.49, 29.49, 31.49],
+        embroidery: [29.53, 29.53, 29.53, 29.53, 31.53, 33.53],
+        spots: {
+          front: "5.95",
+          back: "5.95",
+          embroidery_chest_left: "2.95",
+          sleeve_left: "5.95",
+          sleeve_right: "5.95",
+          label_outside: "2.49",
+        },
+      },
+      "hoodie-dyed": {
+        dtg: [40.75, 40.75, 40.75, 40.75, 42.75, 44.75],
+        embroidery: [42.79, 42.79, 42.79, 42.79, 44.79, 46.79],
+        spots: {
+          embroidery_chest_left: "2.95",
+          front: "5.95",
+          back: "5.95",
+          sleeve_left: "5.95",
+          sleeve_right: "5.95",
+          label_outside: "2.49",
+        },
+      },
+      "shorts-fleece": {
+        dtg: [26.47, 26.47, 26.47, 26.47, 28.47],
+        embroidery: [26.47, 26.47, 26.47, 26.47, 28.47],
+        spots: {
+          leg_front_left: "5.95",
+          leg_front_right: "5.95",
+          leg_back_left: "5.95",
+          leg_back_right: "5.95",
+          embroidery_corner_right: "2.95",
+          embroidery_corner_left: "2.95",
+        },
+      },
+    };
+    for (const [id, figures] of Object.entries(read)) {
+      const blank = houseBlank(id)!;
+      const page = {
+        product: {
+          placements: Object.entries(figures.spots).map(([key, price]) => ({
+            id: key,
+            technique_key: key.startsWith("embroidery") ? "embroidery" : "dtg",
+            price,
+          })),
+        },
+        variants: blank.colors.flatMap((color) =>
+          blank.sizes.map((size, index) => ({
+            id: color.variants[size]!.id,
+            techniques: [
+              { technique_key: "dtg", price: figures.dtg[index]!.toFixed(2) },
+              { technique_key: "embroidery", price: figures.embroidery[index]!.toFixed(2) },
+            ],
+          })),
+        ),
+      };
+      expect(houseDrift(blank, [page, page]), id).toEqual([]);
+      // A cent more anywhere is found.
+      const dearer = {
+        ...page,
+        variants: page.variants.map((row, index) =>
+          index === 0
+            ? {
+                ...row,
+                techniques: [{ technique_key: "dtg", price: (figures.dtg[0]! + 0.01).toFixed(2) }],
+              }
+            : row,
+        ),
+      };
+      expect(houseDrift(blank, [page, dearer]), id).toHaveLength(1);
+    }
+  });
+
   it("reads the hat and the beanie by their embroidery prices, the front free", () => {
     const hat = houseBlank("cap-dad")!;
     const black = { ...hat.colors[0]!, variants: { "One size": hat.colors[0]!.variants["One size"]! } };
@@ -175,6 +283,29 @@ const ROWS: { id: string; variant: number; order: string[]; noRegion: Read; nort
     northAmerica: { base: 2001, prices: { front: 595, back: 595, sleeve_right: 595, sleeve_left: 595, label_outside: 249 } },
   },
   {
+    id: "tee-box",
+    variant: 23577,
+    order: ["front", "back", "label_inside", "label_outside", "sleeve_left", "sleeve_right"],
+    noRegion: { base: 1780, prices: { front: 595, back: 595, label_inside: 99, label_outside: 249, sleeve_left: 249, sleeve_right: 249 } },
+    northAmerica: { base: 1780, prices: { front: 595, back: 595, label_inside: 99, label_outside: 249, sleeve_left: 249, sleeve_right: 249 } },
+  },
+  {
+    id: "hoodie-zip",
+    variant: 24251,
+    order: ["front", "back", "sleeve_left", "sleeve_right", "label_outside"],
+    noRegion: { base: 2749, prices: { front: 595, back: 595, sleeve_left: 595, sleeve_right: 595, label_outside: 249 } },
+    northAmerica: { base: 2749, prices: { front: 595, back: 595, sleeve_left: 595, sleeve_right: 595, label_outside: 249 } },
+  },
+  // The shorts have no front: Printful's first leg comes with the piece, and ours charges
+  // every leg, as the sweatpants do. Never under, never equal.
+  {
+    id: "shorts-fleece",
+    variant: 12444,
+    order: ["leg_front_left", "leg_front_right", "leg_back_left", "leg_back_right"],
+    noRegion: { base: 2647, prices: { leg_front_left: 595, leg_front_right: 595, leg_back_left: 595, leg_back_right: 595 } },
+    northAmerica: { base: 2647, prices: { leg_front_left: 595, leg_front_right: 595, leg_back_left: 595, leg_back_right: 595 } },
+  },
+  {
     id: "tote-corner",
     variant: 10457,
     order: ["front", "back"],
@@ -215,6 +346,16 @@ describe("the house prices against what Printful charges", () => {
     expect(charge("hoodie-pullover", row("hoodie-pullover").noRegion, ["back"])).toBe(2925);
     expect(charge("tote-corner", row("tote-corner").noRegion, ["front", "back"])).toBe(2450);
     expect(ours("tote-corner", ["front", "back"])).toBe(2450);
+    expect(ours("tee-box", ["front", "back", "label_inside"])).toBe(1780 + 595 + 99);
+    expect(charge("tee-box", row("tee-box").noRegion, ["front", "back", "label_inside"])).toBe(
+      1780 + 595 + 99,
+    );
+    expect(ours("hoodie-zip", ["back"])).toBe(2749 + 595);
+    expect(charge("hoodie-zip", row("hoodie-zip").noRegion, ["back"])).toBe(2749);
+    expect(ours("shorts-fleece", ["leg_front_left", "leg_back_left"])).toBe(2647 + 595 * 2);
+    expect(
+      charge("shorts-fleece", row("shorts-fleece").noRegion, ["leg_front_left", "leg_back_left"]),
+    ).toBe(2647 + 595);
   });
 
   it("is never under Printful in either region, and is the higher figure of each when the front is chosen", () => {

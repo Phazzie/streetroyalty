@@ -60,7 +60,17 @@ type Blank = {
   }[];
   sizes: BlankSize[];
   wholesaleCents: number;
-  shape: "tee" | "hoodie" | "hat" | "beanie" | "crew" | "tote" | "joggers";
+  shape:
+    | "tee"
+    | "hoodie"
+    | "hoodienocords"
+    | "ziphoodie"
+    | "hat"
+    | "beanie"
+    | "crew"
+    | "tote"
+    | "joggers"
+    | "shorts";
   /** What a piece both printed and stitched adds, in cents. */
   mixCents?: number;
 };

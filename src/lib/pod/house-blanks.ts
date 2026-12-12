@@ -65,10 +65,10 @@ export type HouseBlank = {
   placements: HousePlacement[];
   sizes: string[];
   colors: HouseColor[];
-  shape: "tee" | "hoodie" | "crew" | "tote" | "joggers" | "hat" | "beanie";
+  shape: "tee" | "hoodie" | "hoodienocords" | "ziphoodie" | "crew" | "tote" | "joggers" | "shorts" | "hat" | "beanie";
   /**
    * What a piece both printed and stitched adds, in cents: Printful's v2 list price of the
-   * front, read 2026-12-12. Only on a top with printed and stitched spots.
+   * front, read 2026-12-12. Only on a piece with printed and stitched spots.
    */
   mixCents?: number;
 };
@@ -108,12 +108,14 @@ function spot(
 }
 
 // Printful prints the back or the outside label (it sits just under the back collar), and
-// the inside or the outside label, never both of a pair.
+// the inside or the outside label, never both of a pair. A label's print size is Printful's
+// for that piece; most tops share the one given here.
 // Each top gets its own copies, so no two pieces share a spot or its list.
 const backSpot = (dollars: number) => spot("back", "Back", dollars, 12, 16, ["label_outside"]);
-const insideLabel = (dollars: number) => spot("label_inside", "Inside label", dollars, 2.5, 0.94, ["label_outside"]);
-const outsideLabel = (withInside: boolean, dollars: number) =>
-  spot("label_outside", "Outside label", dollars, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
+const insideLabel = (dollars: number, widthIn = 2.5, heightIn = 0.94) =>
+  spot("label_inside", "Inside label", dollars, widthIn, heightIn, ["label_outside"]);
+const outsideLabel = (withInside: boolean, dollars: number, widthIn = 3, heightIn = 3) =>
+  spot("label_outside", "Outside label", dollars, widthIn, heightIn, withInside ? ["back", "label_inside"] : ["back"]);
 
 const stitch = (placement: string, title: string, extraDollars: number, widthIn: number, heightIn: number, conflicts?: string[]): HousePlacement => ({
   ...spot(placement, title, extraDollars, widthIn, heightIn, conflicts),
@@ -179,6 +181,22 @@ const CREW_PRICES = [24.53, 24.53, 24.53, 24.53, 26.53, 28.53];
 const LONG_PRICES = [20.01, 20.01, 20.01, 20.01, 22.01, 24.01];
 const PANTS_SIZES = ["XS", "S", "M", "L", "XL", "2XL"];
 const PANTS_PRICES = [29.98, 29.98, 29.98, 29.98, 29.98, 31.98];
+const BOX_PRICES = [17.8, 17.8, 17.8, 17.8, 19.8, 21.8, 23.8];
+const OVERSIZED_PRICES = [37.23, 37.23, 37.23, 37.23, 39.23, 41.23];
+const ZIP_PRICES = [27.49, 27.49, 27.49, 27.49, 29.49, 31.49];
+const DYED_PRICES = [40.75, 40.75, 40.75, 40.75, 42.75, 44.75];
+const SHORTS_SIZES = ["S", "M", "L", "XL", "2XL"];
+const SHORTS_PRICES = [26.47, 26.47, 26.47, 26.47, 28.47];
+
+/** A hoodie's printed spots, each one's list price, and the stitched left chest. */
+const hoodieSpots = (frontIn: number, label: [number, number]) => [
+  spot("front", "Front", 0, frontIn, frontIn),
+  backSpot(5.95),
+  spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
+  spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
+  outsideLabel(false, 2.49, ...label),
+  chestLeft(2.95),
+];
 
 export const HOUSE_BLANKS: readonly HouseBlank[] = ([
   {
@@ -398,6 +416,144 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       oneSize("brown", "Brown", "#1f0a03", 12880, 16.25),
     ],
     shape: "beanie",
+  },
+  {
+    id: "tee-box",
+    printfulId: 917,
+    name: "Box Tee",
+    model: "Cotton Heritage MC1087",
+    type: "T-Shirt",
+    description:
+      "Boxy, drop-shoulder tee in 7 oz combed ring-spun cotton, cut oversized. Prints on the front, the back and both sleeves.",
+    technique: "dtg",
+    placements: [
+      spot("front", "Front", 0, 12, 16),
+      backSpot(5.95),
+      spot("sleeve_left", "Left sleeve", 2.49, 4, 3.5),
+      spot("sleeve_right", "Right sleeve", 2.49, 4, 3.5),
+      insideLabel(0.99, 3, 1.13),
+      outsideLabel(true, 2.49),
+      chestLeft(2.95),
+    ],
+    mixCents: 595,
+    sizes: TEE_SIZES,
+    colors: [
+      color("black", "Black", "#0e0e0e", sized([23577, 23578, 23579, 23580, 23581, 23582, 23583], TEE_SIZES, BOX_PRICES)),
+      color("navy-blazer", "Navy Blazer", "#1b2229", sized([23584, 23585, 23586, 23587, 23588, 23589, 23590], TEE_SIZES, BOX_PRICES)),
+      color("vintage-black", "Vintage Black", "#363533", sized([23591, 23592, 23593, 23594, 23595, 23596, 23597], TEE_SIZES, BOX_PRICES)),
+      color("vintage-white", "Vintage White", "#fff9f2", sized([23598, 23599, 23600, 23601, 23602, 23603, 23604], TEE_SIZES, BOX_PRICES, [0, 0, 0, 0, 1, 1, 1])),
+      color("white", "White", "#ffffff", sized([23605, 23606, 23607, 23608, 23609, 23610, 23611], TEE_SIZES, BOX_PRICES)),
+    ],
+    shape: "tee",
+  },
+  {
+    id: "hoodie-oversized",
+    printfulId: 892,
+    name: "Oversized Hoodie",
+    model: "Bella+Canvas 4719",
+    type: "Hoodie",
+    description:
+      "Heavyweight 10 oz brushed fleece, roomy oversized fit, a double-layer hood with no drawcords. Prints on the front, the back and down both sleeves.",
+    technique: "dtg",
+    // No inside label: Printful prints none by DTG on this one.
+    placements: [...hoodieSpots(11, [3, 3]), ...wrists(2.95)],
+    mixCents: 595,
+    sizes: HOODIE_SIZES,
+    colors: [
+      color("black", "Black", "#0e0b0b", sized([22958, 22960, 22962, 22964, 22966, 22968], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("true-royal", "True Royal", "#2353c4", sized([53802, 53805, 53808, 53811, 53814, 53817], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("vintage-heather-grey", "Vintage Heather Grey", "#fff6e3", sized([53820, 53821, 53822, 53823, 53824, 53825], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("asphalt", "Asphalt", "#716b63", sized([22951, 22952, 22953, 22954, 22955, 22956], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("athletic-heather", "Athletic Heather", "#f2f2f2", sized([22957, 22959, 22961, 22963, 22965, 22967], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("dust", "Dust", "#f4e7d6", sized([22969, 22971, 22973, 22975, 22977, 22979], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("forest", "Forest", "#233c27", sized([22970, 22972, 22974, 22976, 22978, 22980], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("maroon", "Maroon", "#621926", sized([22981, 22982, 22983, 22984, 22985, 22986], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("navy", "Navy", "#24283c", sized([22987, 22988, 22989, 22990, 22991, 22992], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("vintage-black", "Vintage Black", "#161816", sized([22993, 22994, 22995, 22996, 22997, 22998], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("vintage-brown", "Vintage Brown", "#9e7551", sized([22999, 23000, 23001, 23002, 23003, 23004], HOODIE_SIZES, OVERSIZED_PRICES)),
+      color("white", "White", "#ffffff", sized([23005, 23006, 23007, 23008, 23009, 23010], HOODIE_SIZES, OVERSIZED_PRICES)),
+    ],
+    shape: "hoodienocords",
+  },
+  {
+    id: "hoodie-zip",
+    printfulId: 943,
+    name: "Full-Zip Hoodie",
+    model: "Lane Seven LS14003",
+    type: "Zip Hoodie",
+    description:
+      "Soft 8.3 oz fleece zip hoodie, relaxed fit, kangaroo pockets. The zip runs down the middle of the front print, so front art sits either side of it. Prints on the front, the back and down both sleeves.",
+    technique: "dtg",
+    placements: hoodieSpots(13, [3, 3]),
+    mixCents: 595,
+    sizes: HOODIE_SIZES,
+    colors: [
+      color("black", "Black", "#1a1a1a", sized([24251, 24257, 24263, 24269, 24275, 25689], HOODIE_SIZES, ZIP_PRICES)),
+      color("burgundy", "Burgundy", "#8c2f39", sized([25701, 25702, 25703, 25704, 25705, 25706], HOODIE_SIZES, ZIP_PRICES)),
+      color("charcoal-heather", "Charcoal Heather", "#4b4844", sized([24252, 24258, 24264, 24270, 24276, 25690], HOODIE_SIZES, ZIP_PRICES)),
+      color("heather-grey", "Heather Grey", "#cdcdcd", sized([24253, 24259, 24265, 24271, 24277, 25691], HOODIE_SIZES, ZIP_PRICES, [1, 0, 1, 1, 1, 1])),
+      color("navy", "Navy", "#2b3339", sized([24254, 24260, 24266, 24272, 24278, 25692], HOODIE_SIZES, ZIP_PRICES)),
+      color("oatmeal-heather", "Oatmeal Heather", "#f7f2eb", sized([24255, 24261, 24267, 24273, 24279, 25693], HOODIE_SIZES, ZIP_PRICES)),
+      color("red", "Red", "#ec262d", sized([25707, 25708, 25709, 25710, 25711, 25712], HOODIE_SIZES, ZIP_PRICES)),
+      color("sandshell", "Sandshell", "#fff6e3", sized([25719, 25720, 25721, 25722, 25723, 25724], HOODIE_SIZES, ZIP_PRICES, [1, 1, 1, 1, 1, 0])),
+      color("seafoam", "Seafoam", "#cde0cd", sized([25713, 25714, 25715, 25716, 25717, 25718], HOODIE_SIZES, ZIP_PRICES, [1, 1, 1, 1, 1, 0])),
+      color("white", "White", "#ffffff", sized([25695, 25696, 25697, 25698, 25699, 25700], HOODIE_SIZES, ZIP_PRICES)),
+    ],
+    shape: "ziphoodie",
+  },
+  {
+    id: "hoodie-dyed",
+    printfulId: 970,
+    name: "Garment-Dyed Hoodie",
+    model: "Comfort Colors 1567",
+    type: "Hoodie",
+    description:
+      "Garment-dyed 9.5 oz hoodie with a washed, worn-in colour, relaxed fit. Prints on the front, the back and down both sleeves.",
+    technique: "dtg",
+    placements: hoodieSpots(14, [2, 2]),
+    mixCents: 595,
+    sizes: HOODIE_SIZES,
+    colors: [
+      color("pepper", "Pepper", "#5c574f", sized([24850, 24851, 24852, 24853, 24854, 24855], HOODIE_SIZES, DYED_PRICES)),
+      color("blue-jean", "Blue Jean", "#939dab", sized([24808, 24809, 24810, 24811, 24812, 24813], HOODIE_SIZES, DYED_PRICES)),
+      color("blue-spruce", "Blue Spruce", "#5a7260", sized([24814, 24815, 24816, 24817, 24818, 24819], HOODIE_SIZES, DYED_PRICES)),
+      color("crimson", "Crimson", "#c75b5b", sized([24820, 24821, 24822, 24823, 24824, 24825], HOODIE_SIZES, DYED_PRICES)),
+      color("denim", "Denim", "#6c6e7a", sized([24826, 24827, 24828, 24829, 24830, 24831], HOODIE_SIZES, DYED_PRICES)),
+      color("flo-blue", "Flo Blue", "#8695d4", sized([24832, 24833, 24834, 24835, 24836, 24837], HOODIE_SIZES, DYED_PRICES, [1, 0, 1, 1, 1, 1])),
+      color("grey", "Grey", "#9e9a96", sized([24838, 24839, 24840, 24841, 24842, 24843], HOODIE_SIZES, DYED_PRICES)),
+      color("light-green", "Light Green", "#709875", sized([24844, 24845, 24846, 24847, 24848, 24849], HOODIE_SIZES, DYED_PRICES)),
+      color("seafoam", "Seafoam", "#79b59f", sized([24856, 24857, 24858, 24859, 24860, 24861], HOODIE_SIZES, DYED_PRICES)),
+      color("true-navy", "True Navy", "#2c334e", sized([24862, 24863, 24864, 24865, 24866, 24867], HOODIE_SIZES, DYED_PRICES)),
+      color("white", "White", "#ffffff", sized([24868, 24869, 24870, 24871, 24872, 24873], HOODIE_SIZES, DYED_PRICES)),
+    ],
+    shape: "hoodie",
+  },
+  {
+    id: "shorts-fleece",
+    printfulId: 482,
+    name: "Fleece Shorts",
+    model: "Independent Trading Co. IND20SRT",
+    type: "Shorts",
+    description:
+      "8.5 oz fleece shorts with an elastic waist, drawcord, hand pockets and a back pocket. Each leg prints front and back; the hem corners stitch.",
+    technique: "dtg",
+    // Every leg at its list price, as on the sweatpants.
+    placements: [
+      spot("leg_front_left", "Left leg, front", 5.95, 7, 8),
+      spot("leg_front_right", "Right leg, front", 5.95, 7, 8),
+      spot("leg_back_left", "Left leg, back", 5.95, 7, 8),
+      spot("leg_back_right", "Right leg, back", 5.95, 7, 8),
+      stitch("embroidery_corner_left", "Left corner (stitched)", 2.95, 4, 4),
+      stitch("embroidery_corner_right", "Right corner (stitched)", 2.95, 4, 4),
+    ],
+    mixCents: 595,
+    sizes: SHORTS_SIZES,
+    colors: [
+      color("black", "Black", "#151515", sized([12444, 12445, 12446, 12447, 12448], SHORTS_SIZES, SHORTS_PRICES)),
+      color("heather-grey", "Heather Grey", "#b9b9b9", sized([12449, 12450, 12451, 12452, 12453], SHORTS_SIZES, SHORTS_PRICES)),
+      color("white", "White", "#ffffff", sized([12454, 12455, 12456, 12457, 12458], SHORTS_SIZES, SHORTS_PRICES)),
+    ],
+    shape: "shorts",
   },
 ] satisfies HouseBlank[]).map(twoWay);
 
