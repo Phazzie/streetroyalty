@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
   TAX_CODES,
+  checkoutSessionForPaymentIntent,
   createCheckoutSession,
+  expireCheckoutSession,
   parseStripeEvent,
   retrieveCheckoutSession,
   signStripeBody,
@@ -212,5 +214,125 @@ describe("stripe tax", () => {
     assert.equal(taxCodeFor("T-Shirt"), TAX_CODES.clothing);
     assert.equal(taxCodeFor("Hoodie"), TAX_CODES.clothing);
     assert.equal(taxCodeFor(undefined), TAX_CODES.clothing);
+  });
+});
+
+describe("stripe page lifetime", () => {
+  type Call = { url: string; method: string; body: string };
+  function stripe(...answers: Array<{ status?: number; body?: unknown } | Error>) {
+    const calls: Call[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      calls.push({ url: String(input), method: init?.method ?? "GET", body: String(init?.body ?? "") });
+      const next = answers.shift();
+      if (!next) throw new Error("no answer left");
+      if (next instanceof Error) throw next;
+      return new Response(JSON.stringify(next.body ?? {}), { status: next.status ?? 200 });
+    };
+    return { calls, fetchImpl };
+  }
+
+  it("closes the page 31 minutes after it opens, takes cards only, and tags the payment", async () => {
+    const now = Date.UTC(2026, 11, 12, 18, 0, 0, 400);
+    const { calls, fetchImpl } = stripe({ body: { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" } });
+    const session = await createCheckoutSession(
+      {
+        orderId: "ord-9",
+        currency: "USD",
+        successUrl: "https://shop.example/orders",
+        cancelUrl: "https://shop.example/checkout",
+        lines: [{ name: "Night Tee", quantity: 1, unitAmountCents: 3200 }],
+      },
+      { secretKey: "sk_test", fetchImpl, now },
+    );
+    const sent = new URLSearchParams(calls[0]?.body);
+    const expiresAt = Math.floor(now / 1000) + 1860;
+    assert.equal(sent.get("expires_at"), String(expiresAt));
+    assert.equal(sent.get("payment_intent_data[metadata][order_id]"), "ord-9");
+    assert.equal(sent.get("payment_method_types[0]"), "card");
+    assert.deepEqual(session, { id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1", expiresAt: expiresAt * 1000 });
+  });
+
+  it("reads the payment and the page's state from a session", async () => {
+    const { fetchImpl } = stripe(
+      { body: { id: "cs_1", status: "complete", payment_status: "paid", payment_intent: "pi_1" } },
+      { body: { id: "cs_2", status: "open", payment_intent: { id: "pi_2" } } },
+    );
+    const done = await retrieveCheckoutSession("cs_1", { secretKey: "sk", fetchImpl });
+    assert.equal(done.paymentIntentId, "pi_1");
+    assert.equal(done.status, "complete");
+    const open = await retrieveCheckoutSession("cs_2", { secretKey: "sk", fetchImpl });
+    assert.equal(open.paymentIntentId, undefined);
+    assert.equal(open.status, "open");
+  });
+
+  it("expires a page, and asks Stripe what happened when it refuses", async () => {
+    const ok = stripe({ body: { id: "cs_1", status: "expired" } });
+    assert.equal(await expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: ok.fetchImpl }), "expired");
+    assert.equal(ok.calls[0]?.method, "POST");
+    assert.equal(ok.calls[0]?.url, "https://api.stripe.com/v1/checkout/sessions/cs_1/expire");
+
+    for (const status of ["complete", "expired", "open"] as const) {
+      const refused = stripe(
+        { status: 400, body: { error: { message: "anything at all" } } },
+        { body: { id: "cs_1", status } },
+      );
+      assert.equal(await expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: refused.fetchImpl }), status);
+      assert.equal(refused.calls[1]?.url, "https://api.stripe.com/v1/checkout/sessions/cs_1");
+    }
+
+    const down = stripe({ status: 500, body: { error: { message: "Stripe is down" } } });
+    await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: down.fetchImpl }), /Stripe is down/);
+    const offline = stripe(new TypeError("fetch failed"));
+    await assert.rejects(expireCheckoutSession("cs_1", { secretKey: "sk", fetchImpl: offline.fetchImpl }), /fetch failed/);
+  });
+
+  it("finds the order behind a payment from its checkout session", async () => {
+    const found = stripe({ body: { data: [{ id: "cs_1", metadata: { order_id: "ord-1" } }] } });
+    assert.equal(await checkoutSessionForPaymentIntent("pi_1", { secretKey: "sk", fetchImpl: found.fetchImpl }), "ord-1");
+    assert.equal(found.calls[0]?.url, "https://api.stripe.com/v1/checkout/sessions?payment_intent=pi_1&limit=1");
+    const byReference = stripe({ body: { data: [{ id: "cs_1", client_reference_id: "ord-2" }] } });
+    assert.equal(await checkoutSessionForPaymentIntent("pi_1", { secretKey: "sk", fetchImpl: byReference.fetchImpl }), "ord-2");
+    const none = stripe({ body: { data: [] } });
+    assert.equal(await checkoutSessionForPaymentIntent("pi_1", { secretKey: "sk", fetchImpl: none.fetchImpl }), undefined);
+    const refused = stripe({ status: 401, body: { error: { message: "Invalid API Key" } } });
+    await assert.rejects(checkoutSessionForPaymentIntent("pi_1", { secretKey: "sk", fetchImpl: refused.fetchImpl }), /Invalid API Key/);
+  });
+
+  it("reads charges, disputes and expired sessions, and never throws on odd shapes", () => {
+    const charge = parseStripeEvent(JSON.stringify({
+      id: "evt_r", type: "charge.refunded", livemode: true,
+      data: { object: { id: "ch_1", amount: 4000, amount_refunded: 1000, refunded: false, payment_intent: "pi_1", metadata: { order_id: "ord-1" } } },
+    }));
+    assert.equal(charge.objectId, "ch_1");
+    assert.equal(charge.paymentIntentId, "pi_1");
+    assert.equal(charge.chargeMetadataOrderId, "ord-1");
+    assert.equal(charge.amountRefundedCents, 1000);
+    assert.equal(charge.chargeAmountCents, 4000);
+    assert.equal(charge.refundedInFull, false);
+    assert.equal(charge.livemode, true);
+
+    const dispute = parseStripeEvent(JSON.stringify({
+      id: "evt_d", type: "charge.dispute.closed",
+      data: { object: { id: "dp_1", status: "lost", payment_intent: "pi_1", charge: "ch_1" } },
+    }));
+    assert.equal(dispute.objectId, "dp_1");
+    assert.equal(dispute.disputeStatus, "lost");
+    assert.equal(dispute.paymentIntentId, "pi_1");
+    assert.equal(dispute.chargeMetadataOrderId, undefined);
+
+    const expired = parseStripeEvent(JSON.stringify({
+      id: "evt_e", type: "checkout.session.expired",
+      data: { object: { id: "cs_1", object: "checkout.session", metadata: { order_id: "ord-1" } } },
+    }));
+    assert.equal(expired.objectId, "cs_1");
+    assert.equal(expired.orderId, "ord-1");
+    assert.equal(expired.chargeMetadataOrderId, undefined);
+
+    const odd = parseStripeEvent(JSON.stringify({ id: "evt_x", type: "charge.refunded", data: { object: { payment_intent: { id: "pi" }, amount_refunded: "10", status: 4, metadata: null } } }));
+    assert.equal(odd.paymentIntentId, undefined);
+    assert.equal(odd.amountRefundedCents, undefined);
+    assert.equal(odd.disputeStatus, undefined);
+    assert.equal(odd.objectId, undefined);
+    assert.equal(parseStripeEvent(JSON.stringify({ id: "evt_y" })).objectId, undefined);
   });
 });

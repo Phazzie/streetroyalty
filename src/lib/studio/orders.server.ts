@@ -20,11 +20,12 @@ import {
   type OrderStore,
 } from "../pod/order-flow.ts";
 import { getPodProvider, readStripeSecret } from "../pod/index.ts";
-import type { Recipient } from "../pod/types.ts";
+import type { PodProvider, Recipient } from "../pod/types.ts";
 import { PodError } from "../pod/types.ts";
 import {
   TAX_CODES,
   createCheckoutSession,
+  expireCheckoutSession,
   retrieveCheckoutSession,
   stripeTaxActive,
   taxCodeFor,
@@ -34,7 +35,15 @@ import { runsShop } from "./admin.server.ts";
 import type { OrderSummary } from "./models.ts";
 import { priceCart } from "./cart.server.ts";
 import { assertCheckoutStartAllowed } from "./checkout-limit.ts";
-import { claimCheckout, releaseCheckout, waitForReplay } from "./checkout-claim.ts";
+import {
+  TRY_AGAIN_MESSAGE,
+  assertClosed,
+  claimCheckout,
+  releaseCheckout,
+  waitForReplay,
+  type CloseCheckout,
+  type OpenCheckout,
+} from "./checkout-claim.ts";
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
 import { recordSaleSplits } from "../stores/stores.server.ts";
@@ -64,6 +73,75 @@ export async function collectsTax(secretKey: string): Promise<boolean> {
   }
 }
 
+/** Close an unpaid order's Stripe page; once Stripe says it is closed, cancel the order and its draft. */
+async function closeCheckout(
+  order: OpenCheckout,
+  secretKey: string,
+  provider: PodProvider,
+): Promise<"expired" | "complete" | "open"> {
+  let state: "expired" | "complete" | "open";
+  try {
+    state = await expireCheckoutSession(order.sessionId, { secretKey });
+  } catch (error) {
+    console.error("stripe checkout close failed", error instanceof Error ? error.message : error);
+    throw new Error(TRY_AGAIN_MESSAGE);
+  }
+  if (state !== "expired") return state;
+  const sql = await getSql();
+  const changed = await sql<{ id: string }>`
+    update orders set status = 'canceled', updated_at = now()
+    where id = ${order.id} and status = 'awaiting_payment' and payment_status = 'unpaid'
+      and payment_session_id = ${order.sessionId}
+    returning id
+  `;
+  // Only the call that canceled the order lets go of its draft. A leftover draft is never billed.
+  if (changed.length > 0 && order.providerOrderId) {
+    await provider.cancelOrder(order.providerOrderId).catch((error: unknown) => {
+      console.error("printful draft cancel failed", error instanceof Error ? error.message : error);
+    });
+  }
+  return state;
+}
+
+/** One payable Stripe page per account: close this buyer's other open pages before a new draft. */
+async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promise<void> {
+  const sql = await getSql();
+  // Pages made before payment_expires_at existed stay open for Stripe's old default, 24 hours.
+  const open = await sql<{ id: string; payment_session_id: string; provider_order_id: string | null }>`
+    select id, payment_session_id, provider_order_id from orders
+    where user_id = ${userId} and status = 'awaiting_payment' and payment_provider = 'stripe'
+      and payment_session_id is not null
+      and (payment_expires_at > now()
+        or (payment_expires_at is null and created_at > now() - interval '24 hours'))
+  `;
+  for (const row of open) {
+    assertClosed(
+      await close({ id: row.id, sessionId: row.payment_session_id, providerOrderId: row.provider_order_id }),
+    );
+  }
+}
+
+/**
+ * True when an older unpaid Stripe order of this buyer is still open or still opening.
+ * Two starts that passed closeOtherCheckouts together both see each other here, so the
+ * older keeps its page and the newer closes its own.
+ */
+async function olderCheckoutOpen(sql: Sql, userId: string, orderId: string): Promise<boolean> {
+  const rows = await sql<{ id: string }>`
+    select other.id from orders other, orders mine
+    where mine.id = ${orderId} and other.user_id = ${userId} and other.id <> mine.id
+      and other.status = 'awaiting_payment' and other.payment_provider = 'stripe'
+      and (other.created_at, other.id) < (mine.created_at, mine.id)
+      and (
+        (other.payment_session_id is not null and (other.payment_expires_at > now()
+          or (other.payment_expires_at is null and other.created_at > now() - interval '24 hours')))
+        or (other.payment_session_id is null and other.created_at > now() - interval '2 minutes')
+      )
+    limit 1
+  `;
+  return rows.length > 0;
+}
+
 export async function startCheckout(
   userId: string,
   input: { recipient: unknown; shippingMethod: string },
@@ -74,9 +152,12 @@ export async function startCheckout(
   // A live draft bills the print wallet once it is confirmed. Sandbox payment must not open one.
   assertFulfillmentAllowed(config.podMode, config.paymentsMode);
   // A missing or wrong-kind Stripe key fails before any draft or order row exists.
-  if (config.paymentsMode !== "sandbox") readStripeSecret(config.paymentsMode);
+  const stripeKey = config.paymentsMode === "sandbox" ? null : readStripeSecret(config.paymentsMode);
   // A line that prints more than one spot already carries one file per spot.
   const { provider, lines } = await priceCart(userId);
+  const close: CloseCheckout | undefined = stripeKey
+    ? (order) => closeCheckout(order, stripeKey, provider)
+    : undefined;
   if (
     config.podMode === "live" &&
     lines.some(
@@ -101,7 +182,7 @@ export async function startCheckout(
   const totalCents = subtotalCents + rate.rateCents;
   const idempotencyKey = checkoutAttemptKey(userId, lines, rate.id, recipient);
   const orderId = crypto.randomUUID();
-  const claim = await claimCheckout(userId, idempotencyKey, orderId);
+  const claim = await claimCheckout(userId, idempotencyKey, orderId, close);
   if (!claim.owner) {
     const replay = claim.replay ?? (await waitForReplay(userId, idempotencyKey));
     if (!replay) throw new Error("Checkout did not start.");
@@ -115,9 +196,11 @@ export async function startCheckout(
       : { mode: "sandbox" as const, orderId: replay.orderId, totalCents: replay.totalCents };
   }
   let draftId: string | null = null;
+  let sessionId: string | null = null;
   try {
     // Count only the request that owns the slot, after the cart has a price and before a draft.
     await assertCheckoutStartAllowed(config.podMode, config.paymentsMode, userId);
+    if (close) await closeOtherCheckouts(userId, close);
     const draft = await provider.createDraftOrder({
       externalId: orderId,
       recipient,
@@ -220,10 +303,20 @@ export async function startCheckout(
       },
       { secretKey: secret },
     );
-    await sql`update orders set payment_session_id = ${session.id}, checkout_url = ${session.url}, updated_at = now() where id = ${orderId} and user_id = ${userId}`;
+    sessionId = session.id;
+    await sql`
+      update orders set payment_session_id = ${session.id}, checkout_url = ${session.url},
+        payment_expires_at = ${new Date(session.expiresAt).toISOString()}::timestamptz, updated_at = now()
+      where id = ${orderId} and user_id = ${userId}
+    `;
+    if (await olderCheckoutOpen(sql, userId, orderId)) throw new Error(TRY_AGAIN_MESSAGE);
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
     await releaseCheckout(userId, idempotencyKey, orderId).catch(() => undefined);
+    // Nobody may pay a page for an order that is about to be canceled.
+    if (sessionId && stripeKey) {
+      await expireCheckoutSession(sessionId, { secretKey: stripeKey }).catch(() => undefined);
+    }
     if (draftId) await provider.cancelOrder(draftId).catch(() => undefined);
     const sql = await getSql();
     await sql`update orders set status = 'canceled', updated_at = now() where id = ${orderId} and user_id = ${userId}`;

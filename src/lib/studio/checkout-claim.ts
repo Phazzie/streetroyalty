@@ -2,6 +2,26 @@ import { getSql } from "../db.ts";
 
 const HOLD_MS = 30 * 60 * 1000;
 
+export const ALREADY_PAID_MESSAGE =
+  "Your last checkout for this bag already went through. Check Orders before paying again.";
+export const TRY_AGAIN_MESSAGE = "Checkout didn't start. Try again in a moment.";
+
+/** An unpaid order that still has a Stripe page someone could pay. */
+export type OpenCheckout = { id: string; sessionId: string; providerOrderId: string | null };
+
+/**
+ * Closes an old order's Stripe page and, once it is closed, the order and its draft.
+ * Lives in orders.server.ts so this file stays free of Stripe and Printful.
+ * Answers what Stripe said; throws when Stripe can't be reached.
+ */
+export type CloseCheckout = (order: OpenCheckout) => Promise<"expired" | "complete" | "open">;
+
+/** Throw the buyer's sentence unless the old page is closed for good. */
+export function assertClosed(state: "expired" | "complete" | "open"): void {
+  if (state === "complete") throw new Error(ALREADY_PAID_MESSAGE);
+  if (state === "open") throw new Error(TRY_AGAIN_MESSAGE);
+}
+
 export type CheckoutReplay =
   | { mode: "sandbox"; orderId: string; totalCents: number }
   | { mode: "stripe"; orderId: string; totalCents: number; url: string };
@@ -10,8 +30,17 @@ type Claim =
   | { owner: true }
   | { owner: false; replay: CheckoutReplay | null };
 
-/** Take the one open slot for this account and cart. The loser is handed the winner's order. */
-export async function claimCheckout(userId: string, key: string, orderId: string): Promise<Claim> {
+/**
+ * Take the one open slot for this account and cart. The loser is handed the winner's order.
+ * A slot whose order was canceled or settled is retaken at once. One whose hold or Stripe page ran
+ * out is retaken only after its page is closed, so the same bag never has two payable pages.
+ */
+export async function claimCheckout(
+  userId: string,
+  key: string,
+  orderId: string,
+  close?: CloseCheckout,
+): Promise<Claim> {
   const sql = await getSql();
   const inserted = await sql<{ order_id: string }>`
     insert into checkout_claims (user_id, idempotency_key, order_id)
@@ -25,14 +54,41 @@ export async function claimCheckout(userId: string, key: string, orderId: string
     where user_id = ${userId} and idempotency_key = ${key}
   `;
   const row = rows[0];
-  if (!row) return claimCheckout(userId, key, orderId);
-  const age = Date.now() - new Date(row.created_at).getTime();
-  if (age > HOLD_MS) {
+  if (!row) return claimCheckout(userId, key, orderId, close);
+  const retake = async () => {
     await sql`
       delete from checkout_claims
       where user_id = ${userId} and idempotency_key = ${key} and order_id = ${row.order_id}
     `;
-    return claimCheckout(userId, key, orderId);
+    return claimCheckout(userId, key, orderId, close);
+  };
+  const orders = await sql<{
+    status: string;
+    payment_session_id: string | null;
+    provider_order_id: string | null;
+    expired: boolean;
+  }>`
+    select status, payment_session_id, provider_order_id,
+      coalesce(payment_expires_at <= now(), false) as expired
+    from orders where id = ${row.order_id} and user_id = ${userId}
+  `;
+  const held = orders[0];
+  const age = Date.now() - new Date(row.created_at).getTime();
+  if (held && held.status !== "awaiting_payment") return retake();
+  // No order yet: the other tab is still opening it, unless that start died long ago.
+  if (!held) return age > HOLD_MS ? retake() : { owner: false, replay: null };
+  if (age > HOLD_MS || held.expired) {
+    // Sandbox payment orders have no page to close.
+    if (held.payment_session_id && close) {
+      assertClosed(
+        await close({
+          id: row.order_id,
+          sessionId: held.payment_session_id,
+          providerOrderId: held.provider_order_id,
+        }),
+      );
+    }
+    return retake();
   }
   return { owner: false, replay: await readReplay(userId, row.order_id) };
 }
