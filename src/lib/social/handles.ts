@@ -294,16 +294,20 @@ const CHEY_SOCIETY = handleSkeleton("cheysociety");
  * "str33t_royalty", "Admin 2", "ADM1N", "Officia1", "Adm!n", "Street Roya|ty".
  */
 export function isHouseName(name: string): boolean {
-  const flat = houseFlat(asItLooks(name).replace(L_STAND_INS, "l"));
-  // With and without trailing digits: "Admin 2" is admin, and so is "Officia1".
-  return [flat, flat.replace(/\d+$/, "")].some((text) => {
-    const skeleton = handleSkeleton(text);
-    return (
-      skeleton.includes(STREET_ROYALTY) ||
-      skeleton.includes(CHEY_SOCIETY) ||
-      HOUSE_SKELETONS.has(skeleton)
-    );
-  });
+  const seen = asItLooks(name);
+  // Stand-ins read as l ("Adm!n") and dropped ("Admin!"), each with and without trailing
+  // digits ("Admin 2", "Officia1").
+  const spellings = [houseFlat(seen.replace(L_STAND_INS, "l")), houseFlat(seen)];
+  return spellings
+    .flatMap((flat) => [flat, flat.replace(/\d+$/, "")])
+    .some((text) => {
+      const skeleton = handleSkeleton(text);
+      return (
+        skeleton.includes(STREET_ROYALTY) ||
+        skeleton.includes(CHEY_SOCIETY) ||
+        HOUSE_SKELETONS.has(skeleton)
+      );
+    });
 }
 
 export function checkDisplayName(raw: string): Checked {

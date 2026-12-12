@@ -205,6 +205,13 @@ describe("handles that pass for one another", () => {
       "Adm\u0142n",
       "Adm\u01c0n",
       "Adm\u00a1n",
+      "Admin!",
+      "Support!",
+      "Offic!ial",
+      "\u00a1Admin",
+      "Adm\u0131n",
+      "Street Royalty!",
+      "Admin! 2",
     ])
       expect(checkDisplayName(name), name).toEqual({
         ok: false,
@@ -219,6 +226,7 @@ describe("handles that pass for one another", () => {
       "Adminah",
       "Chey Smith",
       "Wow!",
+      "Chey!",
       "Lil Ada 2",
       "Maker 7",
       "Łucja",
