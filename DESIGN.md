@@ -23,6 +23,14 @@ colors:
   bone-soft: "#c9c3ba"
   night: "#0a0a0b"
   paper: "#f2ece4"
+  night-line: "#2a2a2e"
+  quiet: "#8d8d94"
+  tag-card: "#f5ebdd"
+  tag-ink: "#17101f"
+  tag-paper: "#fffaf2"
+  tag-quiet: "#4a4a50"
+  tag-stripe: "#d8c8b1"
+  tag-hole: "#121214"
   paper-bg: "#f2ece4"
   paper-fg: "#0a0a0b"
   paper-surface: "#fbf8f3"
@@ -139,8 +147,13 @@ roles for marks and status. The tokens live in `src/styles.css`; use them by rol
 - **Ground** (`bg`, `surface`, `raised`, `sunk`, `line`): page, cards, a step up, fields
   and pressed states, dividers. `night` and `paper` are fixed grounds that never swap.
 - **Text** (`fg` / `ink`, `muted`, `subtle`).
+- **Fixed on night** (`night-line`, `quiet`): a rule and small print that never swap.
+- **Hang tag** (`tag-card`, `tag-ink`, `tag-paper`, `tag-quiet`, `tag-stripe`, `tag-hole`): the
+  tag's own palette, fixed so a tag never changes inside a band.
 - **Paper band:** `.paper` swaps `bg`, `fg`, `ink`, `surface`, `sunk`, `muted`, `subtle`
   and `line` to their light values; `.night` swaps them back.
+
+Values for emails, canvas and SVG pictures live in `src/lib/tokens.ts` (fed by the site kit).
 
 ### Deprecated names (removed in 1.9)
 
@@ -163,6 +176,8 @@ swap the surface tokens, so components are written once and never hard-code a gr
 **Display Font:** Archivo at 62% width, italic, weight 900 (with Arial Narrow)
 **Body Font:** Outfit (with Avenir Next, Segoe UI)
 **Label Font:** Archivo Black (with Arial Black)
+
+Every web font is served from this site via `src/styles.css`.
 
 **Character:** A poster headline over a plain, friendly body. The display face shouts once
 per section; everything else stays quiet.

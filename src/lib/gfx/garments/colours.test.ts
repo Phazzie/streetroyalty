@@ -14,8 +14,8 @@ function normalise(svg: string): string {
 const hash = (svg: string) => createHash("sha256").update(normalise(svg)).digest("hex");
 
 const layers: DesignLayer[] = [
-  // No colour of its own: it takes the garment's trim ink.
-  { id: "a", type: "text", text: "PAID IN FULL", font: "Archivo Black", x: 0.5, y: 0.3, scale: 1, rotation: 0 },
+  // No colour of its own, as a stored row can be: it takes the garment's trim ink.
+  { id: "a", type: "text", text: "PAID IN FULL", font: "Archivo Black", x: 0.5, y: 0.3, scale: 1, rotation: 0 } as DesignLayer,
   { id: "b", type: "text", text: "made when you order it", font: "Outfit", color: "#e0182d", x: 0.5, y: 0.7, scale: 0.6, rotation: -4 },
 ];
 
@@ -45,5 +45,15 @@ describe("garment drawings stay the same", () => {
     expect(normalise('<a fill="#FFF" href="url(#f)"/><b fill="#000000"/>')).toBe(
       '<a fill="#ffffff" href="url(#f)"/><b fill="#000000"/>',
     );
+  });
+});
+
+describe("flat drawing with no colour", () => {
+  it("is the pale catalog drawing", () => {
+    for (const shape of GARMENT_SHAPES) {
+      const pale = garmentFlatSvg(shape, "#f4f4f4");
+      expect(garmentFlatSvg(shape)).toBe(pale);
+      expect(garmentFlatSvg(shape, null)).toBe(pale);
+    }
   });
 });

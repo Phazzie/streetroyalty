@@ -2,6 +2,7 @@ import { Eye, Repeat2, ScanLine } from "lucide-react";
 import { PLATFORM } from "@/lib/brand/platform";
 import type { PieceBrand } from "@/lib/brand/brand";
 import { plainLink } from "@/lib/qr/handle";
+import { COLOR } from "@/lib/tokens";
 import { QrFigure } from "./qr-figure";
 import { titleSize } from "./title-size";
 
@@ -60,7 +61,7 @@ export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFac
       <div className="srt-tag srt-front" data-face="front">
         <div className="srt-face">
           <div className="srt-in">
-            <Stitching color={facts.brand?.accent ?? "#e0182d"} />
+            <Stitching color={facts.brand?.accent ?? COLOR.accentDeco} />
             <span className="srt-hole" aria-hidden="true" />
             {mark ? <img src={mark} alt="" className="srt-crown" /> : null}
             <p className="srt-label">{facts.brand?.name ?? PLATFORM.name}</p>
@@ -95,7 +96,7 @@ export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFac
     <div className="srt-tag srt-back" data-face="back">
       <div className="srt-face">
         <div className="srt-in">
-          <Stitching color="#17101f" />
+          <Stitching color={COLOR.tagInk} />
           <span className="srt-hole" aria-hidden="true" />
           <QrFigure
             url={facts.url}
@@ -146,9 +147,9 @@ const CSS = `
   position: absolute;
   inset: 0;
   clip-path: ${SHAPE};
-  background: #17101f;
+  background: var(--color-tag-ink);
 }
-.srt-front .srt-face { background: #f5ebdd; }
+.srt-front .srt-face { background: var(--color-tag-card); }
 .srt-in {
   position: absolute;
   inset: calc(0.02 * var(--in));
@@ -161,12 +162,12 @@ const CSS = `
   overflow: hidden;
 }
 .srt-front .srt-in {
-  color: #f5ebdd;
-  background-color: #0a0a0b;
+  color: var(--color-tag-card);
+  background-color: var(--color-night);
   background-image: radial-gradient(rgb(255 255 255 / 11%) 0.7px, transparent 0.8px);
   background-size: calc(0.07 * var(--in)) calc(0.07 * var(--in));
 }
-.srt-back .srt-in { color: #17101f; background: #f5ebdd; }
+.srt-back .srt-in { color: var(--color-tag-ink); background: var(--color-tag-card); }
 .srt-stitch { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .srt-hole {
   position: absolute;
@@ -176,15 +177,15 @@ const CSS = `
   height: calc(0.19 * var(--in));
   margin-left: calc(-0.095 * var(--in));
   border-radius: 50%;
-  background: var(--srt-through, #121214);
-  box-shadow: 0 0 0 calc(0.035 * var(--in)) #e0182d, 0 0 0 calc(0.05 * var(--in)) #0a0a0b;
+  background: var(--srt-through, var(--color-tag-hole));
+  box-shadow: 0 0 0 calc(0.035 * var(--in)) var(--color-accent-deco), 0 0 0 calc(0.05 * var(--in)) var(--color-night);
 }
 /* A fixed box: any uploaded logo, tall or wide, fits inside it and leaves room for the words. */
 .srt-crown {
   width: calc(0.74 * var(--in));
   height: calc(0.5 * var(--in));
   object-fit: contain;
-  color: #f5ebdd;
+  color: var(--color-tag-card);
   filter: none;
 }
 .srt-label {
@@ -194,7 +195,7 @@ const CSS = `
   text-transform: uppercase;
   line-height: 1.2;
 }
-.srt-front .srt-crown + .srt-label { margin-top: calc(0.1 * var(--in)); color: #8d8d94; }
+.srt-front .srt-crown + .srt-label { margin-top: calc(0.1 * var(--in)); color: var(--color-quiet); }
 .srt-title {
   margin-top: auto;
   padding: 0 0.06em;
@@ -208,7 +209,7 @@ const CSS = `
   margin-top: calc(0.14 * var(--in));
   margin-bottom: auto;
 }
-.srt-maker .srt-label { color: #8d8d94; }
+.srt-maker .srt-label { color: var(--color-quiet); }
 .srt-handle {
   font-family: var(--font-display);
   font-size: calc(0.17 * var(--in));
@@ -224,28 +225,28 @@ const CSS = `
   width: 100%;
   margin-top: calc(0.1 * var(--in));
   padding-top: calc(0.08 * var(--in));
-  border-top: calc(0.012 * var(--in)) solid #2a2a2e;
+  border-top: calc(0.012 * var(--in)) solid var(--color-night-line);
   font-family: var(--font-display);
   font-size: calc(0.072 * var(--in));
   line-height: 1.2;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #f5ebdd;
+  color: var(--color-tag-card);
 }
-.srt-foot span:last-child { color: #8d8d94; }
+.srt-foot span:last-child { color: var(--color-quiet); }
 .srt-swatch {
   display: inline-block;
   width: calc(0.085 * var(--in));
   height: calc(0.085 * var(--in));
   margin-right: calc(0.045 * var(--in));
   vertical-align: -12%;
-  border: calc(0.012 * var(--in)) solid #f5ebdd;
+  border: calc(0.012 * var(--in)) solid var(--color-tag-card);
 }
 .srt-code {
   width: calc(1.46 * var(--in));
-  border: calc(0.02 * var(--in)) solid #17101f;
-  background: #fffaf2;
-  box-shadow: calc(0.04 * var(--in)) calc(0.04 * var(--in)) 0 #e0182d;
+  border: calc(0.02 * var(--in)) solid var(--color-tag-ink);
+  background: var(--color-tag-paper);
+  box-shadow: calc(0.04 * var(--in)) calc(0.04 * var(--in)) 0 var(--color-accent-deco);
 }
 .srt-scan {
   margin-top: calc(0.17 * var(--in));
@@ -265,7 +266,7 @@ const CSS = `
   margin-top: auto;
   padding-top: calc(0.07 * var(--in));
   width: 100%;
-  border-top: calc(0.012 * var(--in)) solid #17101f;
+  border-top: calc(0.012 * var(--in)) solid var(--color-tag-ink);
   font-family: var(--font-display);
   font-size: calc(0.06 * var(--in));
   letter-spacing: 0.1em;
@@ -279,7 +280,7 @@ const CSS = `
   font-size: calc(0.058 * var(--in));
   line-height: 1.2;
   overflow-wrap: anywhere;
-  color: #4a4a50;
+  color: var(--color-tag-quiet);
 }
 
 /* The rail and the string. */
@@ -297,9 +298,9 @@ const CSS = `
   left: -2px;
   right: -2px;
   height: 10px;
-  background: #f5ebdd;
-  border: 2px solid #0a0a0b;
-  box-shadow: 0 4px 0 #e0182d;
+  background: var(--color-tag-card);
+  border: 2px solid var(--color-night);
+  box-shadow: 0 4px 0 var(--color-accent-deco);
   z-index: 2;
 }
 .srt-hang {
@@ -317,7 +318,7 @@ const CSS = `
   width: 3px;
   margin-left: -1.5px;
   height: calc(43px + 0.245 * var(--in));
-  background: repeating-linear-gradient(180deg, #f5ebdd 0 5px, #d8c8b1 5px 8px);
+  background: repeating-linear-gradient(180deg, var(--color-tag-card) 0 5px, var(--color-tag-stripe) 5px 8px);
   z-index: 3;
 }
 /* The sheet only exists on paper. */

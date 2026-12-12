@@ -180,6 +180,17 @@ describe("the real lint config", () => {
     );
   });
 
+  it("checks raw colours in the pictures, emails and routes, but not in tokens.ts", async () => {
+    const ts = 'export const ink = "#e0182d";\n';
+    expect(await lint("src/lib/email/fixture.ts", ts)).toContain("colour/no-raw-hex");
+    expect(await lint("src/lib/gfx/garments/index.ts", ts)).toContain("colour/no-raw-hex");
+    expect(await lint("src/components/tag/story-card.ts", ts)).toContain("colour/no-raw-hex");
+    const tsx = 'export const A = () => <p style={{ color: "#e0182d" }}>x</p>;\n';
+    expect(await lint("src/routes/fixture.tsx", tsx)).toContain("colour/no-raw-hex");
+    expect(await lint("src/lib/tokens.ts", ts)).not.toContain("colour/no-raw-hex");
+    expect(await lint("src/lib/email/fixture.test.ts", ts)).not.toContain("colour/no-raw-hex");
+  });
+
   it("names the PR that clears each other lane's entry", () => {
     for (const [path, entry] of Object.entries(baseline)) {
       if (

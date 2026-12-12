@@ -6,6 +6,7 @@ import { Note, StudioShell } from "@/components/studio/shell";
 import { encodeQr, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
 import { PLATFORM } from "@/lib/brand/platform";
 import { shopPiece } from "@/lib/studio/api";
+import { COLOR } from "@/lib/tokens";
 import { HangTag, TagStyles, type TagFacts } from "./hang-tag";
 import { atRest, step } from "./pendulum";
 import { QrFigure } from "./qr-figure";
@@ -194,8 +195,8 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
   const [error, setError] = useState("");
   const options = {
     style: stitched ? ("stitched" as const) : ("square" as const),
-    dark: "#17101f",
-    light: "#fffaf2",
+    dark: COLOR.tagInk,
+    light: COLOR.tagPaper,
   };
 
   return (
