@@ -37,6 +37,7 @@ describe("the database handle", () => {
       "0030_delete_dec4_test_data.sql",
       "0031_store_kit.sql",
       "0034_refunds_and_expiry.sql",
+      "0036_handle_holds.sql",
     ]);
   });
 

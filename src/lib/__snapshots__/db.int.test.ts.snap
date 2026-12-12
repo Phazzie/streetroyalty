@@ -156,6 +156,13 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "updated_at: timestamp with time zone",
     "user_id: text",
   ],
+  "handle_holds": [
+    "created_at: timestamp with time zone",
+    "handle: text",
+    "held_until: timestamp with time zone",
+    "skeleton: text",
+    "user_id: text",
+  ],
   "label_stock": [
     "created_at: timestamp with time zone",
     "design_id: text",
@@ -233,6 +240,8 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "created_at: timestamp with time zone",
     "display_name: text",
     "handle: text",
+    "handle_changed_at: timestamp with time zone",
+    "handle_skeleton: text",
     "user_id: text",
   ],
   "reports": [

@@ -5,6 +5,7 @@ import {
   checkHandle,
   handleCandidate,
   handleFromName,
+  handleSkeleton,
   isHouseName,
   isReservedHandle,
   normalizeHandle,
@@ -62,9 +63,9 @@ export async function ensureProfile(userId: string): Promise<ProfileRow> {
   const rawName = fromEmail ? "" : accountName;
   const named = checkDisplayName(rawName.slice(0, NAME_MAX));
   const displayName = named.ok ? named.value : "Maker";
-  // An account called "Admin" or "Street Royalty" does not get @admin2: it starts as a plain maker.
+  // An account called "Admin", "Shop" or "Street Royalty" does not get @admin2: it starts as a plain maker.
   const derived = handleFromName(rawName);
-  const base = isHouseName(derived) ? "maker" : derived;
+  const base = isHouseName(derived) || isReservedHandle(derived) ? "maker" : derived;
 
   for (let attempt = 0; attempt < 40; attempt += 1) {
     // The first tries count up (ada, ada2, ada3). After that the number is drawn at random,
@@ -73,7 +74,8 @@ export async function ensureProfile(userId: string): Promise<ProfileRow> {
       attempt < 8
         ? handleCandidate(base, attempt)
         : handleCandidate(base, 99 + Math.floor(Math.random() * 999_900));
-    if (isReservedHandle(handle)) continue;
+    if (isReservedHandle(handle) || isHouseName(handle)) continue;
+    if (await lookAlikeTaken(sql, handleSkeleton(handle), userId)) continue;
     const made = await sql<ProfileRow>`
       insert into profiles (user_id, handle, display_name)
       values (${userId}, ${handle}, ${displayName})
@@ -138,11 +140,16 @@ export async function myProfile(userId: string): Promise<MakerProfile> {
   return toProfile(row, userId);
 }
 
-/** A maker's shop window: who they are and what they have on the rack. */
+export type MakerShop = { maker: MakerProfile; pieces: RackPiece[]; look: StoreLook };
+
+/**
+ * A maker's shop window: who they are and what they have on the rack. A handle its maker
+ * left, while it is still held for them, answers `{ moved }` with their handle today.
+ */
 export async function makerPage(
   viewerId: string | null,
   rawHandle: string,
-): Promise<{ maker: MakerProfile; pieces: RackPiece[]; look: StoreLook }> {
+): Promise<MakerShop | { moved: string }> {
   const handle = normalizeHandle(rawHandle);
   // The label's own shops are made on first visit, like the rack. Other makers don't wait on it.
   const { MAKERS } = await import("../label/launch.ts");
@@ -152,7 +159,11 @@ export async function makerPage(
   }
   const sql = await getSql();
   const row = handle ? await profileStats(sql, viewerId, { handle }) : null;
-  if (!row) throw new Error("No maker goes by that handle.");
+  if (!row) {
+    const moved = handle ? await movedTo(sql, handle) : null;
+    if (moved) return { moved };
+    throw new Error("No maker goes by that handle.");
+  }
   const pieces = await piecesFor({ viewerId, sort: "fresh", makerId: row.user_id });
   // The store's look dresses this page only. A maker who never set one keeps the plain front.
   const look = (await readStoreLook(row.user_id)) ?? DEFAULT_LOOK;
@@ -184,7 +195,8 @@ export async function updateProfile(
 
   let handle = current.handle;
   const wanted = normalizeHandle(String(input.handle ?? current.handle));
-  if (wanted !== current.handle) {
+  const renaming = wanted !== current.handle;
+  if (renaming) {
     const checked = checkHandle(wanted);
     if (!checked.ok) throw new Error(checked.error);
     handle = checked.value;
@@ -195,17 +207,102 @@ export async function updateProfile(
     select user_id from profiles where handle = ${handle} and user_id <> ${userId}
   `;
   if (taken.length > 0) throw new Error("That handle is taken. Try another.");
+  // Your own handle, or one held for you, may come back in any spelling.
+  if (renaming && (await lookAlikeTaken(sql, handleSkeleton(handle), userId)))
+    throw new Error("That handle is too close to one that's taken. Try another.");
+  let saved: { user_id: string }[];
   try {
-    await sql`
+    // A new handle at most once a day, decided in the same statement so two saves can't both pass.
+    saved = await sql<{ user_id: string }>`
       update profiles
-      set handle = ${handle}, display_name = ${name.value}, bio = ${bio.value}
+      set handle = ${handle}, display_name = ${name.value}, bio = ${bio.value},
+        handle_changed_at = case when ${renaming}::boolean then now() else handle_changed_at end
       where user_id = ${userId}
+        and (not ${renaming}::boolean
+          or handle_changed_at is null
+          or handle_changed_at <= now() - interval '1 day')
+      returning user_id
     `;
   } catch (reason: unknown) {
     if (isUniqueViolation(reason)) throw new Error("That handle is taken. Try another.");
     throw reason;
   }
+  if (saved.length === 0)
+    throw new Error("You can change your handle once a day. Try again tomorrow.");
+  if (renaming) await holdOldHandle(sql, userId, current.handle, handle);
   return myProfile(userId);
+}
+
+const HOLD_DAYS = 90;
+const HOLDS_KEPT = 3;
+
+/**
+ * True when someone else has a handle that reads the same as this skeleton, or a live hold
+ * on one. Two people choosing look-alikes in the same second can both land; that is accepted.
+ */
+async function lookAlikeTaken(sql: Sql, skeleton: string, userId: string): Promise<boolean> {
+  const rows = await sql<{ hit: number }>`
+    select 1 as hit from profiles where handle_skeleton = ${skeleton} and user_id <> ${userId}
+    union all
+    select 1 as hit from handle_holds
+    where skeleton = ${skeleton} and user_id <> ${userId} and held_until > now()
+    limit 1
+  `;
+  return rows.length > 0;
+}
+
+/**
+ * Keep the handle a maker just left for them: 90 days, or for good when they have published
+ * pieces, since a printed tag carries the handle (`?m=` on /tag). Taking a held handle back
+ * ends its hold. At most three holds that run out are kept; the oldest go first. The rename
+ * already landed, so a failed write is logged, never thrown.
+ */
+async function holdOldHandle(sql: Sql, userId: string, old: string, next: string): Promise<void> {
+  try {
+    const published = await sql<{ hit: number }>`
+      select 1 as hit from designs where user_id = ${userId} and status = 'published' limit 1
+    `;
+    const forGood = published.length > 0;
+    await sql`
+      insert into handle_holds (handle, user_id, held_until)
+      values (
+        ${old},
+        ${userId},
+        case when ${forGood}::boolean then 'infinity'::timestamptz
+          else now() + make_interval(days => ${HOLD_DAYS}::int) end
+      )
+      on conflict (handle) do update
+      set user_id = excluded.user_id, held_until = excluded.held_until, created_at = now()
+    `;
+    await sql`delete from handle_holds where handle = ${next} and user_id = ${userId}`;
+    await sql`
+      delete from handle_holds
+      where user_id = ${userId} and held_until <> 'infinity'::timestamptz
+        and handle not in (
+          select handle from handle_holds
+          where user_id = ${userId} and held_until <> 'infinity'::timestamptz
+            and held_until > now()
+          order by created_at desc, handle
+          limit ${HOLDS_KEPT}::int
+        )
+    `;
+  } catch (reason: unknown) {
+    const code =
+      typeof reason === "object" && reason !== null && "code" in reason
+        ? String(reason.code)
+        : "unknown";
+    console.error(`[makers] an old handle's hold was not written (${code})`);
+  }
+}
+
+/** The handle today of whoever a live hold on this handle is kept for, if any. */
+async function movedTo(sql: Sql, handle: string): Promise<string | null> {
+  const rows = await sql<{ handle: string }>`
+    select p.handle from handle_holds h join profiles p on p.user_id = h.user_id
+    where h.handle = ${handle} and h.held_until > now()
+  `;
+  const moved = rows[0]?.handle ?? null;
+  return moved && moved !== handle ? moved : null;
 }
 
 /**

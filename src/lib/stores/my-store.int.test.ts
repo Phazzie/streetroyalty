@@ -26,6 +26,13 @@ const { seedDesign, seedUser } = await import("../../test/seed.ts");
 const { describeStore, myStore, saveLook } = await import("./my-store.server.ts");
 const { DEFAULT_LOOK } = await import("./look.ts");
 
+/** The shop at a handle that has not moved. */
+async function shopAt(viewerId: string | null, handle: string) {
+  const page = await makerPage(viewerId, handle);
+  if ("moved" in page) throw new Error(`${handle} moved to ${page.moved}`);
+  return page;
+}
+
 beforeEach(async () => {
   await truncateAll();
   await seedUser("ada");
@@ -101,11 +108,11 @@ describe("the Your store page", () => {
     await saveLook("ada", { ground: "bone", banner: "A glimpse." });
     const ada = await ensureProfile("ada");
     const bo = await ensureProfile("bo");
-    expect((await makerPage(null, ada.handle)).look).toMatchObject({
+    expect((await shopAt(null, ada.handle)).look).toMatchObject({
       ground: "bone",
       banner: "A glimpse.",
     });
-    expect((await makerPage(null, bo.handle)).look).toEqual(DEFAULT_LOOK);
+    expect((await shopAt(null, bo.handle)).look).toEqual(DEFAULT_LOOK);
   });
 
   it("drops a window piece that later leaves the rack", async () => {
@@ -114,7 +121,7 @@ describe("the Your store page", () => {
     const sql = await getSql();
     await sql`update designs set status = 'draft' where id = ${piece.id}`;
     const ada = await ensureProfile("ada");
-    expect((await makerPage(null, ada.handle)).look.lead).toEqual([]);
+    expect((await shopAt(null, ada.handle)).look.lead).toEqual([]);
   });
 });
 

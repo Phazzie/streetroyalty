@@ -6,6 +6,8 @@ import {
   checkHandle,
   handleCandidate,
   handleFromName,
+  handleShape,
+  handleSkeleton,
   isHouseName,
   isReservedHandle,
   normalizeHandle,
@@ -141,5 +143,58 @@ describe("a display name and a bio", () => {
       ok: true,
       value: "<script>x</script> two",
     });
+  });
+});
+
+/** Handles that pass for the house or its staff, spelled with look-alikes. */
+const LOOK_ALIKE_HOUSE = [
+  "ADM1N",
+  "adm1n",
+  "admin_",
+  "a_d_m_i_n",
+  "0wner",
+  "r00t",
+  "supp0rt",
+  "str33t_royalty",
+  "streetr0yalty2",
+  "ch3y_s0ciety",
+  "adm1n2",
+];
+
+describe("handles that pass for one another", () => {
+  it("reads every look-alike spelling of a handle the same", () => {
+    for (const handle of ["adm1n", "ADMIN", "admln"]) expect(handleSkeleton(handle)).toBe("admln");
+    expect(handleSkeleton("str33t_royalty")).toBe("streetroyalty");
+    for (const handle of ["t_rizzy", "tr1zzy", "trizzy_"])
+      expect(handleSkeleton(handle)).toBe("trlzzy");
+    expect(handleSkeleton("0123456789")).toBe("olzeasbtbg");
+    expect(handleSkeleton("corn_vvave")).toBe("comwave");
+  });
+
+  it("keeps back look-alikes of the house words and the house's names", () => {
+    for (const handle of LOOK_ALIKE_HOUSE) {
+      expect(checkHandle(handle), handle).toEqual({
+        ok: false,
+        error: "That handle is kept back. Try another.",
+      });
+    }
+    for (const handle of ["ada", "martin", "maker2", "lil_ada"])
+      expect(checkHandle(handle).ok, handle).toBe(true);
+  });
+
+  it("keeps the house's name off display names spelled with digits", () => {
+    for (const name of ["Str33t Royalty", "ADM1N 2", "Adm1n 2", "ch3y s0ciety"])
+      expect(checkDisplayName(name), name).toEqual({
+        ok: false,
+        error: "That name belongs to the house. Pick your own.",
+      });
+    for (const name of ["Martin", "Ада", "Ada"]) expect(checkDisplayName(name).ok, name).toBe(true);
+  });
+
+  it("checks only the shape when looking a handle up", () => {
+    expect(handleShape("str33t_royalty")).toEqual({ ok: true, value: "str33t_royalty" });
+    expect(handleShape("@Admin")).toEqual({ ok: true, value: "admin" });
+    expect(handleShape("ad").ok).toBe(false);
+    expect(handleShape("ada royal").ok).toBe(false);
   });
 });

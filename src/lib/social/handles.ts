@@ -78,12 +78,51 @@ export function normalizeHandle(raw: string): string {
     .toLowerCase();
 }
 
-export function isReservedHandle(handle: string): boolean {
-  return RESERVED_HANDLES.has(normalizeHandle(handle));
+/**
+ * A handle as it reads on screen, so two handles that pass for each other share one:
+ * lower case, no underscores, digits read as the letters they look like, i read as l, then
+ * rn read as m and vv as w. `adm1n`, `ADMIN` and `admln` all give `admln`; `t_rizzy`,
+ * `tr1zzy` and `trizzy_` all give `trlzzy`.
+ *
+ * The database computes the same thing in a stored column (migrations/0036_handle_holds.sql).
+ * Change one, change both: a test pins them together.
+ */
+export function handleSkeleton(handle: string): string {
+  const swaps: Record<string, string> = {
+    "0": "o",
+    "1": "l",
+    "2": "z",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "6": "b",
+    "7": "t",
+    "8": "b",
+    "9": "g",
+    i: "l",
+  };
+  return [...String(handle ?? "").toLowerCase()]
+    .filter((letter) => letter !== "_")
+    .map((letter) => swaps[letter] ?? letter)
+    .join("")
+    .replaceAll("rn", "m")
+    .replaceAll("vv", "w");
 }
 
-/** A handle someone typed. */
-export function checkHandle(raw: string): Checked {
+const RESERVED_SKELETONS: ReadonlySet<string> = new Set(
+  [...RESERVED_HANDLES].map((word) => handleSkeleton(word)),
+);
+
+/** A kept-back word, or anything that reads like one: `Admin`, `adm1n`, `0wner`, `r00t`. */
+export function isReservedHandle(handle: string): boolean {
+  return RESERVED_SKELETONS.has(handleSkeleton(normalizeHandle(handle)));
+}
+
+/**
+ * Only the shape of a handle: length and letters. For looking one up, so a handle made
+ * before today's rules still finds its maker.
+ */
+export function handleShape(raw: string): Checked {
   const handle = normalizeHandle(raw);
   if (handle.length < HANDLE_MIN)
     return { ok: false, error: `A handle needs at least ${HANDLE_MIN} characters.` };
@@ -91,9 +130,16 @@ export function checkHandle(raw: string): Checked {
     return { ok: false, error: `A handle can be ${HANDLE_MAX} characters at most.` };
   if (!/^[a-z0-9_]+$/.test(handle))
     return { ok: false, error: "Use letters, numbers and underscores only." };
-  if (isReservedHandle(handle) || isHouseName(handle))
-    return { ok: false, error: "That handle is kept back. Try another." };
   return { ok: true, value: handle };
+}
+
+/** A handle someone typed. */
+export function checkHandle(raw: string): Checked {
+  const shaped = handleShape(raw);
+  if (!shaped.ok) return shaped;
+  if (isReservedHandle(shaped.value) || isHouseName(shaped.value))
+    return { ok: false, error: "That handle is kept back. Try another." };
+  return shaped;
 }
 
 /**
@@ -157,10 +203,6 @@ function houseFlat(text: string): string {
     .replace(/\d+$/, "");
 }
 
-/**
- * True when a name or handle would pass for Street Royalty itself or its staff, however
- * it is spaced, cased or numbered: "Street Royalty", "street_royalty2", "Admin 2".
- */
 /** Cyrillic and Greek letters that look like Latin ones, mapped to the Latin letter they pass for. */
 const LOOK_ALIKES: Record<string, string> = {
   а: "a",
@@ -237,9 +279,20 @@ export function asItLooks(name: string): string {
   return [...name.normalize("NFKC")].map((letter) => LOOK_ALIKES[letter] ?? letter).join("");
 }
 
+const HOUSE_SKELETONS: ReadonlySet<string> = new Set(
+  [...HOUSE_NAMES].map((word) => handleSkeleton(word)),
+);
+const STREET_ROYALTY = handleSkeleton("streetroyalty");
+const CHEY_SOCIETY = handleSkeleton("cheysociety");
+
+/**
+ * True when a name or handle would pass for Street Royalty itself or its staff, however
+ * it is spaced, cased, numbered or spelled with look-alike digits: "Street Royalty",
+ * "str33t_royalty", "Admin 2", "ADM1N".
+ */
 export function isHouseName(name: string): boolean {
-  const flat = houseFlat(asItLooks(name));
-  return flat.includes("streetroyalty") || flat.includes("cheysociety") || HOUSE_NAMES.has(flat);
+  const flat = handleSkeleton(houseFlat(asItLooks(name)));
+  return flat.includes(STREET_ROYALTY) || flat.includes(CHEY_SOCIETY) || HOUSE_SKELETONS.has(flat);
 }
 
 export function checkDisplayName(raw: string): Checked {

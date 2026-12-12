@@ -3,7 +3,7 @@ import { houseBrandByHandle, type PieceBrand } from "../brand/brand.ts";
 import { houseKitForMaker } from "../brand/house.ts";
 import { PLATFORM } from "../brand/platform.ts";
 import { getSql } from "../db.ts";
-import { checkHandle } from "../social/handles.ts";
+import { handleShape } from "../social/handles.ts";
 import { LOGO_MAX_BYTES } from "../stores/look.ts";
 import { COLOR } from "../tokens.ts";
 import { isSafeMarkHref, pieceMark } from "./brand-mark.ts";
@@ -16,7 +16,8 @@ async function brandForHandle(raw: string): Promise<PieceBrand | null> {
   // A house brand's mark ships with the site, so no question for the database.
   const house = houseBrandByHandle(raw);
   if (house) return { name: house.name, mark: house.mark, accent: house.accent };
-  const checked = checkHandle(raw);
+  // Shape only: a handle made before the look-alike rules still gets its own maker's mark.
+  const checked = handleShape(raw);
   if (!checked.ok) return null;
   const sql = await getSql();
   const rows = await sql<{ user_id: string; display_name: string | null }>`

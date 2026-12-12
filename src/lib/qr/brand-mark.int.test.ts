@@ -159,4 +159,14 @@ describe("markForHandle", () => {
     const handle = await named("ada", "Moth Rust");
     expect(await markForHandle(`@${handle.toUpperCase()} `)).toMatch(/^data:image\/svg\+xml,/);
   });
+
+  it("gives a handle made before the look-alike rules its own maker's mark, not the site's", async () => {
+    const sql = await getSql();
+    await sql`
+      insert into profiles (user_id, handle, display_name) values ('bo', 'str33t_royalty', 'Moth Rust')
+    `;
+    const mark = await markForHandle("str33t_royalty");
+    expect(mark).not.toBe(PLATFORM.mark);
+    expect(mark).toMatch(/^data:image\/svg\+xml,/);
+  });
 });
