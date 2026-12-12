@@ -83,7 +83,9 @@ type MixProduct = {
  * The mix charge these spots add. Printful may price a printed and stitched piece as a stitched
  * one, whose price pays for one stitched spot and none printed: then the printed spot our price
  * gives free (the front) costs extra. So the charge applies when the spots hold a stitched spot
- * and a free printed one. Spots the product doesn't list are left out.
+ * and a free printed one. The first placement is the piece's main spot: a printed one the
+ * product no longer lists (an older piece the cart still sends) is priced free, so it counts as
+ * the free printed spot. Any other spot the product doesn't list is left out.
  */
 export function mixedExtraCents(
   product: MixProduct | null | undefined,
@@ -91,11 +93,14 @@ export function mixedExtraCents(
   key: "retail" | "wholesale",
 ): number {
   if (!product) return 0;
+  const [main] = placements;
   const listed = [...new Set(placements)].flatMap((placement) => {
     const found = product.placements.find((item) => item.placement === placement);
     return found ? [found] : [];
   });
-  const freePrinted = listed.some((spot) => spot.technique !== STITCHED && !spot.extraWholesaleCents && !spot.extraRetailCents);
-  if (!freePrinted || !isMixed(listed.map((spot) => spot.technique))) return 0;
+  const oldMain = main != null && !isStitched({ placement: main }) && !product.placements.some((item) => item.placement === main);
+  const freePrinted =
+    oldMain || listed.some((spot) => spot.technique !== STITCHED && !spot.extraWholesaleCents && !spot.extraRetailCents);
+  if (!freePrinted || !listed.some((spot) => spot.technique === STITCHED)) return 0;
   return (key === "retail" ? product.mixedExtraRetailCents : product.mixedExtraWholesaleCents) ?? 0;
 }

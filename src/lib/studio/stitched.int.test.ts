@@ -29,6 +29,64 @@ function hoodie(placement: string, spots?: unknown) {
   };
 }
 
+/** Live mode, with Printful's 380 stood in: the front, the back and the left wrist, M Black priced both ways. */
+function printful380() {
+  Object.assign(process.env, {
+    POD_MODE: "live",
+    PRINTFUL_API_KEY: "pf_test_key",
+    PRINTFUL_STORE_ID: "1",
+    APP_PUBLIC_URL: "https://streetroyalty.com",
+  });
+  const API = "https://api.printful.com/v2/catalog-products/380";
+  const file = [{ type: "file" }];
+  server.use(
+    http.get(API, () =>
+      HttpResponse.json({
+        data: {
+          id: 380,
+          name: "Hoodie",
+          type: "T-SHIRT",
+          techniques: [{ key: "dtg", display_name: "DTG printing", is_default: true }, { key: "embroidery", display_name: "Embroidery" }],
+          placements: [
+            { placement: "front", technique: "dtg", layers: file },
+            { placement: "back", technique: "dtg", layers: file, conflicting_placements: ["label_outside"] },
+            { placement: "embroidery_wrist_left", technique: "embroidery", layers: file, conflicting_placements: ["sleeve_left", "sleeve_right"] },
+          ],
+        },
+      }),
+    ),
+    http.get(`${API}/catalog-variants`, () =>
+      HttpResponse.json({
+        data: [
+          {
+            id: 10780,
+            size: "M",
+            color: "Black",
+            color_code: "#080808",
+            placement_dimensions: [
+              { placement: "front", width: 12, height: 12 },
+              { placement: "back", width: 12, height: 16 },
+              { placement: "embroidery_wrist_left", width: 2, height: 3 },
+            ],
+          },
+        ],
+        paging: { total: 1 },
+      }),
+    ),
+    http.get(`${API}/prices`, () =>
+      HttpResponse.json({
+        data: {
+          currency: "USD",
+          product: { placements: [{ id: "embroidery_wrist_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" }] },
+          variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "30.50" }, { technique_key: "embroidery", price: "33.00" }] }],
+        },
+        paging: { total: 1 },
+      }),
+    ),
+    http.get(`${API}/availability`, () => HttpResponse.json({ data: [], paging: { total: 0 } })),
+  );
+}
+
 const saved = { ...process.env };
 
 beforeEach(async () => {
@@ -189,6 +247,41 @@ describe("a stitched piece", () => {
     );
   });
 
+  it("refuses a row whose hidden main spot is stitched and whose shown spots are printed, in practice and live", async () => {
+    const back = await storePrintFile("ada", pngDataUrl(600, 800));
+    const design = await saveDesign(
+      "ada",
+      hoodie("embroidery_wrist_left", [{ placement: "back", layers: word("B"), printFileId: back }]),
+    );
+    expect((await getDesign("ada", design.id)).technique).toBe("embroidery");
+    // The wrist's art hidden: only the back prints, but the row still says embroidery.
+    const sql = await getSql();
+    const hidden = JSON.stringify(word("W").map((layer) => ({ ...layer, hidden: true })));
+    await sql`update designs set layers_json = ${hidden} where id = ${design.id}`;
+    await addToCart("ada", design.id, "hoodie-pullover-black-m");
+    const refusal = "Quiet hoodie has a stitched spot Printful can't make right now. Ask the maker to update the piece.";
+    await expect(priceCart("ada")).rejects.toThrow(refusal);
+    printful380();
+    await expect(priceCart("ada")).rejects.toThrow(refusal);
+    expect(seenTo("api.printful.com").filter((call) => call.method !== "GET")).toEqual([]);
+  });
+
+  it("charges an older piece's unlisted main spot beside a stitched wrist the mix charge", async () => {
+    const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
+    const design = await saveDesign("ada", hoodie("front", [{ placement: "embroidery_wrist_left", layers: word("W"), printFileId: wrist }]));
+    const again = await getDesign("ada", design.id);
+    // As if saved on a spot the hoodie no longer lists.
+    const sql = await getSql();
+    const spots = JSON.stringify([
+      { placement: "front_large", technique: "dtg", layers: word("SR"), printFileId: again.printFileId },
+      { placement: "embroidery_wrist_left", technique: "embroidery", layers: word("W"), printFileId: wrist },
+    ]);
+    await sql`update designs set placement = 'front_large', spots_json = ${spots} where id = ${design.id}`;
+    await addToCart("ada", design.id, "hoodie-pullover-black-m");
+    const priced = await priceCart("ada");
+    expect(priced.lines[0]?.unitCents).toBe(applyMarkup(3050, 2.2) + applyMarkup(357, 2.2) + applyMarkup(675, 2.2));
+  });
+
   it("still refuses a sleeve beside a wrist", async () => {
     const wrist = await storePrintFile("ada", pngDataUrl(300, 450));
     await expect(
@@ -213,48 +306,7 @@ describe("a stitched piece", () => {
     // Published with its stitch file fee agreed, so only the mix stands in the way.
     await publishDesign("ada", design.id, 650);
     await addToCart("ada", design.id, "hoodie-pullover-black-m");
-    Object.assign(process.env, {
-      POD_MODE: "live",
-      PRINTFUL_API_KEY: "pf_test_key",
-      PRINTFUL_STORE_ID: "1",
-      APP_PUBLIC_URL: "https://streetroyalty.com",
-    });
-    // Printful's 380, cut to the front and the left wrist, with M Black priced both ways.
-    const API = "https://api.printful.com/v2/catalog-products/380";
-    const file = [{ type: "file" }];
-    server.use(
-      http.get(API, () =>
-        HttpResponse.json({
-          data: {
-            id: 380,
-            name: "Hoodie",
-            type: "T-SHIRT",
-            techniques: [{ key: "dtg", display_name: "DTG printing", is_default: true }, { key: "embroidery", display_name: "Embroidery" }],
-            placements: [
-              { placement: "front", technique: "dtg", layers: file },
-              { placement: "embroidery_wrist_left", technique: "embroidery", layers: file, conflicting_placements: ["sleeve_left", "sleeve_right"] },
-            ],
-          },
-        }),
-      ),
-      http.get(`${API}/catalog-variants`, () =>
-        HttpResponse.json({
-          data: [{ id: 10780, size: "M", color: "Black", color_code: "#080808", placement_dimensions: [{ placement: "front", width: 12, height: 12 }, { placement: "embroidery_wrist_left", width: 2, height: 3 }] }],
-          paging: { total: 1 },
-        }),
-      ),
-      http.get(`${API}/prices`, () =>
-        HttpResponse.json({
-          data: {
-            currency: "USD",
-            product: { placements: [{ id: "embroidery_wrist_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" }] },
-            variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "30.50" }, { technique_key: "embroidery", price: "33.00" }] }],
-          },
-          paging: { total: 1 },
-        }),
-      ),
-      http.get(`${API}/availability`, () => HttpResponse.json({ data: [], paging: { total: 0 } })),
-    );
+    printful380();
     await expect(priceCart("ada")).rejects.toThrow(
       "Quiet hoodie is printed and stitched, and Printful doesn't make that here yet. Ask the maker to update the piece.",
     );

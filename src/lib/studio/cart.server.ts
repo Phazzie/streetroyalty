@@ -263,6 +263,10 @@ export async function priceCart(userId: string) {
     if (unmade || offTechnique)
       throw new PublicError(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
     const mixed = isMixed(spots.map((spot) => (isStitched(spot) ? STITCHED : spot.technique)));
+    // A piece of one technique sends the row's on its order line, so it must match the spots
+    // that print, even when the row's own main spot is hidden and so not among them.
+    if (!mixed && (stitched.length > 0) !== (row.technique === STITCHED))
+      throw new PublicError(`${row.title} has a stitched spot Printful can't make right now. Ask the maker to update the piece.`);
     // Printed and stitched at once only where the product carries the mix charge: practice
     // mode, and live once MIXED_LIVE flips. Never sold without the charge.
     if (mixed && product.mixedExtraWholesaleCents == null)

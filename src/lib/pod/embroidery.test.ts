@@ -74,10 +74,15 @@ describe("printed and stitched on one piece", () => {
     const { mixedExtraRetailCents: _r, mixedExtraWholesaleCents: _w, ...plain } = HOODIE;
     expect(mixedExtraCents(plain, ["front", "embroidery_wrist_left"], "wholesale")).toBe(0);
     expect(mixedExtraCents(null, ["front", "embroidery_wrist_left"], "retail")).toBe(0);
-    // A spot the product doesn't list is ignored, either side.
+    // A spot the product doesn't list is ignored, either side, unless it is a printed main spot.
     expect(mixedExtraCents(HOODIE, ["front", "embroidery_wrist_right"], "wholesale")).toBe(0);
-    expect(mixedExtraCents(HOODIE, ["pocket", "embroidery_wrist_left"], "wholesale")).toBe(0);
     expect(mixedExtraCents(HOODIE, ["front", "embroidery_wrist_left", "pocket"], "wholesale")).toBe(675);
+    expect(mixedExtraCents(HOODIE, ["back", "pocket", "embroidery_chest_left"], "wholesale")).toBe(0);
+    expect(mixedExtraCents(HOODIE, ["embroidery_wrist_right", "back", "embroidery_wrist_left"], "wholesale")).toBe(0);
+    // An older piece's main spot the product no longer lists is printed free, so it pays the charge beside a wrist.
+    expect(mixedExtraCents(HOODIE, ["front_large", "embroidery_wrist_left"], "wholesale")).toBe(675);
+    expect(mixedExtraCents(HOODIE, ["front_large", "embroidery_wrist_left"], "retail")).toBe(1500);
+    expect(mixedExtraCents(HOODIE, ["front_large", "back"], "wholesale")).toBe(0);
   });
 
   it("never prices a mixed top below either reading of Printful's price", async () => {
