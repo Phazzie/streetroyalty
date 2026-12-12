@@ -1,7 +1,10 @@
-import { brandForMaker } from "../brand/brand.server.ts";
+import { brandFromLook } from "../brand/brand.ts";
+import type { BrandKit } from "../brand/kit.ts";
 import { CHEY_KIT } from "../brand/kits/chey.ts";
+import { readStoreKit } from "../brand/store-kit.server.ts";
 import type { Sql } from "../db.ts";
 import { ownedEmail } from "./admin.server.ts";
+import { brandColours } from "./my-colours.ts";
 import { NO_KIT, type StudioKit } from "./studio-kit.ts";
 
 /** House brands whose designers get the brand's own studio kit. */
@@ -33,11 +36,31 @@ export function houseDesigners(
   return out;
 }
 
+/** The kit with the brand's colours on it, when it picked any. Colours that can't be read are left off. */
+function withColours(kit: StudioKit, brand: Pick<BrandKit, "palette" | "garmentColors">): StudioKit {
+  try {
+    const colours = brandColours(brand);
+    return colours ? { ...kit, colours } : kit;
+  } catch (error) {
+    console.error("studio kit colours", error);
+    return kit;
+  }
+}
+
+/** The house kit a designer designs for, by an email they really own. */
+async function houseDesignedFor(userId: string, sql: Sql | undefined) {
+  const designers = houseDesigners();
+  if (designers.size === 0) return undefined;
+  const email = await ownedEmail(userId, sql);
+  return email ? designers.get(email.trim().toLowerCase()) : undefined;
+}
+
 /**
  * The studio kit for a signed-in designer: a house brand's own when they are its maker or
- * really own an email listed for it, else no kit and their store's name. `name: false`
- * skips the store lookup, for callers that only need the id (the AI routes). Only reads.
- * A failed lookup gives no kit, so it never breaks the studio or an AI call.
+ * really own an email listed for it, else no kit and their store's name, each with the
+ * brand's colours when it picked any. `name: false` skips the store lookup and the colours,
+ * for callers that only need the id (the AI routes). Only reads. A failed lookup gives no
+ * kit, so it never breaks the studio or an AI call.
  */
 export async function studioKitFor(
   userId: string,
@@ -45,16 +68,17 @@ export async function studioKitFor(
 ): Promise<StudioKit> {
   try {
     const maker = HOUSE_KITS.find((kit) => kit.house.makerId === userId);
-    if (maker) return { id: maker.id, name: maker.name };
-    const designers = houseDesigners();
-    if (designers.size > 0) {
-      const email = await ownedEmail(userId, sql);
-      const kit = email ? designers.get(email.trim().toLowerCase()) : undefined;
-      if (kit) return { id: kit.id, name: kit.name };
+    const house = maker ?? (await houseDesignedFor(userId, sql));
+    if (house) {
+      const kit = { id: house.id, name: house.name };
+      return withName ? withColours(kit, house) : kit;
     }
     if (!withName) return NO_KIT;
-    const name = (await brandForMaker(userId))?.name.trim() ?? "";
-    return { id: "", name: name === UNNAMED ? "" : name };
+    const store = await readStoreKit(userId);
+    const name = brandFromLook(userId, store)?.name.trim() ?? "";
+    const kit = { id: "", name: name === UNNAMED ? "" : name };
+    // A kit this code can't read stands in with the look's, which picked nothing.
+    return store && !store.refused ? withColours(kit, store.kit) : kit;
   } catch (error) {
     console.error("studio kit", error);
     return NO_KIT;

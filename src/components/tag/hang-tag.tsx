@@ -1,6 +1,7 @@
 import { Eye, Repeat2, ScanLine } from "lucide-react";
 import { PLATFORM } from "@/lib/brand/platform";
 import type { PieceBrand } from "@/lib/brand/brand";
+import { markTile } from "@/lib/qr/brand-mark";
 import { plainLink } from "@/lib/qr/handle";
 import { COLOR } from "@/lib/tokens";
 import { QrFigure } from "./qr-figure";
@@ -101,6 +102,7 @@ export function HangTag({ face, facts }: { face: "front" | "back"; facts: TagFac
           <QrFigure
             url={facts.url}
             label={`Code for ${facts.title} on the rack`}
+            mark={markTile(facts.brand ?? null)}
             className="srt-code"
           />
           <p className="srt-scan display">Scan the fit.</p>

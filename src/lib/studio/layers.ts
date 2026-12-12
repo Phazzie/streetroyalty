@@ -43,6 +43,10 @@ export type DesignLayer =
       tracking?: number;
       /** A sticker outline round the letters, in this colour. Absent means none. */
       stroke?: string;
+      /** How lines sit in the block. Absent means centred, how every older layer reads. */
+      align?: "left" | "right";
+      /** Line spacing as a share of the letter size. Absent means DEFAULT_LEADING. */
+      leading?: number;
     } & LayerLook)
   | ({
       id: string;

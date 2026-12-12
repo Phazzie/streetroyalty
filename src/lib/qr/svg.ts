@@ -1,5 +1,9 @@
+import { isSafeMarkHref } from "./brand-mark.ts";
 import { alignmentPatterns, KIND, type QrMatrix } from "./encode.ts";
-import { CROWN_BOX, CROWN_PATH, isCovered, markZone } from "./mark.ts";
+import { isCovered, markZone, type Rect } from "./mark.ts";
+import { escapeXml } from "./xml.ts";
+
+export { escapeXml };
 
 /** The light border a camera needs around a code, in modules. The standard asks for four. */
 export const QUIET_ZONE = 4;
@@ -11,22 +15,32 @@ export type QrSvgOptions = {
   dark?: string;
   /** Ground colour, quiet zone included. */
   light?: string;
-  /** Put the crown in the middle. On by default. */
-  mark?: boolean;
-  /** Crown colour. Defaults to the module colour. */
-  markColor?: string;
+  /**
+   * The brand's mark in the middle (see markTile in ./brand-mark.ts). Left out, the code
+   * is whole. With it, the middle is cleared for a square tile in `ground` (the light
+   * colour unless given), and `href` drawn on it when it is a picture this site trusts.
+   */
+  mark?: QrMark | false;
   /** Width and height attributes in pixels. Left off, the svg fills whatever holds it. */
   pixels?: number;
   /** Read out by screen readers. */
   title?: string;
 };
 
-export function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+/** A mark for the middle of the code: markTile's answer in ./brand-mark.ts fits as it is. */
+export type QrMark = { href?: string; ground?: string | null; inset?: number };
+
+/** The mark's tile in output pixels, for drawing the picture onto a canvas. Null with no room. */
+export function markRect(matrix: QrMatrix, pixels: number): Rect | null {
+  const zone = markZone(matrix);
+  if (!zone) return null;
+  const unit = pixels / (matrix.size + QUIET_ZONE * 2);
+  return {
+    x: (zone.mark.x + QUIET_ZONE) * unit,
+    y: (zone.mark.y + QUIET_ZONE) * unit,
+    width: zone.mark.width * unit,
+    height: zone.mark.height * unit,
+  };
 }
 
 function trim(value: number): string {
@@ -68,7 +82,7 @@ export function qrSvg(matrix: QrMatrix, options: QrSvgOptions = {}): string {
   const style = options.style ?? "square";
   const dark = options.dark ?? "#000000";
   const light = options.light ?? "#ffffff";
-  const mark = options.mark === false ? null : markZone(matrix);
+  const mark = options.mark ? markZone(matrix) : null;
   const side = matrix.size + QUIET_ZONE * 2;
   const q = QUIET_ZONE;
 
@@ -122,13 +136,20 @@ export function qrSvg(matrix: QrMatrix, options: QrSvgOptions = {}): string {
     );
   }
 
-  if (mark) {
-    const scale = mark.crown.width / CROWN_BOX.width;
-    const tx = mark.crown.x + q - CROWN_BOX.x * scale;
-    const ty = mark.crown.y + q - CROWN_BOX.y * scale;
+  if (mark && options.mark) {
+    const tile = mark.mark;
+    const at = (x: number, y: number, side: number) =>
+      `x="${trim(x + q)}" y="${trim(y + q)}" width="${trim(side)}" height="${trim(side)}"`;
     parts.push(
-      `<path data-mark="crown" fill="${escapeXml(options.markColor ?? dark)}" transform="translate(${trim(tx)} ${trim(ty)}) scale(${trim(scale)})" d="${CROWN_PATH}"/>`,
+      `<rect data-mark="brand" ${at(tile.x, tile.y, tile.width)} fill="${escapeXml(options.mark.ground ?? light)}"/>`,
     );
+    const href = options.mark.href;
+    if (href && isSafeMarkHref(href)) {
+      const pad = tile.width * (options.mark.inset ?? 0);
+      parts.push(
+        `<image href="${escapeXml(href)}" ${at(tile.x + pad, tile.y + pad, tile.width - pad * 2)} preserveAspectRatio="xMidYMid meet"/>`,
+      );
+    }
   }
 
   parts.push("</svg>");

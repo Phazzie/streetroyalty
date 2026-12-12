@@ -258,7 +258,7 @@ describe("what the model is told", () => {
     });
     expect(context?.spots).toHaveLength(1);
     expect(context?.layers.front?.[0]).toMatchObject({ x: 1, font: "Archivo Black", color: "#2563eb" });
-    expect(context?.layers.front?.[0]?.text).toHaveLength(80);
+    expect(context?.layers.front?.[0]?.text).toHaveLength(200);
     const prompt = turnPrompt(context!, "make it red");
     expect(prompt).toContain("Garment colours for this blank: Black, Bone.");
     expect(systemPrompt({ id: "chey-society" })).toContain("chicago-skyline");

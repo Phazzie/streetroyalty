@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { encodeQr, qrSvg } from "@/lib/qr";
+import { markTile } from "@/lib/qr/brand-mark";
 import { QrFigure } from "./qr-figure";
 
 // The codes are blanked in the picture check (they hold the site's own address), so these
@@ -17,10 +18,17 @@ describe("QR colours", () => {
     }
   });
 
-  it("the tag page's downloads, stitched and square", () => {
+  it("the tag page's downloads, stitched and square, with the site's mark", () => {
     for (const style of ["stitched", "square"] as const) {
       expect(
-        qrSvg(encodeQr(url), { style, dark: "#17101f", light: "#fffaf2", title: "Paid In Full", pixels: 1024 }),
+        qrSvg(encodeQr(url), {
+          style,
+          dark: "#17101f",
+          light: "#fffaf2",
+          title: "Paid In Full",
+          pixels: 1024,
+          mark: markTile(null),
+        }),
       ).toMatchSnapshot();
     }
   });
