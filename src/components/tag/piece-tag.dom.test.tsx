@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { PLATFORM } from "@/lib/brand/platform";
+import { CHEY_KIT } from "@/lib/brand/kits/chey";
 import { tagUrl } from "@/lib/qr";
 import { PieceTag } from "@/components/rack/piece-tag";
 
@@ -40,10 +42,26 @@ describe("PieceTag", () => {
     const code = await waitFor(() =>
       screen.getByRole("img", { name: "Code that opens Crown Heavy Tee on the rack" }),
     );
-    expect(code.querySelector('[data-mark="crown"]')).not.toBeNull();
+    // The maker's mark sits in the middle of the code, from the route that serves it.
+    expect(code.querySelectorAll('[data-mark="brand"]')).toHaveLength(1);
+    expect(code.querySelector("image")?.getAttribute("href")).toBe("/api/marks/ada");
+    expect(screen.getByText(/its own hang tag/)).toBeTruthy();
     expect(tagUrl(window.location.origin, "crown-heavy-tee")).toMatch(
       /\/rack\/crown-heavy-tee\?via=tag$/,
     );
+  });
+
+  it("shows a house mark on its own ground, and the site's mark with no maker", async () => {
+    const { unmount } = render(<PieceTag slug="eye-tee" title="Eye Tee" makerHandle={CHEY_KIT.handle} />);
+    const code = await waitFor(() => screen.getByRole("img", { name: "Code that opens Eye Tee on the rack" }));
+    expect(code.querySelector("image")?.getAttribute("href")).toBe("/chey/chy-eye.svg");
+    expect(code.querySelector('[data-mark="brand"]')?.getAttribute("fill")).toBe("#4a0d1a");
+    unmount();
+
+    render(<PieceTag slug="paid-hat" title="Paid" />);
+    const plain = await waitFor(() => screen.getByRole("img", { name: "Code that opens Paid on the rack" }));
+    expect(plain.querySelector("image")?.getAttribute("href")).toBe(PLATFORM.mark);
+    expect(plain.innerHTML).not.toContain("crown");
   });
 
   it("leaves the maker off the link when there is none, or it is not a handle", () => {

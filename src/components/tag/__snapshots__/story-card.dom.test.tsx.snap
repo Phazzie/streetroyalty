@@ -3,7 +3,8 @@
 exports[`story card golden log > a piece with a brand and no mark 1`] = `
 {
   "loads": [
-    "data:a9f89eab8f102725c002a925ac61db11a89a412919a0d883dab38057b2514ac4",
+    "data:519fa9c9c4cde2e2c7c30b4c2fd9376175b89a01129e9dd74653b9ac7048b5ad",
+    "data:c1ce32046989b6a7f92e329019b36e0f8c55808efd6c5897644602aeea5d11ee",
     "font 40px "Archivo Black", "Arial Black", sans-serif",
     "font 600 40px "Outfit", "Avenir Next", sans-serif",
     "font italic 900 100px "Archivo", "Arial Narrow", sans-serif",
@@ -26,12 +27,9 @@ exports[`story card golden log > a piece with a brand and no mark 1`] = `
     "["fillRect",100,252,920,1000]",
     "["set","fillStyle","#161618"]",
     "["fillRect",80,232,920,1000]",
-    "["save"]",
-    "["translate",254.28571428571428,514.1428571428571]",
-    "["scale",17.857142857142858,17.857142857142858]",
-    "["set","fillStyle","#2a2a2e"]",
-    "["fill",{"path":"M2 18.5 5.4 5.2l5.2 6.3L16 1l5.4 10.5 5.2-6.3L30 18.5ZM2.5 19.6h27a.5.5 0 0 1 .5.5v1.4a.5.5 0 0 1-.5.5h-27a.5.5 0 0 1-.5-.5v-1.4a.5.5 0 0 1 .5-.5Z"}]",
-    "["restore"]",
+    "["set","fillStyle","#fffaf2"]",
+    "["fillRect",300,492,480,480]",
+    "["drawImage","[image]",300,492,480,480]",
     "["set","lineWidth",8]",
     "["set","strokeStyle","#f5ebdd"]",
     "["strokeRect",80,232,920,1000]",
@@ -102,6 +100,7 @@ exports[`story card golden log > a piece with a brand and no mark 1`] = `
     "["fill"]",
     "["set","imageSmoothingEnabled",true]",
     "["drawImage","[image]",28,96,336,336]",
+    "["drawImage","[image]",163.77142857142857,231.77142857142857,64.45714285714286,64.45714285714286]",
     "["set","lineWidth",4]",
     "["strokeRect",28,96,336,336]",
     "["set","fillStyle","#17101f"]",
@@ -121,7 +120,7 @@ exports[`story card golden log > a piece with no brand 1`] = `
 {
   "loads": [
     "/chey/chy-eye.svg",
-    "data:a9f89eab8f102725c002a925ac61db11a89a412919a0d883dab38057b2514ac4",
+    "data:519fa9c9c4cde2e2c7c30b4c2fd9376175b89a01129e9dd74653b9ac7048b5ad",
     "font 40px "Archivo Black", "Arial Black", sans-serif",
     "font 600 40px "Outfit", "Avenir Next", sans-serif",
     "font italic 900 100px "Archivo", "Arial Narrow", sans-serif",
@@ -225,6 +224,7 @@ exports[`story card golden log > a piece with no brand 1`] = `
     "["fill"]",
     "["set","imageSmoothingEnabled",true]",
     "["drawImage","[image]",28,96,336,336]",
+    "["drawImage","[image]",170.21714285714285,238.21714285714285,51.56571428571428,51.56571428571428]",
     "["set","lineWidth",4]",
     "["strokeRect",28,96,336,336]",
     "["set","fillStyle","#17101f"]",
