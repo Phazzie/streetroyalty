@@ -509,6 +509,11 @@ export function sortIssues(issues: DesignIssue[]): DesignIssue[] {
   );
 }
 
+/** A clash or an empty piece can't be published over: the server refuses both, whatever the designer ticks. */
+export function blocksPublish(issue: Pick<DesignIssue, "kind">): boolean {
+  return issue.kind === "clash" || issue.kind === "empty";
+}
+
 /** Fail when anything fails, warn when anything warns, pass when the list is empty. */
 export function issuesVerdict(issues: DesignIssue[]): CheckLevel {
   if (issues.some((issue) => issue.level === "fail")) return "fail";

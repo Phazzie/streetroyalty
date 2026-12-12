@@ -304,7 +304,8 @@ describe("the layer list in the studio", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Front, has art$/ }));
     sent.saves = [];
     sent.files = 0;
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // The phone's save bar; the laptop's Keep it panel runs the same save.
+    fireEvent.click(within(screen.getByRole("region", { name: "Save and publish" })).getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(sent.saves).toHaveLength(1));
     expect(sent.saves[0]).toMatchObject({
       placement: "front",

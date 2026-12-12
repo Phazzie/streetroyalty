@@ -171,15 +171,18 @@ export function KeepPanel({ studio }: { studio: Studio }) {
         <Button disabled={busy || photoBusy} onClick={() => void onPhotos()}>
           {photoReady ? "Real photo" : "Mockup"}
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void onSave()}>
-          Save
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void onPublish()}>
-          Publish
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void onCart()}>
-          Add to cart
-        </Button>
+        {/* On a phone these three live in the save bar at the bottom of the screen. */}
+        <div className="hidden gap-2 lg:grid">
+          <Button variant="ghost" disabled={busy} onClick={() => void onSave()}>
+            Save
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={() => void onPublish()}>
+            Publish
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={() => void onCart()}>
+            Add to cart
+          </Button>
+        </div>
       </div>
     </Panel>
   );

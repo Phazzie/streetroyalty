@@ -47,6 +47,15 @@ describe("the print check", () => {
     assert.equal(canPublish("warn", false), true);
   });
 
+  it("never lets a clash or an empty piece through, override or not", () => {
+    const clash = { kind: "clash" } as const;
+    assert.equal(canPublish("fail", true, [clash]), false);
+    assert.equal(canPublish("fail", true, [{ kind: "empty" }]), false);
+    assert.equal(canPublish("fail", true, [{ kind: "contrast" }]), true);
+    assert.equal(canPublish("fail", false, [{ kind: "contrast" }]), false);
+    assert.equal(canPublish("fail", true), true);
+  });
+
   it("warns when a layer spills the box", () => {
     const checks = runPrintChecks({
       layers: [{ ...WORD, x: 0.02, scale: 2 }],

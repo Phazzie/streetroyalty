@@ -20,6 +20,7 @@ import { tryOnFaces } from "@/lib/tryon/faces";
 import { placementWords } from "@/lib/tryon/garment";
 import { createSingleFlight } from "@/lib/ui/single-flight";
 import { ART_INKS } from "@/lib/studio/inks";
+import { studioErrorText } from "@/lib/studio/notes";
 import { makePrintArt } from "@/lib/studio/print-art";
 
 function failText(kind: string): string {
@@ -79,7 +80,7 @@ export function ArtMaker({
           onNote(copy.signInToDraw);
           return;
         }
-        onNote(reason instanceof Error ? reason.message : "That one did not land.");
+        onNote(studioErrorText(reason));
       } finally {
         setBusy(false);
       }
@@ -346,7 +347,7 @@ export function WornPreview({
           onNote(copy.signInToDraw);
           return;
         }
-        onNote(reason instanceof Error ? reason.message : "That one did not land.");
+        onNote(studioErrorText(reason));
       } finally {
         setBusy(false);
         loadAllowance();

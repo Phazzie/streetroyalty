@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { renderPrintFile } from "@/components/studio/print-file";
 import type { BlankState } from "@/components/studio/use-blank";
 import type { DesignState } from "@/components/studio/use-design";
@@ -8,9 +8,11 @@ import { addCollection, cartAdd, keepSpotFile, myCollections, myDesign, publishP
 import { designVisualKey } from "@/lib/studio/design-key";
 import { studioErrorText } from "@/lib/studio/notes";
 import { localListing, type Listing } from "@/lib/studio/look-over";
+import { blocksPublish, type DesignIssue } from "@/lib/studio/design-check";
 import { canPublish, type CheckLevel } from "@/lib/studio/preflight";
 import { shownLayers } from "@/lib/studio/layers";
 import { keptSpots, spotsToSave, type PrintedSpot } from "@/lib/studio/print-spots";
+import { fitSave, tooBigNote, type SaveBody } from "@/lib/studio/save-weight";
 import { MAX_LAYERS } from "@/lib/studio/validate";
 
 /**
@@ -27,6 +29,7 @@ export function useSave({
   spots,
   verdict,
   printOverride,
+  issues = [],
   goTo,
 }: {
   designId: string;
@@ -37,6 +40,8 @@ export function useSave({
   spots: PrintedSpot[];
   verdict: CheckLevel;
   printOverride: boolean;
+  /** The print check's issues; a clash or an empty piece stops a publish outright. */
+  issues?: readonly DesignIssue[];
   /** Moves on to another page once a piece is on the rack or in the cart. */
   goTo: (to: "/rack" | "/cart") => void;
 }) {
@@ -127,6 +132,23 @@ export function useSave({
   /** What the listing saves as: the designer's or Claude's words, else the plain ones. */
   const listing = { blurb: blurb.trim() || plainListing.description, tags: tags.length > 0 ? tags : plainListing.tags };
 
+  // A description or tags that are just the plain listing follow the piece: when the plain
+  // listing changes (a new colour, spot or words), the fields that held the old plain text
+  // empty, so the new plain text shows and saves. Words a person or Claude wrote stay.
+  const lastPlain = useRef<Listing | null>(null);
+  const plainTagsKey = plainListing.tags.join("\n");
+  useEffect(() => {
+    const before = lastPlain.current;
+    lastPlain.current = plainListing;
+    if (!before) return;
+    if (before.description !== plainListing.description)
+      setBlurb((current) => (current && current === before.description ? "" : current));
+    if (before.tags.join("\n") !== plainTagsKey)
+      setTags((current) => (current.length > 0 && current.join("\n") === before.tags.join("\n") ? [] : current));
+    // The description and tags key stand in for the listing object, which is new each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plainListing.description, plainTagsKey]);
+
   /** Puts a written listing in the fields, name included. */
   function applyListing(next: Listing) {
     setTitle(next.name);
@@ -156,27 +178,51 @@ export function useSave({
     return { placement: main.placement, layers: main.layers, printFile, spots: extra };
   }
 
+  /**
+   * A save body that fits under Vercel's limit, or null with the too-big note set. A plain
+   * save may drop a drawn mockup to fit; publish and cart keep theirs.
+   */
+  function weighed<T extends SaveBody>(body: T, dropMockup: boolean): T | null {
+    const fitted = fitSave(body, { dropMockup });
+    if (!fitted.weight.over) return fitted.body;
+    setNote(
+      tooBigNote(fitted.weight, (key) => product?.placements.find((item) => item.placement === key)?.title ?? key),
+    );
+    return null;
+  }
+
   async function onSave() {
     if (!product || !variant) return;
     await flight.current(async () => {
       setBusy(true);
       setNote("Saving.");
       try {
-        const saved = await savePiece({
-          data: {
+        // A draft with no picture yet gets the drawn one, so Saved pieces shows it. It costs nothing.
+        const mockupUrl = bestMockup() || (await drawMockup().catch(() => ""));
+        const body = weighed(
+          {
             id: savedId || undefined,
             title,
             collectionId: collectionId || null,
             productId: product.id,
             variantId: variant.id,
             ...(await savePayload()),
-            mockupUrl: bestMockup() || null,
+            mockupUrl: mockupUrl || null,
             ...listing,
           },
-        });
+          true,
+        );
+        if (!body) return "";
+        const saved = await savePiece({ data: body });
         setSavedId(saved.id);
         setNeedSignIn(false);
-        setNote(saved.warnings?.length ? saved.warnings.join(" ") : "Saved to your rack.");
+        setNote(
+          saved.warnings?.length
+            ? saved.warnings.join(" ")
+            : saved.status === "published"
+              ? "Saved. The rack shows this version."
+              : "Saved as a draft. Only you can see it. Publish to put it on the rack.",
+        );
         return saved.id;
       } catch (error) {
         failed(error);
@@ -192,8 +238,15 @@ export function useSave({
     await flight.current(async () => {
       setBusy(true);
       try {
-        if (!canPublish(verdict, printOverride)) {
-          setNote("The print check failed. Read it, or say you are publishing anyway.");
+        if (!canPublish(verdict, printOverride, issues)) {
+          const block = issues.find(blocksPublish);
+          setNote(
+            !block
+              ? "The print check failed. Read it, or say you are publishing anyway."
+              : block.kind === "clash"
+                ? `${block.say} Clear one to publish.`
+                : block.say,
+          );
           return;
         }
         setNote("Putting it on the rack.");
@@ -210,8 +263,9 @@ export function useSave({
           url = (await shootPhotos())?.[0]?.url ?? "";
         }
         if (!url) url = await drawMockup();
-        const saved = await savePiece({
-          data: {
+        // A first publish needs its mockup, so a too-big one is refused whole.
+        const body = weighed(
+          {
             id: savedId || undefined,
             title,
             collectionId: collectionId || null,
@@ -221,7 +275,10 @@ export function useSave({
             mockupUrl: url,
             ...listing,
           },
-        });
+          false,
+        );
+        if (!body) return;
+        const saved = await savePiece({ data: body });
         setSavedId(saved.id);
         await publishPiece({ data: { designId: saved.id } });
         setNote("On the shop rack.");
@@ -241,8 +298,8 @@ export function useSave({
       try {
         let id = savedId;
         if (!id) {
-          const saved = await savePiece({
-            data: {
+          const body = weighed(
+            {
               title,
               collectionId: collectionId || null,
               productId: product.id,
@@ -251,7 +308,10 @@ export function useSave({
               mockupUrl: bestMockup() || null,
               ...listing,
             },
-          });
+            false,
+          );
+          if (!body) return;
+          const saved = await savePiece({ data: body });
           id = saved.id;
           setSavedId(id);
         }
