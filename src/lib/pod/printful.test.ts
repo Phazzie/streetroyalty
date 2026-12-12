@@ -1273,6 +1273,9 @@ describe("stitched spots in live mode", () => {
     assert.equal(none.placements.some((item) => item.technique === "embroidery"), false);
     assert.equal(none.placements.some((item) => item.conflicts), false);
     assert.deepEqual(none.techniques.map((item) => item.key), ["dtg"]);
+    // One in-stock variant with no embroidery price: its stitch cost is unknown, so no stitched spot.
+    const partial = await live({ embroidery: (id) => (id === handIds[2] ? undefined : "27.75") }).provider.getProduct("380");
+    assert.equal(partial.placements.some((item) => item.technique === "embroidery"), false);
   });
 
   it("lists no stitched spot on a top when no variants are read, but keeps a hat's", async () => {

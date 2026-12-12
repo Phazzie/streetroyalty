@@ -537,7 +537,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    * charges. We charge the DTG base plus a surcharge a spot; Printful charges its embroidery
    * base plus its surcharge for each spot after the first. So the surcharge is the largest of
    * the hand surcharge, Printful's live one, and the most the embroidery base costs over the
-   * DTG base on any in-stock variant. With no embroidery base to compare, no stitched spot.
+   * DTG base on any in-stock variant. If any in-stock variant lacks either price, no stitched spot.
    */
   function liveSpots(
     house: HouseBlank,
@@ -548,11 +548,12 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const selling = variants.filter((variant) => variant.inStock);
     const sized = (placement: string) =>
       selling.length > 0 && selling.every((variant) => variant.printAreas.some((area) => area.placement === placement));
-    const gaps = selling.flatMap((variant) => {
+    // Every variant a shopper can pick needs both prices, or its stitch cost is unknown.
+    const gaps = selling.map((variant) => {
       const stitched = stitch.variants.get(variant.id);
-      return stitched == null || variant.wholesaleCents == null ? [] : [stitched - variant.wholesaleCents];
+      return stitched == null || variant.wholesaleCents == null ? null : stitched - variant.wholesaleCents;
     });
-    const gap = gaps.length > 0 ? Math.max(...gaps) : null;
+    const gap = gaps.length > 0 && gaps.every((item) => item != null) ? Math.max(...(gaps as number[])) : null;
     const kept = spots.flatMap((spot) => {
       const hand = house.placements.find((item) => item.placement === spot.placement);
       if (hand && gated(hand) && !sized(spot.placement)) return [];
