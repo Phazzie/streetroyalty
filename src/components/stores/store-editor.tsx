@@ -27,7 +27,7 @@ import {
 import type { MyStore, StorePiece } from "@/lib/stores/my-store.server";
 import { keepFor } from "@/lib/stores/pricing";
 
-type Shop = Awaited<ReturnType<typeof makerPage>>;
+type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
 const QUICK_ACCENTS = ["#e0182d", "#ff3b4e", "#b0101f", "#f2ead9", "#9aa3ad", "#a3b06a", "#c9a227"];
 

@@ -42,7 +42,7 @@ export const Route = createFileRoute("/rack/$slug")({
 });
 
 type Piece = Awaited<ReturnType<typeof rackPiece>>;
-type Shop = Awaited<ReturnType<typeof makerPage>>;
+type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
 function ProductPage() {
   const { slug } = Route.useParams();
@@ -78,7 +78,7 @@ function ProductPage() {
         // The maker's follow state and their other pieces. The page works without it.
         void makerPage({ data: { handle: next.maker.handle } })
           .then((page) => {
-            if (live) setShop(page);
+            if (live && !("moved" in page)) setShop(page);
           })
           .catch(() => undefined);
       })
