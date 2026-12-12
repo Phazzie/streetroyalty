@@ -24,7 +24,7 @@ import {
   stripeEvent,
 } from "../../test/webhooks.ts";
 
-const TEE_PRICE = 3500;
+const TEE_PRICE = 4400;
 const STANDARD = { recipient: RECIPIENT, shippingMethod: "STANDARD" };
 
 async function orderRow(orderId: string) {

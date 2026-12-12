@@ -49,9 +49,9 @@ describe("a regular piece with art on more than one spot", () => {
     expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back", "sleeve_left"]);
     expect(again.spots[1]?.layers[0]).toMatchObject({ text: "BACK" });
     expect(again.spots[2]?.printFileId).toBe(sleeve);
-    // M black is $15.60 wholesale; the back adds $5.95 and a short sleeve $2.49.
-    const base = applyMarkup(1560, 2.2);
-    const extra = applyMarkup(595, 2.2) + applyMarkup(249, 2.2);
+    // M black is $19.75 wholesale; the back adds $6.75 and a short sleeve $2.75.
+    const base = applyMarkup(1975, 2.2);
+    const extra = applyMarkup(675, 2.2) + applyMarkup(275, 2.2);
     expect(again.retailCents).toBe(base + extra);
 
     await publishDesign("ada", saved.id);
@@ -76,7 +76,7 @@ describe("a regular piece with art on more than one spot", () => {
     expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back"]);
     expect(again.spots[1]).toMatchObject({ printFileId: null, layers: [{ text: "BACK", hidden: true }] });
     // No surcharge, and the order prints the front alone.
-    const base = applyMarkup(1560, 2.2);
+    const base = applyMarkup(1975, 2.2);
     expect(again.retailCents).toBe(base);
     await publishDesign("ada", saved.id);
     await addToCart("bo", saved.id, "tee-heavy-black-m");
@@ -107,7 +107,7 @@ describe("a regular piece with art on more than one spot", () => {
     const saved = await saveDesign("ada", tee());
     const again = await getDesign("ada", saved.id);
     expect(again.spots).toHaveLength(1);
-    expect(again.retailCents).toBe(applyMarkup(1560, 2.2));
+    expect(again.retailCents).toBe(applyMarkup(1975, 2.2));
     await addToCart("ada", saved.id, "tee-heavy-black-m");
     const priced = await priceCart("ada");
     expect(priced.lines[0]?.files).toBeUndefined();
@@ -226,8 +226,8 @@ describe("the neck labels", () => {
     );
     const again = await getDesign("ada", saved.id);
     expect(again.spots.map((spot) => spot.placement)).toEqual(["front", "back", "label_inside"]);
-    // M black is $27.84 wholesale; the back adds $5.95 and the inside label $0.99.
-    expect(again.retailCents).toBe(applyMarkup(2784, 2.2) + applyMarkup(595, 2.2) + applyMarkup(99, 2.2));
+    // M black is $30.50 wholesale; the back adds $6.75 and the inside label $1.50.
+    expect(again.retailCents).toBe(applyMarkup(3050, 2.2) + applyMarkup(675, 2.2) + applyMarkup(150, 2.2));
   });
 });
 

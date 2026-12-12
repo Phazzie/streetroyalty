@@ -9,7 +9,7 @@
  * least one DTG spot that takes a picture file. Everything else is left out with a
  * plain reason, so the owner can see why it is missing.
  */
-import { applyMarkup, moneyToCents } from "./money.ts";
+import { applyMarkup, printfulPriceCents } from "./money.ts";
 
 /* --------------------------------------------------------------- groups */
 
@@ -300,7 +300,7 @@ export function readPrices(input: unknown): CatalogPrices {
     const placement = str(item?.id ?? item?.placement);
     if (!item || !placement) continue;
     const technique = techniqueKey(item.technique_key ?? item.technique);
-    const cents = moneyToCents(item.discounted_price ?? item.price);
+    const cents = printfulPriceCents(item);
     if (technique === "embroidery" && cents != null) prices.stitchSpots.set(placement, cents);
     if (technique && technique !== "dtg") continue;
     if (cents != null) prices.spots.set(placement, cents);
@@ -314,13 +314,77 @@ export function readPrices(input: unknown): CatalogPrices {
     for (const option of list(item.techniques)) {
       const technique = record(option);
       const key = techniqueKey(technique?.technique_key ?? technique?.technique);
-      const cents = moneyToCents(technique?.discounted_price ?? technique?.price);
+      const cents = printfulPriceCents(technique);
       if (cents == null) continue;
       if (key === "dtg") prices.variants.set(id, cents);
       if (key === "embroidery") prices.stitchVariants.set(id, cents);
     }
   }
   return prices;
+}
+
+/**
+ * Where Printful's prices are read. Prices differ by selling region, and which region bills a
+ * US order isn't known until a real order at go-live, so both are read: no region, and North America.
+ */
+export function pricePaths(productId: string | number): string[] {
+  const path = `/v2/catalog-products/${encodeURIComponent(String(productId))}/prices?currency=USD`;
+  return [path, `${path}&selling_region_name=north_america`];
+}
+
+/**
+ * Several reads of `/prices` (its pages, and both regions) as one, keeping the entry with the
+ * higher list price for each variant's technique and each spot, so nothing is priced under either.
+ */
+export function higherPriceRead(reads: readonly unknown[]): Record<string, unknown> | null {
+  let first: Record<string, unknown> | null = null;
+  const higher = (known: Record<string, unknown> | undefined, item: Record<string, unknown>) =>
+    known && (printfulPriceCents(known) ?? -1) >= (printfulPriceCents(item) ?? -1) ? known : item;
+  const spots = new Map<string, Record<string, unknown>>();
+  const variants = new Map<string, { item: Record<string, unknown>; techniques: Map<string, Record<string, unknown>> }>();
+  for (const read of reads) {
+    const data = record(read);
+    if (!data) continue;
+    first ??= data;
+    for (const entry of list(record(data.product)?.placements)) {
+      const item = record(entry);
+      const key = str(item?.id ?? item?.placement);
+      if (item && key) spots.set(key, higher(spots.get(key), item));
+    }
+    for (const entry of list(data.variants)) {
+      const item = record(entry);
+      const id = str(item?.id ?? item?.catalog_variant_id);
+      if (!item || !id) continue;
+      const known = variants.get(id) ?? { item, techniques: new Map() };
+      for (const option of list(item.techniques)) {
+        const technique = record(option);
+        const key = techniqueKey(technique?.technique_key ?? technique?.technique);
+        if (technique && key) known.techniques.set(key, higher(known.techniques.get(key), technique));
+      }
+      variants.set(id, known);
+    }
+  }
+  if (!first) return null;
+  return {
+    ...first,
+    product: { ...record(first.product), placements: [...spots.values()] },
+    variants: [...variants.values()].map(({ item, techniques }) => ({ ...item, techniques: [...techniques.values()] })),
+  };
+}
+
+/**
+ * Whether every region's read came back whole: each has a prices payload, and all list the
+ * same variants and spots. A region that came back empty or short would leave the other
+ * region to price alone, which can be under what Printful bills, so callers treat it as failed.
+ */
+export function regionsAgree(regions: readonly (readonly unknown[])[]): boolean {
+  const keys = regions.map((pages) => {
+    const read = higherPriceRead(pages);
+    const variants = list(read?.variants).map((item) => str(record(item)?.id)).sort().join();
+    const spots = list(record(read?.product)?.placements).map((item) => str(record(item)?.id)).sort().join();
+    return read ? `${variants}|${spots}` : null;
+  });
+  return keys.length > 0 && keys.every((key) => key != null && key === keys[0]);
 }
 
 /* -------------------------------------------------------------- variants */
@@ -343,11 +407,22 @@ export type CatalogPieceVariant = {
 /** Reads `GET /v2/catalog-products/{id}/catalog-variants`, keeping only priced variants. */
 /** A printable piece with everything the studio needs to design on it and order it. */
 export type CatalogPiece = {
+  /** The rules it was read under (`DETAIL_VERSION`). */
+  v?: number;
   summary: CatalogSummary;
   variants: CatalogPieceVariant[];
   /** Printful's surcharge for each of a house top's stitched spots, in cents. */
   stitchSpotCents?: Record<string, number>;
 };
+
+/**
+ * Bumped whenever the rules for reading a piece's details change, so every piece is read
+ * again on the next sync runs instead of waiting a week, and a house piece's older copy is
+ * passed over for a live read until then. 2: stock and print-size checks. 3: label print
+ * areas. 4: stitched areas and prices on house pieces. 5: list prices, the higher of no
+ * region and North America.
+ */
+export const DETAIL_VERSION = 5;
 
 /** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
 const LABEL_AREAS = new Set(["label_inside", "label_outside"]);

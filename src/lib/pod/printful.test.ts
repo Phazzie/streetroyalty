@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { DETAIL_VERSION } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseVariantIds } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { createPrintfulProvider, studioCatalog } from "./printful.ts";
@@ -10,7 +11,7 @@ import { signPrintfulBody, verifyPrintfulSignature } from "./signature.ts";
 
 type Call = { url: string; method: string; body?: unknown };
 
-function mockFetch(routes: (call: Call) => { status?: number; json: unknown }) {
+function mockFetch(routes: (call: Call) => { status?: number; json: unknown; headers?: Record<string, string> }) {
   const calls: Call[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -19,7 +20,7 @@ function mockFetch(routes: (call: Call) => { status?: number; json: unknown }) {
     const result = routes(call);
     return new Response(JSON.stringify(result.json), {
       status: result.status ?? 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...result.headers },
     });
   };
   return { fetchImpl, calls };
@@ -86,9 +87,125 @@ describe("printful client", () => {
       ["front", "back", "sleeve_left", "sleeve_right"],
     );
     assert.equal(tee.placements[0]?.extraRetailCents, undefined);
-    assert.equal(tee.placements[1]?.extraRetailCents, 1200);
+    assert.equal(tee.placements[1]?.extraRetailCents, applyMarkup(675, 2));
     // Only the colours the studio shows: a variant outside them is dropped.
     assert.deepEqual(tee.variants.map((item) => item.id), ["15115"]);
+  });
+
+  it("prices a house piece at Printful's list price, the higher of no region and North America, and a printed spot never under Printful's", async () => {
+    const { fetchImpl, calls } = mockFetch((call) => {
+      if (call.url.includes("/catalog-variants")) return { json: { data: [{ ...variant, id: 15115 }, { ...variant, id: 15116 }] } };
+      if (call.url.includes("/availability")) return { json: { data: [] } };
+      if (call.url.includes("/prices")) {
+        const america = new URL(call.url).searchParams.get("selling_region_name") === "north_america";
+        return {
+          json: {
+            data: {
+              currency: "USD",
+              product: {
+                placements: [
+                  { id: "front", technique_key: "dtg", price: america ? "5.75" : "6.75", discounted_price: "5.50" },
+                  { id: "back", technique_key: "dtg", price: america ? "5.75" : "7.10", discounted_price: "5.50" },
+                ],
+              },
+              variants: [
+                { id: 15115, techniques: [{ technique_key: "dtg", price: america ? "19.75" : "17.25", discounted_price: "14.75" }] },
+                { id: 15116, techniques: [{ technique_key: "dtg", price: "17.25", discounted_price: "14.75" }] },
+              ],
+            },
+          },
+        };
+      }
+      return { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }], placements: [{ placement: "front", technique: "dtg" }] } } };
+    });
+    const tee = await createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2 }).getProduct("586");
+    assert.deepEqual(tee.variants.map((item) => [item.id, item.wholesaleCents]), [["15115", 1975], ["15116", 1725]]);
+    const extra = (key: string) => tee.placements.find((item) => item.placement === key)?.extraWholesaleCents;
+    // The front comes with the variant price; Printful's live back is over ours; the sleeve keeps ours.
+    assert.deepEqual([extra("front"), extra("back"), extra("sleeve_left")], [undefined, 710, 275]);
+    assert.equal(tee.placements.find((item) => item.placement === "back")?.extraRetailCents, applyMarkup(710, 2));
+    assert.deepEqual(
+      calls.filter((call) => call.url.includes("/prices")).map((call) => new URL(call.url).search),
+      ["?currency=USD&limit=100&offset=0", "?currency=USD&selling_region_name=north_america&limit=100&offset=0"],
+    );
+  });
+
+  describe("a house top whose prices come back broken in one region", () => {
+    // The hoodie's black M, with a stitched left chest Printful lists live.
+    function hoodie(northAmerica: () => { status?: number; json: unknown; headers?: Record<string, string> }) {
+      const { fetchImpl, calls } = mockFetch((call) => {
+        if (call.url.includes("/catalog-variants")) {
+          return {
+            json: {
+              data: [{ ...variant, id: 10780, placement_dimensions: [{ placement: "front", width: 12, height: 12 }, { placement: "embroidery_chest_left", width: 4, height: 4 }] }],
+            },
+          };
+        }
+        if (call.url.includes("/availability")) return { json: { data: [] } };
+        if (call.url.includes("/prices")) {
+          if (new URL(call.url).searchParams.get("selling_region_name") === "north_america") return northAmerica();
+          return {
+            json: {
+              data: {
+                product: { placements: [{ id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50" }] },
+                variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "29.25" }, { technique_key: "embroidery", price: "30.00" }] }],
+              },
+            },
+          };
+        }
+        return {
+          json: {
+            data: {
+              id: 380,
+              name: "Hoodie",
+              techniques: [{ key: "dtg", is_default: true }, { key: "embroidery" }],
+              placements: [
+                { placement: "front", technique: "dtg" },
+                { placement: "embroidery_chest_left", technique: "embroidery", layers: [{ type: "file" }] },
+              ],
+            },
+          },
+        };
+      });
+      return { provider: createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2, mockupPoll: { attempts: 1, delayMs: 0 } }), calls };
+    }
+
+    it("leaves the piece unpriced, with no stitched spot, when North America fails or answers with nothing", async () => {
+      for (const reply of [
+        () => ({ status: 500, json: { error: { message: "down" } } }),
+        () => ({ json: {} }),
+        () => ({ json: { data: { variants: [] } } }),
+      ]) {
+        const product = await hoodie(reply).provider.getProduct("380");
+        assert.deepEqual(product.variants.map((item) => [item.id, item.wholesaleCents]), [["10780", null]]);
+        assert.equal(product.placements.some((item) => item.technique === "embroidery"), false);
+      }
+    });
+
+    it("prices it once both regions answer, after waiting out a 429 or two, and gives up after that", async () => {
+      let refused = 0;
+      const busy = (times: number) => () => {
+        if (refused < times) {
+          refused += 1;
+          return { status: 429, json: { error: { message: "slow down" } }, headers: { "retry-after": "0.01" } };
+        }
+        return {
+          json: {
+            data: {
+              product: { placements: [{ id: "embroidery_chest_left", technique_key: "embroidery", price: "2.95" }] },
+              variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "30.50" }, { technique_key: "embroidery", price: "30.25" }] }],
+            },
+          },
+        };
+      };
+      const { provider, calls } = hoodie(busy(2));
+      const product = await provider.getProduct("380");
+      assert.deepEqual(product.variants.map((item) => item.wholesaleCents), [3050]);
+      assert.equal(calls.filter((call) => call.url.includes("north_america")).length, 3);
+      refused = 0;
+      const gaveUp = await hoodie(busy(3)).provider.getProduct("380");
+      assert.deepEqual(gaveUp.variants.map((item) => item.wholesaleCents), [null]);
+    });
   });
 
   it("reads every page of a house piece's variants and prices, so no colour drops out", async () => {
@@ -129,7 +246,8 @@ describe("printful client", () => {
     assert.equal(product.variants.length, ids.length);
     assert.ok(product.variants.every((item) => item.wholesaleCents === 1000));
     assert.equal(calls.filter((call) => call.url.includes("/catalog-variants")).length, 3);
-    assert.equal(calls.filter((call) => call.url.includes("/prices")).length, 3);
+    // Three pages with no region, three for North America.
+    assert.equal(calls.filter((call) => call.url.includes("/prices")).length, 6);
   });
 
   it("serves a house piece from the synced catalog, and shows a size the sync left out as sold out", async () => {
@@ -154,6 +272,7 @@ describe("printful client", () => {
         async piece(id) {
           assert.equal(id, "586");
           return {
+            v: DETAIL_VERSION,
             summary: {
               id: "586",
               name: "Tee",
@@ -162,7 +281,11 @@ describe("printful client", () => {
               description: "",
               colors: [],
               sizes: [],
-              spots: [],
+              // Printful's synced back is over ours; its sleeve under.
+              spots: [
+                { placement: "back", title: "Back", extraCents: 800 },
+                { placement: "sleeve_left", title: "Left sleeve", extraCents: 100 },
+              ],
               fromCents: 1234,
             },
             variants: synced,
@@ -180,8 +303,33 @@ describe("printful client", () => {
     const found = product.variants.find((item) => item.id === first);
     assert.equal(found?.inStock, true);
     assert.equal(found?.wholesaleCents, 1234);
+    const extra = (key: string) => product.placements.find((item) => item.placement === key)?.extraWholesaleCents;
+    assert.deepEqual([extra("front"), extra("back"), extra("sleeve_left")], [undefined, 800, 275]);
     // Only the product itself is read from Printful: sizes, prices and stock come from the copy.
     assert.equal(calls.length, 1);
+  });
+
+  it("reads a house piece live when its synced copy was read under older rules", async () => {
+    const { fetchImpl, calls } = mockFetch((call) =>
+      call.url.includes("/catalog-variants") || call.url.includes("/availability")
+        ? { json: { data: [] } }
+        : call.url.includes("/prices")
+          ? { json: { data: { variants: [] } } }
+          : { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } },
+    );
+    const row = { id: "15115", size: "M", color: "Black", hex: "#111111", cents: 1234, areas: [{ placement: "front", widthIn: 12, heightIn: 16 }] };
+    const summary = { id: "586", name: "Tee", type: "T-SHIRT", group: "tees" as const, description: "", colors: [], sizes: [], spots: [] };
+    for (const v of [undefined, DETAIL_VERSION - 1]) {
+      calls.length = 0;
+      const provider = createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl,
+        pieces: { piece: async () => ({ summary, variants: [row], ...(v == null ? {} : { v }) }), productForVariant: async () => null },
+      });
+      const product = await provider.getProduct("586");
+      assert.ok(calls.some((call) => call.url.includes("/catalog-variants")), String(v));
+      assert.equal(product.variants.some((item) => item.wholesaleCents === 1234), false);
+    }
   });
 
   describe("a house piece's colours in live mode", () => {
@@ -221,6 +369,7 @@ describe("printful client", () => {
         pieces: {
           async piece() {
             return {
+              v: DETAIL_VERSION,
               summary: { id: "586", name: "Tee", type: "T-SHIRT", group: "tees", description: "", colors: [], sizes: [], spots: [] },
               variants: rows,
             };
@@ -489,7 +638,7 @@ describe("printful client", () => {
           json: {
             data: {
               currency: "USD",
-              variant: { id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] },
+              variants: [{ id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] }],
             },
           },
         };
@@ -885,11 +1034,11 @@ describe("the neck labels in live mode", () => {
       product.placements.map((item) => [item.placement, item.title, item.technique, item.extraWholesaleCents ?? 0]),
       [
         ["front", "Front", "dtg", 0],
-        ["back", "Back", "dtg", 595],
-        ["sleeve_left", "Left sleeve", "dtg", 595],
-        ["sleeve_right", "Right sleeve", "dtg", 595],
-        ["label_inside", "Inside label", "dtg", 99],
-        ["label_outside", "Outside label", "dtg", 249],
+        ["back", "Back", "dtg", 675],
+        ["sleeve_left", "Left sleeve", "dtg", 675],
+        ["sleeve_right", "Right sleeve", "dtg", 675],
+        ["label_inside", "Inside label", "dtg", 150],
+        ["label_outside", "Outside label", "dtg", 275],
       ],
     );
     assert.deepEqual(conflictsOf(product), {
@@ -1011,6 +1160,7 @@ describe("the neck labels in live mode", () => {
       fetchImpl,
       pieces: {
         piece: async () => ({
+          v: DETAIL_VERSION,
           summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
           variants: rows,
         }),
@@ -1177,7 +1327,7 @@ describe("stitched spots in live mode", () => {
               currency: "USD",
               product: {
                 placements: [
-                  { id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50", discounted_price: options.spotPrice ?? "3.25" },
+                  { id: "embroidery_chest_left", technique_key: "embroidery", price: options.spotPrice ?? "3.50", discounted_price: "3.25" },
                   { id: "embroidery_wrist_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" },
                 ],
               },
@@ -1258,7 +1408,7 @@ describe("stitched spots in live mode", () => {
 
   it("prices a stitched spot at the most of our surcharge, Printful's, and what embroidery costs over DTG", async () => {
     const chest = async (options: Parameters<typeof live>[0]) => spotOf(await live(options).provider.getProduct("380"), "embroidery_chest_left");
-    // Ours wins: $3.57 against Printful's $3.25 and a $1.25 gap.
+    // Ours wins: $3.57 against Printful's $3.50 and a $1.25 gap.
     assert.deepEqual([(await chest({}))?.extraWholesaleCents, (await chest({}))?.extraRetailCents], [357, applyMarkup(357, 2)]);
     // Printful's live surcharge wins.
     assert.equal((await chest({ spotPrice: "4.10" }))?.extraWholesaleCents, 410);
@@ -1391,6 +1541,7 @@ describe("stitched spots in live mode", () => {
         fetchImpl,
         pieces: {
           piece: async () => ({
+            v: DETAIL_VERSION,
             summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
             variants: rows(stitched),
             ...(stitched ? { stitchSpotCents: { embroidery_chest_left: 325 } } : {}),

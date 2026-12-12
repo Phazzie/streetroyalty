@@ -60,7 +60,7 @@ export function fakePrintful() {
       HttpResponse.json({
         data: {
           currency: "USD",
-          variant: { id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] },
+          variants: [{ id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] }],
         },
       }),
     ),

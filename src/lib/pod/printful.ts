@@ -1,8 +1,8 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
-import { compareSizes, readAvailability, readPrices, sameSize } from "./catalog-rules.ts";
+import { compareSizes, DETAIL_VERSION, higherPriceRead, pricePaths, readAvailability, readPrices, regionsAgree, sameSize } from "./catalog-rules.ts";
 import { isStitched, STITCHED } from "./embroidery.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
-import { applyMarkup, centsToDecimal, moneyToCents } from "./money.ts";
+import { applyMarkup, centsToDecimal, moneyToCents, printfulPriceCents } from "./money.ts";
 import { PodError, PRINT_DPI, type CatalogPage, type CatalogPlacement, type CatalogProduct, type CatalogVariant, type DraftOrderRequest, type FileUpload, type MockupRequest, type MockupResult, type PodProvider, type PrintArea, type ProviderOrder, type Recipient, type ShippingItem, type ShippingRate, type SyncProductInput, type SyncedProduct, type UploadedFile, type WebhookRegistration } from "./types.ts";
 
 type FetchLike = typeof fetch;
@@ -106,8 +106,11 @@ function withConflicts<T extends { placement: string; conflicts?: string[] }>(
   });
 }
 
-/** Printful's embroidery prices for a house top: the base per variant and the surcharge per spot. */
-type StitchPrices = { variants: Map<string, number>; spots: Map<string, number> };
+/**
+ * Printful's live prices for a house piece: the embroidery base per variant and surcharge per
+ * stitched spot, and each printed spot's price.
+ */
+type StitchPrices = { variants: Map<string, number>; spots: Map<string, number>; printed: Map<string, number> };
 
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -154,12 +157,23 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(init.body);
     }
+    const method = init?.method ?? "GET";
     let response: Response;
-    try {
-      response = await fetchImpl(`${baseUrl}${path}`, { method: init?.method ?? "GET", headers, body });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "network error";
-      throw new PodError(`Printful request failed: ${message}`, 502);
+    // A read Printful asks to slow down is tried twice more, honouring Retry-After, within 3s
+    // in all: a product page fires a burst of reads, and one 429 would leave it unbuyable.
+    for (let attempt = 0, waited = 0; ; attempt += 1) {
+      try {
+        response = await fetchImpl(`${baseUrl}${path}`, { method, headers, body });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "network error";
+        throw new PodError(`Printful request failed: ${message}`, 502);
+      }
+      const seconds = Number(response.headers.get("retry-after"));
+      const wait = Number.isFinite(seconds) && seconds >= 0 && response.headers.has("retry-after") ? seconds * 1000 : 1000;
+      if (response.status !== 429 || method !== "GET" || attempt >= 2 || waited + wait > 3000) break;
+      waited += wait;
+      await response.text().catch(() => "");
+      await sleep(wait);
     }
     const raw = await response.text();
     let json: Envelope = {};
@@ -244,7 +258,7 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       const prices = record.techniques.flatMap((entry) => {
         const technique = asRecord(entry);
         if (!technique) return [];
-        const cents = moneyToCents(technique.discounted_price ?? technique.price);
+        const cents = printfulPriceCents(technique);
         if (cents == null) return [];
         return [{ technique: text(technique.technique_key ?? technique.technique, "dtg"), cents }];
       });
@@ -382,20 +396,19 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
     const read = (path: string, count: (payload: unknown) => number) =>
       allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
-    const [variantPages, pricePages] = await Promise.all([
+    // Both regions' prices as one, the higher of each. If either fails, or comes back empty or
+    // short, no prices: the piece can't be bought rather than sell under what Printful bills.
+    const [variantPages, priced] = await Promise.all([
       read(`${base}/catalog-variants`, (payload) => asArray(payload).length),
-      read(`${base}/prices?currency=USD`, (payload) => asArray(asRecord(payload)?.variants).length).catch(
-        () => [] as unknown[],
-      ),
+      Promise.all(pricePaths(productId).map((path) => read(path, (payload) => asArray(asRecord(payload)?.variants).length)))
+        .then((reads) => (regionsAgree(reads) ? higherPriceRead(reads.flat()) : null))
+        .catch(() => null),
     ]);
     const prices = new Map<string, { technique: string; cents: number }[]>();
-    collectPrices(pricePages, prices);
-    const stitch: StitchPrices = { variants: new Map(), spots: new Map() };
-    for (const page of pricePages.map(readPrices)) {
-      for (const [key, cents] of page.stitchVariants) stitch.variants.set(key, cents);
-      for (const [key, cents] of page.stitchSpots) stitch.spots.set(key, cents);
-    }
-    const currency = text(asRecord(pricePages[0])?.currency, "USD") || "USD";
+    collectPrices(priced, prices);
+    const listed = readPrices(priced);
+    const stitch: StitchPrices = { variants: listed.stitchVariants, spots: listed.stitchSpots, printed: listed.spots };
+    const currency = text(priced?.currency, "USD") || "USD";
     const entries = variantPages
       .flatMap(asArray)
       .map((entry) => asRecord(entry))
@@ -422,11 +435,14 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     house: HouseBlank,
     productId: string,
   ): Promise<{ variants: CatalogVariant[]; stitch: StitchPrices }> {
-    const piece = await syncedPiece(productId);
+    // A copy read under older rules (older prices) is passed over until the sync reads it again.
+    const synced = await syncedPiece(productId);
+    const piece = synced?.v === DETAIL_VERSION ? synced : null;
     if (piece) {
       const stitch: StitchPrices = {
         variants: new Map(piece.variants.flatMap((row) => (row.stitchCents == null ? [] : [[row.id, row.stitchCents]]))),
         spots: new Map(Object.entries(piece.stitchSpotCents ?? {})),
+        printed: new Map(piece.summary.spots.flatMap((spot) => (spot.extraCents == null ? [] : [[spot.placement, spot.extraCents]]))),
       };
       const rows = pieceVariants(piece, markup);
       const synced = new Map(rows.map((variant) => [variant.id, variant]));
@@ -533,6 +549,9 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
    * misses a spot's area falls back to the first one, the front, and a label or a stitch
    * made from a front-sized file would come out wrong.
    *
+   * A spot of the piece's own technique costs the larger of the hand surcharge and Printful's
+   * live one; a free spot (the front) stays free, as the variant price pays for it.
+   *
    * A stitched spot on a printed top is priced so the piece never costs less than Printful
    * charges. We charge the DTG base plus a surcharge a spot; Printful charges its embroidery
    * base plus its surcharge for each spot after the first. So the surcharge is the largest of
@@ -557,7 +576,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const kept = spots.flatMap((spot) => {
       const hand = house.placements.find((item) => item.placement === spot.placement);
       if (hand && gated(hand) && !sized(spot.placement)) return [];
-      if (house.technique === STITCHED || spot.technique !== STITCHED) return [spot];
+      if (house.technique === STITCHED || spot.technique !== STITCHED) {
+        const own = (spot.technique === STITCHED ? stitch.spots : stitch.printed).get(spot.placement);
+        if (!hand?.extraCents || own == null || own <= hand.extraCents) return [spot];
+        return [{ ...spot, extraRetailCents: applyMarkup(own, markup), extraWholesaleCents: own }];
+      }
       if (gap == null) return [];
       const cents = Math.max(hand?.extraCents ?? 0, stitch.spots.get(spot.placement) ?? 0, gap);
       return [{ ...spot, extraRetailCents: applyMarkup(cents, markup), extraWholesaleCents: cents }];
