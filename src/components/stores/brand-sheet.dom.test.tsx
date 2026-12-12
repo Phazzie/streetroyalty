@@ -228,6 +228,16 @@ describe("the brand sheet", () => {
     ).toBeTruthy();
   });
 
+  it("leaves room after the footer while the phone save bar shows", () => {
+    open();
+    const room = () => document.body.querySelector("[data-save-bar-room]");
+    expect(room()).toBeNull();
+    fireEvent.click(chip("Accent", "Gold"));
+    expect(room()?.parentElement).toBe(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(room()).toBeNull();
+  });
+
   it("previews the real store front, compact, and follows every pick before saving", () => {
     open();
     expect(lastFront().compact).toBe(true);

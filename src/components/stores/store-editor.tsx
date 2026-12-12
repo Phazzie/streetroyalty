@@ -1,4 +1,5 @@
-import { useContext, useId, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { FRONT_VIEWS, StoreFront } from "@/components/makers/fronts/store-front";
 import { ProfileForm } from "@/components/makers/profile-form";
@@ -293,6 +294,11 @@ export function StoreEditor({
   const dirty = JSON.stringify([own, draft]) !== JSON.stringify([saved.look, savedDraft]);
   const set = (patch: Partial<StoreLook>) =>
     setLook((current) => cleanLook({ ...current, ...patch }));
+  // The phone's save bar covers the screen's bottom edge, so the page grows by its height.
+  const bar = useRef<HTMLDivElement>(null);
+  const barShown = dirty || status !== "";
+  const [barHeight, setBarHeight] = useState(0);
+  useEffect(() => setBarHeight(bar.current?.offsetHeight ?? 0), [barShown, status, saving]);
   const setDraft = (patch: Partial<KitDraft>) =>
     setDraftNow((current) => ({ ...current, ...patch }));
 
@@ -718,7 +724,8 @@ export function StoreEditor({
         </div>
         {/* On a phone the bar sits on the screen's bottom edge while there is something to say. */}
         <div
-          className={`fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-2 border-t-2 border-ink bg-bg p-3 lg:static lg:z-auto lg:border-2 ${dirty || status ? "" : "max-lg:hidden"}`}
+          ref={bar}
+          className={`fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-2 border-t-2 border-ink bg-bg p-3 lg:static lg:z-auto lg:border-2 ${barShown ? "" : "max-lg:hidden"}`}
         >
           <Button disabled={!dirty || saving} onClick={save}>
             {saving ? "Saving" : "Save the brand"}
@@ -738,6 +745,18 @@ export function StoreEditor({
             {status}
           </span>
         </div>
+        {/* Room after the footer, so its last line can scroll clear of the bar. */}
+        {barShown
+          ? createPortal(
+              <div
+                aria-hidden="true"
+                data-save-bar-room=""
+                className="lg:hidden"
+                style={{ height: `max(${barHeight}px, 5rem)` }}
+              />,
+              document.body,
+            )
+          : null}
         {store.kind === "house" ? (
           <Note>
             This is a house store. Its kit ships with the site; the banner and the window save here.
