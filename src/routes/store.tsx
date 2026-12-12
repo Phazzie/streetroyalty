@@ -14,7 +14,7 @@ export const Route = createFileRoute("/store")({
 
 type Loaded = {
   store: Awaited<ReturnType<typeof getMyStore>>;
-  shop: Awaited<ReturnType<typeof makerPage>>;
+  shop: Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 };
 
 function StorePage() {
@@ -33,6 +33,7 @@ function StorePage() {
     void getMyStore()
       .then(async (store) => {
         const shop = await makerPage({ data: { handle: store.handle } });
+        if ("moved" in shop) throw new Error("Your store did not load.");
         if (live) setLoaded({ store, shop });
       })
       .catch((reason: unknown) => {

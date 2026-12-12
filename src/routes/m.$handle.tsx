@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { drawnFront, StoreFront } from "@/components/makers/fronts/store-front";
 import { ShutWindow } from "@/components/makers/shop-window";
 import { FollowButton } from "@/components/rack/follow-button";
@@ -11,10 +11,11 @@ import { makerPage } from "@/lib/social/api";
 
 export const Route = createFileRoute("/m/$handle")({ component: MakerPage });
 
-type Shop = Awaited<ReturnType<typeof makerPage>>;
+type Shop = Exclude<Awaited<ReturnType<typeof makerPage>>, { moved: string }>;
 
 function MakerPage() {
   const { handle } = Route.useParams();
+  const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const [shop, setShop] = useState<Shop | null>(null);
   const [missing, setMissing] = useState(false);
@@ -28,7 +29,13 @@ function MakerPage() {
     setError("");
     void makerPage({ data: { handle } })
       .then((next) => {
-        if (live) setShop(next);
+        if (!live) return;
+        // A handle its maker left: open their page under the handle they use now.
+        if ("moved" in next) {
+          void navigate({ to: "/m/$handle", params: { handle: next.moved }, replace: true });
+          return;
+        }
+        setShop(next);
       })
       .catch((reason: unknown) => {
         if (!live) return;
@@ -40,7 +47,7 @@ function MakerPage() {
     return () => {
       live = false;
     };
-  }, [handle, viewerId, isPending]);
+  }, [handle, viewerId, isPending, navigate]);
 
   const crown = (pieceId: string, next: { crowned: boolean; crowns: number }) =>
     setShop((current) => {
