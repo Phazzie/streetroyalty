@@ -114,6 +114,12 @@ describe("small targets", () => {
     expect(only).toMatchObject({ inline: true, h: 15 });
   });
 
+  it("keeps a padded handle's flag, so the run lists it apart instead of failing on it", () => {
+    const [only] = smallTargets([measured({ text: "Size guide", w: 62, h: 20, padded: true })]);
+    expect(only).toMatchObject({ text: "Size guide", padded: true });
+    expect(smallTargets([measured({ w: 62, h: 20 })])[0]).not.toHaveProperty("padded");
+  });
+
   it("skips a label whose field is on screen: the field is measured on its own", () => {
     expect(
       smallTargets([

@@ -64,6 +64,8 @@ export function smallTargets(targets, min = MIN_TAP) {
         w: Math.round(target.w),
         h: Math.round(target.h),
         inline: isInline(target),
+        // A `.tap-pad` grows its hit area past this box; main() lists it apart.
+        ...(target.padded ? { padded: true } : {}),
       }))
   );
 }
