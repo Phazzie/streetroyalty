@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Note, StudioShell } from "@/components/studio/shell";
-import { encodeQr, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
+import { encodeQr, inlineMark, qrPngDataUrl, qrSvg, svgDataUrl, tagUrl } from "@/lib/qr";
 import { PLATFORM } from "@/lib/brand/platform";
+import { markTile } from "@/lib/qr/brand-mark";
 import { shopPiece } from "@/lib/studio/api";
 import { COLOR } from "@/lib/tokens";
 import { HangTag, TagStyles, type TagFacts } from "./hang-tag";
@@ -156,7 +157,7 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={`Story card for ${facts.title} with its crown tag`}
+          aria-label={`Story card for ${facts.title} with its tag`}
           className={`w-40 flex-none border-2 border-ink bg-bg sm:w-48 ${state === "drawing" ? "pending-pulse" : ""}`}
           style={{ aspectRatio: "9 / 16" }}
         />
@@ -164,8 +165,8 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
           {state === "failed" ? <Note>The card did not draw in this browser.</Note> : null}
           {state === "ready" && !hasMockup ? (
             <p className="mb-3 text-sm text-muted">
-              The picture of the piece could not be copied onto the card, so it shows the crown
-              instead.
+              The picture of the piece could not be copied onto the card, so it shows the
+              brand&apos;s mark instead.
             </p>
           ) : null}
           <Button
@@ -190,13 +191,17 @@ function StoryCard({ facts, piece }: { facts: TagFacts; piece: Piece }) {
   );
 }
 
+const SAVE_FAILED = "The tag did not save in this browser. Try the other format.";
+
 function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
   const [stitched, setStitched] = useState(true);
   const [error, setError] = useState("");
+  const mark = markTile(facts.brand ?? null);
   const options = {
     style: stitched ? ("stitched" as const) : ("square" as const),
     dark: COLOR.tagInk,
     light: COLOR.tagPaper,
+    mark,
   };
 
   return (
@@ -212,6 +217,7 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
           url={facts.url}
           label={`Code for ${facts.title} on the rack`}
           stitched={stitched}
+          mark={mark}
           className="w-40 flex-none border-2 border-ink sm:w-48"
         />
         <div className="flex min-w-0 flex-1 basis-40 flex-col gap-3">
@@ -236,12 +242,18 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
           <Button
             variant="ghost"
             onClick={() => {
-              const svg = qrSvg(encodeQr(facts.url), {
-                ...options,
-                title: facts.title,
-                pixels: 1024,
-              });
-              save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
+              setError("");
+              void inlineMark(mark.href)
+                .then((href) => {
+                  const svg = qrSvg(encodeQr(facts.url), {
+                    ...options,
+                    mark: { ...mark, href },
+                    title: facts.title,
+                    pixels: 1024,
+                  });
+                  save(svgDataUrl(svg), `street-royalty-${slug}-tag.svg`);
+                })
+                .catch(() => setError(SAVE_FAILED));
             }}
           >
             Save as SVG
@@ -252,7 +264,7 @@ function CodeAlone({ facts, slug }: { facts: TagFacts; slug: string }) {
               setError("");
               void qrPngDataUrl(encodeQr(facts.url), 1600, options)
                 .then((png) => save(png, `street-royalty-${slug}-tag.png`))
-                .catch(() => setError("The picture did not save in this browser. Try the SVG."));
+                .catch(() => setError(SAVE_FAILED));
             }}
           >
             Save as PNG
@@ -308,7 +320,7 @@ export function TagPage({ slug, makerHandle }: { slug: string; makerHandle?: str
     <StudioShell current="/rack">
       <TagStyles />
       <p className="tag">Scan the fit</p>
-      <h1 className="mt-3 font-display text-4xl leading-none">The crown tag</h1>
+      <h1 className="mt-3 font-display text-4xl leading-none">The hang tag</h1>
 
       {problem === "failed" ? (
         <div className="mt-6 max-w-xl">

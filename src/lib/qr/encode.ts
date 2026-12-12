@@ -1,8 +1,8 @@
 /**
  * A QR encoder, written out here so the tag needs no library.
  *
- * It only does what the crown tag needs: bytes in, error correction level H out.
- * Level H rebuilds about three in ten codewords, which is what lets a crown sit in
+ * It only does what the hang tag needs: bytes in, error correction level H out.
+ * Level H rebuilds about three in ten codewords, which is what lets a mark sit in
  * the middle of the code and still scan.
  */
 

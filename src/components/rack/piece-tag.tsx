@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CrownMark } from "@/components/tag/crown-mark";
 import { QrFigure } from "@/components/tag/qr-figure";
 import { tagUrl } from "@/lib/qr";
+import { markTileForHandle } from "@/lib/qr/brand-mark";
 import { cleanHandle } from "@/lib/qr/handle";
 
 /**
- * "Scan the fit" on a piece's page: a small crown tag that opens this same page,
- * and the way in to the full tag, the story card and the code on its own.
+ * "Scan the fit" on a piece's page: a small tag with the maker's mark in it that opens
+ * this same page, and the way in to the full tag, the story card and the code on its own.
  */
 export function PieceTag({
   slug,
@@ -22,6 +22,8 @@ export function PieceTag({
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const handle = cleanHandle(makerHandle);
+  // The rack's piece carries no brand, so the mark comes by handle.
+  const mark = markTileForHandle(handle);
 
   return (
     <section
@@ -33,18 +35,25 @@ export function PieceTag({
           <QrFigure
             url={tagUrl(origin, slug)}
             label={`Code that opens ${title} on the rack`}
+            mark={mark}
             className="w-full"
           />
         ) : (
           <div className="grid aspect-square w-full place-items-center">
-            <CrownMark className="w-10" />
+            <span
+              aria-hidden="true"
+              className="grid size-10 place-items-center"
+              style={{ background: mark.ground ?? undefined }}
+            >
+              <img src={mark.href} alt="" width={36} height={36} className="size-9 object-contain" />
+            </span>
           </div>
         )}
       </div>
       <div className="min-w-0">
         <h2 className="font-display text-lg leading-tight uppercase">Scan the fit</h2>
         <p className="mt-1 text-sm text-muted">
-          This piece has its own crown tag. Hang it on the piece or post it, and whoever scans it
+          This piece has its own hang tag. Hang it on the piece or post it, and whoever scans it
           lands here.
         </p>
         <Link

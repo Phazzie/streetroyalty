@@ -1,14 +1,16 @@
-import { encodeQr, loadImage, qrSvg, svgDataUrl } from "@/lib/qr";
+import { encodeQr, fitMark, loadImage, markRect, qrSvg, svgDataUrl } from "@/lib/qr";
 import type { PieceBrand } from "@/lib/brand/brand";
 import { PLATFORM } from "@/lib/brand/platform";
 import { contrastRatio } from "@/lib/contrast";
-import { CROWN_PATH } from "@/lib/qr/mark";
+import { isSafeMarkHref, markTile } from "@/lib/qr/brand-mark";
+import type { Rect } from "@/lib/qr/mark";
 import { COLOR, FONT } from "@/lib/tokens";
 
 /**
  * The story card: a 1080 by 1920 picture for posting, drawn on a canvas in the browser.
  * The piece's mockup, its name, who made it, and the tag hanging off the frame. The
- * masthead carries the piece's own brand: its mark, its name and its accent colour.
+ * masthead carries the piece's own brand: its mark, its name and its accent colour, and
+ * the code carries the piece's mark in its middle.
  */
 
 export const STORY = { width: 1080, height: 1920 } as const;
@@ -32,20 +34,16 @@ const DISPLAY = FONT.canvasPoster;
 const LABEL = FONT.canvasLabel;
 const BODY = FONT.canvasBody;
 
-function crown(
+/** A mark drawn whole and centred in `box`, `inset` in from its edge. */
+function drawMark(
   context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  color: string,
+  mark: HTMLImageElement | null,
+  inset: number,
+  box: Rect,
 ): void {
-  const scale = width / 28;
-  context.save();
-  context.translate(x - 2 * scale, y - 1 * scale);
-  context.scale(scale, scale);
-  context.fillStyle = color;
-  context.fill(new Path2D(CROWN_PATH));
-  context.restore();
+  if (!mark) return;
+  const spot = fitMark(box, inset, { width: mark.naturalWidth, height: mark.naturalHeight });
+  if (spot) context.drawImage(mark, spot.x, spot.y, spot.width, spot.height);
 }
 
 /** Break words into at most `maxLines` lines that fit `width` at the current font. */
@@ -117,9 +115,9 @@ function trueSize(picture: HTMLImageElement, url: string): { width: number; heig
   return { width: picture.naturalWidth, height: picture.naturalHeight };
 }
 
-/** The brand's mark, or null when it has none or it won't load. Same-site paths and data URLs only. */
+/** The brand's mark, or null when it has none or it won't load. Pictures this site trusts only. */
 async function brandMark(url: string | null): Promise<HTMLImageElement | null> {
-  if (!url || !(url.startsWith("/") || url.startsWith("data:image/"))) return null;
+  if (!url || !isSafeMarkHref(url)) return null;
   try {
     return await loadImage(url);
   } catch {
@@ -138,8 +136,8 @@ async function mockup(url: string | null): Promise<HTMLImageElement | null> {
 
 /**
  * Draw the card. Resolves with whether the mockup made it in: a picture hosted
- * somewhere that does not allow copying cannot be drawn, and the card says so
- * with a crown in its place.
+ * somewhere that does not allow copying cannot be drawn, and the card shows the
+ * brand's mark large on its tile in its place.
  */
 export async function drawStoryCard(
   canvas: HTMLCanvasElement,
@@ -155,14 +153,30 @@ export async function drawStoryCard(
   const accent = input.brand?.accent ?? RED;
   // Type printed on the accent: night or cream, whichever reads better on it.
   const onAccent = contrastRatio(NIGHT, accent) >= contrastRatio(CREAM, accent) ? NIGHT : CREAM;
-  const [picture, code, mark] = await Promise.all([
+  // The masthead shows a brand's own mark only (a name-only brand shows its name alone);
+  // the code and the stand-in picture show the piece's mark, a monogram included.
+  const mastheadHref = input.brand ? input.brand.mark : PLATFORM.mark;
+  const tile = markTile(input.brand ?? null);
+  const tileGround = tile.ground ?? COLOR.tagPaper;
+  const [picture, code, mark, pieceMark] = await Promise.all([
     mockup(input.mockupUrl),
+    // A canvas will not load the picture inside an svg: the code comes with its tile bare.
     loadImage(
-      svgDataUrl(qrSvg(matrix, { style: "stitched", dark: INK, light: COLOR.tagPaper, pixels: 720 })),
+      svgDataUrl(
+        qrSvg(matrix, {
+          style: "stitched",
+          dark: INK,
+          light: COLOR.tagPaper,
+          pixels: 720,
+          mark: { ground: tileGround },
+        }),
+      ),
     ),
-    brandMark(input.brand ? input.brand.mark : PLATFORM.mark),
+    brandMark(mastheadHref),
+    mastheadHref === tile.href ? null : brandMark(tile.href),
     fonts(),
   ]);
+  const tileMark = mastheadHref === tile.href ? mark : pieceMark;
 
   // Night, with the site's grain.
   context.fillStyle = NIGHT;
@@ -226,16 +240,17 @@ export async function drawStoryCard(
     context.restore();
     drewMockup = true;
   } else {
-    if (mark && mark.naturalWidth > 0 && mark.naturalHeight > 0) {
-      const scale = Math.min(560 / mark.naturalWidth, 420 / mark.naturalHeight);
-      const width = mark.naturalWidth * scale;
-      const height = mark.naturalHeight * scale;
-      context.globalAlpha = 0.25;
-      context.drawImage(mark, frame.x + (frame.width - width) / 2, frame.y + (frame.height - height) / 2, width, height);
-      context.globalAlpha = 1;
-    } else {
-      crown(context, frame.x + 210, frame.y + 300, 500, COLOR.nightLine);
-    }
+    // The brand's mark, large on its tile, where the picture would be.
+    const side = 480;
+    const box = {
+      x: frame.x + (frame.width - side) / 2,
+      y: frame.y + (frame.height - side) / 2,
+      width: side,
+      height: side,
+    };
+    context.fillStyle = tileGround;
+    context.fillRect(box.x, box.y, side, side);
+    drawMark(context, tileMark, tile.inset, box);
   }
   context.lineWidth = 8;
   context.strokeStyle = CREAM;
@@ -343,6 +358,8 @@ export async function drawStoryCard(
   const left = (tag.width - side) / 2;
   context.imageSmoothingEnabled = true;
   context.drawImage(code, left, 96, side, side);
+  const spot = markRect(matrix, side);
+  if (spot) drawMark(context, tileMark, tile.inset, { ...spot, x: left + spot.x, y: 96 + spot.y });
   context.lineWidth = 4;
   context.strokeRect(left, 96, side, side);
   context.fillStyle = INK;
