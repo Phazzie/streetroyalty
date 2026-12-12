@@ -35,6 +35,7 @@ import {
 } from "./shared.server.ts";
 import type { DesignSpot } from "./models.ts";
 import { shownLayers } from "./layers.ts";
+import { visualLayers } from "./design-key.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
@@ -359,9 +360,14 @@ function stitchedFileKeeper(existing: DesignRow | null, templateId: string) {
     existing && (existing.template_id ?? existing.product_id) === templateId ? keptDesignSpots(existing) : [];
   return (spot: Pick<DesignSpot, "placement" | "technique" | "layers">): string | null => {
     if (!isStitched(spot)) return null;
-    const layers = JSON.stringify(spot.layers);
+    // A lock changes no stitches, so locking a layer keeps the agreed file.
+    const layers = JSON.stringify(visualLayers(spot.layers));
     const same = before.find(
-      (old) => old.placement === spot.placement && isStitched(old) && old.printFileId && JSON.stringify(old.layers) === layers,
+      (old) =>
+        old.placement === spot.placement &&
+        isStitched(old) &&
+        old.printFileId &&
+        JSON.stringify(visualLayers(old.layers)) === layers,
     );
     return same?.printFileId ?? null;
   };

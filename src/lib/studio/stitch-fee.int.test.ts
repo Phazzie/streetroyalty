@@ -225,6 +225,23 @@ describe("saving a stitched piece on the rack", () => {
     expect((await getDesign("ada", design.id)).layers.map((layer) => (layer.type === "text" ? layer.text : ""))).toEqual(["SR"]);
   });
 
+  it("keeps the agreed file when the only change is a lock, on the rack and off it", async () => {
+    const design = await hat("ada");
+    await publishDesign("ada", design.id, FEE);
+    const front = await fileOf("ada", design.id, "embroidery_front");
+    // Locking a layer changes no stitches: the save goes through on the rack and the file stays.
+    const locked = await hatInput("ada", { id: design.id });
+    locked.layers = locked.layers.map((layer) => ({ ...layer, locked: true }));
+    await expect(saveDesign("ada", locked)).resolves.toMatchObject({ status: "published" });
+    expect(await fileOf("ada", design.id, "embroidery_front")).toBe(front);
+    // And unlocked again after coming off the rack: publishing needs no new tick.
+    await unpublishDesign("ada", design.id);
+    await hat("ada", { id: design.id });
+    expect(await fileOf("ada", design.id, "embroidery_front")).toBe(front);
+    await expect(publishDesign("ada", design.id)).resolves.toMatchObject({ status: "published" });
+    expect(await feeRows(design.id)).toHaveLength(1);
+  });
+
   it("leaves no print file behind when it refuses", async () => {
     const design = await hat("ada");
     await publishDesign("ada", design.id, FEE);
