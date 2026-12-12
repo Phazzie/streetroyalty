@@ -130,7 +130,8 @@ function findSeams(input: {
 }): AreaSeam[] {
   const shape = resolveShape(input.shape);
   // A cap is embroidered across its front seam on purpose, so a cap has none to warn about.
-  if (shape === "hat") return [];
+  // A beanie is stitched through its folded cuff on purpose too.
+  if (shape === "hat" || shape === "beanie") return [];
   // Printful prints a neck label flat, so the collar lines beside it are no seam to warn about.
   if (/^label_/.test(input.placement)) return [];
   const view = resolveView(shape, input.placement);
