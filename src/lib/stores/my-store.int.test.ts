@@ -19,6 +19,26 @@ vi.mock("../ai/guard.server.ts", () => ({
   remaining: async () => 7,
 }));
 
+/** Counts catalog reads per product, and can make one product's read fail. */
+const catalog = vi.hoisted(() => ({ reads: [] as string[], broken: null as string | null }));
+vi.mock("../pod/index.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../pod/index.ts")>();
+  return {
+    ...actual,
+    getPodProvider: (...args: Parameters<typeof actual.getPodProvider>) => {
+      const provider = actual.getPodProvider(...args);
+      return {
+        ...provider,
+        getProduct: async (id: string) => {
+          catalog.reads.push(id);
+          if (id === catalog.broken) throw new Error("catalog down");
+          return provider.getProduct(id);
+        },
+      };
+    },
+  };
+});
+
 const { getSql } = await import("../db.ts");
 const { ensureProfile, makerPage } = await import("../social/makers.server.ts");
 const { truncateAll } = await import("../../test/db.ts");
@@ -34,6 +54,8 @@ beforeEach(async () => {
   claude.answer = null;
   claude.asked = [];
   guard.verdict = "ok";
+  catalog.reads = [];
+  catalog.broken = null;
 });
 
 afterEach(() => {
@@ -115,6 +137,74 @@ describe("the Your store page", () => {
     await sql`update designs set status = 'draft' where id = ${piece.id}`;
     const ada = await ensureProfile("ada");
     expect((await makerPage(null, ada.handle)).look.lead).toEqual([]);
+  });
+});
+
+describe("the store's pieces", () => {
+  const HOODIE = { productId: "hoodie-pullover", variantId: "hoodie-pullover-black-m" };
+
+  it("reads the catalog once per product, not once per piece", async () => {
+    for (let index = 0; index < 6; index += 1)
+      await seedDesign("ada", { published: true, title: `Tee ${index}` });
+    for (let index = 0; index < 4; index += 1)
+      await seedDesign("ada", { published: true, title: `Hood ${index}`, ...HOODIE });
+    catalog.reads = [];
+    const { pieces } = await myStore("ada");
+    expect(pieces).toHaveLength(10);
+    expect(catalog.reads.sort()).toEqual(["hoodie-pullover", "tee-heavy"]);
+    expect(pieces.every((piece) => piece.priceCents !== null)).toBe(true);
+  });
+
+  it("logs a product that can't be read once and leaves only its pieces unpriced", async () => {
+    for (let index = 0; index < 3; index += 1)
+      await seedDesign("ada", { published: true, title: `Tee ${index}` });
+    for (let index = 0; index < 2; index += 1)
+      await seedDesign("ada", { published: true, title: `Hood ${index}`, ...HOODIE });
+    catalog.broken = "hoodie-pullover";
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { pieces } = await myStore("ada");
+      const hoods = pieces.filter((piece) => piece.title.startsWith("Hood"));
+      const tees = pieces.filter((piece) => piece.title.startsWith("Tee"));
+      expect(hoods.map((piece) => piece.priceCents)).toEqual([null, null]);
+      expect(hoods.every((piece) => piece.floorCents === null && piece.siteCents === null)).toBe(true);
+      expect(tees.every((piece) => piece.priceCents === 4400)).toBe(true);
+      const logged = errors.mock.calls.filter(([label]) => label === "store prices");
+      expect(logged).toEqual([["store prices", { lookup: "hoodie-pullover", message: "catalog down" }]]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("links each picture by its own address instead of carrying it", async () => {
+    const drawn = await seedDesign("ada", { published: true });
+    const linked = await seedDesign("ada", { published: true, title: "Linked" });
+    const sql = await getSql();
+    await sql`update designs set mockup_url = 'https://files.cdn.printful.com/m.png' where id = ${linked.id}`;
+    const { pieces } = await myStore("ada");
+    const byId = new Map(pieces.map((piece) => [piece.id, piece.mockupUrl]));
+    expect(byId.get(drawn.id)).toMatch(new RegExp(`^/api/pieces/${drawn.id}/picture\\?v=\\d+$`));
+    expect(byId.get(linked.id)).toBe("https://files.cdn.printful.com/m.png");
+  });
+
+  it("still lists at most 60 pieces, newest first", async () => {
+    const first = await seedDesign("ada", { published: true, title: "Oldest" });
+    const sql = await getSql();
+    await sql`
+      insert into designs (id, user_id, title, slug, status, product_id, product_name, product_type,
+        variant_id, variant_label, color_name, color_hex, size_label, placement, technique,
+        layers_json, mockup_url, retail_cents, currency, updated_at)
+      select 'copy-' || n, src.user_id, 'Copy', 'copy-' || n, src.status, src.product_id,
+        src.product_name, src.product_type, src.variant_id, src.variant_label, src.color_name,
+        src.color_hex, src.size_label, src.placement, src.technique, src.layers_json,
+        src.mockup_url, src.retail_cents, src.currency, src.updated_at + n * interval '1 second'
+      from designs src, generate_series(1, 60) as n
+      where src.id = ${first.id}
+    `;
+    const { pieces } = await myStore("ada");
+    expect(pieces).toHaveLength(60);
+    expect(pieces.some((piece) => piece.id === first.id)).toBe(false);
+    expect(pieces[0]?.id).toBe("copy-60");
   });
 });
 
