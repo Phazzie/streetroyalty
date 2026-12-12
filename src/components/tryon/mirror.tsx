@@ -28,20 +28,20 @@ const CSS = `
 .sr-fit-mirror {
   position: relative; aspect-ratio: 2 / 3; overflow: hidden;
   border: 2px solid var(--color-ink); border-top: 0;
-  background: var(--color-cream);
+  background: var(--color-sunk);
   box-shadow: 6px 6px 0 var(--color-line);
 }
 .sr-fit-glass {
   position: absolute; inset: 0;
   background:
     linear-gradient(112deg, transparent 0 34%, rgb(255 255 255 / 0.06) 34% 41%, transparent 41% 47%, rgb(255 255 255 / 0.035) 47% 50%, transparent 50%),
-    var(--color-cream);
+    var(--color-sunk);
 }
 .sr-fit-doll { position: absolute; left: 12%; top: 4%; width: 76%; height: 86%; color: var(--color-subtle); }
 .sr-fit-floor {
   position: absolute; left: 0; right: 0; bottom: 0; height: 9%; z-index: 1;
   border-top: 2px solid var(--color-line);
-  background: repeating-linear-gradient(90deg, var(--color-bg) 0 38px, var(--color-cream) 38px 40px);
+  background: repeating-linear-gradient(90deg, var(--color-bg) 0 38px, var(--color-sunk) 38px 40px);
 }
 .sr-fit-hold {
   position: absolute; left: 50%; top: 27%; width: 54%;

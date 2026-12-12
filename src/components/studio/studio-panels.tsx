@@ -1,3 +1,4 @@
+import { BlankPicker } from "@/components/studio/blank-picker";
 import { IssueList, ListingFields, LookOverButton, PublishAnyway } from "@/components/studio/design-check";
 import { verdictLine } from "@/lib/studio/design-check";
 import { Panel } from "@/components/studio/shell";
@@ -6,42 +7,34 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/pod/money";
 import { studioErrorText } from "@/lib/studio/notes";
+import { shelfCount } from "@/lib/studio/piece-filter";
 
-/** The blanks the shop prints on. */
+/** The blanks the shop prints on: every piece All pieces shows. */
 export function BlanksPanel({ studio }: { studio: Studio }) {
-  const { catalog, product, chooseProduct } = studio.blank;
+  const { catalog, shelves, product, chooseProduct } = studio.blank;
   const { setNote } = studio.status;
   const { arm } = studio.design;
+  const count = shelfCount(shelves);
   return (
-    <Panel title="Blanks">
-      <div className="flex w-full min-w-0 gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-        {catalog.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={product?.id === item.id}
-            onClick={() => {
-              arm();
-              void chooseProduct(item.id).catch((error) => setNote(studioErrorText(error)));
-            }}
-            className={`studio-card flex w-32 shrink-0 flex-col border-2 p-1.5 text-left lg:w-full lg:flex-row lg:items-center lg:gap-2 ${product?.id === item.id ? "border-accent" : "border-line"}`}
-          >
-            {item.imageUrl ? (
-              <img
-                src={item.imageUrl}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="mb-1 aspect-square w-full object-cover lg:mb-0 lg:size-16 lg:shrink-0"
-              />
-            ) : null}
-            <span className="min-w-0">
-              <span className="block font-display text-[0.65rem] uppercase">{item.type}</span>
-              <span className="block text-sm leading-tight">{item.name}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+    <Panel
+      title="Blanks"
+      action={
+        count > 0 ? (
+          <p className="text-xs text-subtle">
+            <span className="font-display text-sm text-fg">{count}</span> to pick from
+          </p>
+        ) : null
+      }
+    >
+      <BlankPicker
+        shelves={shelves}
+        house={catalog}
+        currentId={product?.id}
+        onPick={(id) => {
+          arm();
+          void chooseProduct(id).catch((error) => setNote(studioErrorText(error)));
+        }}
+      />
     </Panel>
   );
 }

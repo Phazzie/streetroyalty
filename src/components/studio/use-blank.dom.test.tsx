@@ -55,6 +55,8 @@ const api = vi.hoisted(() => ({
   getCatalogProduct: vi.fn(),
 }));
 vi.mock("@/lib/studio/api", () => api);
+// The picker's full list plays no part in undo.
+vi.mock("@/lib/studio/pieces-api", () => ({ allPieces: async () => ({ shelves: [], count: 0 }) }));
 
 const { useDesign } = await import("./use-design");
 const { useBlank } = await import("./use-blank");

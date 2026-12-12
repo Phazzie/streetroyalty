@@ -4,6 +4,11 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import colour, { readBaseline } from "./scripts/eslint-colour-tokens.mjs";
+
+// Files that had old colour names or raw colours before 1.2 keep exactly those, and the
+// PR that clears each other lane is named in the file (scripts/colour-baseline.json).
+const colourBaseline = readBaseline();
 
 /** Flat ESLint config for the TanStack Start app-builder template. */
 export default tseslint.config(
@@ -51,6 +56,18 @@ export default tseslint.config(
     rules: {
       "@typescript-eslint/no-require-imports": "off",
     },
+  },
+  // Colour roles (1.2): old colour names out of code, no new raw colours in components.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { colour },
+    rules: { "colour/no-old-tokens": ["error", { baseline: colourBaseline }] },
+  },
+  {
+    files: ["src/components/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx"],
+    plugins: { colour },
+    rules: { "colour/no-raw-hex": ["error", { baseline: colourBaseline }] },
   },
   // Disable rules that conflict with Prettier formatting.
   prettier,

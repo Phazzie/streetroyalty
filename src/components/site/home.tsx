@@ -137,7 +137,7 @@ export function HomePage() {
             <Reveal>
               <p className="eyebrow text-accent">Fitting room</p>
               <h2 className="display mt-3 text-6xl sm:text-7xl lg:text-8xl">
-                See it <span className="text-lilac-soft">worn</span> first.
+                See it <span className="text-accent-soft">worn</span> first.
               </h2>
               <p className="mt-6 max-w-lg text-lg text-muted">
                 Every piece on the rack has a fitting room. See it on a person before a single piece
@@ -180,7 +180,7 @@ export function HomePage() {
                 height={400}
                 loading="lazy"
                 decoding="async"
-                className={`aspect-2/3 w-full border-2 bg-surface object-contain ${index === 0 ? "translate-y-8 border-lilac-soft" : "border-mint-soft"}`}
+                className={`aspect-2/3 w-full border-2 bg-surface object-contain ${index === 0 ? "translate-y-8 border-accent-soft" : "border-bone-soft"}`}
               />
             ))}
           </Reveal>

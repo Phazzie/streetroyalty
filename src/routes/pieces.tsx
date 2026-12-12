@@ -236,7 +236,7 @@ function AdminCatalog() {
   }
 
   return (
-    <details className="mb-8 border-2 border-pipe bg-surface p-3 text-sm">
+    <details className="mb-8 border-2 border-accent bg-surface p-3 text-sm">
       <summary className="cursor-pointer font-display tracking-wide uppercase">
         Owner: catalog check · {report.shown} shown of Printful's {report.printfulTotal || "?"}
       </summary>

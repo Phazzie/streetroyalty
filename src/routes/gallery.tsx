@@ -43,7 +43,7 @@ function GalleryPage() {
           <SignInCall next="/gallery">Sign in to see the pieces you saved.</SignInCall>
         </div>
       ) : null}
-      {error ? <p className="border-2 border-pipe p-4">{error}</p> : null}
+      {error ? <p className="border-2 border-accent p-4">{error}</p> : null}
       {designs && designs.length === 0 ? (
         <p className="empty-state">Nothing saved yet. The studio is open.</p>
       ) : null}

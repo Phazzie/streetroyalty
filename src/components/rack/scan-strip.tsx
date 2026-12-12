@@ -46,7 +46,7 @@ export function ScanStrip({ slug }: { slug: string }) {
 
   return (
     <div
-      className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-2 border-pipe bg-surface px-3 py-2"
+      className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-2 border-accent bg-surface px-3 py-2"
       role={viaTag ? "status" : undefined}
     >
       <Crown className="h-4 w-auto shrink-0 text-fg" />

@@ -864,7 +864,7 @@ export function GoLivePanel({ view }: { view: PanelView }) {
                     {moneyValue(report)}
                     <span className="block text-muted">{moneySource(report)}</span>
                     {report.warning ? (
-                      <span className="mt-1 block border-2 border-amber bg-bg px-3 py-2 text-left">
+                      <span className="mt-1 block border-2 border-warn bg-bg px-3 py-2 text-left">
                         {report.warning}
                       </span>
                     ) : null}

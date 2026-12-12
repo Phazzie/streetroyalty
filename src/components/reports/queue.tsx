@@ -25,10 +25,10 @@ type Phase =
 
 /** One colour per reason, so a pile's mix reads at a glance. None of them is lime. */
 const REASON_COLOR: Record<ReportReason, string> = {
-  stolen: "var(--color-orange)",
-  hate: "var(--color-pink)",
-  nudity: "var(--color-violet)",
-  scam: "var(--color-blue)",
+  stolen: "var(--color-flare)",
+  hate: "var(--color-accent-deco)",
+  nudity: "var(--color-wine-red)",
+  scam: "var(--color-steel)",
   other: "var(--color-subtle)",
 };
 
@@ -156,7 +156,7 @@ export function ReportsQueue() {
       </p>
 
       {phase.name === "error" ? (
-        <div className="mt-6 border-2 border-pipe bg-surface p-4">
+        <div className="mt-6 border-2 border-accent bg-surface p-4">
           <p role="alert">{phase.message}</p>
           <Button
             variant="ghost"
@@ -365,7 +365,7 @@ function Docket({
 
       <div className="border-t-2 border-line p-3">
         {error ? (
-          <p role="alert" className="mb-3 border-2 border-pipe bg-bg px-3 py-2 text-sm">
+          <p role="alert" className="mb-3 border-2 border-accent bg-bg px-3 py-2 text-sm">
             {error}
           </p>
         ) : null}
@@ -455,7 +455,7 @@ function TargetLine({ group }: { group: ReportGroup }) {
         </Link>
       </p>
       {group.maker.bio ? (
-        <p className="border-l-4 border-pipe pl-2 break-words text-fg">{group.maker.bio}</p>
+        <p className="border-l-4 border-accent pl-2 break-words text-fg">{group.maker.bio}</p>
       ) : (
         <p>The bio is empty.</p>
       )}

@@ -8,8 +8,8 @@ import { createSingleFlight } from "@/lib/ui/single-flight";
 const CSS = `
 .sr-rx-fork { width: 2rem; height: 1.25rem; flex: none; overflow: visible; }
 .sr-rx-fork path { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
-.sr-rx-copy { stroke: var(--color-pipe) !important; stroke-dasharray: 22; stroke-dashoffset: 0; }
-.sr-rx-copy-dot { fill: var(--color-pipe); transform-box: fill-box; transform-origin: center; }
+.sr-rx-copy { stroke: var(--color-accent) !important; stroke-dasharray: 22; stroke-dashoffset: 0; }
+.sr-rx-copy-dot { fill: var(--color-accent); transform-box: fill-box; transform-origin: center; }
 .sr-rx-btn:hover .sr-rx-copy, .sr-rx-btn:focus-visible .sr-rx-copy {
   animation: sr-rx-draw 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -150,7 +150,10 @@ export function RemixButton({ designId, slug }: { designId: string; slug: string
         {!isPending && !user ? " Sign in first, then come back here and tap it again." : null}
       </p>
       {error ? (
-        <p role="alert" className="mt-2 border-2 border-pipe bg-surface px-3 py-2 text-sm text-fg">
+        <p
+          role="alert"
+          className="mt-2 border-2 border-accent bg-surface px-3 py-2 text-sm text-fg"
+        >
           {error}
         </p>
       ) : null}
