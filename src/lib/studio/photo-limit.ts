@@ -36,8 +36,9 @@ async function counted(
 
 /** One photo job. Call it once the request has passed its own checks, before Printful hears of it. */
 export async function assertPhotoAllowed(userId: string, at: Date = new Date()): Promise<void> {
-  await counted(`photo-min:${minuteOf(at)}`, PHOTO_MINUTE_CAP, userId, at, PHOTO_BURST_MESSAGE);
+  // The day first: an account past its 30 stops here and never touches the site's minute.
   await counted("photo", PHOTO_DAY_CAP, userId, at, PHOTO_DAY_MESSAGE);
+  await counted(`photo-min:${minuteOf(at)}`, PHOTO_MINUTE_CAP, userId, at, PHOTO_BURST_MESSAGE);
 }
 
 /** One status check on a job still rendering. */

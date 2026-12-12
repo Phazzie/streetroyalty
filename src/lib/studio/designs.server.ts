@@ -7,7 +7,6 @@ import {
   imageDimensions,
   isPublicHttpUrl,
   parseLayers,
-  parseMockupUrl,
   parsePrintFile,
   printQualityWarning,
   slugify,
@@ -40,7 +39,7 @@ import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
 import { readStoreSettings } from "../stores/settings.ts";
 import { brandForMaker } from "../brand/brand.server.ts";
-import { keepMockup } from "./keep-mockup.server.ts";
+import { savedPicture } from "./keep-mockup.server.ts";
 import {
   assertMayOpenStore,
   ensureStore,
@@ -234,16 +233,11 @@ export async function saveDesign(
       throw new PublicError("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
   }
   // A Printful photo's link dies after a day, so the site keeps its own copy, before anything is written.
-  const picture = parseMockupUrl(input.mockupUrl);
-  const mockup = picture
-    ? picture.kind === "printful"
-      ? await keepMockup(picture.url)
-      : picture.value
-    : (existing?.mockup_url ?? null);
+  const { mockup, warning: pictureWarning } = await savedPicture(input.mockupUrl, existing?.mockup_url);
   if (newMain && print) {
     await sql`insert into print_files (id, user_id, mime, data_base64) values (${newMain}, ${userId}, ${print.mime}, ${print.base64})`;
   }
-  const warnings: string[] = [];
+  const warnings: string[] = pictureWarning ? [pictureWarning] : [];
   if (print) {
     const dims = imageDimensions(print.mime, print.base64);
     const area =

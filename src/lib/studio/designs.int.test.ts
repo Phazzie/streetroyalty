@@ -17,7 +17,7 @@ import {
 import { authorizePrintFile } from "./shared.server.ts";
 import { catalogIdFor } from "./garment-bridge.ts";
 import { truncateAll } from "../../test/db.ts";
-import { server } from "../../test/msw/server.ts";
+import { seen, server } from "../../test/msw/server.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { TEE, seedDesign, seedUser } from "../../test/seed.ts";
 
@@ -173,6 +173,9 @@ describe("a Printful photo as the rack picture", () => {
 
   it.each([
     ["a 404", () => new HttpResponse("gone", { status: 404 })],
+    ["a 404 that calls itself a picture", () => new HttpResponse(JPEG, { status: 404, headers: { "content-type": "image/jpeg" } })],
+    ["a 500 that calls itself a picture", () => new HttpResponse(JPEG, { status: 500, headers: { "content-type": "image/jpeg" } })],
+    ["an empty picture", () => new HttpResponse(new Uint8Array(0), { headers: { "content-type": "image/jpeg" } })],
     ["a page instead of a picture", () => new HttpResponse("<html></html>", { headers: { "content-type": "text/html" } })],
     ["a redirect", () => new HttpResponse(null, { status: 302, headers: { location: "https://example.com/x.jpg" } })],
     [
@@ -182,18 +185,33 @@ describe("a Printful photo as the rack picture", () => {
   ])("fails the save with nothing stored on %s", async (_name, answer) => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     server.use(http.get(PHOTO, answer), http.get("https://example.com/x.jpg", () => new HttpResponse(JPEG, { headers: { "content-type": "image/jpeg" } })));
-    const failure = await saveDesign("ada", { ...BASE, mockupUrl: PHOTO }).catch((error: unknown) => error);
+    const failure = await saveDesign("ada", { ...BASE, printFile: pngDataUrl(1800, 2400), mockupUrl: PHOTO }).catch(
+      (error: unknown) => error,
+    );
     expect(failure).toMatchObject({ name: "PublicError", message: DIDNT_SAVE, status: 502 });
     expect(await storedMockups()).toEqual([]);
+    const sql = await getSql();
+    expect(await sql`select id from print_files`).toEqual([]);
     expect(logged).toHaveBeenCalled();
   });
 
-  it("leaves an existing piece's picture alone when the copy fails", async () => {
+  it("keeps an existing piece's picture, with a warning, when the copy fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const draft = await seedDesign("ada");
     server.use(http.get(PHOTO, () => new HttpResponse("gone", { status: 404 })));
-    await expect(saveDesign("ada", { ...BASE, id: draft.id, title: "Renamed", mockupUrl: PHOTO })).rejects.toThrow(DIDNT_SAVE);
-    expect(await getDesign("ada", draft.id)).toMatchObject({ title: "Crown Tee", mockupUrl: draft.mockupUrl });
+    const saved = await saveDesign("ada", { ...BASE, id: draft.id, title: "Renamed", mockupUrl: PHOTO });
+    expect(saved.warnings).toEqual(["The Printful photo didn't save, so the piece keeps its last picture. Shoot it again to swap it."]);
+    expect(await getDesign("ada", draft.id)).toMatchObject({ title: "Renamed", mockupUrl: draft.mockupUrl });
+  });
+
+  it("copies nothing when the save sends back the picture it already has", async () => {
+    const draft = await seedDesign("ada");
+    const sql = await getSql();
+    // A piece saved before copies were kept still links Printful's photo.
+    await sql`update designs set mockup_url = ${PHOTO} where id = ${draft.id}`;
+    const saved = await saveDesign("ada", { ...BASE, id: draft.id, title: "Renamed", mockupUrl: PHOTO });
+    expect(saved).toMatchObject({ title: "Renamed", mockupUrl: PHOTO, warnings: [] });
+    expect(seen.filter((entry) => entry.url === PHOTO)).toEqual([]);
   });
 });
 

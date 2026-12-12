@@ -30,9 +30,28 @@ export type PhotoResult = {
 /** `at` is the moment the caps count under; tests pass their own clock. */
 type Deps = { provider?: PrintfulProvider; at?: Date };
 
-/** A keyed hash of who asked and which job, so no row is needed to check a poll. */
-export function photoTicket(userId: string, taskId: string): string {
-  return createHmac("sha256", usageSalt()).update(`photo|${userId}|${taskId}`).digest("hex");
+const HOUR = 60 * 60 * 1000;
+
+function ticketHash(userId: string, taskId: string, hour: number): string {
+  return createHmac("sha256", usageSalt()).update(`photo|${userId}|${taskId}|${hour}`).digest("hex");
+}
+
+/**
+ * `<hour issued>.<keyed hash of who asked, which job and that hour>`, so no row is needed
+ * to check a poll, and a ticket stops working within two hours.
+ */
+export function photoTicket(userId: string, taskId: string, at: Date = new Date()): string {
+  const hour = Math.floor(at.getTime() / HOUR);
+  return `${hour}.${ticketHash(userId, taskId, hour)}`;
+}
+
+/** True for a ticket this person was given for this job in this hour or the one before. */
+function ticketHolds(ticket: string, userId: string, taskId: string, at: Date): boolean {
+  const [issued = "", hash = ""] = ticket.split(".");
+  const hour = Number(issued);
+  const age = Math.floor(at.getTime() / HOUR) - hour;
+  if (!/^\d{1,10}$/.test(issued) || age < 0 || age > 1) return false;
+  return safeEqualText(hash, ticketHash(userId, taskId, hour));
 }
 
 /** True when the server can ask Printful for photos: it has a key, and a public address Printful can fetch files from. */
@@ -160,7 +179,7 @@ export async function makePhotoMockup(
   });
   // Printful's own reason stays in the log; the designer reads a plain sentence.
   if (set.status === "failed") throw new Error(set.error || "Printful could not make the photos.");
-  return { taskId: set.taskId, ticket: photoTicket(userId, set.taskId), status: set.status, photos: set.photos };
+  return { taskId: set.taskId, ticket: photoTicket(userId, set.taskId, deps.at), status: set.status, photos: set.photos };
 }
 
 /** Asks Printful again about a task that was still rendering. Only the person who asked can. */
@@ -172,7 +191,7 @@ export async function checkPhotoMockup(
   const id = String(input.taskId ?? "").trim();
   const ticket = String(input.ticket ?? "");
   // A job that isn't theirs reads the same as one that never was.
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !safeEqualText(ticket, photoTicket(userId, id))) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !ticketHolds(ticket, userId, id, deps.at ?? new Date())) {
     throw new PublicError(FALLBACK.photos, 404);
   }
   const provider = providerFor(deps);

@@ -3,6 +3,7 @@
  * 1,400,000 bytes is about 1,870,000 characters of base64, inside the 2,000,000 a picture may be.
  */
 import { PublicError } from "../errors.ts";
+import { parseMockupUrl } from "./validate.ts";
 
 export const KEPT_MOCKUP_MAX_BYTES = 1_400_000;
 
@@ -59,4 +60,29 @@ export async function keepMockup(
   }
   if (!bytes?.byteLength) throw didntSave(bytes ? "empty" : "too large");
   return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+export const PICTURE_KEPT =
+  "The Printful photo didn't save, so the piece keeps its last picture. Shoot it again to swap it.";
+
+/**
+ * The rack picture a save stores: the one it already has when it is sent back unchanged, a
+ * studio drawing as it is, or a copy of a Printful photo. A piece that already has a picture
+ * keeps it when the copy fails, with a warning; a piece with none fails the save.
+ */
+export async function savedPicture(
+  sent: unknown,
+  stored: string | null | undefined,
+  deps: { fetchImpl?: typeof fetch } = {},
+): Promise<{ mockup: string | null; warning?: string }> {
+  if (stored && sent === stored) return { mockup: stored };
+  const picture = parseMockupUrl(sent);
+  if (!picture) return { mockup: stored ?? null };
+  if (picture.kind === "data") return { mockup: picture.value };
+  try {
+    return { mockup: await keepMockup(picture.url, deps) };
+  } catch (error) {
+    if (!stored) throw error;
+    return { mockup: stored, warning: PICTURE_KEPT };
+  }
 }

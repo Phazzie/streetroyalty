@@ -4,7 +4,8 @@ import { FALLBACK } from "../errors.ts";
 import { printfulVariantFor } from "../pod/house-blanks.ts";
 import { storePrintFile } from "./designs.server.ts";
 import { checkPhotoMockup, makePhotoMockup, photoMockupsReady, photoTicket } from "./photo.server.ts";
-import { PHOTO_BURST_MESSAGE, PHOTO_DAY_MESSAGE } from "./photo-limit.ts";
+import { count } from "../ai/guard.server.ts";
+import { PHOTO_BURST_MESSAGE, PHOTO_DAY_CAP, PHOTO_DAY_MESSAGE } from "./photo-limit.ts";
 import { readStudioConfig } from "./shared.server.ts";
 import type { PhotoSet, PrintfulProvider } from "../pod/printful.ts";
 import type { CatalogProduct } from "../pod/types.ts";
@@ -397,6 +398,17 @@ describe("the photo caps", () => {
     await expect(people[2]!.shoot(at(6))).resolves.toMatchObject({ status: "completed" });
   });
 
+  it("lets an account past its day use none of the site's minute", async () => {
+    await seedUser("cy");
+    // Ada and Bo have both had their 30 today.
+    for (const id of ["ada", "bo"]) for (let n = 0; n < 30; n += 1) await count("photo", PHOTO_DAY_CAP, id, { at: at(0) });
+    const people = await Promise.all(["ada", "bo", "cy"].map((id) => shooter(id)));
+    for (const person of people.slice(0, 2)) {
+      for (let n = 0; n < 3; n += 1) await expect(person.shoot(at(9, n))).rejects.toMatchObject({ message: PHOTO_DAY_MESSAGE });
+    }
+    await expect(people[2]!.shoot(at(9, 30))).resolves.toMatchObject({ status: "completed" });
+  });
+
   it("does not count a request that fails its own checks", async () => {
     const { printer } = await shooter();
     const ask = (input: { variantId?: string; spots: unknown }) =>
@@ -436,7 +448,7 @@ describe("checking on a photo job", () => {
 
   it("answers only the person who asked, for the job they asked about", async () => {
     const { printer, job } = await pendingJob();
-    expect(job.ticket).toMatch(/^[0-9a-f]{64}$/);
+    expect(job.ticket).toMatch(/^\d+\.[0-9a-f]{64}$/);
     const refused = (userId: string, data: { taskId: string; ticket?: string }) =>
       checkPhotoMockup(userId, data, { provider: printer.provider }).catch((error: unknown) => error);
     expect(await refused("bo", { taskId: job.taskId, ticket: job.ticket })).toMatchObject({
@@ -458,8 +470,8 @@ describe("checking on a photo job", () => {
   it("answers 30 checks a minute for one person", async () => {
     const { printer, job } = await pendingJob();
     const minute = new Date("2026-12-12T09:15:00Z");
-    const poll = (when: Date) =>
-      checkPhotoMockup("ada", { taskId: job.taskId, ticket: job.ticket }, { provider: printer.provider, at: when });
+    const ticket = photoTicket("ada", job.taskId, minute);
+    const poll = (when: Date) => checkPhotoMockup("ada", { taskId: job.taskId, ticket }, { provider: printer.provider, at: when });
     for (let n = 0; n < 30; n += 1) await poll(minute);
     await expect(poll(minute)).rejects.toMatchObject({ message: PHOTO_BURST_MESSAGE, status: 429 });
     expect(printer.asked).toHaveLength(30);
@@ -470,10 +482,33 @@ describe("checking on a photo job", () => {
     const printer = fakePrintful();
     const minute = new Date("2026-12-12T09:15:00Z");
     const poll = (userId: string) =>
-      checkPhotoMockup(userId, { taskId: "77", ticket: photoTicket(userId, "77") }, { provider: printer.provider, at: minute });
+      checkPhotoMockup(userId, { taskId: "77", ticket: photoTicket(userId, "77", minute) }, { provider: printer.provider, at: minute });
     for (let n = 0; n < 30; n += 1) await poll("ada");
     for (let n = 0; n < 10; n += 1) await poll("bo");
     await expect(poll("bo")).rejects.toMatchObject({ message: FALLBACK.photos, status: 429 });
     expect(printer.asked).toHaveLength(40);
+  });
+
+  it("refuses a ticket more than two hours old, or one from a later hour", async () => {
+    const front = await storePrintFile("ada", pngDataUrl(600, 800));
+    const printer = fakePrintful({ set: { status: "pending", photos: [] } });
+    const issued = new Date("2026-12-12T08:10:00Z");
+    const job = await makePhotoMockup(
+      "ada",
+      { productId: "tee-heavy", variantId: "tee-heavy-black-m", spots: [{ placement: "front", printFileId: front }] },
+      { provider: printer.provider, at: issued },
+    );
+    const poll = (when: string, ticket = job.ticket) =>
+      checkPhotoMockup("ada", { taskId: job.taskId, ticket }, { provider: printer.provider, at: new Date(when) });
+    await expect(poll("2026-12-12T08:10:05Z")).resolves.toMatchObject({ status: "completed" });
+    await expect(poll("2026-12-12T09:59:59Z")).resolves.toMatchObject({ status: "completed" });
+    await expect(poll("2026-12-12T10:00:00Z")).rejects.toMatchObject({ message: FALLBACK.photos, status: 404 });
+    // A ticket can't be stretched by naming a later hour: the hour is inside the hash.
+    const [, hash] = job.ticket.split(".");
+    const moved = `${Number(job.ticket.split(".")[0]) + 2}.${hash}`;
+    await expect(poll("2026-12-12T10:00:00Z", moved)).rejects.toMatchObject({ status: 404 });
+    // Nor issued for an hour that hasn't come yet.
+    await expect(poll("2026-12-12T08:30:00Z", photoTicket("ada", job.taskId, new Date("2026-12-12T09:05:00Z")))).rejects.toMatchObject({ status: 404 });
+    expect(printer.asked).toHaveLength(2);
   });
 });

@@ -4,11 +4,9 @@ import { getDesign, listDesigns, listShop } from "../studio/designs.server.ts";
 import {
   FAMILY_LIMITS,
   REMIX_HOURLY_LIMIT,
-  keepPicturesLight,
   readFamily,
   remixDesign,
   remixTitle,
-  type FamilyNode,
 } from "./remix.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { seedDesign, seedUser } from "../../test/seed.ts";
@@ -228,7 +226,7 @@ describe("a piece's family", () => {
         {
           slug: solo.slug,
           title: "Solo",
-          mockupUrl: solo.mockupUrl,
+          mockupUrl: expect.stringMatching(new RegExp(`^/api/pieces/${solo.id}/picture\\?v=\\d+$`)),
           maker: { name: "Ada Royal", handle: "ada" },
           onRack: true,
         },
@@ -340,70 +338,36 @@ describe("a piece's family", () => {
     expect(middle.descendants).toBe(3);
   });
 
-  it("leaves a heavy picture out and keeps the piece", async () => {
-    const root = await seedDesign("ada", { title: "Do Better", published: true });
-    const second = await publishedRemix("bo", root.slug);
-    const sql = await getSql();
-    const heavy = `data:image/svg+xml;utf8,${"x".repeat(4000)}`;
-    const light = "data:image/svg+xml;utf8,%3Csvg%2F%3E";
-    await sql`update designs set mockup_url = ${heavy} where id = ${root.id}`;
-    await sql`update designs set mockup_url = ${light} where id = ${second.id}`;
-
-    const limits = { ...FAMILY_LIMITS, picture: 1000 };
-    const family = await readFamily(second.slug, limits);
-    expect(family.chain[0]).toMatchObject({ slug: root.slug, onRack: true, mockupUrl: null });
-    expect(family.chain[1]?.mockupUrl).toBe(light);
-    const fromRoot = await readFamily(root.slug, limits);
-    expect(fromRoot.chain[0]?.mockupUrl).toBeNull();
-    expect(fromRoot.remixes[0]?.mockupUrl).toBe(light);
-    // With room for it, the same picture comes through.
-    expect((await readFamily(root.slug)).chain[0]?.mockupUrl).toBe(heavy);
-  });
-
-  it("shows a kept Printful photo, which can be nearly 1.9M characters", async () => {
+  it("links every picture on the rack by its own address, however big, and reads none of them", async () => {
     const root = await seedDesign("ada", { title: "Do Better", published: true });
     const remix = await publishedRemix("bo", root.slug);
+    await remixDesign("cy", root.slug); // a draft: no picture, no link
     const sql = await getSql();
     // A 1,350,000-byte JPEG copied on save, as the studio keeps a Printful photo.
     const kept = `data:image/jpeg;base64,${Buffer.alloc(1_350_000, 7).toString("base64")}`;
     expect(kept.length).toBeGreaterThan(1_800_000);
-    const light = "data:image/svg+xml;utf8,%3Csvg%2F%3E";
     await sql`update designs set mockup_url = ${kept} where id = ${root.id}`;
-    await sql`update designs set mockup_url = ${light} where id = ${remix.id}`;
+    await sql`update designs set mockup_url = 'data:image/svg+xml;utf8,%3Csvg%2F%3E' where id = ${remix.id}`;
+    const stamp = async (id: string) => {
+      const rows = await sql<{ updated_at: string }>`select updated_at from designs where id = ${id}`;
+      return new Date(rows[0]!.updated_at).getTime();
+    };
+    const address = async (id: string) => `/api/pieces/${id}/picture?v=${await stamp(id)}`;
 
     const fromRoot = await readFamily(root.slug);
-    expect(fromRoot.chain[0]?.mockupUrl).toBe(kept);
-    expect(fromRoot.remixes[0]?.mockupUrl).toBe(light);
-    expect((await readFamily(remix.slug)).chain[0]?.mockupUrl).toBe(kept);
+    expect(fromRoot.chain[0]?.mockupUrl).toBe(await address(root.id));
+    expect(fromRoot.remixes.map((item) => item.mockupUrl)).toEqual([await address(remix.id)]);
+    const fromRemix = await readFamily(remix.slug);
+    expect(fromRemix.chain.map((item) => item.mockupUrl)).toEqual([await address(root.id), await address(remix.id)]);
+    // No answer carries a picture itself.
+    expect(JSON.stringify([fromRoot, fromRemix])).not.toContain("data:");
   });
 
-  it("stops sending pictures once one answer holds enough of them", async () => {
+  it("passes an old https picture through as it is", async () => {
     const root = await seedDesign("ada", { title: "Do Better", published: true });
-    await publishedRemix("bo", root.slug);
-    await publishedRemix("cy", root.slug);
     const sql = await getSql();
-    const picture = `data:image/svg+xml;utf8,${"x".repeat(476)}`;
-    await sql`update designs set mockup_url = ${picture}`;
-
-    // Room for two pictures of 500 characters: this piece and its first remix.
-    const family = await readFamily(root.slug, { ...FAMILY_LIMITS, pictures: 1000 });
-    expect(family.chain[0]?.mockupUrl).toBe(picture);
-    expect(family.remixes.map((item) => item.mockupUrl)).toEqual([picture, null]);
-    expect(family.remixes.every((item) => item.onRack && item.slug)).toBe(true);
-  });
-
-  it("spends the picture budget on the earliest nodes", () => {
-    const tile = (size: number): FamilyNode => ({
-      slug: "s",
-      title: "t",
-      mockupUrl: size ? "x".repeat(size) : null,
-      maker: null,
-      onRack: true,
-    });
-    const nodes = [tile(6), tile(0), tile(5), tile(4)];
-    keepPicturesLight(nodes, 10);
-    // 6 fits, 5 would overflow, 4 still fits in what is left.
-    expect(nodes.map((item) => item.mockupUrl?.length ?? 0)).toEqual([6, 0, 0, 4]);
+    await sql`update designs set mockup_url = 'https://files.cdn.printful.com/m.png' where id = ${root.id}`;
+    expect((await readFamily(root.slug)).chain[0]?.mockupUrl).toBe("https://files.cdn.printful.com/m.png");
   });
 
   it("stops counting a huge family and says the number is a floor", async () => {
