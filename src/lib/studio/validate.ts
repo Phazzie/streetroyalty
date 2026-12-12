@@ -222,18 +222,40 @@ export function canBuyDesign(
   return design.status === "published";
 }
 
-export function parseMockupUrl(input: unknown): string | null {
+/** Where Printful's photos come from (its v2 docs and our own photos). Their links die after a day. */
+export const PRINTFUL_PHOTO_HOSTS = ["printful-upload.s3-accelerate.amazonaws.com", "files.cdn.printful.com"];
+
+/** A Printful photo's link, which the save swaps for the site's own copy. */
+function printfulPhoto(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const plain = url.protocol === "https:" && !url.port && !url.username && !url.password;
+  return plain && PRINTFUL_PHOTO_HOSTS.includes(url.hostname) ? value : null;
+}
+
+/** A rack picture: one the studio drew, kept as it is, or a Printful photo to be copied. */
+export function parseMockupUrl(
+  input: unknown,
+): { kind: "data"; value: string } | { kind: "printful"; url: string } | null {
   if (input == null || input === "") return null;
   const value = String(input);
-  if (value.length > 2_000_000) throw new Error("That mockup is too large.");
+  if (value.length > 2_000_000) throw new PublicError("That mockup is too large.");
   if (
     value.startsWith("data:image/svg+xml") ||
     ARTWORK_DATA.test(value) ||
     value.startsWith("data:image/jpeg")
   )
-    return value;
-  if (value.startsWith("https://")) return value;
-  throw new Error("Mockup has to be an image.");
+    return { kind: "data", value };
+  if (value.startsWith("https://")) {
+    const url = printfulPhoto(value);
+    if (url) return { kind: "printful", url };
+    throw new PublicError("Mockup has to be a picture from the studio.");
+  }
+  throw new PublicError("Mockup has to be an image.");
 }
 
 export function imageDimensions(
