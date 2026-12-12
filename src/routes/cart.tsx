@@ -77,7 +77,7 @@ function CartPage() {
             <div>
               <p className="font-display uppercase">{line.title}</p>
               <p className="text-sm text-muted">{line.variantLabel}</p>
-              {line.forSale ? <p>{formatMoney(line.unitCents)}</p> : <p className="text-sm">Off the rack. Its maker took it down.</p>}
+              {line.forSale ? <p>{formatMoney(line.unitCents)}</p> : <p className="text-sm">It's off the rack now.</p>}
             </div>
             {line.forSale ? (
               <div className="col-span-2 flex items-center gap-2 sm:col-span-1">

@@ -70,22 +70,22 @@ describe("saved pieces", () => {
     expect(within(night).getByRole("link", { name: "See it on the rack" }).getAttribute("href")).toBe(
       "/rack/$slug",
     );
-    fireEvent.click(within(night).getByRole("button", { name: "Take it off the rack" }));
+    fireEvent.click(within(night).getByRole("button", { name: "Take Night Bus off the rack" }));
     expect(within(night).getByText(/Off the rack\? It goes back to your drafts/)).toBeTruthy();
     fireEvent.click(within(night).getByRole("button", { name: "Keep it up" }));
     expect(mocks.unpublishPiece).not.toHaveBeenCalled();
-    expect(within(night).getByRole("button", { name: "Take it off the rack" })).toBeTruthy();
+    expect(within(night).getByRole("button", { name: "Take Night Bus off the rack" })).toBeTruthy();
   });
 
   it("takes it down in place: the card turns Draft and offers Delete draft", async () => {
     mocks.unpublishPiece.mockResolvedValue({ id: "p1", status: "draft" });
     const night = card("Night Bus");
-    fireEvent.click(within(night).getByRole("button", { name: "Take it off the rack" }));
+    fireEvent.click(within(night).getByRole("button", { name: "Take Night Bus off the rack" }));
     fireEvent.click(within(night).getByRole("button", { name: "Take it down" }));
     await waitFor(() => expect(within(night).getByText("Draft")).toBeTruthy());
     expect(mocks.unpublishPiece).toHaveBeenCalledTimes(1);
     expect(mocks.unpublishPiece).toHaveBeenCalledWith({ data: { designId: "p1" } });
-    expect(within(night).getByRole("button", { name: "Delete draft" })).toBeTruthy();
+    expect(within(night).getByRole("button", { name: "Delete draft: Night Bus" })).toBeTruthy();
     expect(within(night).queryByRole("link", { name: "See it on the rack" })).toBeNull();
   });
 
@@ -94,7 +94,7 @@ describe("saved pieces", () => {
       new Error("Someone has ordered this piece, so it stays with your saved pieces. It's off the rack."),
     );
     const draft = card("Lime Draft");
-    fireEvent.click(within(draft).getByRole("button", { name: "Delete draft" }));
+    fireEvent.click(within(draft).getByRole("button", { name: "Delete draft: Lime Draft" }));
     expect(within(draft).getByText("Delete this draft for good?")).toBeTruthy();
     fireEvent.click(within(draft).getByRole("button", { name: "Delete" }));
     const said = await within(draft).findByRole("status");
@@ -102,10 +102,20 @@ describe("saved pieces", () => {
     expect(card("Lime Draft")).toBeTruthy();
   });
 
+  it("shows Take it off the rack again when the draft went back up in another tab", async () => {
+    mocks.deletePiece.mockRejectedValue(new Error("Take it off the rack first, then delete it."));
+    const draft = card("Lime Draft");
+    fireEvent.click(within(draft).getByRole("button", { name: "Delete draft: Lime Draft" }));
+    fireEvent.click(within(draft).getByRole("button", { name: "Delete" }));
+    expect((await within(draft).findByRole("status")).textContent).toMatch(/Take it off the rack first/);
+    expect(within(draft).getByText("On the rack")).toBeTruthy();
+    expect(within(draft).getByRole("button", { name: "Take Lime Draft off the rack" })).toBeTruthy();
+  });
+
   it("removes a deleted draft from the grid", async () => {
     mocks.deletePiece.mockResolvedValue({ deleted: true });
     const draft = card("Lime Draft");
-    fireEvent.click(within(draft).getByRole("button", { name: "Delete draft" }));
+    fireEvent.click(within(draft).getByRole("button", { name: "Delete draft: Lime Draft" }));
     fireEvent.click(within(draft).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByText("Lime Draft")).toBeNull());
     expect(mocks.deletePiece).toHaveBeenCalledWith({ data: { designId: "p2" } });

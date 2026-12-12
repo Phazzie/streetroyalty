@@ -59,7 +59,7 @@ describe("the bag", () => {
     await screen.findByText("Gone Tee");
 
     const gone = row("Gone Tee");
-    expect(within(gone).getByText("Off the rack. Its maker took it down.")).toBeTruthy();
+    expect(within(gone).getByText("It's off the rack now.")).toBeTruthy();
     expect(within(gone).queryByRole("button", { name: /Fewer|More/ })).toBeNull();
     expect(within(gone).queryByText("$44")).toBeNull();
     expect(within(row("Night Bus")).getByRole("button", { name: "More Night Bus" })).toBeTruthy();

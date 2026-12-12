@@ -399,7 +399,8 @@ export async function publishDesign(userId: string, designId: string): Promise<D
   `;
   if (held[0]?.status === "removed")
     throw new Error("The shop took this piece off the rack after a report. Ask the shop.");
-  if (held[0]) throw new Error(UNDER_REPORT);
+  // A piece already live can still be saved and published again: only a piece coming back up waits.
+  if (held[0] && row.status !== "published") throw new Error(UNDER_REPORT);
   // Publishing opens the maker's store the first time, if the shop lets new stores open.
   await assertMayOpenStore(userId);
   const store = await ensureStore(userId);

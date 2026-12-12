@@ -11,10 +11,12 @@ import {
   getShopDesign,
   listShop,
   publishDesign,
+  saveDesign,
   unpublishDesign,
 } from "./designs.server.ts";
 import { completeSandboxPayment, startCheckout } from "./orders.server.ts";
 import { truncateAll } from "../../test/db.ts";
+import { pngDataUrl } from "../../test/png.ts";
 import { RECIPIENT, TEE, seedDesign, seedUser } from "../../test/seed.ts";
 
 /**
@@ -91,6 +93,26 @@ describe("taking a piece off the rack", () => {
     const sql = await getSql();
     await sql`update reports set status = 'kept' where target_id = ${piece.id}`;
     expect(await publishDesign("ada", piece.id)).toMatchObject({ status: "published" });
+  });
+
+  it("doesn't stop a live piece under an open report from being saved and published again", async () => {
+    const piece = await seedDesign("ada", { published: true });
+    await openReport(piece.id);
+    // The studio's "Put it on the rack" saves, then publishes.
+    await saveDesign("ada", {
+      id: piece.id,
+      title: "Crown Tee again",
+      productId: TEE.productId,
+      variantId: TEE.variantId,
+      placement: "front",
+      layers: [{ id: "t1", type: "text", text: "AGAIN", x: 0.5, y: 0.4, scale: 1, rotation: 0 }],
+      printFile: pngDataUrl(1800, 2400),
+      mockupUrl: "data:image/svg+xml;utf8,%3Csvg%2F%3E",
+    });
+    expect(await publishDesign("ada", piece.id)).toMatchObject({
+      status: "published",
+      title: "Crown Tee again",
+    });
   });
 
   it("keeps strangers' bag lines, marked not for sale; checkout refuses them; the owner can still buy", async () => {
@@ -275,30 +297,78 @@ describe("deleting a draft", () => {
     expect(await deleteDraft("ada", piece.id)).toEqual({ deleted: true });
   });
 
-  it("the final statement itself refuses when an order lands after the checks", async () => {
+  it("the final statement itself refuses whatever lands after the checks", async () => {
     const piece = await seedDesign("ada");
+    const other = await seedDesign("bo");
     const sql = await getSql();
-    // As if a checkout wrote its split between deleteDraft's checks and its delete.
-    await sql`
-      insert into sale_splits (order_id, line_key, design_id, store_id, store_kind, maker_id,
-        quantity, unit_cents, gross_cents, making_cents, card_fee_cents, house_bps, house_cents, maker_cents)
-      values ('late', 'l1', ${piece.id}, 'store-ada', 'designer', 'ada', 1, 4400, 4400, 1975, 158, 0, 0, 2267)
-    `;
-    expect(await deleteDraftRow("ada", piece.id)).toBe(false);
-    expect(await statusOf(piece.id)).toBe("draft");
-
-    // The same for a remix, a vote, label stock and an open report.
-    await sql`delete from sale_splits where order_id = 'late'`;
-    await sql`insert into design_lineage (design_id, parent_id, root_id) values (${(await seedDesign("bo")).id}, ${piece.id}, ${piece.id})`;
-    expect(await deleteDraftRow("ada", piece.id)).toBe(false);
-    await sql`delete from design_lineage where parent_id = ${piece.id}`;
-    await openReport(piece.id);
-    expect(await deleteDraftRow("ada", piece.id)).toBe(false);
-    await sql`update reports set status = 'kept' where target_id = ${piece.id}`;
-    await sql`insert into label_stock (piece_key, design_id) values ('label-two', ${piece.id})`;
-    expect(await deleteDraftRow("ada", piece.id)).toBe(false);
-    await sql`delete from label_stock where piece_key = 'label-two'`;
-    expect(await statusOf(piece.id)).toBe("draft");
+    // Each case is written as if it landed between deleteDraft's checks and its delete,
+    // then undone, so the next case meets a clean draft.
+    const cases: Array<[string, () => Promise<unknown>, () => Promise<unknown>]> = [
+      [
+        "a checkout's split",
+        () => sql`
+          insert into sale_splits (order_id, line_key, design_id, store_id, store_kind, maker_id,
+            quantity, unit_cents, gross_cents, making_cents, card_fee_cents, house_bps, house_cents, maker_cents)
+          values ('late', 'l1', ${piece.id}, 'store-ada', 'designer', 'ada', 1, 4400, 4400, 1975, 158, 0, 0, 2267)
+        `,
+        () => sql`delete from sale_splits where order_id = 'late'`,
+      ],
+      ...(['"designId":"', '"designId": "'] as const).map(
+        (spelling, index): [string, () => Promise<unknown>, () => Promise<unknown>] => [
+          `an older order spelled ${spelling}`,
+          () => sql`
+            insert into orders (id, user_id, status, currency, subtotal_cents, shipping_cents, total_cents,
+              shipping_method, recipient_json, items_json, provider, payment_provider, payment_status, sandbox)
+            values (${`legacy-${index}`}, 'bo', 'submitted', 'USD', 4400, 845, 5245, 'STANDARD', '{}',
+              ${`[{"title": "Crown Tee", ${spelling}${piece.id}", "quantity": 1}]`}, 'sandbox', 'sandbox', 'paid', true)
+          `,
+          () => sql`delete from orders where id = ${`legacy-${index}`}`,
+        ],
+      ),
+      [
+        "a battle vote it won",
+        () => sql`insert into battle_votes (id, voter_id, pair_key, winner_id, loser_id)
+          values ('won', 'cy', 'pair-won', ${piece.id}, ${other.id})`,
+        () => sql`delete from battle_votes where id = 'won'`,
+      ],
+      [
+        "a battle vote it lost",
+        () => sql`insert into battle_votes (id, voter_id, pair_key, winner_id, loser_id)
+          values ('lost', 'cy', 'pair-lost', ${other.id}, ${piece.id})`,
+        () => sql`delete from battle_votes where id = 'lost'`,
+      ],
+      [
+        "a remix with it as parent only",
+        () => sql`insert into design_lineage (design_id, parent_id, root_id) values (${other.id}, ${piece.id}, 'someone-else')`,
+        () => sql`delete from design_lineage where design_id = ${other.id}`,
+      ],
+      [
+        "a remix with it as root only",
+        () => sql`insert into design_lineage (design_id, parent_id, root_id) values (${other.id}, 'someone-else', ${piece.id})`,
+        () => sql`delete from design_lineage where design_id = ${other.id}`,
+      ],
+      [
+        "label stock",
+        () => sql`insert into label_stock (piece_key, design_id) values ('label-two', ${piece.id})`,
+        () => sql`delete from label_stock where piece_key = 'label-two'`,
+      ],
+      [
+        "an open report",
+        () => openReport(piece.id),
+        () => sql`update reports set status = 'kept' where target_id = ${piece.id}`,
+      ],
+      [
+        "publishing it",
+        () => sql`update designs set status = 'published' where id = ${piece.id}`,
+        () => sql`update designs set status = 'draft' where id = ${piece.id}`,
+      ],
+    ];
+    for (const [name, land, undo] of cases) {
+      await land();
+      expect(await deleteDraftRow("ada", piece.id), name).toBe(false);
+      expect(await statusOf(piece.id), name).toBeDefined();
+      await undo();
+    }
 
     // With nothing in the way, it deletes, and only the owner's draft.
     expect(await deleteDraftRow("bo", piece.id)).toBe(false);

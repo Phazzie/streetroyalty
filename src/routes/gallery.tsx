@@ -35,9 +35,9 @@ function GalleryPage() {
     ? collections
     : [{ id: "", name: "Loose pieces", count: designs?.length ?? 0 }];
 
-  function tookDown(id: string) {
+  function setStatus(id: string, status: DesignSummary["status"]) {
     setDesigns((current) =>
-      (current ?? []).map((design) => (design.id === id ? { ...design, status: "draft" } : design)),
+      (current ?? []).map((design) => (design.id === id ? { ...design, status } : design)),
     );
   }
 
@@ -74,7 +74,7 @@ function GalleryPage() {
             <h2 className="mb-3 font-display text-xl">{group.name}</h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {pieces.map((design) => (
-                <PieceCard key={design.id} design={design} onTookDown={tookDown} onDeleted={deleted} />
+                <PieceCard key={design.id} design={design} onStatus={setStatus} onDeleted={deleted} />
               ))}
             </div>
           </section>
@@ -87,11 +87,11 @@ function GalleryPage() {
 /** One saved piece: its picture and title open the studio; below, one action, asked once. */
 function PieceCard({
   design,
-  onTookDown,
+  onStatus,
   onDeleted,
 }: {
   design: DesignSummary;
-  onTookDown: (id: string) => void;
+  onStatus: (id: string, status: DesignSummary["status"]) => void;
   onDeleted: (id: string) => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -104,13 +104,16 @@ function PieceCard({
     setBusy(true);
     setSaid("");
     const call = onRack
-      ? unpublishPiece({ data: { designId: design.id } }).then(() => onTookDown(design.id))
+      ? unpublishPiece({ data: { designId: design.id } }).then(() => onStatus(design.id, "draft"))
       : deletePiece({ data: { designId: design.id } }).then(() => onDeleted(design.id));
     void call
       .then(() => setAsking(false))
       .catch((reason: unknown) => {
         setAsking(false);
-        setSaid(reason instanceof Error ? reason.message : "That didn't go through. Try again.");
+        const message = reason instanceof Error ? reason.message : "That didn't go through. Try again.";
+        // Put back up in another tab: show the button that fits.
+        if (/take it off the rack first/i.test(message)) onStatus(design.id, "published");
+        setSaid(message);
       })
       .finally(() => setBusy(false));
   }
@@ -158,6 +161,7 @@ function PieceCard({
           <Button
             variant="ghost"
             className="h-auto min-h-11 w-full py-2 text-sm"
+            aria-label={onRack ? `Take ${design.title} off the rack` : `Delete draft: ${design.title}`}
             onClick={() => {
               setSaid("");
               setAsking(true);
