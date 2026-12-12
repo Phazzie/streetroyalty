@@ -101,6 +101,7 @@ export function measureTargets({ targets, skip }) {
       textLength: (el.textContent ?? "").trim().length,
       parentTextLength: (el.parentElement?.textContent ?? "").trim().length,
       labelsVisibleField,
+      padded: el.classList.contains("tap-pad"),
     });
   }
   return { targets: found, scrollWidth: document.documentElement.scrollWidth };
@@ -149,7 +150,9 @@ async function main() {
       pages.push({
         path,
         scrollWidth,
-        offenders: small.filter((item) => !item.inline),
+        // A `.tap-pad` is hit-tested by the e2e spec, so its drawn box is listed, not counted.
+        offenders: small.filter((item) => !item.inline && !item.padded),
+        padded: small.filter((item) => item.padded),
         inline: small.filter((item) => item.inline),
       });
     }

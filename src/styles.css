@@ -156,8 +156,8 @@
     z-index: 1;
   }
 
-  button,
-  input {
+  /* Fields take the body face (inherited), so digits and words read plainly; buttons stay display. */
+  button {
     font-family: var(--font-display);
   }
 

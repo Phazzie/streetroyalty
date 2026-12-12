@@ -265,8 +265,8 @@ function FooterColumn({
       <ul className="mt-4 flex flex-col sm:gap-2.5">
         {links.map((link) => (
           <li key={link.to}>
-            {/* A full 44px row on a phone; the plain text link from sm up. */}
-            <Link to={link.to} className="flex min-h-11 items-center text-fg underline-offset-4 hover:underline sm:inline sm:min-h-0">
+            {/* A 44px-tall, text-wide tap on a phone; the plain text link from sm up. */}
+            <Link to={link.to} className="inline-flex min-h-11 min-w-11 items-center text-fg underline-offset-4 hover:underline sm:inline sm:min-h-0 sm:min-w-0">
               {link.label}
             </Link>
           </li>

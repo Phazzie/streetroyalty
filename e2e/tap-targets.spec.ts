@@ -220,6 +220,15 @@ test.describe("signed in", () => {
       const { small, scrollWidth } = await offenders(page, path);
       expect(small, path).toEqual([]);
       expect(scrollWidth, path).toBe(390);
+      // Every text field reads in the body face, unless it is deliberately set as a heading.
+      const displayFields = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLInputElement>("input, textarea")]
+          .filter((el) => !["hidden", "checkbox", "radio", "range", "color", "file"].includes(el.type))
+          .filter((el) => el.getClientRects().length > 0 && !el.classList.contains("font-display"))
+          .filter((el) => !/^"?Outfit/.test(getComputedStyle(el).fontFamily))
+          .map((el) => el.getAttribute("aria-label") || el.name || el.placeholder || el.id),
+      );
+      expect(displayFields, `${path}: fields in the display face`).toEqual([]);
       if (path === "/store") {
         const word = page.getByLabel("A word we never say");
         expect(
