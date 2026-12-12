@@ -44,7 +44,7 @@ const validate = (Route as unknown as { options: { validateSearch: (s: object) =
 
 beforeEach(() => {
   mocks.search = {};
-  mocks.rackList.mockReset().mockResolvedValue([]);
+  mocks.rackList.mockReset().mockResolvedValue({ pieces: [], more: false, next: null });
 });
 
 describe("the rack's sort", () => {

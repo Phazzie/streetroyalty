@@ -13,7 +13,7 @@ import {
 import { SiteShell } from "@/components/site/shell";
 import { CHEY_KIT } from "@/lib/brand/kits/chey";
 import { CHEY_PIECES } from "@/lib/label/launch";
-import { makerPage } from "@/lib/social/api";
+import { makerShopUpTo } from "@/lib/social/maker-pages";
 import { posterVars, splitName, storeFace } from "@/lib/social/store-face";
 import type { RackPiece } from "@/lib/social/types";
 import { CheyMark, CheySkyline } from "./art";
@@ -74,7 +74,8 @@ function useCheyPieces(): State {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = (triesLeft: number) =>
-      makerPage({ data: { handle: CHEY_KIT.handle } })
+      // Every piece of hers, up to the 60 a single read gave before pages came in.
+      makerShopUpTo(CHEY_KIT.handle, 60)
         .then((shop) => {
           if (!live) return;
           if ("moved" in shop) throw new Error("Her pieces did not load.");

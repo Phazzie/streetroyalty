@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Studio } from "@/components/studio/use-studio";
@@ -87,6 +87,7 @@ function fakeStudio(ready: boolean, issues: DesignIssue[] = []) {
       verdict: issuesVerdict(issues),
       printOverride: false,
       setPrintOverride: vi.fn(),
+      issues,
       spotsChecked: [{ placement: "front", title: "Front", layers: [{ id: "t1" }] }],
     },
     lookOver: { issues, level: issuesVerdict(issues), offered: true, verdict: "", looked: false, looking: false, note: "", run: vi.fn(async () => undefined) },
@@ -219,6 +220,35 @@ describe("the bar above a landed look", () => {
     render(<LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
     fireEvent.click(screen.getByRole("checkbox", { name: /Publish anyway/ }));
     expect(studio.check.setPrintOverride).toHaveBeenCalledWith(true);
+  });
+
+  it("offers no publish-anyway over a clash, says what to fix, and takes back an earlier tick", () => {
+    const [card] = houseIdeas([tee], "NO SLEEP");
+    const clash: DesignIssue = {
+      id: "clash:back:label_outside",
+      kind: "clash",
+      level: "fail",
+      spot: "label_outside",
+      title: "Can't print both",
+      say: "Printful prints the Back or the Outside label, not both on one piece.",
+      by: "rules",
+    };
+    const studio = fakeStudio(true, [clash]);
+    studio.check.printOverride = true;
+    render(<LandedBar studio={studio} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
+    const look = within(screen.getByRole("region", { name: "Your look" }));
+    expect(look.queryByRole("checkbox", { name: /Publish anyway/ })).toBeNull();
+    expect(look.getByText("Fix this first: Printful can't print both spots.")).toBeTruthy();
+    expect(studio.check.setPrintOverride).toHaveBeenCalledWith(false);
+  });
+
+  it("asks for something to print on an empty piece instead of a publish-anyway", () => {
+    const [card] = houseIdeas([tee], "NO SLEEP");
+    const empty: DesignIssue = { id: "empty", kind: "empty", level: "fail", spot: "front", title: "Nothing to print", say: "Add words or a picture first.", by: "rules" };
+    render(<LandedBar studio={fakeStudio(true, [empty])} start={{ kind: "idea", card: card! }} onBack={() => undefined} />);
+    const look = within(screen.getByRole("region", { name: "Your look" }));
+    expect(look.queryByRole("checkbox")).toBeNull();
+    expect(look.getByText("Add something to print first.")).toBeTruthy();
   });
 
   it("has Claude look it over for a signed-in designer, and keeps the listing a tap away", () => {

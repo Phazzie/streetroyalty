@@ -2,6 +2,7 @@ import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { DesignChat } from "@/components/studio/design-chat";
 import { LandedBar } from "@/components/studio/landed-bar";
 import { MyColoursProvider } from "@/components/studio/my-colours";
+import { SaveBar } from "@/components/studio/save-bar";
 import { LayersPanel } from "@/components/studio/studio-layers";
 import {
   BlanksPanel,
@@ -93,6 +94,8 @@ export function Editor({
           <KeepPanel studio={studio} />
         </div>
       </div>
+
+      <SaveBar studio={studio} landed={Boolean(start)} />
     </div>
   );
   // The brand's colours reach every picker, with one All colours switch for the piece.

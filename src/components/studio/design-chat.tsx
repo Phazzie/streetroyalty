@@ -14,6 +14,7 @@ import {
   type ChatOp,
   type LocalDesign,
 } from "@/lib/studio/chat";
+import { studioErrorText } from "@/lib/studio/notes";
 
 type ArtAsk = Extract<ChatOp, { op: "make_art" }>;
 
@@ -161,7 +162,7 @@ export function DesignChat({
       const { reply, ops } = await answer(message);
       await act(reply, ops);
     } catch (error) {
-      push({ role: "assistant", text: error instanceof Error ? error.message : "That did not land." });
+      push({ role: "assistant", text: studioErrorText(error) });
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,8 @@ import { StoreEditor } from "@/components/stores/store-editor";
 import { Note, StudioShell } from "@/components/studio/shell";
 import { Button } from "@/components/ui/button";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { makerPage } from "@/lib/social/api";
+import type { makerPage } from "@/lib/social/api";
+import { makerShopUpTo } from "@/lib/social/maker-pages";
 import { getMyStore } from "@/lib/stores/api";
 
 export const Route = createFileRoute("/store")({
@@ -32,7 +33,8 @@ function StorePage() {
     setError("");
     void getMyStore()
       .then(async (store) => {
-        const shop = await makerPage({ data: { handle: store.handle } });
+        // As many pieces as the store list (200), so the window can pick from all of them.
+        const shop = await makerShopUpTo(store.handle, 200);
         if ("moved" in shop) throw new Error("Your store did not load.");
         if (live) setLoaded({ store, shop });
       })
