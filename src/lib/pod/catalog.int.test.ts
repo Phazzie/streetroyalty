@@ -64,8 +64,8 @@ describe("reading Printful's catalog", () => {
       ]),
     );
     expect(status.lastReport?.shown).toBe(2);
-    // Only printable pieces cost a detail read.
-    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(2);
+    // Only printable pieces cost a detail read: prices with no region and for North America.
+    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(4);
   });
 
   it("opens one piece with its variants, and finds a piece by one of its variants", async () => {
@@ -268,12 +268,33 @@ describe("keeping runs safe", () => {
 });
 
 describe("reading prices", () => {
+  it("keeps what it had and tries again when one region's prices can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // A refusal, and a reply with no prices in it, count the same.
+    for (const status of [500, 200]) {
+      await truncateAll();
+      printfulHas([catalogProduct(71)]);
+      server.use(
+        http.get(`${API}/71/prices`, ({ request }) =>
+          new URL(request.url).searchParams.get("selling_region_name") !== "north_america"
+            ? HttpResponse.json(catalogPrices(71))
+            : status === 200
+              ? HttpResponse.json({})
+              : HttpResponse.json({ error: { message: "Printful is down" } }, { status }),
+        ),
+      );
+      expect(await syncCatalog({ reader: reader() }), String(status)).toMatchObject({ detailed: 0, failed: 1, shown: 0 });
+      expect(await catalogPiece("71")).toBeNull();
+    }
+  });
+
   it("reads every page of variant prices, so later colours keep their price", async () => {
     const seen: string[] = [];
     server.use(
       http.get(`${API}/71/prices`, ({ request }) => {
-        const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
-        seen.push(String(offset));
+        const query = new URL(request.url).searchParams;
+        const offset = Number(query.get("offset") ?? 0);
+        seen.push(`${query.get("selling_region_name") ?? "none"} ${offset}`);
         const ids = Array.from({ length: offset === 0 ? 100 : 20 }, (_, index) => offset + index + 1);
         return HttpResponse.json({
           data: {
@@ -286,7 +307,7 @@ describe("reading prices", () => {
       }),
     );
     const prices = (await reader().prices("71")) as { variants: unknown[]; currency: string };
-    expect(seen).toEqual(["0", "100"]);
+    expect(seen).toEqual(["none 0", "none 100", "north_america 0", "north_america 100"]);
     expect(prices.variants).toHaveLength(120);
     expect(prices.currency).toBe("USD");
   });
