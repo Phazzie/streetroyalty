@@ -155,7 +155,8 @@ describe("checkout", () => {
     for (const [label, value] of Object.entries(ADDRESS)) fill(label, value);
     fill("Postal code", "1120");
     fireEvent.click(screen.getByRole("button", { name: "Shipping rates" }));
-    expect(await screen.findByText("A US ZIP is 5 digits, like 11201.")).toBeTruthy();
+    // Said under the button just pressed, not at the top of a long page on a phone.
+    expect((await screen.findByText("A US ZIP is 5 digits, like 11201.")).closest("form")).toBeTruthy();
     expect(mocks.shippingQuote).not.toHaveBeenCalled();
   });
 

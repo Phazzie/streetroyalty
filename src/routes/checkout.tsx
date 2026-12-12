@@ -68,6 +68,9 @@ function CheckoutPage() {
   const [note, setNote] = useState(
     canceled ? "Payment canceled. Nothing was charged, and your bag is still here." : "",
   );
+  /** Said beside the button that was pressed, so a phone shows it where the thumb is. */
+  const [formNote, setFormNote] = useState("");
+  const [payNote, setPayNote] = useState("");
   const [busy, setBusy] = useState(false);
   const flight = useRef(createSingleFlight());
 
@@ -91,7 +94,8 @@ function CheckoutPage() {
     setMethod("");
     setSubtotal(0);
     setOrderId("");
-    setNote("Address changed. Get shipping rates again.");
+    setPayNote("");
+    setFormNote("Address changed. Get shipping rates again.");
   }
 
   const rate = rates.find((item) => item.id === method);
@@ -155,7 +159,7 @@ function CheckoutPage() {
               event.preventDefault();
               const problem = addressProblem(recipient);
               if (problem) {
-                setNote(problem);
+                setFormNote(problem);
                 return;
               }
               void flight.current(async () => {
@@ -165,9 +169,9 @@ function CheckoutPage() {
                   setRates(quote.rates);
                   setSubtotal(quote.subtotalCents);
                   setMethod(quote.rates[0]?.id ?? "");
-                  setNote("");
+                  setFormNote("");
                 } catch (reason: unknown) {
-                  setNote(reason instanceof Error ? reason.message : "No quote.");
+                  setFormNote(reason instanceof Error ? reason.message : "No quote.");
                 } finally {
                   setBusy(false);
                 }
@@ -198,10 +202,11 @@ function CheckoutPage() {
                 />
               </div>
             ))}
-            <div className="sm:col-span-6">
+            <div className="grid justify-items-start gap-3 sm:col-span-6">
               <Button type="submit" disabled={busy}>
                 Shipping rates
               </Button>
+              {formNote ? <Note>{formNote}</Note> : null}
             </div>
           </form>
         </>
@@ -264,9 +269,9 @@ function CheckoutPage() {
                   }
                   setOrderId(result.orderId);
                   setTotal(result.totalCents);
-                  setNote("");
+                  setPayNote("");
                 } catch (reason: unknown) {
-                  setNote(reason instanceof Error ? reason.message : "Checkout failed.");
+                  setPayNote(reason instanceof Error ? reason.message : "Checkout failed.");
                 } finally {
                   setBusy(false);
                 }
@@ -293,7 +298,7 @@ function CheckoutPage() {
                   await paySandbox({ data: { orderId } });
                   void navigate({ to: "/orders" });
                 } catch (reason: unknown) {
-                  setNote(reason instanceof Error ? reason.message : "Payment failed.");
+                  setPayNote(reason instanceof Error ? reason.message : "Payment failed.");
                 } finally {
                   setBusy(false);
                 }
@@ -303,6 +308,11 @@ function CheckoutPage() {
             Confirm test payment
           </Button>
         </section>
+      ) : null}
+      {payNote ? (
+        <div className="mt-4 max-w-3xl">
+          <Note>{payNote}</Note>
+        </div>
       ) : null}
     </StudioShell>
   );

@@ -34,12 +34,17 @@ const ADD_MARK = "sr-add-after-sign-in";
 type PieceSearch = { size?: string; via?: string; add?: "1" };
 
 export const Route = createFileRoute("/rack/$slug")({
-  // size and add carry a signed-out tap through sign-in; via=tag is read by ScanStrip.
+  // size and add carry a signed-out tap through sign-in; via=tag is read by ScanStrip. The router
+  // reads ?add=1 and a numeric Printful variant id as numbers, so those come back as text.
   validateSearch: (search: Record<string, unknown>): PieceSearch => {
-    const short = (value: unknown) => (typeof value === "string" && value && value.length <= 40 ? value : undefined);
+    const short = (value: unknown) => {
+      const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
+      return typeof text === "string" && text && text.length <= 40 ? text : undefined;
+    };
     const size = short(search.size);
     const via = short(search.via);
-    return { ...(size ? { size } : {}), ...(via ? { via } : {}), ...(search.add === "1" ? { add: "1" as const } : {}) };
+    const add = short(search.add) === "1";
+    return { ...(size ? { size } : {}), ...(via ? { via } : {}), ...(add ? { add: "1" as const } : {}) };
   },
   component: ProductPage,
   // The card fee in use. Without it the money bar falls back to today's default rate.

@@ -113,7 +113,9 @@ beforeEach(() => {
 describe("the size through sign-in", () => {
   it("keeps only short strings in the search", () => {
     expect(validateSearch({ size: "v-l", add: "1", via: "tag" })).toEqual({ size: "v-l", add: "1", via: "tag" });
-    expect(validateSearch({ size: 5, add: "yes", via: "x".repeat(41) })).toEqual({});
+    // The router hands ?add=1 and a numeric variant id over as numbers.
+    expect(validateSearch({ size: 4012, add: 1 })).toEqual({ size: "4012", add: "1" });
+    expect(validateSearch({ size: { a: 1 }, add: "yes", via: "x".repeat(41) })).toEqual({});
   });
 
   it("starts on the size named in the link", async () => {
