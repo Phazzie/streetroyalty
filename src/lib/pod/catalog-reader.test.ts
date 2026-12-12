@@ -61,12 +61,38 @@ describe("the catalog reader", () => {
     ]);
   });
 
-  it("reads a list with no paging as empty-ended, and prices with no data as none", async () => {
+  it("reads a list with no paging as empty-ended, and prices with no data as a failed read", async () => {
     const { reader } = readerWith((url) =>
       Response.json(url.includes("/prices") ? {} : { data: "nope" }),
     );
     expect(await reader.listPage(0, 100)).toEqual({ items: [], total: 0 });
-    expect(await reader.prices("71")).toBeNull();
+    await expect(reader.prices("71")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("fails a product's prices when one region's read is empty, short or refused, rather than price from the other", async () => {
+    const tee = (offset: number, count: number) => ({
+      data: {
+        product: { placements: [{ id: "back", technique_key: "dtg", price: "6.75" }] },
+        variants: Array.from({ length: count }, (_, index) => ({ id: offset + index, techniques: [{ technique_key: "dtg", price: "17.25" }] })),
+      },
+      paging: { total: 101 },
+    });
+    const america = (url: string) => new URL(url).searchParams.get("selling_region_name") === "north_america";
+    const offset = (url: string) => Number(new URL(url).searchParams.get("offset"));
+    const page = (url: string) => tee(offset(url), offset(url) === 0 ? 100 : 1);
+    const cases: ((url: string) => Response)[] = [
+      // 200 with an empty body, or no data.
+      (url) => (america(url) ? new Response("", { status: 200 }) : Response.json(page(url))),
+      (url) => (america(url) ? Response.json({ data: null }) : Response.json(page(url))),
+      // The second page of North America comes back empty: its last variant would be priced from the other region.
+      (url) => (america(url) && offset(url) === 100 ? Response.json({ data: { variants: [] } }) : Response.json(page(url))),
+    ];
+    for (const respond of cases) {
+      const { reader } = readerWith(respond);
+      await expect(reader.prices("586")).rejects.toMatchObject({ status: 502, message: /incomplete/ });
+    }
+    const { reader } = readerWith((url) => (america(url) ? Response.json({}, { status: 500 }) : Response.json(page(url))));
+    await expect(reader.prices("586")).rejects.toMatchObject({ status: 500 });
   });
 
   it("reads a product's prices with no region and for North America, every page, and keeps the higher of each", async () => {

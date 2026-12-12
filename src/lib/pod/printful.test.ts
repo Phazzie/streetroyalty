@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { DETAIL_VERSION } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseVariantIds } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { createPrintfulProvider, studioCatalog } from "./printful.ts";
@@ -10,7 +11,7 @@ import { signPrintfulBody, verifyPrintfulSignature } from "./signature.ts";
 
 type Call = { url: string; method: string; body?: unknown };
 
-function mockFetch(routes: (call: Call) => { status?: number; json: unknown }) {
+function mockFetch(routes: (call: Call) => { status?: number; json: unknown; headers?: Record<string, string> }) {
   const calls: Call[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -19,7 +20,7 @@ function mockFetch(routes: (call: Call) => { status?: number; json: unknown }) {
     const result = routes(call);
     return new Response(JSON.stringify(result.json), {
       status: result.status ?? 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...result.headers },
     });
   };
   return { fetchImpl, calls };
@@ -129,6 +130,84 @@ describe("printful client", () => {
     );
   });
 
+  describe("a house top whose prices come back broken in one region", () => {
+    // The hoodie's black M, with a stitched left chest Printful lists live.
+    function hoodie(northAmerica: () => { status?: number; json: unknown; headers?: Record<string, string> }) {
+      const { fetchImpl, calls } = mockFetch((call) => {
+        if (call.url.includes("/catalog-variants")) {
+          return {
+            json: {
+              data: [{ ...variant, id: 10780, placement_dimensions: [{ placement: "front", width: 12, height: 12 }, { placement: "embroidery_chest_left", width: 4, height: 4 }] }],
+            },
+          };
+        }
+        if (call.url.includes("/availability")) return { json: { data: [] } };
+        if (call.url.includes("/prices")) {
+          if (new URL(call.url).searchParams.get("selling_region_name") === "north_america") return northAmerica();
+          return {
+            json: {
+              data: {
+                product: { placements: [{ id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50" }] },
+                variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "29.25" }, { technique_key: "embroidery", price: "30.00" }] }],
+              },
+            },
+          };
+        }
+        return {
+          json: {
+            data: {
+              id: 380,
+              name: "Hoodie",
+              techniques: [{ key: "dtg", is_default: true }, { key: "embroidery" }],
+              placements: [
+                { placement: "front", technique: "dtg" },
+                { placement: "embroidery_chest_left", technique: "embroidery", layers: [{ type: "file" }] },
+              ],
+            },
+          },
+        };
+      });
+      return { provider: createPrintfulProvider({ apiKey: "pk_test", fetchImpl, markup: 2, mockupPoll: { attempts: 1, delayMs: 0 } }), calls };
+    }
+
+    it("leaves the piece unpriced, with no stitched spot, when North America fails or answers with nothing", async () => {
+      for (const reply of [
+        () => ({ status: 500, json: { error: { message: "down" } } }),
+        () => ({ json: {} }),
+        () => ({ json: { data: { variants: [] } } }),
+      ]) {
+        const product = await hoodie(reply).provider.getProduct("380");
+        assert.deepEqual(product.variants.map((item) => [item.id, item.wholesaleCents]), [["10780", null]]);
+        assert.equal(product.placements.some((item) => item.technique === "embroidery"), false);
+      }
+    });
+
+    it("prices it once both regions answer, after waiting out a 429 or two, and gives up after that", async () => {
+      let refused = 0;
+      const busy = (times: number) => () => {
+        if (refused < times) {
+          refused += 1;
+          return { status: 429, json: { error: { message: "slow down" } }, headers: { "retry-after": "0.01" } };
+        }
+        return {
+          json: {
+            data: {
+              product: { placements: [{ id: "embroidery_chest_left", technique_key: "embroidery", price: "2.95" }] },
+              variants: [{ id: 10780, techniques: [{ technique_key: "dtg", price: "30.50" }, { technique_key: "embroidery", price: "30.25" }] }],
+            },
+          },
+        };
+      };
+      const { provider, calls } = hoodie(busy(2));
+      const product = await provider.getProduct("380");
+      assert.deepEqual(product.variants.map((item) => item.wholesaleCents), [3050]);
+      assert.equal(calls.filter((call) => call.url.includes("north_america")).length, 3);
+      refused = 0;
+      const gaveUp = await hoodie(busy(3)).provider.getProduct("380");
+      assert.deepEqual(gaveUp.variants.map((item) => item.wholesaleCents), [null]);
+    });
+  });
+
   it("reads every page of a house piece's variants and prices, so no colour drops out", async () => {
     // Printful pages its lists 100 at a time; the tee has 350 variants and 413 price rows.
     const tee = HOUSE_BLANKS.find((blank) => blank.printfulId === 586)!;
@@ -193,6 +272,7 @@ describe("printful client", () => {
         async piece(id) {
           assert.equal(id, "586");
           return {
+            v: DETAIL_VERSION,
             summary: {
               id: "586",
               name: "Tee",
@@ -227,6 +307,29 @@ describe("printful client", () => {
     assert.deepEqual([extra("front"), extra("back"), extra("sleeve_left")], [undefined, 800, 275]);
     // Only the product itself is read from Printful: sizes, prices and stock come from the copy.
     assert.equal(calls.length, 1);
+  });
+
+  it("reads a house piece live when its synced copy was read under older rules", async () => {
+    const { fetchImpl, calls } = mockFetch((call) =>
+      call.url.includes("/catalog-variants") || call.url.includes("/availability")
+        ? { json: { data: [] } }
+        : call.url.includes("/prices")
+          ? { json: { data: { variants: [] } } }
+          : { json: { data: { id: 586, name: "Tee", techniques: [{ key: "dtg", is_default: true }] } } },
+    );
+    const row = { id: "15115", size: "M", color: "Black", hex: "#111111", cents: 1234, areas: [{ placement: "front", widthIn: 12, heightIn: 16 }] };
+    const summary = { id: "586", name: "Tee", type: "T-SHIRT", group: "tees" as const, description: "", colors: [], sizes: [], spots: [] };
+    for (const v of [undefined, DETAIL_VERSION - 1]) {
+      calls.length = 0;
+      const provider = createPrintfulProvider({
+        apiKey: "pk_test",
+        fetchImpl,
+        pieces: { piece: async () => ({ summary, variants: [row], ...(v == null ? {} : { v }) }), productForVariant: async () => null },
+      });
+      const product = await provider.getProduct("586");
+      assert.ok(calls.some((call) => call.url.includes("/catalog-variants")), String(v));
+      assert.equal(product.variants.some((item) => item.wholesaleCents === 1234), false);
+    }
   });
 
   describe("a house piece's colours in live mode", () => {
@@ -266,6 +369,7 @@ describe("printful client", () => {
         pieces: {
           async piece() {
             return {
+              v: DETAIL_VERSION,
               summary: { id: "586", name: "Tee", type: "T-SHIRT", group: "tees", description: "", colors: [], sizes: [], spots: [] },
               variants: rows,
             };
@@ -534,7 +638,7 @@ describe("printful client", () => {
           json: {
             data: {
               currency: "USD",
-              variant: { id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] },
+              variants: [{ id: 4011, techniques: [{ technique_key: "dtg", discounted_price: "13.95" }] }],
             },
           },
         };
@@ -1056,6 +1160,7 @@ describe("the neck labels in live mode", () => {
       fetchImpl,
       pieces: {
         piece: async () => ({
+          v: DETAIL_VERSION,
           summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
           variants: rows,
         }),
@@ -1436,6 +1541,7 @@ describe("stitched spots in live mode", () => {
         fetchImpl,
         pieces: {
           piece: async () => ({
+            v: DETAIL_VERSION,
             summary: { id: "380", name: "Hoodie", type: "HOODIE", group: "hoodies", description: "", colors: [], sizes: [], spots: [] },
             variants: rows(stitched),
             ...(stitched ? { stitchSpotCents: { embroidery_chest_left: 325 } } : {}),

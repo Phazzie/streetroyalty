@@ -4,7 +4,7 @@
  * Printful asks, so a full refresh stays inside Printful's rate limit.
  */
 
-import { higherPriceRead, pricePaths } from "./catalog-rules.ts";
+import { higherPriceRead, pricePaths, regionsAgree } from "./catalog-rules.ts";
 
 type FetchLike = typeof fetch;
 
@@ -106,19 +106,21 @@ export function createCatalogReader(options: {
     },
     async prices(productId) {
       // Prices come in pages of variants: keep reading and merge them, or later colours and sizes go missing.
-      const pages: unknown[] = [];
+      const regions: unknown[][] = [];
       for (const path of pricePaths(productId)) {
         const first = await get(`${path}&limit=100&offset=0`);
-        if (!first.data || typeof first.data !== "object") continue;
-        pages.push(first.data);
+        const pages: unknown[] = [first.data];
         const total = Number((first.paging as { total?: unknown } | undefined)?.total);
         for (let offset = 100; Number.isFinite(total) && offset < Math.min(total, 2000); offset += 100) {
           const page = (await get(`${path}&limit=100&offset=${offset}`)).data as { variants?: unknown[] } | undefined;
           pages.push(page);
           if (!Array.isArray(page?.variants) || page.variants.length === 0) break;
         }
+        regions.push(pages);
       }
-      return higherPriceRead(pages);
+      // An empty or short region fails the product, like a refusal: it keeps what it had.
+      if (!regionsAgree(regions)) throw new CatalogReadError(`Printful's prices for ${productId} came back incomplete`, 502);
+      return higherPriceRead(regions.flat());
     },
     variants(productId) {
       return everyPage(`/v2/catalog-products/${encodeURIComponent(productId)}/catalog-variants?`);

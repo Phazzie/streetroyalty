@@ -268,6 +268,26 @@ describe("keeping runs safe", () => {
 });
 
 describe("reading prices", () => {
+  it("keeps what it had and tries again when one region's prices can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // A refusal, and a reply with no prices in it, count the same.
+    for (const status of [500, 200]) {
+      await truncateAll();
+      printfulHas([catalogProduct(71)]);
+      server.use(
+        http.get(`${API}/71/prices`, ({ request }) =>
+          new URL(request.url).searchParams.get("selling_region_name") !== "north_america"
+            ? HttpResponse.json(catalogPrices(71))
+            : status === 200
+              ? HttpResponse.json({})
+              : HttpResponse.json({ error: { message: "Printful is down" } }, { status }),
+        ),
+      );
+      expect(await syncCatalog({ reader: reader() }), String(status)).toMatchObject({ detailed: 0, failed: 1, shown: 0 });
+      expect(await catalogPiece("71")).toBeNull();
+    }
+  });
+
   it("reads every page of variant prices, so later colours keep their price", async () => {
     const seen: string[] = [];
     server.use(

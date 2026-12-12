@@ -2,6 +2,7 @@ import { getSql } from "../db.ts";
 import { createCatalogReader, CatalogReadError, type CatalogReader } from "./catalog-reader.server.ts";
 import {
   classifyProduct,
+  DETAIL_VERSION,
   pricedSummary,
   readAvailability,
   readPrices,
@@ -37,13 +38,10 @@ export type SyncReport = {
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-/**
- * Bumped whenever the rules for reading a piece's details change, so every piece is read
- * again on the next runs instead of waiting a week. 2: stock and print-size checks.
- * 3: label print areas. 4: stitched areas and prices on house pieces. 5: list prices, the
- * higher of no region and North America.
- */
-const DETAIL_VERSION = 5;
+// DETAIL_VERSION (catalog-rules.ts) is stamped on each row as `v`. A house piece's row under
+// an older version is ignored by printful.ts houseVariants, which reads Printful live instead;
+// still, after a bump, let a sync finish (every house row at the new `v`) before live mode or
+// MIXED_LIVE is switched on, or each house page view reads Printful live.
 const LIST_EVERY = 20 * 60 * 60 * 1000;
 const DETAIL_EVERY = 7 * DAY;
 const MIN_GAP = 30 * 60 * 1000;

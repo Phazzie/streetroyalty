@@ -1,5 +1,5 @@
 import { colorCodeFor, pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
-import { compareSizes, higherPriceRead, pricePaths, readAvailability, readPrices, sameSize } from "./catalog-rules.ts";
+import { compareSizes, DETAIL_VERSION, higherPriceRead, pricePaths, readAvailability, readPrices, regionsAgree, sameSize } from "./catalog-rules.ts";
 import { isStitched, STITCHED } from "./embroidery.ts";
 import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, houseVariantIds, type HouseBlank, type HousePlacement } from "./house-blanks.ts";
 import { applyMarkup, centsToDecimal, moneyToCents, printfulPriceCents } from "./money.ts";
@@ -157,12 +157,23 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(init.body);
     }
+    const method = init?.method ?? "GET";
     let response: Response;
-    try {
-      response = await fetchImpl(`${baseUrl}${path}`, { method: init?.method ?? "GET", headers, body });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "network error";
-      throw new PodError(`Printful request failed: ${message}`, 502);
+    // A read Printful asks to slow down is tried twice more, honouring Retry-After, within 3s
+    // in all: a product page fires a burst of reads, and one 429 would leave it unbuyable.
+    for (let attempt = 0, waited = 0; ; attempt += 1) {
+      try {
+        response = await fetchImpl(`${baseUrl}${path}`, { method, headers, body });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "network error";
+        throw new PodError(`Printful request failed: ${message}`, 502);
+      }
+      const seconds = Number(response.headers.get("retry-after"));
+      const wait = Number.isFinite(seconds) && seconds >= 0 && response.headers.has("retry-after") ? seconds * 1000 : 1000;
+      if (response.status !== 429 || method !== "GET" || attempt >= 2 || waited + wait > 3000) break;
+      waited += wait;
+      await response.text().catch(() => "");
+      await sleep(wait);
     }
     const raw = await response.text();
     let json: Envelope = {};
@@ -385,11 +396,12 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     const base = `/v2/catalog-products/${encodeURIComponent(productId)}`;
     const read = (path: string, count: (payload: unknown) => number) =>
       allPages ? everyPage(path, count) : request(path).then((envelope) => [payloadOf(envelope)]);
-    // Both regions' prices as one, the higher of each; if either can't be read, no prices.
+    // Both regions' prices as one, the higher of each. If either fails, or comes back empty or
+    // short, no prices: the piece can't be bought rather than sell under what Printful bills.
     const [variantPages, priced] = await Promise.all([
       read(`${base}/catalog-variants`, (payload) => asArray(payload).length),
       Promise.all(pricePaths(productId).map((path) => read(path, (payload) => asArray(asRecord(payload)?.variants).length)))
-        .then((reads) => higherPriceRead(reads.flat()))
+        .then((reads) => (regionsAgree(reads) ? higherPriceRead(reads.flat()) : null))
         .catch(() => null),
     ]);
     const prices = new Map<string, { technique: string; cents: number }[]>();
@@ -423,7 +435,9 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     house: HouseBlank,
     productId: string,
   ): Promise<{ variants: CatalogVariant[]; stitch: StitchPrices }> {
-    const piece = await syncedPiece(productId);
+    // A copy read under older rules (older prices) is passed over until the sync reads it again.
+    const synced = await syncedPiece(productId);
+    const piece = synced?.v === DETAIL_VERSION ? synced : null;
     if (piece) {
       const stitch: StitchPrices = {
         variants: new Map(piece.variants.flatMap((row) => (row.stitchCents == null ? [] : [[row.id, row.stitchCents]]))),

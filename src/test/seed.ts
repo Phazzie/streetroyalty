@@ -1,4 +1,5 @@
 import { getSql } from "@/lib/db.ts";
+import { DETAIL_VERSION } from "@/lib/pod/catalog-rules.ts";
 import { addToCart } from "@/lib/studio/cart.server.ts";
 import { publishDesign, saveDesign } from "@/lib/studio/designs.server.ts";
 import { pngDataUrl } from "./png.ts";
@@ -83,6 +84,7 @@ export async function seedCatalogPiece(
     fromCents: variant.cents,
   };
   const detail = {
+    v: DETAIL_VERSION,
     summary,
     variants: [{ ...variant, areas: [{ placement: "front", widthIn: 12, heightIn: 16 }] }],
   };

@@ -372,6 +372,21 @@ export function higherPriceRead(reads: readonly unknown[]): Record<string, unkno
   };
 }
 
+/**
+ * Whether every region's read came back whole: each has a prices payload, and all list the
+ * same variants and spots. A region that came back empty or short would leave the other
+ * region to price alone, which can be under what Printful bills, so callers treat it as failed.
+ */
+export function regionsAgree(regions: readonly (readonly unknown[])[]): boolean {
+  const keys = regions.map((pages) => {
+    const read = higherPriceRead(pages);
+    const variants = list(read?.variants).map((item) => str(record(item)?.id)).sort().join();
+    const spots = list(record(read?.product)?.placements).map((item) => str(record(item)?.id)).sort().join();
+    return read ? `${variants}|${spots}` : null;
+  });
+  return keys.length > 0 && keys.every((key) => key != null && key === keys[0]);
+}
+
 /* -------------------------------------------------------------- variants */
 
 export type CatalogPieceVariant = {
@@ -392,11 +407,22 @@ export type CatalogPieceVariant = {
 /** Reads `GET /v2/catalog-products/{id}/catalog-variants`, keeping only priced variants. */
 /** A printable piece with everything the studio needs to design on it and order it. */
 export type CatalogPiece = {
+  /** The rules it was read under (`DETAIL_VERSION`). */
+  v?: number;
   summary: CatalogSummary;
   variants: CatalogPieceVariant[];
   /** Printful's surcharge for each of a house top's stitched spots, in cents. */
   stitchSpotCents?: Record<string, number>;
 };
+
+/**
+ * Bumped whenever the rules for reading a piece's details change, so every piece is read
+ * again on the next sync runs instead of waiting a week, and a house piece's older copy is
+ * passed over for a live read until then. 2: stock and print-size checks. 3: label print
+ * areas. 4: stitched areas and prices on house pieces. 5: list prices, the higher of no
+ * region and North America.
+ */
+export const DETAIL_VERSION = 5;
 
 /** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
 const LABEL_AREAS = new Set(["label_inside", "label_outside"]);
