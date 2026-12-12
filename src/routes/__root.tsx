@@ -19,12 +19,6 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/pwa/icon-180.png" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "stylesheet", href: appCss },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,62,900&family=Archivo+Black&family=Outfit:wght@400;500;600;700&display=swap",
-      },
     ],
   }),
   component: () => (

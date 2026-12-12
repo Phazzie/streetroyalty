@@ -1,5 +1,5 @@
 import { getSql, type Sql } from "../db.ts";
-import { HOUSE_MAKER_IDS } from "../label/launch.ts";
+import { isHouseMaker } from "../brand/house.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { formatMoney } from "../pod/money.ts";
 import { runsShop } from "../studio/admin.server.ts";
@@ -18,6 +18,8 @@ export type StoreRow = {
   name: string;
   kind: StoreKind;
   look_json: string;
+  /** The store's brand kit, or null when no kit-aware code has saved it. Read it with storeKit. */
+  kit_json: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -28,7 +30,7 @@ export function storeIdFor(ownerId: string): string {
 }
 
 export function storeKindFor(ownerId: string): StoreKind {
-  return HOUSE_MAKER_IDS.has(ownerId) ? "house" : "designer";
+  return isHouseMaker(ownerId) ? "house" : "designer";
 }
 
 async function nameFor(sql: Sql, ownerId: string): Promise<string> {

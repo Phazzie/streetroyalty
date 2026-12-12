@@ -131,6 +131,8 @@ vi.mock("@/lib/studio/api", () => {
   };
 });
 
+vi.mock("@/lib/studio/studio-kit-api", () => ({ myStudioKit: async () => ({ id: "", name: "" }) }));
+
 import { Editor } from "./editor";
 
 describe("the studio's pieces", () => {
@@ -155,7 +157,7 @@ describe("a regular piece with art on every spot", () => {
     const chip = (name: RegExp) => screen.getByRole("button", { name });
     // The starter line sits on the front only.
     expect(chip(/^Front, has art$/)).toBeTruthy();
-    const starter = () => screen.queryAllByRole("button", { name: "CHEY SOCIETY" });
+    const starter = () => screen.queryAllByRole("button", { name: "YOUR NAME" });
     expect(starter().length).toBeGreaterThan(0);
     expect(screen.queryByText(/Includes/)).toBeNull();
 

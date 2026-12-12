@@ -6,6 +6,8 @@
  */
 import { contrastRatio } from "../contrast.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
+import { shownLayers } from "./layers.ts";
+import { SHAPE_SHARE, shapeExtent } from "./shapes.ts";
 import {
   arcLayout,
   clampFx,
@@ -46,6 +48,7 @@ export const WARN_CONTRAST = 3.2;
 /** Width a layer occupies, as a fraction of the print area. */
 export function layerWidthFraction(layer: DesignLayer, area?: PrintArea): number {
   if (layer.type === "image") return 0.52 * layer.scale;
+  if (layer.type === "shape") return SHAPE_SHARE * layer.scale;
   const aspect = area ? area.heightIn / Math.max(1, area.widthIn) : 1;
   return Math.min(0.98, layer.scale * layer.text.length * 0.62 * 0.14 * aspect);
 }
@@ -115,6 +118,8 @@ export function layerReach(
   if (layer.type === "image") {
     w = width * IMAGE_SHARE * layer.scale;
     h = image && image.widthPx > 0 && image.heightPx > 0 ? (w * image.heightPx) / image.widthPx : w;
+  } else if (layer.type === "shape") {
+    ({ w, h } = shapeExtent(layer, width));
   } else {
     const fit = textFit(layer, area);
     w = fit.widthIn;
@@ -137,7 +142,9 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
   const dpi = area.dpi && area.dpi > 0 ? area.dpi : 150;
 
   const facts = new Map((input.images ?? []).map((item) => [item.layerId, item]));
-  const spilling = input.layers.filter((layer) => {
+  // Hidden art does not print, so it neither warns nor blocks.
+  const layers = shownLayers(input.layers);
+  const spilling = layers.filter((layer) => {
     const reach = layerReach(layer, area, facts.get(layer.id));
     return (
       layer.x - reach.x < -EDGE_GRACE ||
@@ -158,7 +165,7 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
 
   const factsById = facts;
   let worst: { dpiNow: number } | null = null;
-  for (const layer of input.layers) {
+  for (const layer of layers) {
     if (layer.type !== "image") continue;
     const facts = factsById.get(layer.id);
     if (!facts || facts.widthPx <= 0) continue;
@@ -177,7 +184,7 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
           ? `Artwork lands at about ${worst.dpiNow} DPI. The area wants ${dpi}.`
           : `Artwork lands at about ${worst.dpiNow} DPI. The area wants ${dpi}. It will print soft.`,
     });
-  } else if (input.layers.some((layer) => layer.type === "image")) {
+  } else if (layers.some((layer) => layer.type === "image")) {
     checks.push({
       key: "dpi",
       label: "Sharp enough to print",
@@ -187,7 +194,7 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
   }
 
   let weakest: { ratio: number; text: string } | null = null;
-  for (const layer of input.layers) {
+  for (const layer of layers) {
     if (layer.type !== "text") continue;
     const ratio = contrastRatio(layer.color, garmentHex);
     if (!weakest || ratio < weakest.ratio) weakest = { ratio, text: layer.text };
@@ -207,7 +214,7 @@ export function runPrintChecks(input: PreflightInput): PrintCheck[] {
     });
   }
 
-  if (input.layers.length === 0) {
+  if (layers.length === 0) {
     checks.push({
       key: "empty",
       label: "Something to print",

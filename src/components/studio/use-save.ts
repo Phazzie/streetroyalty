@@ -9,7 +9,8 @@ import { designVisualKey } from "@/lib/studio/design-key";
 import { studioErrorText } from "@/lib/studio/notes";
 import { localListing, type Listing } from "@/lib/studio/look-over";
 import { canPublish, type CheckLevel } from "@/lib/studio/preflight";
-import type { PrintedSpot } from "@/lib/studio/print-spots";
+import { shownLayers } from "@/lib/studio/layers";
+import { keptSpots, spotsToSave, type PrintedSpot } from "@/lib/studio/print-spots";
 import { MAX_LAYERS } from "@/lib/studio/validate";
 
 /**
@@ -39,7 +40,7 @@ export function useSave({
   /** Moves on to another page once a piece is on the rack or in the cart. */
   goTo: (to: "/rack" | "/cart") => void;
 }) {
-  const { placement, layers, setLayers, setSelected, setSpotLayers, setPlacement } = design;
+  const { placement, layers, spotLayers, setLayers, setSelected, setSpotLayers, setPlacement } = design;
   const { product, variant, chooseProduct, areaFor } = blank;
   const { setNote, setBusy, setNeedSignIn, flight, failed } = status;
   const { setMockupUrl, mockupStamp, bestMockup, photosCurrent, photoReady, shootPhotos, drawMockup } = photos;
@@ -118,7 +119,7 @@ export function useSave({
     title,
     piece: product?.name ?? "",
     color: variant?.color ?? "",
-    words: spots.flatMap((spot) => spot.layers.flatMap((layer) => (layer.type === "text" ? [layer.text] : []))),
+    words: spots.flatMap((spot) => shownLayers(spot).flatMap((layer) => (layer.type === "text" ? [layer.text] : []))),
     spots: spots.map(
       (spot) => product?.placements.find((item) => item.placement === spot.placement)?.title ?? spot.placement,
     ),
@@ -134,29 +135,25 @@ export function useSave({
   }
 
   /**
-   * Everything a save sends. The first spot with art travels with the save;
-   * every other spot's print file goes up first on its own, so no single
-   * request carries more than one picture.
+   * Everything a save sends. Every spot with layers is kept, hidden ones too, so a
+   * reopened piece comes back as it was left. The main spot travels with the save; every
+   * other spot that prints sends its print file first, on its own, so no single request
+   * carries more than one picture. A spot that prints nothing sends none.
    */
   async function savePayload() {
-    if (spots.length <= 1) {
-      const only = spots[0] ?? { placement, layers };
-      return {
-        placement: only.placement,
-        layers: only.layers,
-        printFile: await renderPrintFile(areaFor(only.placement), only.layers),
-        spots: [],
-      };
-    }
-    const [first, ...rest] = spots;
-    const printFile = await renderPrintFile(areaFor(first!.placement), first!.layers);
+    const plan = spotsToSave(keptSpots(product, placement, layers, spotLayers));
+    const main = plan?.main ?? { placement, layers };
+    const printFile = await renderPrintFile(areaFor(main.placement), main.layers);
     const extra = [];
-    for (const spot of rest) {
-      const file = await renderPrintFile(areaFor(spot.placement), spot.layers);
-      const kept = await keepSpotFile({ data: { printFile: file } });
-      extra.push({ placement: spot.placement, layers: spot.layers, printFileId: kept.id });
+    for (const spot of plan?.rest ?? []) {
+      let printFileId: string | null = null;
+      if (spot.prints) {
+        const file = await renderPrintFile(areaFor(spot.placement), spot.layers);
+        printFileId = (await keepSpotFile({ data: { printFile: file } })).id;
+      }
+      extra.push({ placement: spot.placement, layers: spot.layers, printFileId });
     }
-    return { placement: first!.placement, layers: first!.layers, printFile, spots: extra };
+    return { placement: main.placement, layers: main.layers, printFile, spots: extra };
   }
 
   async function onSave() {

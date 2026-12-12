@@ -10,6 +10,8 @@ import { contrastRatio } from "../contrast.ts";
 import type { AreaSeam } from "../gfx/garments/seams.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { inksFor, type ChatOp } from "./chat.ts";
+import { shownLayers } from "./layers.ts";
+import { layerName } from "./shapes.ts";
 import { clashPairs } from "./print-spots.ts";
 import { MAX_LAYERS } from "./validate.ts";
 import {
@@ -92,6 +94,7 @@ const inches = (value: number) => {
 const quote = (text: string) => `"${text.length > 24 ? `${text.slice(0, 23)}…` : text}"`;
 
 function describe(layer: DesignLayer): string {
+  if (layer.type === "shape") return `The ${layerName(layer).toLowerCase()}`;
   return layer.type === "text" ? quote(layer.text) : "The picture";
 }
 
@@ -410,7 +413,7 @@ const ORDER: IssueKind[] = ["empty", "clash", "contrast", "seam", "blurry", "tin
 export function designIssues(input: CheckInput): DesignIssue[] {
   const facts = new Map(input.images.map((item) => [item.layerId, item]));
   const issues: DesignIssue[] = [];
-  if (input.spots.every((spot) => spot.layers.length === 0)) {
+  if (input.spots.every((spot) => shownLayers(spot).length === 0)) {
     return [
       {
         id: "empty",
@@ -425,7 +428,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
   }
   // Printful prints only one spot of some pairs (the back or the outside label). The later
   // spot of each pair gets the issue, and the fix clears it.
-  const printed = input.spots.filter((spot) => spot.layers.length > 0).map((spot) => spot.placement);
+  const printed = input.spots.filter((spot) => shownLayers(spot).length > 0).map((spot) => spot.placement);
   for (const [earlier, later] of clashPairs(input.spots, printed)) {
     const title = (key: string) => input.spots.find((spot) => spot.placement === key)?.title ?? key;
     issues.push({
@@ -440,7 +443,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
     });
   }
   for (const spot of input.spots) {
-    for (const layer of spot.layers) {
+    for (const layer of shownLayers(spot)) {
       const image = facts.get(layer.id);
       for (const issue of [
         contrastIssue(layer, spot, input.garmentHex),
@@ -452,7 +455,7 @@ export function designIssues(input: CheckInput): DesignIssue[] {
         if (issue) issues.push(issue);
       }
     }
-    const crooked = offCentreIssue(spot, facts);
+    const crooked = offCentreIssue({ ...spot, layers: shownLayers(spot) }, facts);
     if (crooked) issues.push(crooked);
   }
   return sortIssues(issues);

@@ -3,6 +3,7 @@ import type { PieceBrand } from "@/lib/brand/brand";
 import { PLATFORM } from "@/lib/brand/platform";
 import { contrastRatio } from "@/lib/contrast";
 import { CROWN_PATH } from "@/lib/qr/mark";
+import { COLOR, FONT } from "@/lib/tokens";
 
 /**
  * The story card: a 1080 by 1920 picture for posting, drawn on a canvas in the browser.
@@ -22,14 +23,14 @@ export type StoryInput = {
   brand?: PieceBrand | null;
 };
 
-const NIGHT = "#0a0a0b";
-const CREAM = "#f5ebdd";
-const INK = "#17101f";
-const RED = "#e0182d";
-const MUTED = "#d8d2ca";
-const DISPLAY = '"Archivo", "Arial Narrow", sans-serif';
-const LABEL = '"Archivo Black", "Arial Black", sans-serif';
-const BODY = '"Outfit", "Avenir Next", sans-serif';
+const NIGHT = COLOR.night;
+const CREAM = COLOR.tagCard;
+const INK = COLOR.tagInk;
+const RED = COLOR.accentDeco;
+const MUTED = COLOR.storyMuted;
+const DISPLAY = FONT.canvasPoster;
+const LABEL = FONT.canvasLabel;
+const BODY = FONT.canvasBody;
 
 function crown(
   context: CanvasRenderingContext2D,
@@ -157,7 +158,7 @@ export async function drawStoryCard(
   const [picture, code, mark] = await Promise.all([
     mockup(input.mockupUrl),
     loadImage(
-      svgDataUrl(qrSvg(matrix, { style: "stitched", dark: INK, light: "#fffaf2", pixels: 720 })),
+      svgDataUrl(qrSvg(matrix, { style: "stitched", dark: INK, light: COLOR.tagPaper, pixels: 720 })),
     ),
     brandMark(input.brand ? input.brand.mark : PLATFORM.mark),
     fonts(),
@@ -166,7 +167,7 @@ export async function drawStoryCard(
   // Night, with the site's grain.
   context.fillStyle = NIGHT;
   context.fillRect(0, 0, STORY.width, STORY.height);
-  context.fillStyle = "rgb(255 255 255 / 7%)";
+  context.fillStyle = COLOR.storyGrain;
   for (let y = 7; y < STORY.height; y += 14) {
     for (let x = 7; x < STORY.width; x += 14) context.fillRect(x, y, 2, 2);
   }
@@ -203,7 +204,7 @@ export async function drawStoryCard(
   const frame = { x: 80, y: 232, width: 920, height: 1000 };
   context.fillStyle = accent;
   context.fillRect(frame.x + 20, frame.y + 20, frame.width, frame.height);
-  context.fillStyle = "#161618";
+  context.fillStyle = COLOR.frame;
   context.fillRect(frame.x, frame.y, frame.width, frame.height);
   let drewMockup = false;
   const natural = picture && input.mockupUrl ? trueSize(picture, input.mockupUrl) : null;
@@ -233,7 +234,7 @@ export async function drawStoryCard(
       context.drawImage(mark, frame.x + (frame.width - width) / 2, frame.y + (frame.height - height) / 2, width, height);
       context.globalAlpha = 1;
     } else {
-      crown(context, frame.x + 210, frame.y + 300, 500, "#2a2a2e");
+      crown(context, frame.x + 210, frame.y + 300, 500, COLOR.nightLine);
     }
   }
   context.lineWidth = 8;
@@ -264,7 +265,7 @@ export async function drawStoryCard(
   }
   baseline += 46;
   context.font = `600 30px ${BODY}`;
-  context.fillStyle = "#8d8d94";
+  context.fillStyle = COLOR.quiet;
   context.fillText(input.detail, 80, baseline);
 
   // A strip of tape across the bottom, off the square, with the instructions printed on it.

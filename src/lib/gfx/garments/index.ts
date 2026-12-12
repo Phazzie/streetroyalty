@@ -1,5 +1,6 @@
 import type { DesignLayer } from "../../pod/types.ts";
 import { flipScale, isShown, layerOpacity } from "../../studio/layers.ts";
+import { shapeSvg } from "../../studio/shapes.ts";
 import {
   arcLayout,
   clampFx,
@@ -11,6 +12,7 @@ import {
   TEXT_EM,
   textWidthEm,
 } from "../../text/layout.ts";
+import { COLOR, FONT } from "../../tokens.ts";
 import {
   drawGarment,
   resolveShape,
@@ -54,11 +56,12 @@ export type GarmentMockupInput = {
 
 type Rgb = readonly [number, number, number];
 
-const NIGHT: Rgb = [10, 10, 11];
-const WHITE: Rgb = [255, 255, 255];
-const PAPER = "#f2ece4";
-const INK = "#0a0a0b";
-const FALLBACK_COLOR = "#141414";
+const NIGHT: Rgb = toRgb(COLOR.night);
+const WHITE: Rgb = toRgb(COLOR.garment.white);
+const BLACK: Rgb = toRgb(COLOR.garment.black);
+const PAPER = COLOR.paper;
+const INK = COLOR.night;
+const FALLBACK_COLOR = COLOR.garment.fallback;
 const MAX_TEXT = 120;
 const MAX_LAYERS = 40;
 
@@ -173,15 +176,15 @@ function palette(hex: string): Palette {
     base: hex,
     rib: dark ? mix(base, WHITE, 0.07) : mix(base, NIGHT, 0.08),
     ribLine: dark ? mix(base, WHITE, 0.24) : mix(base, NIGHT, 0.34),
-    inner: dark ? mix(base, [0, 0, 0], 0.55) : mix(base, NIGHT, 0.48),
+    inner: dark ? mix(base, BLACK, 0.55) : mix(base, NIGHT, 0.48),
     trim: pale ? INK : PAPER,
-    label: "#fffaf2",
-    metal: "#cfc8dc",
+    label: COLOR.tagPaper,
+    metal: COLOR.garment.metal,
     cord: pale ? mix(base, NIGHT, 0.34) : PAPER,
     seam: dark ? mix(base, WHITE, 0.2) : mix(base, NIGHT, 0.5),
     stitch: dark ? mix(base, WHITE, 0.4) : mix(base, NIGHT, 0.46),
     edge: dark ? mix(base, WHITE, 0.3) : mix(base, NIGHT, 0.55),
-    shade: dark ? "#000000" : mix(base, NIGHT, 0.86),
+    shade: dark ? COLOR.garment.black : mix(base, NIGHT, 0.86),
     shadeAlpha: Math.min(0.62, Math.max(0.24, 0.6 - 0.36 * lum)),
     lightAlpha: Math.min(0.3, Math.max(0.12, 0.12 + 0.2 * lum)),
     grain: dark ? "1" : "0",
@@ -192,9 +195,8 @@ function palette(hex: string): Palette {
 
 /* ------------------------------------------------------------------ art */
 
-const DISPLAY_STACK =
-  "'Archivo Black','Arial Black','Arial Bold',Impact,'Helvetica Neue',Arial,sans-serif";
-const BODY_STACK = "Outfit,'Avenir Next','Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
+const DISPLAY_STACK = FONT.svgDisplay;
+const BODY_STACK = FONT.svgBody;
 
 /**
  * How wide a line sets, in ems. The picture cannot measure type, and the face it gets is
@@ -225,6 +227,7 @@ function layerInk(layer: DesignLayer, window: PrintWindow, fallbackInk: string):
       ? ` translate(${f(cx)} ${f(cy)}) scale(${flip.x} ${flip.y}) translate(-${f(cx)} -${f(cy)})`
       : "";
   const turn = `rotate(${f(num(layer.rotation, 0, -3600, 3600))} ${f(cx)} ${f(cy)})${mirror}`;
+  if (layer.type === "shape") return shapeSvg(layer, cx, cy, window.w, turn);
   if (layer.type === "text") {
     const text = cleanText(layer.text);
     if (!text.trim()) return "";
@@ -291,7 +294,7 @@ function paint(part: Part, tones: Palette): string {
     case "stitch":
       return `<path d="${part.d}" fill="none" stroke="${tones.stitch}" stroke-width=".9" stroke-dasharray="2.7 1.8" stroke-linecap="round" opacity=".8"/>`;
     case "drop":
-      return `<path d="${part.d}" fill="none" stroke="${tones.dark ? "#000" : tones.shade}" stroke-width="${part.width}" opacity="${f(tones.shadeAlpha * 0.9)}" filter="url(#f)"/>`;
+      return `<path d="${part.d}" fill="none" stroke="${tones.dark ? COLOR.garment.black : tones.shade}" stroke-width="${part.width}" opacity="${f(tones.shadeAlpha * 0.9)}" filter="url(#f)"/>`;
   }
 }
 
@@ -341,11 +344,11 @@ function compose(options: {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="480" height="${options.square ? 480 : 600}">
 <defs>
-<radialGradient id="b" cx=".5" cy=".47" r=".72"><stop offset="0" stop-color="#2a2a2e"/><stop offset=".5" stop-color="#161618"/><stop offset="1" stop-color="#0a0a0b"/></radialGradient>
-<pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".7" fill="#f2ece4" opacity=".06"/></pattern>
-<pattern id="m" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#a19c95" stroke-width=".7" opacity=".1"/></pattern>
-<pattern id="r" width="9" height="48" patternUnits="userSpaceOnUse"><path d="M0 .5H9M0 12.5H4M0 24.5H6M0 36.5H4" fill="none" stroke="#a19c95" stroke-width=".8" opacity=".4"/></pattern>
-<linearGradient id="l" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="${f(tones.lightAlpha * 0.9)}"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="${tones.shade}" stop-opacity="0"/><stop offset="1" stop-color="${tones.shade}" stop-opacity="${f(tones.shadeAlpha * 0.55)}"/></linearGradient>
+<radialGradient id="b" cx=".5" cy=".47" r=".72"><stop offset="0" stop-color="${COLOR.nightLine}"/><stop offset=".5" stop-color="${COLOR.frame}"/><stop offset="1" stop-color="${COLOR.night}"/></radialGradient>
+<pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".7" fill="${COLOR.paper}" opacity=".06"/></pattern>
+<pattern id="m" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="${COLOR.nightSubtle}" stroke-width=".7" opacity=".1"/></pattern>
+<pattern id="r" width="9" height="48" patternUnits="userSpaceOnUse"><path d="M0 .5H9M0 12.5H4M0 24.5H6M0 36.5H4" fill="none" stroke="${COLOR.nightSubtle}" stroke-width=".8" opacity=".4"/></pattern>
+<linearGradient id="l" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="${COLOR.garment.white}" stop-opacity="${f(tones.lightAlpha * 0.9)}"/><stop offset=".45" stop-color="${COLOR.garment.white}" stop-opacity="0"/><stop offset=".6" stop-color="${tones.shade}" stop-opacity="0"/><stop offset="1" stop-color="${tones.shade}" stop-opacity="${f(tones.shadeAlpha * 0.55)}"/></linearGradient>
 <filter id="f" filterUnits="userSpaceOnUse" ${whole}><feGaussianBlur stdDeviation="3.2"/></filter>
 <filter id="w" filterUnits="userSpaceOnUse" ${whole}><feGaussianBlur stdDeviation="9"/></filter>
 <filter id="g" filterUnits="userSpaceOnUse" ${whole}><feGaussianBlur stdDeviation="15"/></filter>
@@ -357,10 +360,10 @@ function compose(options: {
 <rect width="480" height="600" fill="url(#m)"/>
 <rect width="480" height="600" fill="url(#d)"/>
 <rect width="9" height="600" fill="url(#r)"/>
-<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="#8d8d94" stroke-width="1" opacity=".55"/>
-<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="#8d8d94" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
+<path d="M${markX - 7} ${captionY - 3}h14M${markX} ${captionY - 10}v14" stroke="${COLOR.quiet}" stroke-width="1" opacity=".55"/>
+<text x="${right ? 438 : 42}" y="${captionY + 1}" fill="${COLOR.quiet}" font-family="${DISPLAY_STACK}" font-weight="900" font-size="9.5" letter-spacing="2.2" opacity=".85"${right ? ' text-anchor="end"' : ""}>PREVIEW / ${drawing.label}</text>
 <g${place}>
-<g fill="#05020a" stroke="#05020a" stroke-linejoin="round"><g filter="url(#g)" opacity=".7" transform="translate(7 16)"><path d="${drawing.sil}" stroke="none"/>${bands}</g><g filter="url(#f)" opacity=".75" transform="translate(1.5 4)"><path d="${drawing.sil}" stroke="none"/>${bands}</g></g>
+<g fill="${COLOR.garment.shadow}" stroke="${COLOR.garment.shadow}" stroke-linejoin="round"><g filter="url(#g)" opacity=".7" transform="translate(7 16)"><path d="${drawing.sil}" stroke="none"/>${bands}</g><g filter="url(#f)" opacity=".75" transform="translate(1.5 4)"><path d="${drawing.sil}" stroke="none"/>${bands}</g></g>
 ${paintAll(drawing.behind, tones)}
 <path d="${drawing.sil}" fill="${hex}"/>
 <g clip-path="url(#s)">
@@ -368,7 +371,7 @@ ${paintAll(drawing.under, tones)}
 ${printed}
 <path d="${drawing.sil}" fill="none" stroke="${tones.shade}" stroke-width="30" opacity="${f(tones.shadeAlpha * 0.62)}" filter="url(#w)"/>
 <path d="${folds}" fill="none" stroke="${tones.shade}" stroke-width="9" stroke-linecap="round" opacity="${f(tones.shadeAlpha * 0.58)}" filter="url(#f)"/>
-<path d="${lights}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="${f(tones.lightAlpha * 0.5)}" filter="url(#f)"/>
+<path d="${lights}" fill="none" stroke="${COLOR.garment.white}" stroke-width="6" stroke-linecap="round" opacity="${f(tones.lightAlpha * 0.5)}" filter="url(#f)"/>
 <rect width="480" height="600" fill="url(#l)"/>
 <rect width="480" height="600" filter="url(#n)" opacity="${tones.grainAlpha}"/>
 </g>
@@ -418,10 +421,18 @@ export function garmentMockupSvg(input: GarmentMockupInput): string {
   return toDataUrl(garmentMockupMarkup(input));
 }
 
-/** A bare garment, square, for catalog cards. */
-export function garmentFlatSvg(shape: string, colorHex: string): string {
+/** A bare garment, square, for catalog cards. With no colour it is drawn pale. */
+export function garmentFlatSvg(shape: string, colorHex?: string | null): string {
   const resolved = resolveShape(shape);
-  return toDataUrl(compose({ shape: resolved, view: "front", colorHex, layers: [], square: true }));
+  return toDataUrl(
+    compose({
+      shape: resolved,
+      view: "front",
+      colorHex: colorHex ?? COLOR.garment.flat,
+      layers: [],
+      square: true,
+    }),
+  );
 }
 
 /**

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { garmentStage } from "@/lib/gfx/garments";
+import { LookIcon } from "@/components/studio/look-icons";
 import { loadLayerFonts, measureLayer, paintLayers } from "@/components/studio/print-file";
+import { isShown } from "@/lib/studio/layers";
+import { layerName } from "@/lib/studio/shapes";
 
 export type StageView = "garment" | "flat";
 
@@ -37,7 +40,8 @@ function snapAngle(degrees: number, fine: boolean): number {
 /**
  * The studio's work surface: the bare garment, its print area, and a live canvas painted
  * by the same code that writes the print file. Layers move by dragging, resize from a
- * corner, turn from the knob, and pinch with two fingers.
+ * corner, turn from the knob, and pinch with two fingers. A locked layer can be picked but
+ * not moved; a hidden one is not drawn, measured or pickable.
  */
 export function DesignStage({
   layers,
@@ -105,10 +109,10 @@ export function DesignStage({
     return () => observer.disconnect();
   }, [garment]);
 
-  // Pictures, loaded once per source.
+  // Pictures, loaded once per source. A hidden one is not loaded until it is shown.
   useEffect(() => {
     for (const layer of layers) {
-      if (layer.type !== "image" || images.current.has(layer.src)) continue;
+      if (layer.type !== "image" || !isShown(layer) || images.current.has(layer.src)) continue;
       const image = new Image();
       image.onload = () => setImageTick((tick) => tick + 1);
       image.src = layer.src;
@@ -157,6 +161,7 @@ export function DesignStage({
     const out = new Map<string, { w: number; h: number }>();
     if (!ctx) return out;
     for (const layer of layers) {
+      if (!isShown(layer)) continue;
       const image = ready(layer);
       out.set(
         layer.id,
@@ -194,7 +199,7 @@ export function DesignStage({
   function startPinch(id: string) {
     const layer = layerById(id);
     const pair = pairOf();
-    if (!layer || !pair) return;
+    if (!layer || layer.locked || !pair) return;
     const [a, b] = pair;
     gesture.current = {
       kind: "pinch",
@@ -243,7 +248,7 @@ export function DesignStage({
 
   function step(ev: PointerEvent) {
     const now = gesture.current;
-    if (!now || size.w === 0) return;
+    if (!now || size.w === 0 || layerById(now.id)?.locked) return;
     if (now.kind === "move") {
       const point = pointers.current.values().next().value as Point | undefined;
       if (!point) return;
@@ -290,6 +295,8 @@ export function DesignStage({
     event.stopPropagation();
     event.preventDefault();
     onSelect(id);
+    // A locked layer is picked so it can be unlocked, and goes nowhere.
+    if (layerById(id)?.locked) return;
     track(event);
     if (pointers.current.size >= 2) {
       startPinch(gesture.current?.id ?? id);
@@ -310,7 +317,7 @@ export function DesignStage({
     event.stopPropagation();
     event.preventDefault();
     const layer = layerById(id);
-    if (!layer) return;
+    if (!layer || layer.locked) return;
     track(event);
     const point = pointers.current.get(event.pointerId)!;
     const centre = centreOf(layer);
@@ -385,25 +392,26 @@ export function DesignStage({
           style={{ borderColor: "color-mix(in srgb, currentColor 55%, transparent)", color: inkFor(colorHex) }}
         />
         {guides.x ? (
-          <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-pink" />
+          <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-accent-deco" />
         ) : null}
         {guides.y ? (
-          <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-px bg-pink" />
+          <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-px bg-accent-deco" />
         ) : null}
         {layers.map((layer) => {
           const box = boxes.get(layer.id);
           if (!box) return null;
           const soft = softIds?.has(layer.id);
+          const name = layer.type === "image" ? "Artwork" : `${layer.type === "text" ? "Text" : "Shape"}: ${layerName(layer)}`;
           return (
             <button
               key={layer.id}
               type="button"
-              aria-label={layer.type === "text" ? `Text: ${layer.text}` : "Artwork"}
+              aria-label={layer.locked ? `${name}, locked` : name}
               aria-pressed={layer.id === selected}
               onPointerDown={(event) => onLayerDown(event, layer.id)}
               onDoubleClick={() => onOpen?.(layer.id)}
               onFocus={() => onSelect(layer.id)}
-              className={`absolute cursor-move touch-none outline-none ${soft ? "outline-2 outline-dashed outline-pink" : ""}`}
+              className={`absolute touch-none outline-none ${layer.locked ? "cursor-default" : "cursor-move"} ${soft ? "outline-2 outline-dashed outline-accent-deco" : ""}`}
               style={{
                 left: `${layer.x * 100}%`,
                 top: `${layer.y * 100}%`,
@@ -413,7 +421,7 @@ export function DesignStage({
               }}
             >
               {soft ? (
-                <span className="absolute -top-5 left-0 bg-pink px-1 font-display text-[0.6rem] tracking-wider text-white uppercase">
+                <span className="absolute -top-5 left-0 bg-accent-deco px-1 font-display text-[0.6rem] tracking-wider text-white uppercase">
                   Soft
                 </span>
               ) : null}
@@ -431,33 +439,47 @@ export function DesignStage({
               transform: `translate(-50%, -50%) rotate(${active.rotation}deg)`,
             }}
           >
-            <div className="absolute inset-[-3px] border-2 border-cyan" />
-            <div className="absolute bottom-full left-1/2 h-5 w-0.5 -translate-x-1/2 bg-cyan" />
-            <span
-              role="button"
-              tabIndex={-1}
-              aria-label="Turn"
-              title="Drag to turn. Hold Shift for 15° steps."
-              onPointerDown={(event) => onHandleDown(event, active.id, "rotate")}
-              className="pointer-events-auto absolute bottom-full left-1/2 mb-4 flex size-7 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border-2 border-cyan bg-night text-cyan"
-            >
-              <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-                <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3" fill="none" stroke="currentColor" strokeWidth="2" />
-              </svg>
-            </span>
-            {(["-top-3 -left-3 cursor-nwse-resize", "-top-3 -right-3 cursor-nesw-resize", "-bottom-3 -left-3 cursor-nesw-resize", "-bottom-3 -right-3 cursor-nwse-resize"] as const).map(
-              (place) => (
+            {active.locked ? (
+              <>
+                <div className="absolute inset-[-3px] border-2 border-dashed border-fg" />
                 <span
-                  key={place}
+                  className="absolute -top-3 -right-3 flex size-6 items-center justify-center rounded-full border-2 border-fg bg-night text-fg"
+                  title="Locked. Unlock it in the layer list to move it."
+                >
+                  <LookIcon name="locked" className="size-3" />
+                </span>
+              </>
+            ) : (
+              <>
+                <div className="absolute inset-[-3px] border-2 border-fg" />
+                <div className="absolute bottom-full left-1/2 h-5 w-0.5 -translate-x-1/2 bg-fg" />
+                <span
                   role="button"
                   tabIndex={-1}
-                  aria-label="Resize"
-                  onPointerDown={(event) => onHandleDown(event, active.id, "scale")}
-                  className={`pointer-events-auto absolute flex size-6 items-center justify-center ${place}`}
+                  aria-label="Turn"
+                  title="Drag to turn. Hold Shift for 15° steps."
+                  onPointerDown={(event) => onHandleDown(event, active.id, "rotate")}
+                  className="pointer-events-auto absolute bottom-full left-1/2 mb-4 flex size-7 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border-2 border-fg bg-night text-fg"
                 >
-                  <span className="size-3 border-2 border-cyan bg-night" />
+                  <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+                    <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3" fill="none" stroke="currentColor" strokeWidth="2" />
+                  </svg>
                 </span>
-              ),
+                {(["-top-3 -left-3 cursor-nwse-resize", "-top-3 -right-3 cursor-nesw-resize", "-bottom-3 -left-3 cursor-nesw-resize", "-bottom-3 -right-3 cursor-nwse-resize"] as const).map(
+                  (place) => (
+                    <span
+                      key={place}
+                      role="button"
+                      tabIndex={-1}
+                      aria-label="Resize"
+                      onPointerDown={(event) => onHandleDown(event, active.id, "scale")}
+                      className={`pointer-events-auto absolute flex size-6 items-center justify-center ${place}`}
+                    >
+                      <span className="size-3 border-2 border-fg bg-night" />
+                    </span>
+                  ),
+                )}
+              </>
             )}
           </div>
         ) : null}

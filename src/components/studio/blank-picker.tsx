@@ -274,7 +274,7 @@ function PickerCard({
 }) {
   const [broken, setBroken] = useState(false);
   const drawn = useMemo(
-    () => (tile.shape ? garmentFlatSvg(tile.shape, tile.colorHex ?? "#f4f4f4") : ""),
+    () => (tile.shape ? garmentFlatSvg(tile.shape, tile.colorHex) : ""),
     [tile.shape, tile.colorHex],
   );
   const src = tile.imageUrl && !broken ? tile.imageUrl : drawn;

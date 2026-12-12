@@ -8,6 +8,7 @@ import {
   preflightVerdict,
   runPrintChecks,
 } from "./preflight.ts";
+import { shapeBorderWidth, shapeBox } from "./shapes.ts";
 
 const AREA: PrintArea = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };
 
@@ -134,8 +135,61 @@ describe("the print check", () => {
     assert.equal(unread.find((check) => check.key === "dpi")?.level, "warn");
   });
 
+  it("ignores hidden art: no spill, no soft warning, nothing that blocks", () => {
+    const tiny: DesignLayer = {
+      id: "tiny",
+      type: "image",
+      src: "data:image/png;base64,AAAA",
+      x: 0.98,
+      y: 0.5,
+      scale: 2,
+      rotation: 0,
+      hidden: true,
+    };
+    const checks = runPrintChecks({
+      layers: [WORD, tiny],
+      area: AREA,
+      garmentHex: "#141414",
+      images: [{ layerId: "tiny", widthPx: 40, heightPx: 40 }],
+    });
+    assert.equal(checks.find((check) => check.key === "bounds")?.level, "pass");
+    assert.equal(checks.find((check) => check.key === "dpi"), undefined);
+    assert.equal(preflightVerdict(checks), "pass");
+    // Nothing shown is nothing to print.
+    const empty = runPrintChecks({ layers: [{ ...WORD, hidden: true }], area: AREA, garmentHex: "#141414" });
+    assert.equal(empty.find((check) => check.key === "empty")?.level, "fail");
+  });
+
   it("fails an empty piece", () => {
     const checks = runPrintChecks({ layers: [], area: AREA, garmentHex: "#141414" });
     assert.equal(checks.find((check) => check.key === "empty")?.level, "fail");
+  });
+});
+
+describe("shapes in the print check", () => {
+  const star: DesignLayer = { id: "s", type: "shape", shape: "star", color: "#ff2d95", x: 0.5, y: 0.5, scale: 1, rotation: 30 };
+
+  it("reach as far as their box turned by their rotation", () => {
+    const box = shapeBox(star, AREA.widthIn);
+    const turn = (30 * Math.PI) / 180;
+    const reach = layerReach(star, AREA);
+    assert.ok(Math.abs(reach.x - (box.w * Math.cos(turn) + box.h * Math.sin(turn)) / 2 / AREA.widthIn) < 1e-9);
+    assert.ok(Math.abs(reach.y - (box.w * Math.sin(turn) + box.h * Math.cos(turn)) / 2 / AREA.heightIn) < 1e-9);
+    const line: DesignLayer = { ...star, shape: "line", rotation: 0, stretch: 20 };
+    assert.ok(Math.abs(layerReach(line, AREA).y - shapeBox(line, AREA.widthIn).h / 2 / AREA.heightIn) < 1e-9);
+  });
+
+  it("count a sticker border in their reach", () => {
+    const flat = { ...star, rotation: 0 };
+    const box = shapeBox(flat, AREA.widthIn);
+    const bordered = layerReach({ ...flat, stroke: "#ffffff" }, AREA);
+    assert.ok(Math.abs(bordered.x - (box.w + shapeBorderWidth(box.w, box.h)) / 2 / AREA.widthIn) < 1e-9);
+  });
+
+  it("spill like any layer, and get no picture or ink checks", () => {
+    const checks = runPrintChecks({ layers: [{ ...star, x: 0.98 }], area: AREA, garmentHex: "#111111" });
+    assert.equal(checks.find((check) => check.key === "bounds")?.level, "warn");
+    assert.equal(checks.find((check) => check.key === "dpi"), undefined);
+    assert.equal(checks.find((check) => check.key === "contrast"), undefined);
   });
 });

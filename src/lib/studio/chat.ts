@@ -11,17 +11,29 @@ import { clampFx } from "../text/layout.ts";
 import { contrastRatio } from "../contrast.ts";
 import { FONTS, FONT_NAMES } from "./fonts.ts";
 import { FAIL_CONTRAST, WARN_CONTRAST } from "./preflight.ts";
+import { CHEY_KIT_ID } from "./studio-kit.ts";
 import { MAX_LAYERS } from "./validate.ts";
 
 /* ---------------------------------------------------------------- stamps */
 
-/** Art drawn in code: free, sharp at any size, one colour. */
+/**
+ * Art drawn in code: free, sharp at any size, one colour. A stamp with a `kit` belongs to
+ * that kit's designer; one without is for everyone.
+ */
 export const STAMPS = [
-  { id: "chicago-skyline", label: "Chicago skyline", note: "wide city skyline silhouette, about 3.6 times wider than tall" },
-  { id: "chicago-star", label: "Chicago star", note: "the six-pointed star from the Chicago flag, square" },
+  { id: "chicago-skyline", label: "Chicago skyline", note: "wide city skyline silhouette, about 3.6 times wider than tall", kit: CHEY_KIT_ID },
+  { id: "chicago-star", label: "Chicago star", note: "the six-pointed star from the Chicago flag, square", kit: CHEY_KIT_ID },
 ] as const;
 
 export type StampId = (typeof STAMPS)[number]["id"];
+
+export type Stamp = { id: StampId; label: string; note: string; kit?: string };
+
+/** The stamps a designer may use: everyone's, plus their own kit's. */
+export function stampsFor(kit: { id: string } | null): readonly Stamp[] {
+  const id = kit?.id ?? "";
+  return (STAMPS as readonly Stamp[]).filter((stamp) => !stamp.kit || (id !== "" && stamp.kit === id));
+}
 
 export function isStamp(value: unknown): value is StampId {
   return STAMPS.some((stamp) => stamp.id === value);
@@ -195,8 +207,9 @@ export function parseOp(input: unknown): ChatOp | null {
   }
 }
 
-/** Reads the model's whole answer. Null when there is no usable JSON in it. */
-export function parseAnswer(raw: string): ChatAnswer | null {
+/** Reads the model's whole answer. Null when there is no usable JSON in it. A stamp the kit doesn't offer is dropped. */
+export function parseAnswer(raw: string, kit: { id: string } | null = null): ChatAnswer | null {
+  const offered = new Set<string>(stampsFor(kit).map((stamp) => stamp.id));
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -212,7 +225,7 @@ export function parseAnswer(raw: string): ChatAnswer | null {
   let art = 0;
   for (const entry of Array.isArray(record.ops) ? record.ops : []) {
     const op = parseOp(entry);
-    if (!op) continue;
+    if (!op || (op.op === "add_stamp" && !offered.has(op.stamp))) continue;
     // One paid picture a turn at most, and the designer still has to say yes to it.
     if (op.op === "make_art" && ++art > 1) continue;
     ops.push(op);
@@ -257,7 +270,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 export function briefLayer(layer: DesignLayer): LayerBrief {
   const base = { id: layer.id, x: round(layer.x), y: round(layer.y), scale: round(layer.scale), rotation: Math.round(layer.rotation) };
-  if (layer.type === "image") return { ...base, kind: "art" };
+  if (layer.type !== "text") return { ...base, kind: "art" };
   return {
     ...base,
     kind: "text",
@@ -340,11 +353,25 @@ export function cleanHistory(input: unknown): ChatLine[] {
     });
 }
 
-/** The standing instructions. Everything the model may do, and nothing it may invent. */
-export function systemPrompt(): string {
+/**
+ * The font list for a prompt. Big Shoulders' vibe names Chicago, so it is said only to a
+ * designer whose kit carries Chicago's stamps; everyone else gets the font by name.
+ */
+export function fontList(stamps: readonly Stamp[]): string {
+  const city = stamps.length > 0;
+  return FONTS.map((font) => (city || font.vibe !== "Chicago" ? `${font.name} (${font.vibe})` : font.name)).join(", ");
+}
+
+/**
+ * The standing instructions. Everything the model may do, and nothing it may invent.
+ * Stamps are offered only when the designer's kit has some.
+ */
+export function systemPrompt(kit: { id: string } | null = null): string {
+  const stamps = stampsFor(kit);
+  const stampLine = `{"op":"add_stamp","spot":"back","stamp":"<id>","color":"#rrggbb","x":0.5,"y":0.4,"scale":1.6} adds free code-drawn art. Stamps: ${stamps.map((stamp) => `${stamp.id} (${stamp.note})`).join("; ")}. Prefer a stamp when one fits.`;
   return [
     "You are the design partner inside a print-on-demand studio where independent designers make their own clothing lines. The designer describes changes in plain words, often casually; you make the edits. When they ask for ideas or say they are stuck, pick one bold, specific direction and build it, then say what you did.",
-    "Every piece is a real Printful blank printed by DTG on the listed print spots. Only what is listed can be made: the listed blanks, their listed garment colours, text, code-drawn stamps and AI art on the listed spots.",
+    `Every piece is a real Printful blank printed by DTG on the listed print spots. Only what is listed can be made: the listed blanks, their listed garment colours, ${stamps.length > 0 ? "text, code-drawn stamps and AI art" : "text and AI art"} on the listed spots.`,
     "You cannot change the cut, sew panels, add embroidery, patches, rhinestones, glitter, puff ink or any colour of garment not listed. If asked, say so in one short line and offer the nearest thing you can do.",
     "Reply with JSON only: {\"reply\":\"\",\"ops\":[]}. reply is one or two short, warm, plain sentences, under 220 characters, no jargon, no emoji. Say what you changed.",
     "Positions: x and y run 0 to 1 across the print area of a spot, 0.5,0.5 is the middle, y 0 is the top. Text scale 1 sets letters 14% of the print area's height; long lines shrink to fit the width. Art scale 1 is 52% of the print area's width. Scale runs 0.15 to 3.",
@@ -353,11 +380,11 @@ export function systemPrompt(): string {
     '{"op":"edit","layer":"<id>", ...any of text, font, color, x, y, scale, rotation, arc, tracking, outline, stroke} changes a layer. stroke:null takes the sticker outline off.',
     '{"op":"nudge","layer":"<id>","dx":0,"dy":-0.08,"grow":1.2,"turn":0} moves, grows (multiplies scale) or turns a layer relative to where it is. "Bigger" is grow 1.2 to 1.3, "a lot bigger" 1.6. "Up a bit" is dy -0.06.',
     '{"op":"remove","layer":"<id>"}, {"op":"clear","spot":"front"} empties a spot, {"op":"stack","layer":"<id>","to":"front|back"}.',
-    `{"op":"add_stamp","spot":"back","stamp":"<id>","color":"#rrggbb","x":0.5,"y":0.4,"scale":1.6} adds free code-drawn art. Stamps: ${STAMPS.map((stamp) => `${stamp.id} (${stamp.note})`).join("; ")}. Prefer a stamp when one fits.`,
-    `{"op":"make_art","spot":"front","idea":"","style":"<id>","y":0.45,"scale":1} asks for new AI art. It costs the shop money, so the designer is asked before it runs; use it only when they want a new picture no stamp covers, at most once a turn, and say in reply that it needs their OK. idea is a short visual description. Styles: ${ART_STYLES.map((style) => `${style.id} (${style.label})`).join(", ")}.`,
+    ...(stamps.length > 0 ? [stampLine] : []),
+    `{"op":"make_art","spot":"front","idea":"","style":"<id>","y":0.45,"scale":1} asks for new AI art. It costs the shop money, so the designer is asked before it runs; use it only when they want a new picture${stamps.length > 0 ? " no stamp covers" : ""}, at most once a turn, and say in reply that it needs their OK. idea is a short visual description. Styles: ${ART_STYLES.map((style) => `${style.id} (${style.label})`).join(", ")}.`,
     '{"op":"set_color","color":"<one of the listed garment colours>"} changes the garment colour. {"op":"set_blank","blank":"<blank id>"} switches to another listed blank; spots and colours then follow that blank. {"op":"show_spot","spot":"back"} brings a spot on screen.',
     "Use layer ids exactly as listed. \"It\" or \"the text\" means the selected layer, or the most recent matching layer. Keep text readable against the garment colour. Leave the rest of the design alone unless asked.",
-    `Fonts: ${FONTS.map((font) => `${font.name} (${font.vibe})`).join(", ")}.`,
+    `Fonts: ${fontList(stamps)}.`,
     "If the ask is unclear, make your best guess and say what you did; never ask more than one question.",
   ].join("\n");
 }
@@ -533,6 +560,22 @@ export function applyOps(start: Canvas, ops: ChatOp[], options: ApplyOptions): A
         }
         const list = [...spotList(hit.spot)];
         const layer = list[hit.index]!;
+        // A locked layer stays put: nothing here moves, resizes or turns it, whether the ask
+        // came from chat or from a print-check fix. Its look can still change.
+        const moves =
+          op.op === "nudge" ||
+          (op.op === "edit" && (op.x !== undefined || op.y !== undefined || op.scale !== undefined || op.rotation !== undefined));
+        if (layer.locked && moves) {
+          skipped.push("That layer is locked, so I left it where it is. Unlock it to move it.");
+          if (op.op !== "edit") break;
+          const { op: _op, layer: _ref, x: _x, y: _y, scale: _scale, rotation: _rotation, ...look } = op;
+          if (Object.keys(look).length === 0) break;
+          list[hit.index] = patchText(layer, look);
+          canvas.selected = layer.id;
+          setSpot(hit.spot, list);
+          changed++;
+          break;
+        }
         if (op.op === "remove") {
           list.splice(hit.index, 1);
           if (canvas.selected === layer.id) canvas.selected = "";
@@ -640,18 +683,21 @@ export type LocalDesign = {
   colors: readonly { name: string; hex: string }[];
   /** The garment colour on screen. Ideas pick ink that reads on it. */
   color?: { name: string; hex: string };
+  /** The stamps this designer's kit offers. Missing means none. */
+  stamps?: readonly StampId[];
 };
 
 /**
  * Reads the simple asks with no model behind it: colours, size, moves, words,
- * fonts, spots, the stamps. Free, instant, and the only reader when signed out.
+ * fonts, spots, the kit's stamps. Free, instant, and the only reader when signed out.
  * Null when it does not understand.
  */
 export function localAnswer(message: string, design: LocalDesign): ChatAnswer | null {
   const text = ` ${message.toLowerCase().replace(/[’']/g, "'")} `;
+  const offered = new Set<string>(design.stamps ?? []);
   if (/\b(idea|ideas|inspire|inspiration|stuck|surprise me)\b/.test(text)) {
     const count = Object.values(design.canvas.spots).reduce((sum, list) => sum + list.length, 0);
-    const pick = HOUSE_IDEAS[count % HOUSE_IDEAS.length]!;
+    const pick = houseIdea(count, offered);
     const garment = design.color?.hex ?? "#0c0c0c";
     const piece = [design.color?.name, design.blank.name].filter(Boolean).join(" ");
     return {
@@ -691,13 +737,13 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
     }
   }
 
-  // Stamps.
+  // Stamps, when the kit offers them. Otherwise the words add nothing and the rest still works.
   const stampColor = findColors(text.replace(/\b(the )?(hoodie|tee|shirt|crewneck|blank|garment)\b.*$/, ""))[0]?.hex ?? "#e0182d";
-  if (/\bskyline\b/.test(text)) {
+  if (/\bskyline\b/.test(text) && offered.has("chicago-skyline")) {
     ops.push({ op: "add_stamp", spot: spotWord ?? design.canvas.placement, stamp: "chicago-skyline", color: stampColor, y: 0.42, scale: 1.7 });
     said.push("drew the Chicago skyline");
   }
-  if (/\bstar\b/.test(text)) {
+  if (/\bstar\b/.test(text) && offered.has("chicago-star")) {
     ops.push({ op: "add_stamp", spot: spotWord ?? design.canvas.placement, stamp: "chicago-star", color: stampColor, y: 0.72, scale: 0.35 });
     said.push("added the Chicago star");
   }
@@ -723,6 +769,7 @@ export function localAnswer(message: string, design: LocalDesign): ChatAnswer | 
     const patch: TextLook & Place = {};
     if (words) patch.text = words;
     if (font && target.type === "text") patch.font = font;
+    // A colour said with a stamp is the stamp's, even when the kit offers none.
     if (ink && target.type === "text" && !/\bskyline|star\b/.test(text)) patch.color = ink;
     if (outline && target.type === "text") patch.stroke = outline;
     if (/\b(no|remove the|take off the) outline\b/.test(text)) patch.stroke = null;
@@ -788,14 +835,28 @@ export function inksFor(garmentHex: string): { main: string; pop: string; edge: 
   return { main, pop, edge };
 }
 
-/** Ideas the studio can offer with no model behind it. Each one is a whole front, inked to read on the garment. */
-const HOUSE_IDEAS: { reply: string; ops: (spot: string, ink: ReturnType<typeof inksFor>) => ChatOp[] }[] = [
+type HouseIdea = { reply: string; ops: (spot: string, ink: ReturnType<typeof inksFor>) => ChatOp[] };
+
+/**
+ * Ideas the studio can offer with no model behind it. Each one is a whole front, inked to
+ * read on the garment. A look built on stamps has a words-only `plain` version for a
+ * designer whose kit doesn't offer them.
+ */
+const HOUSE_IDEAS: (HouseIdea & { stamps?: StampId[]; plain?: HouseIdea })[] = [
   {
     reply: "NO DAYS OFF arched in Old English over a star. Change the words to yours and it's a crest.",
     ops: (spot, ink) => [
       { op: "add_text", spot, text: "NO DAYS OFF", font: "UnifrakturCook", color: ink.main, y: 0.3, scale: 1.1, arc: -40 },
       { op: "add_stamp", spot, stamp: "chicago-star", color: ink.pop, y: 0.58, scale: 0.4 },
     ],
+    stamps: ["chicago-star"],
+    plain: {
+      reply: "NO DAYS OFF arched in Old English with a short line under it. Change the words to yours and it's a crest.",
+      ops: (spot, ink) => [
+        { op: "add_text", spot, text: "NO DAYS OFF", font: "UnifrakturCook", color: ink.main, y: 0.3, scale: 1.1, arc: -40 },
+        { op: "add_text", spot, text: "SINCE DAY ONE", font: "UnifrakturCook", color: ink.pop, y: 0.56, scale: 0.55 },
+      ],
+    },
   },
   {
     reply: "one tall word in Anton with a sticker outline, tilted like a sign. Put your own word in.",
@@ -807,8 +868,22 @@ const HOUSE_IDEAS: { reply: string; ops: (spot: string, ink: ReturnType<typeof i
       { op: "add_stamp", spot, stamp: "chicago-skyline", color: ink.main, y: 0.34, scale: 1.7 },
       { op: "add_text", spot, text: "WORLD TOUR", font: "Bebas Neue", color: ink.main, y: 0.56, scale: 0.8, tracking: 0.4 },
     ],
+    stamps: ["chicago-skyline"],
+    plain: {
+      reply: "WORLD TOUR stacked in spaced-out letters, like a tour shirt.",
+      ops: (spot, ink) => [
+        { op: "add_text", spot, text: "WORLD", font: "Bebas Neue", color: ink.main, y: 0.34, scale: 1.3, tracking: 0.4 },
+        { op: "add_text", spot, text: "TOUR", font: "Bebas Neue", color: ink.main, y: 0.52, scale: 1.3, tracking: 0.4 },
+      ],
+    },
   },
 ];
+
+/** The n-th house idea, in its words-only version when the kit lacks its stamps. */
+function houseIdea(index: number, offered: ReadonlySet<string>): HouseIdea {
+  const idea = HOUSE_IDEAS[index % HOUSE_IDEAS.length]!;
+  return idea.plain && !(idea.stamps ?? []).every((id) => offered.has(id)) ? idea.plain : idea;
+}
 
 /* ------------------------------------------------------ the showcase */
 
@@ -816,6 +891,9 @@ export const CHEY_RED = "#e0182d";
 export const CHEY_BONE = "#f2ece4";
 
 export type DemoTurn = { user: string; reply: string; ops: ChatOp[] };
+
+/** A kit's scripted demo: the card that offers it, and its turns on a given blank. */
+export type WorkedExample = { title: string; label: string; line: string; turns: (blankId: string) => DemoTurn[] };
 
 /**
  * The worked example: a Chey Society hoodie built in four messages. Scripted, so it
@@ -864,6 +942,18 @@ export function cheyDemo(blankId: string): DemoTurn[] {
       ],
     },
   ];
+}
+
+const CHEY_EXAMPLE: WorkedExample = {
+  title: "CHEY SOCIETY",
+  label: "Chey Society example",
+  line: "How one designer's black hoodie came together in four messages: red type, the skyline on the back, a star on the sleeve.",
+  turns: cheyDemo,
+};
+
+/** The worked example for a kit, or null when it has none. Only Chey Society's has one. */
+export function workedExampleFor(kit: { id: string } | null): WorkedExample | null {
+  return kit?.id === CHEY_KIT_ID ? CHEY_EXAMPLE : null;
 }
 
 /** Demo ops can point at a layer by its words ("@CHEY"), since its id is made at run time. */

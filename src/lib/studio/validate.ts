@@ -1,6 +1,7 @@
 import type { DesignLayer, Recipient } from "../pod/types.ts";
 import { clampFx } from "./textfx.ts";
 import { clampOpacity, type LayerLook } from "./layers.ts";
+import { isShapeKind, shapeHex, shapeInk, SHAPE_STRETCH, shapeStretch, type ShapeKind } from "./shapes.ts";
 
 import { FONT_NAMES } from "./fonts.ts";
 
@@ -36,6 +37,17 @@ export function parseLayers(input: unknown): DesignLayer[] {
         throw new Error("That artwork is too heavy. Use a smaller file.");
       return { ...shared, type: "image" as const, src, ...lookExtras(layer) };
     }
+    if (layer.type === "shape") {
+      if (!isShapeKind(layer.shape)) throw new Error("That shape is not one the studio draws.");
+      return {
+        ...shared,
+        type: "shape" as const,
+        shape: layer.shape,
+        color: shapeInk(layer.color),
+        ...shapeExtras(layer, layer.shape),
+        ...lookExtras(layer),
+      };
+    }
     const font = STUDIO_FONTS.includes(String(layer.font))
       ? String(layer.font)
       : "Archivo Black";
@@ -48,8 +60,7 @@ export function parseLayers(input: unknown): DesignLayer[] {
     if (!text) throw new Error("Text layers need words.");
     return { ...shared, type: "text" as const, text, font, color, ...textExtras(layer), ...lookExtras(layer) };
   });
-  // Nothing would print, so it is the same as no layers at all.
-  if (layers.every((layer) => layer.hidden)) throw new Error("Add at least one layer.");
+  // All hidden is kept, so a spot comes back as it was left. The save decides what prints.
   return layers;
 }
 
@@ -63,6 +74,22 @@ function lookExtras(layer: Record<string, unknown>): LayerLook {
     ...(layer.flipY === true ? { flipY: true } : {}),
     ...(layer.locked === true ? { locked: true } : {}),
     ...(layer.hidden === true ? { hidden: true } : {}),
+  };
+}
+
+/** Stretch, outline and border, written only when they differ from the default. */
+function shapeExtras(
+  layer: Record<string, unknown>,
+  kind: ShapeKind,
+): { stretch?: number; outline?: boolean; stroke?: string } {
+  const limits = SHAPE_STRETCH[kind];
+  const stretch = limits && layer.stretch != null ? shapeStretch(kind, layer.stretch) : undefined;
+  const outline = layer.outline === true && kind !== "line";
+  const stroke = shapeHex(layer.stroke);
+  return {
+    ...(stretch !== undefined && stretch !== limits?.fallback ? { stretch } : {}),
+    ...(outline ? { outline: true } : {}),
+    ...(stroke && !outline ? { stroke } : {}),
   };
 }
 

@@ -11,8 +11,7 @@ import { isStitched } from "../pod/embroidery.ts";
 import { ART_STYLES, isArtStyle, type ArtStyleId } from "../ai/art-styles.ts";
 import { luminance } from "../color.ts";
 import { contrastRatio } from "../contrast.ts";
-import { FONTS } from "./fonts.ts";
-import { inksFor, matchGarmentColor, parseOp, STAMPS, type ChatOp } from "./chat.ts";
+import { fontList, inksFor, matchGarmentColor, parseOp, stampsFor, type ChatOp, type StampId } from "./chat.ts";
 import { FAIL_CONTRAST, WARN_CONTRAST, textFit } from "./preflight.ts";
 
 export type IdeaPiece = Pick<
@@ -113,17 +112,23 @@ export function promptPieces(pieces: readonly IdeaPiece[], pieceId = ""): IdeaPi
 
 /* ------------------------------------------------------------ the prompt */
 
-export function ideaSystemPrompt(): string {
+/** The standing instructions. Stamps are offered only when the designer's kit has some. */
+export function ideaSystemPrompt(kit: { id: string } | null = null): string {
+  const stamps = stampsFor(kit);
   return [
     "You are the creative director of an independent streetwear label's print studio. The people using it are not designers and many are not good with technology; they want clothes that look fly and look like nobody else's. You hand them finished looks on real pieces, and they pick one.",
     `Answer with JSON only: {"cards":[...]} with exactly ${MAX_CARDS} cards. Make them different from each other: different pieces where you can, different garment colours, different moods (gothic crest, loud sticker type, clean tour-shirt, scrawled marker, neon, minimal chest hit, a big back hit).`,
     'A card: {"title":"","pitch":"","piece":"<piece id>","color":"<one of that piece\'s colours>","ops":[],"art":null}. title is 2 to 4 words. pitch is one plain, warm sentence under 120 characters on what it is, no jargon, no emoji.',
-    "Only what is listed can be made: the listed pieces, their listed colours, text, the stamps below and AI art, on the piece's listed spots. No embroidery, patches, rhinestones, puff ink, panels or cut changes.",
+    `Only what is listed can be made: the listed pieces, their listed colours, ${stamps.length > 0 ? "text, the stamps below and AI art" : "text and AI art"}, on the piece's listed spots. No embroidery, patches, rhinestones, puff ink, panels or cut changes.`,
     "Positions: x and y run 0 to 1 across a spot's print area, 0.5,0.5 is the middle, y 0 is the top. Text scale 1 sets letters 14% of the area's height; long lines shrink to fit. Art scale 1 is 52% of the area's width. Scale runs 0.15 to 3.",
     'ops, at most 6: {"op":"add_text","spot":"front","text":"","font":"","color":"#rrggbb","x":0.5,"y":0.3,"scale":1,"rotation":0,"arc":0,"tracking":0,"stroke":"#rrggbb"} adds words (arc bends the line in degrees, -120 to 120, negative arches up; tracking is letter spacing 0 to 0.6; stroke is a sticker outline colour; outline:true prints only the letter outlines).',
-    `{"op":"add_stamp","spot":"front","stamp":"<id>","color":"#rrggbb","x":0.5,"y":0.4,"scale":1} adds free code-drawn art. Stamps: ${STAMPS.map((stamp) => `${stamp.id} (${stamp.note})`).join("; ")}.`,
+    ...(stamps.length > 0
+      ? [
+          `{"op":"add_stamp","spot":"front","stamp":"<id>","color":"#rrggbb","x":0.5,"y":0.4,"scale":1} adds free code-drawn art. Stamps: ${stamps.map((stamp) => `${stamp.id} (${stamp.note})`).join("; ")}.`,
+        ]
+      : []),
     `art is null or {"spot":"front","idea":"","style":"<id>","x":0.5,"y":0.45,"scale":1}: one picture drawn with AI after they pick the card, which costs them one of the day's pictures. Use it on at most half the cards, only where a picture makes the look; leave room for it among the words. idea is a short visual description of a single subject on a plain backdrop, no words in it. Styles: ${ART_STYLES.map((style) => `${style.id} (${style.label})`).join(", ")}.`,
-    `Fonts: ${FONTS.map((font) => `${font.name} (${font.vibe})`).join(", ")}.`,
+    `Fonts: ${fontList(stamps)}.`,
     "Words: short and strong, 1 to 3 words a line, in capitals unless the font is a script. Use the designer's own words and idea when they give some. Never use a famous brand, team, logo or celebrity name. Every colour must read clearly on the garment colour.",
   ].join("\n");
 }
@@ -196,12 +201,13 @@ function mainSpot(ops: ChatOp[], art: IdeaArt | null, spots: string[]): string {
 
 /**
  * One card from the model, checked: the piece must be one offered, the colour one it
- * comes in, the edits only words and stamps on its own spots, in ink that reads.
+ * comes in, the edits only words and the kit's stamps on its own spots, in ink that reads.
  */
 export function parseCard(
   raw: unknown,
   pieces: readonly IdeaPiece[],
   index: number,
+  kit: { id: string } | null = null,
 ): IdeaCard | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
@@ -211,10 +217,12 @@ export function parseCard(
   if (!piece) return null;
   const color = matchGarmentColor(clip(row.color, 40), piece.colors) ?? piece.colors[0]!;
   const spots = piece.spots.map((spot) => spot.placement);
+  const offered = new Set<string>(stampsFor(kit).map((stamp) => stamp.id));
   const ops: ChatOp[] = [];
   for (const entry of Array.isArray(row.ops) ? row.ops : []) {
     const op = parseOp(entry);
     if (!op || (op.op !== "add_text" && op.op !== "add_stamp")) continue;
+    if (op.op === "add_stamp" && !offered.has(op.stamp)) continue;
     const spot = op.spot && spots.includes(op.spot) ? op.spot : spots[0];
     ops.push(readable({ ...op, spot }, color.hex));
     if (ops.length >= MAX_CARD_OPS) break;
@@ -237,7 +245,11 @@ export function parseCard(
 }
 
 /** The model's whole answer. Empty when there is nothing usable in it. */
-export function parseIdeas(raw: string, pieces: readonly IdeaPiece[]): IdeaCard[] {
+export function parseIdeas(
+  raw: string,
+  pieces: readonly IdeaPiece[],
+  kit: { id: string } | null = null,
+): IdeaCard[] {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return [];
@@ -251,7 +263,7 @@ export function parseIdeas(raw: string, pieces: readonly IdeaPiece[]): IdeaCard[
   if (!Array.isArray(list)) return [];
   const cards: IdeaCard[] = [];
   for (const entry of list) {
-    const card = parseCard(entry, pieces, cards.length);
+    const card = parseCard(entry, pieces, cards.length, kit);
     if (card) cards.push(card);
     if (cards.length >= MAX_CARDS) break;
   }
@@ -267,6 +279,9 @@ type HouseLook = {
   pitch: string;
   words: string;
   ops: (spot: string, words: string, ink: Ink) => ChatOp[];
+  /** The stamps the look is built on, and its words-only version for a kit without them. */
+  stamps?: StampId[];
+  plain?: HouseLook;
 };
 
 /** Splits a phrase into two lines for a stacked look. */
@@ -295,6 +310,33 @@ const HOUSE_LOOKS: HouseLook[] = [
       },
       { op: "add_stamp", spot, stamp: "chicago-star", color: ink.pop, y: 0.58, scale: 0.4 },
     ],
+    stamps: ["chicago-star"],
+    plain: {
+      title: (words) => `${words} crest`,
+      pitch: "Your words arched in Old English with a short line under them, like a crest.",
+      words: "NO DAYS OFF",
+      ops: (spot, words, ink) => [
+        {
+          op: "add_text",
+          spot,
+          text: words,
+          font: "UnifrakturCook",
+          color: ink.main,
+          y: 0.3,
+          scale: 1.4,
+          arc: -40,
+        },
+        {
+          op: "add_text",
+          spot,
+          text: "SINCE DAY ONE",
+          font: "UnifrakturCook",
+          color: ink.pop,
+          y: 0.56,
+          scale: 0.55,
+        },
+      ],
+    },
   },
   {
     title: () => "Sticker word",
@@ -331,6 +373,25 @@ const HOUSE_LOOKS: HouseLook[] = [
         tracking: 0.4,
       },
     ],
+    stamps: ["chicago-skyline"],
+    plain: {
+      title: () => "Tour shirt",
+      pitch: "Your words stacked in spaced-out letters, like a tour shirt.",
+      words: "WORLD TOUR",
+      ops: (spot, words, ink) =>
+        twoLines(words)
+          .filter(Boolean)
+          .map((line, row) => ({
+            op: "add_text" as const,
+            spot,
+            text: line,
+            font: "Bebas Neue",
+            color: ink.main,
+            y: 0.34 + row * 0.18,
+            scale: 1.3,
+            tracking: 0.4,
+          })),
+    },
   },
   {
     title: () => "Stacked block",
@@ -472,14 +533,17 @@ function housePieces(pieces: readonly IdeaPiece[], pieceId: string): IdeaPiece[]
 /**
  * Cards the studio offers with no model behind it, so a signed-out visitor, or anyone
  * when the AI is down, still gets finished looks. Words the designer typed go on them;
- * a longer idea becomes the card's picture to draw.
+ * a longer idea becomes the card's picture to draw. Looks built on stamps come words-only
+ * unless the designer's kit offers those stamps.
  */
 export function houseIdeas(
   pieces: readonly IdeaPiece[],
   idea = "",
   seed = 0,
   pieceId = "",
+  kit: { id: string } | null = null,
 ): IdeaCard[] {
+  const offered = new Set<string>(stampsFor(kit).map((stamp) => stamp.id));
   const shelf = housePieces(pieces, pieceId);
   if (shelf.length === 0) return [];
   const own = printWords(idea);
@@ -487,7 +551,9 @@ export function houseIdeas(
   const cards: IdeaCard[] = [];
   for (let index = 0; index < MAX_CARDS; index += 1) {
     const turn = seed * MAX_CARDS + index;
-    const look = HOUSE_LOOKS[turn % HOUSE_LOOKS.length]!;
+    const house = HOUSE_LOOKS[turn % HOUSE_LOOKS.length]!;
+    const look =
+      house.plain && !(house.stamps ?? []).every((id) => offered.has(id)) ? house.plain : house;
     const piece = shelf[turn % shelf.length]!;
     const color = pickColor(piece, Math.floor(turn / shelf.length) + index);
     const spot = piece.spots[0]!.placement;
