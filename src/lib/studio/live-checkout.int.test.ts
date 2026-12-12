@@ -523,6 +523,73 @@ describe("one payable Stripe page per bag and per account", () => {
     expect((await sql<{ checkout_url: string | null }>`select checkout_url from orders where payment_session_id = 'cs_live_1'`)[0]?.checkout_url).toBeNull();
   });
 
+  describe("an older start that resumes after a newer one published", () => {
+    /**
+     * Stands in for a newer start that took the fence and published while the older one was
+     * paused. Fires on the older start's own fence write: on its bump ("bump") or on its
+     * still-holding check ("check"), and moves the fence to 3, the number the newer order holds.
+     */
+    async function newerStartLandsOn(moment: "bump" | "check") {
+      const sql = await getSql();
+      await sql`update orders set fence_gen = 3`;
+      const when = moment === "bump" ? "new.gen <> old.gen" : "new.gen = old.gen";
+      await sql.query(`create function newer_start() returns trigger language plpgsql as $$
+        begin
+          if pg_trigger_depth() = 1 and ${when} then
+            update checkout_fences set gen = 3 where user_id = new.user_id;
+          end if;
+          return null;
+        end $$`);
+      await sql.query(`create trigger newer_start after update on checkout_fences
+        for each row execute function newer_start()`);
+    }
+
+    async function dropTrigger() {
+      const sql = await getSql();
+      await sql.query("drop trigger newer_start on checkout_fences");
+      await sql.query("drop function newer_start()");
+    }
+
+    it("never closes the newer page, and gives up before any draft once it sees it lost", async () => {
+      await cartWithTee();
+      withExpress();
+      const pages = stripePages();
+      const newer = await startCheckout("ada", EXPRESS);
+      await newerStartLandsOn("bump");
+      try {
+        await expect(startCheckout("ada", STANDARD)).rejects.toThrow(TRY_AGAIN);
+      } finally {
+        await dropTrigger();
+      }
+
+      expect(pages.get("cs_live_1")).toBe("open");
+      expect([...pages.values()].filter((state) => state === "open")).toHaveLength(1);
+      expect(expireCalls()).toEqual([]);
+      expect(printful.orders.size).toBe(1);
+      expect(await order(newer.orderId)).toMatchObject({ status: "awaiting_payment", checkout_url: newer.mode === "stripe" ? newer.url : "" });
+    });
+
+    it("never closes the newer page even when the newer start lands just after its check", async () => {
+      await cartWithTee();
+      withExpress();
+      const pages = stripePages();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const newer = await startCheckout("ada", EXPRESS);
+      await newerStartLandsOn("check");
+      try {
+        await expect(startCheckout("ada", STANDARD)).rejects.toThrow(TRY_AGAIN);
+      } finally {
+        await dropTrigger();
+      }
+
+      expect(pages.get("cs_live_1")).toBe("open");
+      // The older start made its own page, failed to publish it, and closed it.
+      expect(pages.get("cs_live_2")).toBe("expired");
+      expect([...pages.values()].filter((state) => state === "open")).toHaveLength(1);
+      expect(await order(newer.orderId)).toMatchObject({ status: "awaiting_payment" });
+    });
+  });
+
   it("keeps one counter per account, made on first use and bumped by every start", async () => {
     await cartWithTee();
     withExpress();

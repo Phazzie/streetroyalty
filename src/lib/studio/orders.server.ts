@@ -115,13 +115,15 @@ async function closeCheckout(
  * still take a card before a new draft, whatever the order's status. Printful can cancel or fail
  * an unpaid draft without anyone closing its page.
  */
-async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promise<void> {
+async function closeOtherCheckouts(userId: string, fence: number, close: CloseCheckout): Promise<void> {
   const sql = await getSql();
   // Pages made before payment_expires_at existed stay open for Stripe's old default, 24 hours.
   const open = await sql<{ id: string; payment_session_id: string; provider_order_id: string | null }>`
     select id, payment_session_id, provider_order_id from orders
     where user_id = ${userId} and payment_provider = 'stripe'
       and payment_status = 'unpaid' and payment_session_id is not null
+      -- Never a page of an equal or newer start; null is an order from before the fence.
+      and (fence_gen is null or fence_gen < ${fence})
       and (payment_expires_at > now()
         or (payment_expires_at is null and created_at > now() - interval '24 hours'))
   `;
@@ -145,6 +147,18 @@ async function takeCheckoutFence(userId: string): Promise<number> {
     returning gen
   `;
   return Number(rows[0]?.gen);
+}
+
+/** Stop a start a newer one has overtaken before it does any more work. */
+async function assertFenceHeld(userId: string, fence: number): Promise<void> {
+  const sql = await getSql();
+  // A write, not a read: it finds the row only while this start still holds the latest number.
+  const held = await sql<{ gen: number }>`
+    update checkout_fences set updated_at = now()
+    where user_id = ${userId} and gen = ${fence}
+    returning gen
+  `;
+  if (held.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
 }
 
 export async function startCheckout(
@@ -206,7 +220,10 @@ export async function startCheckout(
     // Count only the request that owns the slot, after the cart has a price and before a draft.
     await assertCheckoutStartAllowed(config.podMode, config.paymentsMode, userId);
     const fence = close ? await takeCheckoutFence(userId) : null;
-    if (close) await closeOtherCheckouts(userId, close);
+    if (close && fence !== null) {
+      await assertFenceHeld(userId, fence);
+      await closeOtherCheckouts(userId, fence, close);
+    }
     const draft = await provider.createDraftOrder({
       externalId: orderId,
       recipient,
@@ -245,12 +262,12 @@ export async function startCheckout(
       insert into orders (
         id, user_id, status, currency, subtotal_cents, shipping_cents, total_cents, shipping_method,
         recipient_json, items_json, provider, provider_order_id, provider_status, payment_provider,
-        payment_status, sandbox, idempotency_key
+        payment_status, sandbox, idempotency_key, fence_gen
       ) values (
         ${orderId}, ${userId}, 'awaiting_payment', 'USD', ${subtotalCents}, ${rate.rateCents}, ${totalCents}, ${rate.id},
         ${JSON.stringify(recipient)}, ${itemsJson}, ${provider.id}, ${draft.id}, 'draft',
         ${config.paymentsMode === "sandbox" ? "sandbox" : "stripe"}, 'unpaid', ${config.podMode === "sandbox"},
-        ${idempotencyKey}
+        ${idempotencyKey}, ${fence}
       )
     `;
     // Who gets what from each line, written once with the order. No money moves from here.

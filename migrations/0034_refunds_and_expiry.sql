@@ -19,3 +19,5 @@ create table if not exists checkout_fences (
   gen bigint not null default 0,
   updated_at timestamptz not null default now()
 );
+-- The number the start that made an order held. A start never closes the page of an equal or newer one.
+alter table orders add column if not exists fence_gen bigint;

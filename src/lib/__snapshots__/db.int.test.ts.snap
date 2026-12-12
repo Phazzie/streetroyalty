@@ -172,6 +172,7 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "emailed_placed_at: timestamp with time zone",
     "emailed_shipped_at: timestamp with time zone",
     "failure_reason: text",
+    "fence_gen: bigint",
     "id: text",
     "idempotency_key: text",
     "items_json: text",
