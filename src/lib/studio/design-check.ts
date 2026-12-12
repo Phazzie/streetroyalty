@@ -24,6 +24,9 @@ import {
   type ImageFacts,
 } from "./preflight.ts";
 
+// Lives with canPublish; read here beside the issues it judges.
+export { blocksPublish } from "./preflight.ts";
+
 export type IssueKind =
   | "empty"
   | "clash"
@@ -507,11 +510,6 @@ export function sortIssues(issues: DesignIssue[]): DesignIssue[] {
     (a, b) =>
       Number(b.level === "fail") - Number(a.level === "fail") || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind),
   );
-}
-
-/** A clash or an empty piece can't be published over: the server refuses both, whatever the designer ticks. */
-export function blocksPublish(issue: Pick<DesignIssue, "kind">): boolean {
-  return issue.kind === "clash" || issue.kind === "empty";
 }
 
 /** Fail when anything fails, warn when anything warns, pass when the list is empty. */

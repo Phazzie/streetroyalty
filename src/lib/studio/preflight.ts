@@ -5,8 +5,6 @@
  * designer says so out loud.
  */
 import { contrastRatio } from "../contrast.ts";
-// Only called at publish time, so the two files loading each other is safe.
-import { blocksPublish, type DesignIssue } from "./design-check.ts";
 import type { DesignLayer, PrintArea } from "../pod/types.ts";
 import { shownLayers } from "./layers.ts";
 import { SHAPE_SHARE, shapeExtent } from "./shapes.ts";
@@ -234,6 +232,11 @@ export function preflightVerdict(checks: PrintCheck[]): CheckLevel {
   return "pass";
 }
 
+/** A clash or an empty piece can't be published over: the server refuses both, whatever the designer ticks. */
+export function blocksPublish(issue: { kind: string }): boolean {
+  return issue.kind === "clash" || issue.kind === "empty";
+}
+
 /**
  * A pass or a warn can publish. A fail needs the designer to say they know, except a
  * clash or an empty piece, which nothing gets past.
@@ -241,7 +244,7 @@ export function preflightVerdict(checks: PrintCheck[]): CheckLevel {
 export function canPublish(
   verdict: CheckLevel,
   override: boolean,
-  issues: readonly Pick<DesignIssue, "kind">[] = [],
+  issues: readonly { kind: string }[] = [],
 ): boolean {
   if (issues.some(blocksPublish)) return false;
   return verdict !== "fail" || override;

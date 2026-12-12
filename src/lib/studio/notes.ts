@@ -14,7 +14,8 @@ const TOO_LONG_SIGNS = ["FUNCTION_INVOCATION_TIMEOUT", "Gateway Timeout", "Gatew
 /**
  * What the studio tells the designer when something it asked the server for failed.
  * Vercel's own pages and the browser's network errors become one plain sentence each;
- * our server's sentences are already written for people and pass through.
+ * our server's sentences are already written for people and pass through. A missing
+ * answer (an empty message or none at all) is the plain "didn't go through".
  */
 export function studioErrorText(error: unknown): string {
   if (isUnauthorized(error)) return "Sign in to keep this. Your design stays right here while you do.";
@@ -25,5 +26,8 @@ export function studioErrorText(error: unknown): string {
   if (name === "TypeError" && has(DROPPED_SIGNS)) return DROPPED;
   if (name === "AbortError" || name === "TimeoutError" || has(TOO_LONG_SIGNS)) return TOO_LONG;
   if (message.trimStart().startsWith("<") || message.length > 240 || !message.trim()) return NOT_THROUGH;
+  // Our own sentences end like sentences. Anything else ("Invariant failed: ...", "socket
+  // hang up") came from a library or the platform and means nothing to a designer.
+  if (!/[.!?]["')]?$/.test(message.trim())) return NOT_THROUGH;
   return message;
 }

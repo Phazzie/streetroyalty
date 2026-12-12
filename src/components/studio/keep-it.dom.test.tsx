@@ -11,6 +11,7 @@ const harness = vi.hoisted(() => ({
   previewSize: 10,
   savePiece: null as unknown as Mock<(input: { data: Record<string, unknown> }) => Promise<unknown>>,
   publishPiece: null as unknown as Mock<(input: { data: { designId: string } }) => Promise<unknown>>,
+  keepSpotFile: null as unknown as Mock<(input: { data: { printFile: string } }) => Promise<{ id: string }>>,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -37,6 +38,7 @@ vi.mock("@/lib/studio/api", async () => {
   const sandbox = createSandboxProvider(new Map(), 2);
   harness.savePiece = vi.fn(async (_input: { data: Record<string, unknown> }) => ({ id: "design-1", status: harness.status, warnings: [] }));
   harness.publishPiece = vi.fn(async (_input: { data: { designId: string } }) => ({ id: "design-1" }));
+  harness.keepSpotFile = vi.fn(async (_input: { data: { printFile: string } }) => ({ id: "file-1" }));
   return {
     listCatalog: async () => sandbox.listProducts({ offset: 0, limit: 24 }),
     getCatalogProduct: async ({ data }: { data: { productId: string } }) => sandbox.getProduct(data.productId),
@@ -51,7 +53,7 @@ vi.mock("@/lib/studio/api", async () => {
     cartAdd: async () => undefined,
     addCollection: async () => ({ id: "c", name: "Capsules", count: 0 }),
     getStudioConfig: async () => ({ podMode: "sandbox", photoMockups: false }),
-    keepSpotFile: async () => ({ id: "file-1" }),
+    keepSpotFile: (input: { data: { printFile: string } }) => harness.keepSpotFile(input),
     photoMockup: async () => ({ taskId: "1", status: "completed", photos: [] }),
     photoMockupStatus: async () => ({ taskId: "1", status: "completed", photos: [] }),
   };
@@ -60,7 +62,7 @@ vi.mock("@/lib/studio/api", async () => {
 import { Editor } from "./editor";
 
 const bar = () => within(screen.getByRole("region", { name: "Save and publish" }));
-const barNote = () => bar().getByRole("status").textContent;
+const barNote = () => screen.getByRole("region", { name: "Save and publish" }).querySelector("[data-save-bar-note]")?.textContent;
 const sent = () => harness.savePiece.mock.calls.at(-1)![0].data;
 const bigPicture = (chars: number) => `data:image/png;base64,${"A".repeat(chars)}`;
 
@@ -78,6 +80,7 @@ beforeEach(() => {
   harness.previewSize = 10;
   harness.savePiece.mockClear();
   harness.publishPiece.mockClear();
+  harness.keepSpotFile.mockClear();
   window.sessionStorage.clear();
 });
 afterEach(() => window.sessionStorage.clear());
@@ -121,6 +124,39 @@ describe("saving a piece", () => {
     await press("Publish");
     await waitFor(() => expect(barNote()).toMatch(/too big to save/));
     expect(harness.savePiece).not.toHaveBeenCalled();
+  });
+
+  it("weighs a never-saved piece before Add to cart saves it", async () => {
+    window.sessionStorage.setItem("sr-print-art", bigPicture(4_500_000));
+    await open();
+    await press("Add to cart");
+    await waitFor(() => expect(barNote()).toMatch(/^This piece is too big to save/));
+    expect(barNote()).toContain("the first picture on the Front");
+    expect(harness.savePiece).not.toHaveBeenCalled();
+  });
+
+  it("stores no other spot's print file when the layers alone are already too big", async () => {
+    window.sessionStorage.setItem("sr-print-art", bigPicture(4_500_000));
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add text" }));
+    expect(await screen.findByRole("button", { name: "Back, has art" })).toBeTruthy();
+    await press("Save");
+    await waitFor(() => expect(barNote()).toMatch(/^This piece is too big to save/));
+    expect(harness.keepSpotFile).not.toHaveBeenCalled();
+    expect(harness.savePiece).not.toHaveBeenCalled();
+  });
+
+  it("calls a save that comes back with no id a failure, not a draft", async () => {
+    harness.savePiece.mockResolvedValueOnce({ error: "FUNCTION_PAYLOAD_TOO_LARGE" });
+    await open();
+    await press("Save");
+    await waitFor(() => expect(barNote()).toBe("That didn't go through. Try again in a moment. Your design is still here."));
+    harness.savePiece.mockResolvedValueOnce(undefined);
+    await press("Publish");
+    await waitFor(() => expect(harness.savePiece).toHaveBeenCalledTimes(2));
+    expect(harness.publishPiece).not.toHaveBeenCalled();
+    await waitFor(() => expect(barNote()).toBe("That didn't go through. Try again in a moment. Your design is still here."));
   });
 });
 

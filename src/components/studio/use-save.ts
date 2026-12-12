@@ -163,8 +163,7 @@ export function useSave({
    * carries more than one picture. A spot that prints nothing sends none.
    */
   async function savePayload() {
-    const plan = spotsToSave(keptSpots(product, placement, layers, spotLayers));
-    const main = plan?.main ?? { placement, layers };
+    const { plan, main } = savePlan();
     const printFile = await renderPrintFile(areaFor(main.placement), main.layers);
     const extra = [];
     for (const spot of plan?.rest ?? []) {
@@ -176,6 +175,12 @@ export function useSave({
       extra.push({ placement: spot.placement, layers: spot.layers, printFileId });
     }
     return { placement: main.placement, layers: main.layers, printFile, spots: extra };
+  }
+
+  /** Which spots a save keeps, and the one that travels as the main spot. */
+  function savePlan() {
+    const plan = spotsToSave(keptSpots(product, placement, layers, spotLayers));
+    return { plan, main: plan?.main ?? { placement, layers } };
   }
 
   /**
@@ -191,6 +196,34 @@ export function useSave({
     return null;
   }
 
+  /**
+   * The whole save body, weighed twice: first every spot's layers and the mockup alone, a
+   * lower bound, so a piece that's already too big stores no spot's print file; then the
+   * real body with its print files.
+   */
+  async function fittedBody(mockupUrl: string | null, dropMockup: boolean) {
+    if (!product || !variant) return null;
+    const head = { id: savedId || undefined, title, collectionId: collectionId || null, productId: product.id, variantId: variant.id };
+    const { plan, main } = savePlan();
+    const layersOnly = {
+      ...head,
+      placement: main.placement,
+      layers: main.layers,
+      spots: (plan?.rest ?? []).map((spot) => ({ placement: spot.placement, layers: spot.layers })),
+      mockupUrl,
+      ...listing,
+    };
+    if (!weighed(layersOnly, dropMockup)) return null;
+    return weighed({ ...head, ...(await savePayload()), mockupUrl, ...listing }, dropMockup);
+  }
+
+  /** A save that came back with no id didn't land (a platform answer read as one), so it's a failure. */
+  function keptId(saved: { id?: unknown } | null | undefined): string {
+    if (typeof saved?.id === "string" && saved.id) return saved.id;
+    // A non-Error reads as "That didn't go through", the plain sentence.
+    throw null;
+  }
+
   async function onSave() {
     if (!product || !variant) return;
     await flight.current(async () => {
@@ -199,22 +232,11 @@ export function useSave({
       try {
         // A draft with no picture yet gets the drawn one, so Saved pieces shows it. It costs nothing.
         const mockupUrl = bestMockup() || (await drawMockup().catch(() => ""));
-        const body = weighed(
-          {
-            id: savedId || undefined,
-            title,
-            collectionId: collectionId || null,
-            productId: product.id,
-            variantId: variant.id,
-            ...(await savePayload()),
-            mockupUrl: mockupUrl || null,
-            ...listing,
-          },
-          true,
-        );
+        const body = await fittedBody(mockupUrl || null, true);
         if (!body) return "";
         const saved = await savePiece({ data: body });
-        setSavedId(saved.id);
+        const id = keptId(saved);
+        setSavedId(id);
         setNeedSignIn(false);
         setNote(
           saved.warnings?.length
@@ -223,7 +245,7 @@ export function useSave({
               ? "Saved. The rack shows this version."
               : "Saved as a draft. Only you can see it. Publish to put it on the rack.",
         );
-        return saved.id;
+        return id;
       } catch (error) {
         failed(error);
         return "";
@@ -264,23 +286,11 @@ export function useSave({
         }
         if (!url) url = await drawMockup();
         // A first publish needs its mockup, so a too-big one is refused whole.
-        const body = weighed(
-          {
-            id: savedId || undefined,
-            title,
-            collectionId: collectionId || null,
-            productId: product.id,
-            variantId: variant.id,
-            ...(await savePayload()),
-            mockupUrl: url,
-            ...listing,
-          },
-          false,
-        );
+        const body = await fittedBody(url, false);
         if (!body) return;
-        const saved = await savePiece({ data: body });
-        setSavedId(saved.id);
-        await publishPiece({ data: { designId: saved.id } });
+        const id = keptId(await savePiece({ data: body }));
+        setSavedId(id);
+        await publishPiece({ data: { designId: id } });
         setNote("On the shop rack.");
         goTo("/rack");
       } catch (error) {
@@ -298,21 +308,9 @@ export function useSave({
       try {
         let id = savedId;
         if (!id) {
-          const body = weighed(
-            {
-              title,
-              collectionId: collectionId || null,
-              productId: product.id,
-              variantId: variant.id,
-              ...(await savePayload()),
-              mockupUrl: bestMockup() || null,
-              ...listing,
-            },
-            false,
-          );
+          const body = await fittedBody(bestMockup() || null, false);
           if (!body) return;
-          const saved = await savePiece({ data: body });
-          id = saved.id;
+          id = keptId(await savePiece({ data: body }));
           setSavedId(id);
         }
         await cartAdd({ data: { designId: id, variantId: variant.id } });

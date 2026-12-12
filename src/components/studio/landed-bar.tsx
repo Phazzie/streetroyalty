@@ -85,8 +85,9 @@ export function LandedBar({
             {artNote}
           </p>
         ) : null}
+        {/* No live region: the stage's note says the same, and screen readers hear that one. */}
         {note ? (
-          <p role="status" className="mt-2 text-sm text-fg">
+          <p className="mt-2 text-sm text-fg">
             {note}
           </p>
         ) : null}
