@@ -38,8 +38,12 @@ export const HOLDABLE: OrderStatus[] = ["draft", "awaiting_payment", "failed", "
 /** Another caller holds the print claim right now. Ask again shortly. */
 export const IN_PROGRESS = "in_progress";
 
-/** How long a claim holds before another paid signal may take it over, in case the first one died mid-confirm. */
-export const CLAIM_HOLD_MS = 2 * 60 * 1000;
+/**
+ * How long a claim holds before another paid signal may take it over, in case the first one died
+ * mid-confirm. Longer than a confirm can take with every Printful time limit and retry used
+ * (printful.ts `confirmWorstMs`, about 4.8 minutes; a test keeps them in step).
+ */
+export const CLAIM_HOLD_MS = 6 * 60 * 1000;
 
 export type FulfillmentOrder = {
   id: string;

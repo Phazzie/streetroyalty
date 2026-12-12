@@ -75,8 +75,8 @@ export const TAX_UNKNOWN_MESSAGE =
  * - Otherwise Stripe's tax setting decides, read at most every 5 minutes per key: "active" taxes;
  *   anything else (Stripe Tax not set up yet) sells without tax, with a warning in live mode.
  * - A key Stripe says may not read the setting (401/403) sells without tax and logs that, so a
- *   restricted key can't stop every checkout.
- * - Any other refusal (a 4xx) sells without tax and logs it.
+ *   restricted key can't stop every checkout. Any other refusal Stripe itself sent (a 4xx)
+ *   sells without tax and logs it. A 4xx that isn't a Stripe error body fails closed.
  * - A timeout, a 5xx, a network error or a 429 that outlasted its retry uses the last reading if
  *   it is under an hour old. With none, checkout is refused before anything is made or charged:
  *   a sale never quietly drops tax that should apply.
@@ -100,11 +100,14 @@ export async function collectsTax(
   } catch (error) {
     const status = error instanceof StripeError ? error.status : undefined;
     const detail = { status, message: error instanceof Error ? error.message : String(error) };
-    if (status === 401 || status === 403) {
+    // Only Stripe's own refusal counts as one. A proxy's or Cloudflare's HTML page with a 4xx says
+    // nothing about the tax setting, so it fails closed below.
+    const stripeSaid = error instanceof StripeError && error.type !== undefined;
+    if (stripeSaid && (status === 401 || status === 403)) {
       console.error("[stripe-tax] tax settings unreadable: key lacks permission; checkout runs without tax", detail);
       return false;
     }
-    if (status !== undefined && status >= 400 && status < 500 && status !== 429) {
+    if (stripeSaid && status !== undefined && status >= 400 && status < 500 && status !== 429) {
       console.error("[stripe-tax] lookup refused; checkout runs without tax", detail);
       return false;
     }

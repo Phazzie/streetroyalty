@@ -159,10 +159,28 @@ function retryRule(method: string, path: string): RetryRule {
   return { method, path: /.*/, retry: method === "GET" ? "safe" : "never" };
 }
 
+/** The default time limits, in ms. */
+export const PRINTFUL_LIMITS = { timeoutMs: 15_000, slowTimeoutMs: 25_000, retryDelayMs: 750, maxRetryAfterMs: 10_000 };
+
+/**
+ * The longest `confirmOrder` can take, and then the one read the order flow makes after a
+ * failed confirm: a send (two tries around a 429 wait), a read-back (three tries, the 429 waits
+ * and one retry pause), a second send, a second read-back, and that read. The print claim must
+ * hold longer than this, or a second paid signal could confirm the same order beside it.
+ */
+export function confirmWorstMs(limits = PRINTFUL_LIMITS): number {
+  const send = 2 * limits.slowTimeoutMs + limits.maxRetryAfterMs;
+  const read = 3 * limits.timeoutMs + limits.maxRetryAfterMs + 1.5 * limits.retryDelayMs;
+  return send + read + send + read + read;
+}
+
 /** A failure a repeat might get past: a 5xx, or no answer at all (our 502 and 504). */
 function transient(error: unknown): boolean {
   return error instanceof PodError && error.status >= 500;
 }
+
+/** Printful v2's statuses for an order it has taken. */
+const TAKEN = ["pending", "inreview", "inprocess", "onhold", "partial", "fulfilled"];
 
 /** Printful's status rule for an order it has taken: never a draft, a failed or a canceled one. */
 function confirmedStatus(status: string): boolean {
@@ -198,10 +216,11 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
   const markup = options.markup ?? 2.2;
   const poll = options.mockupPoll ?? DEFAULT_POLL;
 
-  const timeoutMs = options.timeoutMs ?? 15_000;
-  const slowTimeoutMs = options.slowTimeoutMs ?? (options.timeoutMs ? Math.round((options.timeoutMs * 5) / 3) : 25_000);
-  const retryDelayMs = options.retryDelayMs ?? 750;
-  const maxRetryAfterMs = options.maxRetryAfterMs ?? 10_000;
+  const timeoutMs = options.timeoutMs ?? PRINTFUL_LIMITS.timeoutMs;
+  const slowTimeoutMs =
+    options.slowTimeoutMs ?? (options.timeoutMs ? Math.round((options.timeoutMs * 5) / 3) : PRINTFUL_LIMITS.slowTimeoutMs);
+  const retryDelayMs = options.retryDelayMs ?? PRINTFUL_LIMITS.retryDelayMs;
+  const maxRetryAfterMs = options.maxRetryAfterMs ?? PRINTFUL_LIMITS.maxRetryAfterMs;
 
   /**
    * One Printful call, with a time limit and the retry its rule allows (see RETRY_RULES). A read
@@ -304,7 +323,8 @@ export function createPrintfulProvider(options: PrintfulClientOptions): Printful
     }
     const status = text(asRecord(raw)?.status);
     if (status === "draft") return null;
-    if (!confirmedStatus(status)) throw original;
+    // Only a status Printful uses for an order it has taken; an empty or new one proves nothing.
+    if (!TAKEN.includes(status)) throw original;
     return mapOrder(raw, true);
   }
 

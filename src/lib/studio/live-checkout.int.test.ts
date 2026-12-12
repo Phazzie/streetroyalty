@@ -243,7 +243,7 @@ describe("what the shopper reads when checkout fails", () => {
       expect.objectContaining({ orderId: row?.id, message: "nope" }),
     );
     // The reason the start failed is what was logged for the shopper's answer, not the cancel's.
-    expect(logged).toHaveBeenCalledWith("[checkout]", expect.objectContaining({ name: "StripeError", message: "Invalid API Key" }));
+    expect(logged).toHaveBeenCalledWith("[checkout]", expect.objectContaining({ name: "StripeError", reason: "Invalid API Key" }));
   });
 
   it("never names a setting to the shopper when the public address is missing", async () => {
@@ -255,6 +255,27 @@ describe("what the shopper reads when checkout fails", () => {
 
     expect(thrown).toMatchObject({ message: FALLBACK.checkout });
     expect(String((thrown as Error).message)).not.toMatch(/APP_PUBLIC_URL/);
+  });
+
+  it("stops a start whose draft came back past the deadline before any order or page", async () => {
+    await cartWithTee();
+    stripeCheckout();
+    server.use(
+      http.post("https://api.printful.com/v2/orders", async () => {
+        await delay(250);
+        return HttpResponse.json({ data: { id: 999, status: "draft" } });
+      }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(begin(100)).rejects.toMatchObject({ message: CHECKOUT_LATE_MESSAGE });
+
+    await vi.waitFor(() =>
+      expect(seenTo("api.printful.com").some((call) => call.method === "DELETE" && call.url.endsWith("/v2/orders/999"))).toBe(true),
+    );
+    const sql = await getSql();
+    expect(await sql`select id from orders`).toEqual([]);
+    expect(seenTo("api.stripe.com").filter((call) => call.url === STRIPE)).toEqual([]);
   });
 
   it("answers within its deadline, and the start it gave up on closes its own page and draft", async () => {
@@ -1281,7 +1302,10 @@ describe("sales tax with Stripe Tax", () => {
     stripeCheckout();
     server.use(
       http.get("https://api.stripe.com/v1/tax/settings", () =>
-        HttpResponse.json({ error: { message: "The provided key does not have the required permissions" } }, { status: 403 }),
+        HttpResponse.json(
+          { error: { type: "invalid_request_error", message: "The provided key does not have the required permissions" } },
+          { status: 403 },
+        ),
       ),
     );
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -1386,6 +1410,13 @@ describe("whether checkout adds tax", () => {
     await expect(collectsTax("sk_live_key", { fetchImpl: answer(500, {}).fetchImpl })).rejects.toMatchObject({ status: 503 });
   });
 
+  it("refuses when a 401 or 403 is someone else's page, not Stripe's", async () => {
+    for (const status of [401, 403]) {
+      const page = (async () => new Response("<html>Access denied</html>", { status })) as typeof fetch;
+      await expect(collectsTax("sk_live_key", { fetchImpl: page })).rejects.toMatchObject({ status: 503 });
+    }
+  });
+
   it("refuses when Stripe still says slow down after the retry", async () => {
     const stripe = answer(429, { error: { message: "Too many requests" } });
     await expect(collectsTax("sk_live_key", { fetchImpl: stripe.fetchImpl })).rejects.toMatchObject({ status: 503 });
@@ -1394,12 +1425,12 @@ describe("whether checkout adds tax", () => {
 
   it("sells without tax, and logs it, when Stripe refuses the read as a bad request", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await collectsTax("sk_live_key", { fetchImpl: answer(400, { error: { message: "Bad request" } }).fetchImpl })).toBe(false);
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(400, { error: { type: "invalid_request_error", message: "Bad request" } }).fetchImpl })).toBe(false);
     expect(logged).toHaveBeenCalledWith("[stripe-tax] lookup refused; checkout runs without tax", expect.objectContaining({ status: 400 }));
   });
 
   it("sells without tax when the key may not read the setting", async () => {
     remember(true, 120 * MINUTE);
-    expect(await collectsTax("sk_live_key", { fetchImpl: answer(401, { error: { message: "Invalid API Key" } }).fetchImpl })).toBe(false);
+    expect(await collectsTax("sk_live_key", { fetchImpl: answer(401, { error: { type: "invalid_request_error", message: "Invalid API Key" } }).fetchImpl })).toBe(false);
   });
 });

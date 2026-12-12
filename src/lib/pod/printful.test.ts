@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { DETAIL_VERSION } from "./catalog-rules.ts";
 import { HOUSE_BLANKS, houseVariantIds } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
-import { createPrintfulProvider, studioCatalog } from "./printful.ts";
+import { CLAIM_HOLD_MS } from "./order-flow.ts";
+import { PRINTFUL_LIMITS, confirmWorstMs, createPrintfulProvider, studioCatalog } from "./printful.ts";
 import { PodError } from "./types.ts";
 import { buildMockupSvg, createSandboxProvider } from "./sandbox.ts";
 import { signPrintfulBody, verifyPrintfulSignature } from "./signature.ts";
@@ -1748,7 +1749,7 @@ describe("printful time limits and retries", () => {
       expect(sent("POST", CONFIRM)).toHaveLength(1);
     });
 
-    it.each(["failed", "canceled"])("never counts a %s order as confirmed", async (status) => {
+    it.each(["failed", "canceled", "", "something_new"])("never counts an order shown as %j as confirmed", async (status) => {
       const { provider, sent } = printful({
         [`POST ${CONFIRM}`]: [{ status: 502, json: { error: { message: "bad gateway" } } }],
         "GET /v2/orders/77": [record(status)],
@@ -1819,6 +1820,12 @@ describe("printful time limits and retries", () => {
     await provider.confirmOrder("77");
     expect(limits.mock.calls.map(([ms]) => ms)).toEqual([15_000, 25_000, 25_000]);
     limits.mockRestore();
+  });
+
+  it("holds a print claim longer than the slowest confirm the time limits allow", () => {
+    expect(CLAIM_HOLD_MS).toBeGreaterThan(confirmWorstMs());
+    // Longer limits would outgrow the hold, and this test would say so.
+    expect(confirmWorstMs({ ...PRINTFUL_LIMITS, slowTimeoutMs: 60_000 })).toBeGreaterThan(CLAIM_HOLD_MS);
   });
 
   it("says 'Put art on a spot first.' to the designer in its own words", async () => {
