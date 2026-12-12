@@ -3,8 +3,9 @@
 @import "@fontsource/big-shoulders-display/latin-700";
 @import "@fontsource/big-shoulders-display/latin-600";
 @import "@fontsource/instrument-serif/latin-400-italic";
-/* Keep the vendored skill files out of the class scan. */
+/* Keep the vendored skill files and the scripts (lint test strings) out of the class scan. */
 @source not "../.claude";
+@source not "../scripts";
 
 @theme {
   --color-bg: #0a0a0b;
