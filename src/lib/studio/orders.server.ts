@@ -89,6 +89,12 @@ async function closeCheckout(
   }
   if (state !== "expired") return state;
   const sql = await getSql();
+  // The page is shut for good: say so, so nobody asks Stripe about it again.
+  await sql`
+    update orders set payment_expires_at = now()
+    where id = ${order.id} and payment_session_id = ${order.sessionId}
+      and (payment_expires_at is null or payment_expires_at > now())
+  `;
   const changed = await sql<{ id: string }>`
     update orders set status = 'canceled', updated_at = now()
     where id = ${order.id} and status = 'awaiting_payment' and payment_status = 'unpaid'
@@ -104,14 +110,17 @@ async function closeCheckout(
   return state;
 }
 
-/** One payable Stripe page per account: close this buyer's other open pages before a new draft. */
+/**
+ * One payable Stripe page per account: close this buyer's other open pages before a new draft,
+ * including those of orders Printful canceled, whose pages nobody closed.
+ */
 async function closeOtherCheckouts(userId: string, close: CloseCheckout): Promise<void> {
   const sql = await getSql();
   // Pages made before payment_expires_at existed stay open for Stripe's old default, 24 hours.
   const open = await sql<{ id: string; payment_session_id: string; provider_order_id: string | null }>`
     select id, payment_session_id, provider_order_id from orders
-    where user_id = ${userId} and status = 'awaiting_payment' and payment_provider = 'stripe'
-      and payment_session_id is not null
+    where user_id = ${userId} and status in ('awaiting_payment', 'canceled') and payment_provider = 'stripe'
+      and payment_status = 'unpaid' and payment_session_id is not null
       and (payment_expires_at > now()
         or (payment_expires_at is null and created_at > now() - interval '24 hours'))
   `;
@@ -312,26 +321,43 @@ export async function startCheckout(
       where id = ${orderId} and user_id = ${userId}
     `;
     if (await olderCheckoutOpen(sql, userId, orderId)) throw new Error(TRY_AGAIN_MESSAGE);
-    // The link goes on only once this start has won, so a tab waiting on the same bag never gets a losing page.
-    await sql`update orders set checkout_url = ${session.url} where id = ${orderId} and user_id = ${userId}`;
+    // The link goes on only once this start has won, and only while the order is still open:
+    // a newer checkout may have closed this page in the meantime.
+    const published = await sql<{ id: string }>`
+      update orders set checkout_url = ${session.url}
+      where id = ${orderId} and user_id = ${userId} and status = 'awaiting_payment'
+      returning id
+    `;
+    if (published.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
     await releaseCheckout(userId, idempotencyKey, orderId).catch(() => undefined);
     // Nobody may pay a page for an order that is about to be canceled.
+    let shut = false;
     if (sessionId && stripeKey) {
       const closing = sessionId;
-      await expireCheckoutSession(closing, { secretKey: stripeKey }).catch((closeError: unknown) => {
-        // The order is canceled but its page may still take a card; a late payment is held for review.
-        console.error(
-          "stripe checkout close failed after a failed start",
-          closing,
-          closeError instanceof Error ? closeError.message : closeError,
-        );
-      });
+      await expireCheckoutSession(closing, { secretKey: stripeKey }).then(
+        (state) => {
+          shut = state === "expired";
+        },
+        (closeError: unknown) => {
+          // The order is canceled but its page may still take a card; a late payment is held for review.
+          console.error(
+            "stripe checkout close failed after a failed start",
+            closing,
+            closeError instanceof Error ? closeError.message : closeError,
+          );
+        },
+      );
     }
     if (draftId) await provider.cancelOrder(draftId).catch(() => undefined);
     const sql = await getSql();
-    await sql`update orders set status = 'canceled', updated_at = now() where id = ${orderId} and user_id = ${userId}`;
+    // A page left open here is closed by the next checkout, which looks for canceled orders' live pages.
+    await sql`
+      update orders set status = 'canceled', updated_at = now(),
+        payment_expires_at = case when ${shut}::boolean then now() else payment_expires_at end
+      where id = ${orderId} and user_id = ${userId}
+    `;
     if (error instanceof PodError || error instanceof Error) throw error;
     throw new Error("Checkout did not start.");
   }

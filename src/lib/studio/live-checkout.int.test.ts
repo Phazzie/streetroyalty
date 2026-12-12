@@ -345,18 +345,100 @@ describe("one payable Stripe page per bag and per account", () => {
     expect(await statuses()).toHaveLength(1);
   });
 
-  it("retakes at once a claim whose order was canceled", async () => {
-    await cartWithTee();
-    stripePages();
-    const first = await startCheckout("ada", STANDARD);
+  /** Printful canceled the unpaid draft: the order is canceled, but its Stripe page was never closed. */
+  async function printfulCanceled(orderId: string) {
     const sql = await getSql();
-    await sql`update orders set status = 'canceled' where id = ${first.orderId}`;
+    await sql`update orders set status = 'canceled' where id = ${orderId}`;
+  }
+
+  it("closes the live page of an order Printful canceled before the same bag checks out again", async () => {
+    await cartWithTee();
+    const pages = stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    await printfulCanceled(first.orderId);
 
     const second = await startCheckout("ada", STANDARD);
 
     expect(second.orderId).not.toBe(first.orderId);
-    expect(expireCalls()).toEqual([]);
+    expect(pages.get("cs_live_1")).toBe("expired");
+    expect(expireCalls()).toHaveLength(1);
     expect(printful.orders.size).toBe(2);
+    // Printful's own cancel already let go of the draft; this close does not touch it.
+    expect(printful.canceled).toEqual([]);
+  });
+
+  it("closes the live page of an order Printful canceled before another bag checks out", async () => {
+    await cartWithTee();
+    withExpress();
+    const pages = stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    await printfulCanceled(first.orderId);
+
+    await startCheckout("ada", EXPRESS);
+
+    expect(pages.get("cs_live_1")).toBe("expired");
+  });
+
+  it.each([
+    ["Stripe says it was paid", { cs_live_1: "complete" as const }, ALREADY_PAID],
+    ["Stripe says it is still open", { cs_live_1: "open" as const }, TRY_AGAIN],
+  ])("refuses to retake a canceled order's claim when %s", async (_what, refuse, sentence) => {
+    await cartWithTee();
+    stripePages(refuse);
+    const first = await startCheckout("ada", STANDARD);
+    await printfulCanceled(first.orderId);
+
+    await expect(startCheckout("ada", STANDARD)).rejects.toThrow(sentence);
+
+    expect(printful.orders.size).toBe(1);
+  });
+
+  it("refuses to retake a canceled order's claim while Stripe can't be reached", async () => {
+    await cartWithTee();
+    stripePages();
+    const first = await startCheckout("ada", STANDARD);
+    await printfulCanceled(first.orderId);
+    server.use(http.post(`${STRIPE}/:id/expire`, () => HttpResponse.json({}, { status: 502 })));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(startCheckout("ada", STANDARD)).rejects.toThrow(TRY_AGAIN);
+    expect(printful.orders.size).toBe(1);
+  });
+
+  it("asks Stripe about a closed page only once", async () => {
+    await cartWithTee();
+    withExpress();
+    stripePages();
+    await startCheckout("ada", STANDARD);
+    await startCheckout("ada", EXPRESS);
+    expect(expireCalls()).toHaveLength(1);
+
+    // Back to the first bag: its order was canceled by our own close, which already shut the page.
+    await startCheckout("ada", STANDARD);
+    expect(expireCalls().map((call) => call.url.split("/").at(-2))).toEqual(["cs_live_1", "cs_live_2"]);
+  });
+
+  it("hands back no link when a newer checkout closed this page before it was published", async () => {
+    await cartWithTee();
+    stripePages();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sql = await getSql();
+    // Stands in for another tab's close landing between storing the session and publishing its link.
+    await sql.query(`create function close_on_store() returns trigger language plpgsql as $$
+      begin
+        if new.payment_session_id is not null and old.payment_session_id is null then new.status := 'canceled'; end if;
+        return new;
+      end $$`);
+    await sql.query(`create trigger close_on_store before update on orders
+      for each row execute function close_on_store()`);
+    try {
+      await expect(startCheckout("ada", STANDARD)).rejects.toThrow(TRY_AGAIN);
+    } finally {
+      await sql.query("drop trigger close_on_store on orders");
+      await sql.query("drop function close_on_store()");
+    }
+    expect(await statuses()).toEqual([{ status: "canceled", payment_session_id: "cs_live_1" }]);
+    expect((await sql<{ checkout_url: string | null }>`select checkout_url from orders`)[0]?.checkout_url).toBeNull();
   });
 
   it("closes the first page before a second checkout with another shipping method opens a draft", async () => {

@@ -41,7 +41,7 @@ type Claim =
 
 /**
  * Take the one open slot for this account and cart. The loser is handed the winner's order.
- * A slot whose order was canceled is retaken at once; one whose order was paid and not yet
+ * A slot whose order was canceled is retaken once its page is shut; one whose order was paid and not yet
  * dealt with is refused, so a full bag is not paid for twice. One whose hold or Stripe page ran
  * out is retaken only after its page is closed, so the same bag never has two payable pages.
  */
@@ -78,9 +78,13 @@ export async function claimCheckout(
     provider_order_id: string | null;
     expired: boolean;
     handled: boolean;
+    page_live: boolean;
   }>`
     select status, payment_session_id, provider_order_id,
-      coalesce(payment_expires_at <= now(), false) as expired, shop_handled_at is not null as handled
+      coalesce(payment_expires_at <= now(), false) as expired, shop_handled_at is not null as handled,
+      -- Our own closes stamp payment_expires_at; pages from before it existed lasted 24 hours.
+      payment_status = 'unpaid' and payment_session_id is not null
+        and coalesce(payment_expires_at > now(), created_at > now() - interval '24 hours') as page_live
     from orders where id = ${row.order_id} and user_id = ${userId}
   `;
   const held = orders[0];
@@ -88,6 +92,16 @@ export async function claimCheckout(
   // Once the shop has refunded or sorted it out, or it shipped, the same bag again is a new order.
   if (held && PAID_UNSETTLED.includes(held.status) && !held.handled) {
     throw new Error(ALREADY_PAID_MESSAGE);
+  }
+  // Printful can cancel an unpaid draft without anyone closing its Stripe page.
+  if (held && held.status === "canceled" && held.page_live && held.payment_session_id && close) {
+    assertClosed(
+      await close({
+        id: row.order_id,
+        sessionId: held.payment_session_id,
+        providerOrderId: held.provider_order_id,
+      }),
+    );
   }
   if (held && held.status !== "awaiting_payment") return retake();
   // No order yet: the other tab is still opening it, unless that start died long ago.
