@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PodProvider } from "../pod/types.ts";
-import { saveDesign } from "./designs.server.ts";
+import { publishDesign, saveDesign, storePrintFile } from "./designs.server.ts";
+import { addToCart, priceCart } from "./cart.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
 import { seedUser } from "../../test/seed.ts";
@@ -51,6 +52,7 @@ function hoodie(variantId: string) {
 beforeEach(async () => {
   await truncateAll();
   await seedUser("ada");
+  await seedUser("bo");
 });
 
 describe("a printed spot on a size with no print area for it", () => {
@@ -59,5 +61,23 @@ describe("a printed spot on a size with no print area for it", () => {
       "Printful can't print the Inside label on that size and colour. Pick another, or clear the Inside label.",
     );
     await expect(saveDesign("ada", hoodie("hoodie-pullover-black-l"))).resolves.toMatchObject({ title: "Inside mark" });
+  });
+});
+
+describe("a saved label on a size that no longer prints it", () => {
+  it("is refused at checkout before pricing, in plain words", async () => {
+    const label = await storePrintFile("ada", pngDataUrl(375, 141));
+    const piece = hoodie("hoodie-pullover-black-l");
+    const saved = await saveDesign("ada", {
+      ...piece,
+      spots: [{ placement: "label_inside", layers: word("IN"), printFileId: label }],
+    });
+    await publishDesign("ada", saved.id);
+    await addToCart("bo", saved.id, "hoodie-pullover-black-l");
+    await expect(priceCart("bo")).resolves.toMatchObject({ lines: [expect.anything()] });
+    await addToCart("bo", saved.id, NO_LABEL);
+    await expect(priceCart("bo")).rejects.toThrow(
+      "Inside mark can't be printed on the Inside label in that size any more. Pick another size, or ask the maker to update the piece.",
+    );
   });
 });

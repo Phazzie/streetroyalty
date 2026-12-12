@@ -229,6 +229,17 @@ export async function priceCart(userId: string) {
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
       throw new Error(`${row.title} is missing a print file. Open it in the studio and save it again.`);
+    // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
+    // size prints today. Refuse it here, before pricing, rather than at Printful. The main
+    // spot keeps its old fallback unless it is a label.
+    for (const spot of spots) {
+      if (spot.placement === row.placement && !spot.placement.startsWith("label_")) continue;
+      if (variant.printAreas.some((item) => item.placement === spot.placement)) continue;
+      const name = product.placements.find((item) => item.placement === spot.placement)?.title ?? spot.placement;
+      throw new Error(
+        `${row.title} can't be printed on the ${name} in that size any more. Pick another size, or ask the maker to update the piece.`,
+      );
+    }
     // Each file's own size travels with it, so one saved at an older print size is fitted
     // into today's area instead of stretched. A one-spot piece whose file is off shape is
     // sent as a one-file list for the same reason.
