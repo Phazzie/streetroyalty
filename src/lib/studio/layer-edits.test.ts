@@ -16,7 +16,7 @@ import {
   togglePatch,
   twinOf,
 } from "./layer-edits";
-import { extraSpotCents, printedSpots } from "./print-spots";
+import { extraSpotCents, keptSpots, printedSpots, spotsToSave } from "./print-spots";
 
 const text = (id: string, extra: Partial<DesignLayer> = {}): DesignLayer =>
   ({
@@ -153,5 +153,28 @@ describe("the spots that print", () => {
     const spots = printedSpots(product, "front", [text("f")], { back: [text("b")], sleeve: [text("s")] });
     expect(extraSpotCents(product, spots, "extraRetailCents")).toBe(2000);
     expect(extraSpotCents(product, spots, "extraWholesaleCents")).toBe(990);
+  });
+
+  it("saves every spot with layers, main spot first: the one on screen when it prints", () => {
+    const hidden = (id: string) => text(id, { hidden: true });
+    const kept = keptSpots(product, "back", [text("b")], { front: [hidden("f")], sleeve: [] });
+    expect(kept.map((spot) => spot.placement)).toEqual(["front", "back"]);
+    const plan = spotsToSave(kept, "back")!;
+    expect(plan.main.placement).toBe("back");
+    // The hidden front rides along, with no print file.
+    expect(plan.rest).toMatchObject([{ placement: "front", prints: false }]);
+  });
+
+  it("falls back to the first spot that prints when the one on screen does not", () => {
+    const hidden = (id: string) => text(id, { hidden: true });
+    const kept = keptSpots(product, "front", [hidden("f")], { back: [text("b")], sleeve: [text("s")] });
+    const plan = spotsToSave(kept, "front")!;
+    expect(plan.main.placement).toBe("back");
+    expect(plan.rest.map((spot) => [spot.placement, spot.prints])).toEqual([
+      ["front", false],
+      ["sleeve", true],
+    ]);
+    // Nothing on any spot: nothing to save from the list.
+    expect(spotsToSave([], "front")).toBeNull();
   });
 });

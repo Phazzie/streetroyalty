@@ -178,9 +178,12 @@ describe("layer looks", () => {
     for (const key of ["flipX", "flipY", "locked", "hidden"]) expect(layer).not.toHaveProperty(key);
   });
 
-  it("treats a design whose layers are all hidden as empty", () => {
-    expect(() => parseLayers([{ ...word, hidden: true }])).toThrow("Add at least one layer.");
+  it("keeps a spot whose layers are all hidden, and still refuses no layers or a broken one", () => {
+    // A hidden back is kept so it comes back hidden; the save decides what prints.
+    expect(parseLayers([{ ...word, hidden: true }])).toMatchObject([{ hidden: true }]);
     expect(() => parseLayers([])).toThrow("Add at least one layer.");
+    expect(() => parseLayers([null])).toThrow("A layer is incomplete.");
+    expect(() => parseLayers([{ ...word, text: "  ", hidden: true }])).toThrow("Text layers need words.");
     expect(parseLayers([{ ...word, hidden: true }, word])).toHaveLength(2);
   });
 

@@ -3,6 +3,7 @@ import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { FONTS, fontShorthand } from "@/lib/studio/fonts";
 import { INKS } from "@/lib/studio/inks";
 import { TEXT_PRESETS } from "@/lib/studio/textfx";
+import { LookIcon, type LookIconName } from "@/components/studio/look-icons";
 import { opacityPatch, togglePatch, type AlignKind } from "@/lib/studio/layer-edits";
 import { layerOpacity, MIN_OPACITY } from "@/lib/studio/layers";
 
@@ -82,6 +83,7 @@ function Slider({
   step,
   unit,
   onChange,
+  disabled,
 }: {
   id: string;
   label: string;
@@ -91,6 +93,7 @@ function Slider({
   step: number;
   unit: string;
   onChange: (value: number) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1">
@@ -103,6 +106,7 @@ function Slider({
           min={unit === "%" ? min * 100 : min}
           max={unit === "%" ? max * 100 : max}
           step={unit === "%" ? 1 : step}
+          disabled={disabled}
           onChange={(event) => {
             const raw = Number(event.target.value);
             if (!Number.isFinite(raw)) return;
@@ -119,27 +123,10 @@ function Slider({
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
-  );
-}
-
-/** Line icons on a 16 by 16 grid, for the look toggles here and in the layer list. */
-export const LOOK_ICONS = {
-  flipX: "M8 1.5v13M6 4.5L2 8l4 3.5zM10 4.5L14 8l-4 3.5z",
-  flipY: "M1.5 8h13M4.5 6L8 2l3.5 4zM4.5 10L8 14l3.5-4z",
-  locked: "M3.5 7.5h9v6.5h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5",
-  unlocked: "M3.5 7.5h9v6.5h-9zM5.5 7.5V5a2.5 2.5 0 0 1 4.9-.7",
-  shown: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z",
-  hidden: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM2.5 2.5l11 11",
-} as const;
-
-export function LookIcon({ name, className = "size-4" }: { name: keyof typeof LOOK_ICONS; className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
-      <path d={LOOK_ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
   );
 }
 
@@ -151,7 +138,7 @@ function LookToggle({
 }: {
   label: string;
   on: boolean;
-  icon: keyof typeof LOOK_ICONS;
+  icon: LookIconName;
   onClick: () => void;
 }) {
   return (
@@ -208,6 +195,7 @@ export function LayerInspector({
   full: boolean;
 }) {
   const want = area.dpi || 150;
+  const still = layer.locked === true;
   const printedIn = layer.type === "image" ? 0.52 * layer.scale * area.widthIn : 0;
   return (
     <div className="flex flex-col gap-4">
@@ -308,7 +296,7 @@ export function LayerInspector({
           {dpi != null ? (
             <div
               role="status"
-              className={`border-2 p-3 text-sm ${dpi >= want ? "border-accent-deco" : dpi >= want * 0.6 ? "border-warn" : "border-accent-deco"}`}
+              className={`border-2 p-3 text-sm ${dpi >= want ? "border-fg" : dpi >= want * 0.6 ? "border-warn" : "border-accent"}`}
             >
               <p className="font-display text-xs tracking-wider uppercase">
                 {dpi >= want ? "Prints sharp" : dpi >= want * 0.6 ? "A little soft" : "Will print blurry"} · {dpi} DPI
@@ -326,7 +314,8 @@ export function LayerInspector({
           {imageTools}
         </>
       )}
-      <div className="flex flex-col gap-2">
+      {/* A locked layer stays put: placing, sizing and turning wait until it is unlocked. */}
+      <div className={`flex flex-col gap-2 ${still ? "opacity-40" : ""}`}>
         <Label>Place it</Label>
         <div className="grid grid-cols-7 gap-1" role="group" aria-label="Align">
           {ALIGN.map((item) => (
@@ -335,8 +324,9 @@ export function LayerInspector({
               type="button"
               title={item.label}
               aria-label={item.label}
+              disabled={still}
               onClick={() => onAlign(item.kind)}
-              className="flex h-11 items-center justify-center border-2 border-line bg-surface hover:border-ink"
+              className="flex h-11 items-center justify-center border-2 border-line bg-surface hover:border-ink disabled:hover:border-line"
             >
               <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
                 <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -352,6 +342,7 @@ export function LayerInspector({
           max={3}
           step={0.01}
           unit="%"
+          disabled={still}
           onChange={(scale) => onPatch({ scale })}
         />
         <Slider
@@ -362,11 +353,12 @@ export function LayerInspector({
           max={180}
           step={1}
           unit="°"
+          disabled={still}
           onChange={(rotation) => onPatch({ rotation })}
         />
         <div className="flex flex-wrap gap-1.5">
           {[-15, 0, 15, 90].map((angle) => (
-            <button key={angle} type="button" className="chip" onClick={() => onPatch({ rotation: angle })}>
+            <button key={angle} type="button" className="chip" disabled={still} onClick={() => onPatch({ rotation: angle })}>
               {angle}°
             </button>
           ))}

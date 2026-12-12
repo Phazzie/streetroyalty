@@ -127,7 +127,8 @@ export function useLayerActions({
   }
 
   function align(kind: AlignKind) {
-    if (!active) return;
+    // A locked layer stays put.
+    if (!active || active.locked) return;
     patchLayer(active.id, alignPatch(kind, active, area, factsFor(active.id)));
   }
 

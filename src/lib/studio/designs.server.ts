@@ -149,11 +149,11 @@ async function parseExtraSpots(
     if (!placement) throw new Error("That product does not print there.");
     if (seen.has(key)) continue;
     seen.add(key);
-    // A spot with no art, or only hidden art, is not printed.
-    if (!Array.isArray(item.layers) || shownLayers(item.layers.filter(Boolean)).length === 0) continue;
+    // A spot with no art is not kept. One with only hidden art is kept, with no print file.
+    if (!Array.isArray(item.layers) || item.layers.length === 0) continue;
     const layers = parseLayers(item.layers);
     let printFileId: string | null = null;
-    if (item.printFileId) {
+    if (item.printFileId && shownLayers(layers).length > 0) {
       const id = String(item.printFileId);
       const owned = await sql<{ id: string }>`
         select id from print_files where id = ${id} and user_id = ${userId} and mime like 'image/%'
@@ -173,6 +173,8 @@ export async function saveDesign(
   const title = input.title.trim().slice(0, 80);
   if (title.length < 2) throw new Error("Name the piece.");
   const layers = parseLayers(input.layers);
+  // The row's own spot is the one that always prints, so a save with nothing shown there is refused.
+  if (shownLayers(layers).length === 0) throw new Error("Show at least one layer. Nothing on the main spot would print.");
   const print = parsePrintFile(input.printFile);
   const { printer, templateId, catalogId, product } = await openCatalog(input.productId);
   const variant = product.variants.find((item) => item.id === input.variantId);
@@ -247,7 +249,7 @@ export async function saveDesign(
   const retailCents =
     priced?.unitCents ??
     variant.retailCents +
-      spotExtraCents(product, [placement.placement, ...extraSpots.map((spot) => spot.placement)]);
+      spotExtraCents(product, [placement.placement, ...extraSpots.filter((spot) => shownLayers(spot).length > 0).map((spot) => spot.placement)]);
   const storeId = storeIdFor(userId);
   if (existing) {
     await sql`

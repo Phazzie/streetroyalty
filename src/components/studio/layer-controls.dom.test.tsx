@@ -12,6 +12,14 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
 }));
 
+const sent = vi.hoisted(() => ({ saves: [] as unknown[], files: 0 }));
+
+// Print files are drawn by the browser suite; here each one is a stand-in.
+vi.mock("@/components/studio/print-file", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./print-file")>()),
+  renderPrintFile: async () => "data:image/png;base64,AAAA",
+}));
+
 vi.mock("@/lib/studio/pieces-api", () => ({ allPieces: async () => ({ shelves: [], count: 0 }) }));
 
 vi.mock("@/lib/ai/api", () => ({ suggestLines: async () => [] }));
@@ -25,12 +33,18 @@ vi.mock("@/lib/studio/api", () => {
     myDesign: async () => {
       throw new Error("no design");
     },
-    savePiece: async () => ({ id: "design-1" }),
+    savePiece: async ({ data }: { data: unknown }) => {
+      sent.saves.push(data);
+      return { id: "design-1" };
+    },
     publishPiece: async () => ({ id: "design-1" }),
     cartAdd: async () => undefined,
     addCollection: async () => ({ id: "c", name: "Capsules", count: 0 }),
     getStudioConfig: async () => ({ podMode: "sandbox", photoMockups: false }),
-    keepSpotFile: async () => ({ id: "file-1" }),
+    keepSpotFile: async () => {
+      sent.files += 1;
+      return { id: "file-1" };
+    },
     photoMockup: async () => ({ taskId: "1", status: "completed", photos: [] }),
     photoMockupStatus: async () => ({ taskId: "1", status: "completed", photos: [] }),
   };
@@ -101,6 +115,15 @@ describe("the inspector's look controls", () => {
       fireEvent.click(button);
       expect(onPatch).toHaveBeenLastCalledWith({ [key]: true });
     }
+  });
+
+  it("keeps placing, sizing and turning still on a locked layer", () => {
+    const onPatch = inspector(word("a", { locked: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Align left" }));
+    fireEvent.click(screen.getByRole("button", { name: "90°" }));
+    expect(onPatch).not.toHaveBeenCalled();
+    expect((screen.getByRole("slider", { name: "Size" }) as HTMLInputElement).matches(":disabled")).toBe(true);
+    expect((screen.getByRole("slider", { name: "Turn" }) as HTMLInputElement).matches(":disabled")).toBe(true);
   });
 
   it("turns each one off again on a layer that has it", () => {
@@ -206,23 +229,35 @@ describe("the layer list in the studio", () => {
 
   it("hides and shows a layer from its row, dims it, and undo brings it back", async () => {
     await openStudio();
-    fireEvent.click(screen.getByRole("button", { name: "Hide NEW" }));
-    const show = await screen.findByRole("button", { name: "Show NEW" });
-    expect(show.getAttribute("aria-pressed")).toBe("true");
+    const hide = () => screen.getByRole("button", { name: "Hide NEW" });
+    expect(hide().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(hide());
+    await vi.waitFor(() => expect(hide().getAttribute("aria-pressed")).toBe("true"));
     expect(within(list()).getByText(", hidden")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByRole("button", { name: "Hide NEW" })).toBeTruthy();
+    await vi.waitFor(() => expect(hide().getAttribute("aria-pressed")).toBe("false"));
     expect(within(list()).queryByText(", hidden")).toBeNull();
   });
 
-  it("locks from its row and from the inspector, and undo unlocks", async () => {
+  it("locks from its row, which stops placing, sizing and turning in the inspector, and undo unlocks", async () => {
     await openStudio();
-    fireEvent.click(screen.getByRole("button", { name: "Lock NEW" }));
-    expect((await screen.findByRole("button", { name: "Unlock NEW" })).getAttribute("aria-pressed")).toBe("true");
-    // The new line is picked, so its inspector shows the lock too.
+    const lockRow = () => screen.getByRole("button", { name: "Lock NEW" });
+    const placing = () => [
+      screen.getByRole("button", { name: "Align left" }),
+      screen.getByRole("slider", { name: "Size" }),
+      screen.getByRole("slider", { name: "Turn" }),
+      screen.getByRole("button", { name: "90°" }),
+    ];
+    for (const control of placing()) expect((control as HTMLButtonElement).matches(":disabled")).toBe(false);
+    fireEvent.click(lockRow());
+    await vi.waitFor(() => expect(lockRow().getAttribute("aria-pressed")).toBe("true"));
+    // The new line is picked, so its inspector shows the lock too, and placing waits.
     expect(screen.getByRole("button", { name: "Lock" }).getAttribute("aria-pressed")).toBe("true");
+    for (const control of placing()) expect((control as HTMLButtonElement).matches(":disabled")).toBe(true);
+    // Delete stays.
+    expect((screen.getByRole("button", { name: "Delete layer" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByRole("button", { name: "Lock NEW" })).toBeTruthy();
+    await vi.waitFor(() => expect(lockRow().getAttribute("aria-pressed")).toBe("false"));
     expect(screen.getByRole("button", { name: "Lock" }).getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -256,5 +291,25 @@ describe("the layer list in the studio", () => {
     expect(onStage()).toBe(top);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await vi.waitFor(() => expect(rows()[0]).toBe("NEW"));
+  });
+
+  it("saves a back whose layers are all hidden, with no print file, and keeps the front as the main spot", async () => {
+    render(<Editor designId="" />);
+    expect(await screen.findByRole("heading", { name: "Heavyweight Tee" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add text" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hide NEW" }));
+    // The back prints nothing now, so it is not a printed spot.
+    await screen.findByRole("button", { name: /^Back$/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Front, has art$/ }));
+    sent.saves = [];
+    sent.files = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent.saves).toHaveLength(1));
+    expect(sent.saves[0]).toMatchObject({
+      placement: "front",
+      spots: [{ placement: "back", layers: [{ text: "NEW", hidden: true }], printFileId: null }],
+    });
+    expect(sent.files).toBe(0);
   });
 });

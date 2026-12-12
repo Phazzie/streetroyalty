@@ -48,8 +48,7 @@ export function parseLayers(input: unknown): DesignLayer[] {
     if (!text) throw new Error("Text layers need words.");
     return { ...shared, type: "text" as const, text, font, color, ...textExtras(layer), ...lookExtras(layer) };
   });
-  // Nothing would print, so it is the same as no layers at all.
-  if (layers.every((layer) => layer.hidden)) throw new Error("Add at least one layer.");
+  // All hidden is kept, so a spot comes back as it was left. The save decides what prints.
   return layers;
 }
 

@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import type { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { ArtEffects, ArtMaker } from "@/components/studio/art-tools";
 import { CleanUpCard } from "@/components/studio/clean-up-card";
-import { LayerInspector, LookIcon } from "@/components/studio/layer-inspector";
+import { LayerInspector } from "@/components/studio/layer-inspector";
+import { LookIcon } from "@/components/studio/look-icons";
 import { Panel } from "@/components/studio/shell";
 import type { Studio } from "@/components/studio/use-studio";
 import { Button } from "@/components/ui/button";
@@ -110,7 +111,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                   ) : null}
                 </button>
                 <RowButton
-                  label={hidden ? `Show ${name}` : `Hide ${name}`}
+                  label={`Hide ${name}`}
                   pressed={hidden}
                   onClick={() => {
                     arm();
@@ -120,7 +121,7 @@ export function LayersPanel({ studio, ai }: { studio: Studio; ai: ReturnType<typ
                   <LookIcon name={hidden ? "hidden" : "shown"} />
                 </RowButton>
                 <RowButton
-                  label={locked ? `Unlock ${name}` : `Lock ${name}`}
+                  label={`Lock ${name}`}
                   pressed={locked}
                   onClick={() => {
                     arm();
@@ -304,7 +305,7 @@ function RowButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-10 shrink-0 items-center justify-center border-l-2 border-line disabled:opacity-30 ${pressed ? "text-accent" : "text-muted hover:text-fg"}`}
+      className={`flex w-10 shrink-0 items-center justify-center border-l-2 border-line disabled:opacity-30 ${pressed ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
     >
       {children}
     </button>

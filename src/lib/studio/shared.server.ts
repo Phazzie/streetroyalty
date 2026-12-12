@@ -5,6 +5,7 @@ import { getPodProvider, readPaymentsMode, readPodMode, readMarkup } from "../po
 import type { CatalogProduct } from "../pod/types.ts";
 import { printFileAuthorized, printSigningSecret, signedPrintFileUrl } from "../pod/print-access.ts";
 import { activePrinter, catalogIdFor, resolveTemplateId } from "./garment-bridge.ts";
+import { shownLayers } from "./layers.ts";
 import { parseLayers } from "./validate.ts";
 import type { DesignRecord, DesignSpot, DesignSummary, StudioConfig } from "./models.ts";
 
@@ -86,10 +87,18 @@ export function summary(row: DesignRow): DesignSummary {
 }
 
 /**
- * Every printed spot of a design. A row saved before spots existed, or with a
- * single spot, is its one placement.
+ * Every printed spot of a design: the spots kept with it, less any whose layers are all
+ * hidden. Pricing, publishing and orders read this.
  */
 export function designSpots(row: DesignRow): DesignSpot[] {
+  return keptDesignSpots(row).filter((spot) => shownLayers(spot).length > 0);
+}
+
+/**
+ * Every spot kept with a design, hidden ones included, for the studio to reopen. A row
+ * saved before spots existed, or with a single spot, is its one placement.
+ */
+export function keptDesignSpots(row: DesignRow): DesignSpot[] {
   const primary: DesignSpot = {
     placement: row.placement,
     technique: row.technique,
@@ -146,7 +155,7 @@ export function spotExtraWholesaleCents(
 export function record(row: DesignRow): DesignRecord {
   return {
     ...summary(row),
-    spots: designSpots(row),
+    spots: keptDesignSpots(row),
     layers: parseLayers(JSON.parse(row.layers_json)),
     printFileId: row.print_file_id,
   };

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignLayer, PrintArea } from "@/lib/pod/types";
 import { garmentStage } from "@/lib/gfx/garments";
-import { LookIcon } from "@/components/studio/layer-inspector";
+import { LookIcon } from "@/components/studio/look-icons";
 import { loadLayerFonts, measureLayer, paintLayers } from "@/components/studio/print-file";
 import { isShown } from "@/lib/studio/layers";
 
