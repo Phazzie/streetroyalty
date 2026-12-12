@@ -22,8 +22,8 @@ import {
 } from "../pod/order-flow.ts";
 import { getPodProvider, readStripeSecret } from "../pod/index.ts";
 import type { PodProvider, Recipient } from "../pod/types.ts";
-import { PodError } from "../pod/types.ts";
 import {
+  StripeError,
   TAX_CODES,
   checkoutSessionForPaymentIntent,
   createCheckoutSession,
@@ -51,6 +51,7 @@ import {
 import { checkoutAttemptKey } from "./checkout-key.ts";
 import { origin, readStudioConfig, sumCents } from "./shared.server.ts";
 import { recordSaleSplits } from "../stores/stores.server.ts";
+import { PublicError } from "../errors.ts";
 
 /**
  * Printful statuses an order never leaves. Printful's notices can arrive out of order, so
@@ -60,27 +61,62 @@ import { recordSaleSplits } from "../stores/stores.server.ts";
 const PRINTER_FINAL = ["canceled", "cancelled", "order_canceled", "fulfilled", "shipped"].join(",");
 
 const TAX_CHECK_MS = 5 * 60 * 1000;
+/** How old a reading of Stripe's tax setting may be and still stand in when Stripe can't be asked. */
+const TAX_STANDS_IN_MS = 60 * 60 * 1000;
 type TaxCheck = { key: string; at: number; active: boolean };
 const TAX_CACHE = "__srStripeTax";
 
+export const TAX_UNKNOWN_MESSAGE =
+  "We couldn't work out sales tax just now, so nothing was charged. Try again in a minute.";
+
 /**
- * Whether checkout adds sales tax. It turns on by itself once Stripe Tax is
- * set up in the Stripe dashboard. STRIPE_TAX=off keeps it off whatever Stripe says.
- * If Stripe cannot be asked, the sale goes ahead without tax rather than not at all.
+ * Whether checkout adds sales tax, for test and live payments (sandbox has no Stripe).
+ * - STRIPE_TAX=off: never. The shop's own choice.
+ * - Otherwise Stripe's tax setting decides, read at most every 5 minutes per key: "active" taxes;
+ *   anything else (Stripe Tax not set up yet) sells without tax, with a warning in live mode.
+ * - A key Stripe says may not read the setting (401/403) sells without tax and logs that, so a
+ *   restricted key can't stop every checkout. Any other refusal Stripe itself sent (a 4xx)
+ *   sells without tax and logs it. A 4xx that isn't a Stripe error body fails closed.
+ * - A timeout, a 5xx, a network error or a 429 that outlasted its retry uses the last reading if
+ *   it is under an hour old. With none, checkout is refused before anything is made or charged:
+ *   a sale never quietly drops tax that should apply.
  */
-export async function collectsTax(secretKey: string): Promise<boolean> {
+export async function collectsTax(
+  secretKey: string,
+  options: { live?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<boolean> {
   if (process.env.STRIPE_TAX?.trim().toLowerCase() === "off") return false;
+  const live = options.live ?? /^[a-z]+_live_/.test(secretKey);
   const globals = globalThis as Record<string, unknown>;
   const key = secretKey.slice(-8);
-  const cached = globals[TAX_CACHE] as TaxCheck | undefined;
-  if (cached && cached.key === key && Date.now() - cached.at < TAX_CHECK_MS) return cached.active;
+  const last = globals[TAX_CACHE] as TaxCheck | undefined;
+  const cached = last && last.key === key ? last : undefined;
+  if (cached && Date.now() - cached.at < TAX_CHECK_MS) return cached.active;
   try {
-    const active = await stripeTaxActive({ secretKey });
+    const active = await stripeTaxActive({ secretKey, fetchImpl: options.fetchImpl });
     globals[TAX_CACHE] = { key, at: Date.now(), active } satisfies TaxCheck;
+    if (!active && live) console.warn("[stripe-tax] Stripe Tax is not active; live checkout runs without tax");
     return active;
   } catch (error) {
-    console.error("stripe tax check failed", error instanceof Error ? error.message : error);
-    return false;
+    const status = error instanceof StripeError ? error.status : undefined;
+    const detail = { status, message: error instanceof Error ? error.message : String(error) };
+    // Only Stripe's own refusal counts as one. A proxy's or Cloudflare's HTML page with a 4xx says
+    // nothing about the tax setting, so it fails closed below.
+    const stripeSaid = error instanceof StripeError && error.type !== undefined;
+    if (stripeSaid && (status === 401 || status === 403)) {
+      console.error("[stripe-tax] tax settings unreadable: key lacks permission; checkout runs without tax", detail);
+      return false;
+    }
+    if (stripeSaid && status !== undefined && status >= 400 && status < 500 && status !== 429) {
+      console.error("[stripe-tax] lookup refused; checkout runs without tax", detail);
+      return false;
+    }
+    if (cached && Date.now() - cached.at < TAX_STANDS_IN_MS) {
+      console.error("[stripe-tax] lookup failed; using the reading from the last hour", detail);
+      return cached.active;
+    }
+    console.error("[stripe-tax] lookup failed; checkout refused", detail);
+    throw new PublicError(TAX_UNKNOWN_MESSAGE, 503);
   }
 }
 
@@ -95,7 +131,7 @@ async function closeCheckout(
     state = await expireCheckoutSession(order.sessionId, { secretKey });
   } catch (error) {
     console.error("stripe checkout close failed", error instanceof Error ? error.message : error);
-    throw new Error(TRY_AGAIN_MESSAGE);
+    throw new PublicError(TRY_AGAIN_MESSAGE);
   }
   if (state !== "expired") return state;
   const sql = await getSql();
@@ -168,13 +204,55 @@ async function assertFenceHeld(userId: string, fence: number): Promise<void> {
     where user_id = ${userId} and gen = ${fence}
     returning gen
   `;
-  if (held.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
+  if (held.length === 0) throw new PublicError(TRY_AGAIN_MESSAGE);
 }
 
+/** The longest a shopper waits for checkout to start. Past it the start undoes its own draft and page. */
+export const CHECKOUT_DEADLINE_MS = 60_000;
+export const CHECKOUT_LATE_MESSAGE = "Checkout took too long, and nothing was charged. Try again in a minute.";
+
+type CheckoutStart = Awaited<ReturnType<typeof runCheckout>>;
+
+/**
+ * Starts checkout, answering within one overall deadline. Each Printful and Stripe call has its
+ * own time limit, but a few in a row could still keep a shopper waiting, so past the deadline
+ * the shopper is told to try again and the start, wherever it is, cancels its own draft, order
+ * and page at its next step.
+ */
 export async function startCheckout(
   userId: string,
   input: { recipient: unknown; shippingMethod: string },
+  options: { deadlineMs?: number } = {},
+): Promise<CheckoutStart> {
+  const deadline = Date.now() + (options.deadlineMs ?? CHECKOUT_DEADLINE_MS);
+  const run = runCheckout(userId, input, deadline);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new PublicError(CHECKOUT_LATE_MESSAGE, 504)), Math.max(0, deadline - Date.now()));
+  });
+  try {
+    return await Promise.race([run, late]);
+  } catch (error) {
+    // A start still running past the deadline ends in its own catch, which cleans up after it.
+    if (error instanceof PublicError && error.message === CHECKOUT_LATE_MESSAGE) {
+      run.catch(() => undefined);
+      console.error("[checkout] gave up at the deadline");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runCheckout(
+  userId: string,
+  input: { recipient: unknown; shippingMethod: string },
+  deadline: number,
 ) {
+  /** Stops a start that ran past its deadline before it does any more. */
+  const inTime = () => {
+    if (Date.now() > deadline) throw new PublicError(CHECKOUT_LATE_MESSAGE, 504);
+  };
   const recipient: Recipient = parseRecipient(input.recipient);
   const config = readStudioConfig();
   assertLivePaymentHasPrinter(config.podMode, config.paymentsMode);
@@ -206,7 +284,10 @@ export async function startCheckout(
     })),
   });
   const rate = rates.find((item) => item.id === input.shippingMethod);
-  if (!rate) throw new Error("Pick a shipping method from the quote.");
+  if (!rate) throw new PublicError("Pick a shipping method from the quote.");
+  // Whether to add tax is settled before any draft, order row or start is counted, so a tax
+  // lookup that can't be answered leaves nothing to undo.
+  const taxed = stripeKey ? await collectsTax(stripeKey, { live: config.paymentsMode === "live" }) : false;
   const subtotalCents = sumCents(lines);
   const totalCents = subtotalCents + rate.rateCents;
   const idempotencyKey = checkoutAttemptKey(userId, lines, rate.id, recipient);
@@ -214,7 +295,7 @@ export async function startCheckout(
   const claim = await claimCheckout(userId, idempotencyKey, orderId, close);
   if (!claim.owner) {
     const replay = claim.replay ?? (await waitForReplay(userId, idempotencyKey));
-    if (!replay) throw new Error("Checkout did not start.");
+    if (!replay) throw new PublicError(TRY_AGAIN_MESSAGE);
     return replay.mode === "stripe"
       ? {
           mode: "stripe" as const,
@@ -253,6 +334,7 @@ export async function startCheckout(
       })),
     });
     draftId = draft.id;
+    inTime();
     const sql = await getSql();
     const itemsJson = JSON.stringify(
       lines.map((line) => ({
@@ -295,11 +377,11 @@ export async function startCheckout(
       rate.rateCents,
     );
     if (config.paymentsMode === "sandbox") {
+      inTime();
       return { mode: "sandbox" as const, orderId, totalCents };
     }
     const secret = readStripeSecret(config.paymentsMode);
     const base = origin();
-    const taxed = await collectsTax(secret);
     const session = await createCheckoutSession(
       {
         orderId,
@@ -335,8 +417,17 @@ export async function startCheckout(
           : undefined,
       },
       { secretKey: secret },
-    );
+    ).catch((error: unknown) => {
+      // Once tax is on, nothing falls back to an untaxed page: the start fails, in plain words
+      // when Stripe can't place the address for tax.
+      if (error instanceof StripeError && error.code === "customer_tax_location_invalid") {
+        console.error("[checkout] Stripe could not place the address for tax", { orderId, message: error.message });
+        throw new PublicError("We couldn't work out tax for that address. Check the street, city, state and ZIP.");
+      }
+      throw error;
+    });
     sessionId = session.id;
+    inTime();
     await sql`
       update orders set payment_session_id = ${session.id},
         payment_expires_at = ${new Date(session.expiresAt).toISOString()}::timestamptz, updated_at = now()
@@ -350,10 +441,21 @@ export async function startCheckout(
         and exists (select 1 from checkout_fences where user_id = ${userId} and gen = ${fence})
       returning id
     `;
-    if (published.length === 0) throw new Error(TRY_AGAIN_MESSAGE);
+    if (published.length === 0) throw new PublicError(TRY_AGAIN_MESSAGE);
+    // The shopper may already have been told this start ran late while those writes ran: then it
+    // closes its own page and draft instead of leaving them open behind the timeout.
+    inTime();
     return { mode: "stripe" as const, orderId, url: session.url, totalCents };
   } catch (error) {
-    await releaseCheckout(userId, idempotencyKey, orderId).catch(() => undefined);
+    // Each step of the clean-up is logged, never swallowed, and none of them can replace the
+    // reason the start failed: that is what the shopper is told.
+    const failed = (what: string, cause: unknown) =>
+      console.error(`[checkout] ${what}`, {
+        orderId,
+        draftId,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    await releaseCheckout(userId, idempotencyKey, orderId).catch((cause: unknown) => failed("claim release failed", cause));
     // Nobody may pay a page for an order that is about to be canceled.
     let shut = false;
     if (sessionId && stripeKey) {
@@ -372,16 +474,20 @@ export async function startCheckout(
         },
       );
     }
-    if (draftId) await provider.cancelOrder(draftId).catch(() => undefined);
-    const sql = await getSql();
-    // A page left open here is closed by the next checkout, which looks for canceled orders' live pages.
-    await sql`
-      update orders set status = 'canceled', updated_at = now(),
-        payment_expires_at = case when ${shut}::boolean then now() else payment_expires_at end
-      where id = ${orderId} and user_id = ${userId}
-    `;
-    if (error instanceof PodError || error instanceof Error) throw error;
-    throw new Error("Checkout did not start.");
+    if (draftId) await provider.cancelOrder(draftId).catch((cause: unknown) => failed("draft cancel failed", cause));
+    try {
+      const sql = await getSql();
+      // A page left open here is closed by the next checkout, which looks for canceled orders' live pages.
+      await sql`
+        update orders set status = 'canceled', checkout_url = null, updated_at = now(),
+          payment_expires_at = case when ${shut}::boolean then now() else payment_expires_at end
+        where id = ${orderId} and user_id = ${userId}
+      `;
+    } catch (cause) {
+      failed("order cancel failed", cause);
+    }
+    if (error instanceof Error) throw error;
+    throw new PublicError(TRY_AGAIN_MESSAGE);
   }
 }
 
@@ -701,12 +807,12 @@ export function dbStore(sql: Sql): OrderStore {
 
 export async function completeSandboxPayment(userId: string, orderId: string) {
   const config = readStudioConfig();
-  if (config.paymentsMode !== "sandbox") throw new Error("Sandbox payment is off.");
+  if (config.paymentsMode !== "sandbox") throw new PublicError("Sandbox payment is off.");
   const sql = await getSql();
   const rows = await sql<{
     id: string;
   }>`select id from orders where id = ${orderId} and user_id = ${userId}`;
-  if (!rows[0]) throw new Error("Order not found.");
+  if (!rows[0]) throw new PublicError("Order not found.", 404);
   const result = await fulfillPaidOrder(dbStore(sql), getPodProvider(), {
     orderId,
     paid: true,
@@ -715,7 +821,10 @@ export async function completeSandboxPayment(userId: string, orderId: string) {
   });
   // A second click while the first is still going in is not a failure. The first one finishes the job.
   if (!result.ok && result.reason === IN_PROGRESS) return { orderId, status: "submitted" };
-  if (!result.ok) throw new Error(`Payment could not submit the print order (${result.reason}).`);
+  if (!result.ok) {
+    console.error("[sandbox-pay] the print order did not start", { orderId, reason: result.reason });
+    throw new PublicError("Your payment went through, but the print order didn't start. Try again from your orders page.");
+  }
   await dbStore(sql).clearPurchasedLines(orderId);
   return { orderId, status: "submitted" };
 }
@@ -725,12 +834,12 @@ export async function syncStripeReturn(userId: string, sessionId: string) {
   if (config.paymentsMode === "sandbox") throw new Error("Stripe is not configured.");
   const secret = readStripeSecret(config.paymentsMode);
   const session = await retrieveCheckoutSession(sessionId, { secretKey: secret });
-  if (!session.orderId) throw new Error("That payment is not tied to an order.");
+  if (!session.orderId) throw new PublicError("That payment is not tied to an order.");
   const sql = await getSql();
   const rows = await sql<{
     id: string;
   }>`select id from orders where id = ${session.orderId} and user_id = ${userId}`;
-  if (!rows[0]) throw new Error("Order not found.");
+  if (!rows[0]) throw new PublicError("Order not found.", 404);
   await recordPaidTax(dbStore(sql), session.orderId, session);
   if (session.paymentIntentId) await dbStore(sql).recordPaymentIntent(session.orderId, session.paymentIntentId);
   const result = await settleCardPayment(dbStore(sql), getPodProvider(), {

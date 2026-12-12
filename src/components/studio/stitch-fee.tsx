@@ -29,7 +29,7 @@ export function StitchFee({ studio, className = "" }: { studio: Studio; classNam
           onChange={(event) => setAgreedFeeCents(event.target.checked ? quote : 0)}
           className="size-5 shrink-0 accent-accent"
         />
-        <span>Take {formatMoney(STITCH_FEE_CENTS_PER_SPOT)} a new file from what this piece earns</span>
+        <span>Take {formatMoney(STITCH_FEE_CENTS_PER_SPOT)} per new file from what this piece earns</span>
       </label>
     </div>
   );

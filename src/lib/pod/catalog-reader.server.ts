@@ -38,47 +38,66 @@ export function createCatalogReader(options: {
   maxWaitMs?: number;
   /** When the run must be done, in epoch ms. A 429 asking to wait past it gives up instead. */
   deadline?: number;
+  /** One call's time limit, in ms. */
+  timeoutMs?: number;
 }): CatalogReader {
   const baseUrl = (options.baseUrl ?? "https://api.printful.com").replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
   const pauseMs = options.pauseMs ?? 400;
   const maxWaitMs = options.maxWaitMs ?? 60_000;
+  const timeoutMs = options.timeoutMs ?? 20_000;
   let last = 0;
 
   const sleep = (ms: number) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
+  /** A 5xx, a network error or a timeout: worth one more try. */
+  const transient = (error: CatalogReadError) => error.status >= 500;
+
   async function get(path: string): Promise<Record<string, unknown>> {
+    let repeated = false;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await sleep(last + pauseMs - Date.now());
       last = Date.now();
-      let response: Response;
+      let failure: CatalogReadError;
       try {
-        response = await fetchImpl(`${baseUrl}${path}`, {
+        const response = await fetchImpl(`${baseUrl}${path}`, {
           headers: { Authorization: `Bearer ${options.apiKey}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(timeoutMs),
         });
+        if (response.status === 429) {
+          const seconds = Number(response.headers.get("retry-after"));
+          const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 10_000;
+          const left = (options.deadline ?? Number.POSITIVE_INFINITY) - Date.now() - 2_000;
+          if (wait > maxWaitMs || wait > left) break;
+          await sleep(wait);
+          continue;
+        }
+        const raw = await response.text();
+        let json: unknown = {};
+        try {
+          json = raw ? JSON.parse(raw) : {};
+        } catch {
+          throw new CatalogReadError(`Printful returned a non-JSON response (${response.status})`, response.status);
+        }
+        if (!response.ok) {
+          const error = (json as { error?: { message?: string } }).error;
+          throw new CatalogReadError(error?.message || `Printful error ${response.status}`, response.status);
+        }
+        return json && typeof json === "object" ? (json as Record<string, unknown>) : {};
       } catch (error) {
-        throw new CatalogReadError(`Printful catalog request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
+        if (error instanceof CatalogReadError) failure = error;
+        else {
+          const name = (error as { name?: unknown } | null)?.name;
+          failure =
+            name === "TimeoutError" || name === "AbortError"
+              ? new CatalogReadError("Printful did not answer in time", 504)
+              : new CatalogReadError(`Printful catalog request failed: ${error instanceof Error ? error.message : "network error"}`, 502);
+        }
       }
-      if (response.status === 429) {
-        const seconds = Number(response.headers.get("retry-after"));
-        const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 10_000;
-        const left = (options.deadline ?? Number.POSITIVE_INFINITY) - Date.now() - 2_000;
-        if (wait > maxWaitMs || wait > left) break;
-        await sleep(wait);
-        continue;
-      }
-      const raw = await response.text();
-      let json: unknown = {};
-      try {
-        json = raw ? JSON.parse(raw) : {};
-      } catch {
-        throw new CatalogReadError(`Printful returned a non-JSON response (${response.status})`, response.status);
-      }
-      if (!response.ok) {
-        const error = (json as { error?: { message?: string } }).error;
-        throw new CatalogReadError(error?.message || `Printful error ${response.status}`, response.status);
-      }
-      return json && typeof json === "object" ? (json as Record<string, unknown>) : {};
+      // One more try for a failure a repeat might get past, if the run has room for it.
+      const left = (options.deadline ?? Number.POSITIVE_INFINITY) - Date.now() - 2_000;
+      if (repeated || !transient(failure) || attempt >= 2 || left < pauseMs + timeoutMs) throw failure;
+      repeated = true;
     }
     throw new CatalogReadError("Printful kept asking to slow down", 429);
   }

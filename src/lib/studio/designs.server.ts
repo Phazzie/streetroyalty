@@ -45,6 +45,7 @@ import {
   storeIdFor,
   storeKindFor,
 } from "../stores/stores.server.ts";
+import { PublicError } from "../errors.ts";
 
 function printerNow(): PrinterId {
   return activePrinter(readPodMode(process.env));
@@ -228,7 +229,7 @@ export async function saveDesign(
     const stitchedSpots = [...(isStitched(placement) ? [placement] : []), ...printingSpots.filter(isStitched)];
     const agreed = await agreedFiles(existing.id);
     if (stitchedSpots.length > stitchedNow.length || stitchedNow.some((spot) => !agreed.has(spot.file)))
-      throw new Error("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
+      throw new PublicError("This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.");
   }
   if (newMain && print) {
     await sql`insert into print_files (id, user_id, mime, data_base64) values (${newMain}, ${userId}, ${print.mime}, ${print.base64})`;
@@ -445,7 +446,7 @@ export async function publishDesign(userId: string, designId: string, agreedCent
   const agreed = stitched.length > 0 && storeKindFor(userId) !== "house" ? await agreedFiles(row.id) : null;
   const unagreed = agreed ? stitched.filter((spot) => !agreed.has(spot.printFileId ?? "")) : [];
   const quote = stitchFeeCents(stitched);
-  if (unagreed.length > 0 && agreedCents !== quote) throw new Error(stitchFeeRefusal(unagreed.length));
+  if (unagreed.length > 0 && agreedCents !== quote) throw new PublicError(stitchFeeRefusal(unagreed.length));
   if (!row.mockup_url) throw new Error("Generate a mockup before publishing.");
   // The shop took this piece off the rack after a report. Only the shop can put it back.
   // While a report is still open, it waits for the shop's call.
@@ -621,7 +622,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
   const rows =
     await sql<DesignRow>`select * from designs where slug = ${slug} and status = 'published'`;
   const row = rows[0];
-  if (!row) throw new Error("That piece is not on the rack.");
+  if (!row) throw new PublicError("That piece is not on the rack.", 404);
   const templateId = row.template_id ?? row.product_id;
   const lookup = catalogLookupId(printerNow(), templateId, row.provider_catalog_id);
   let product: CatalogProduct | null = null;

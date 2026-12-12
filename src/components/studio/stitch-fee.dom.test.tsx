@@ -98,7 +98,7 @@ describe("the stitch file fee notice", () => {
     expect(notice.textContent).not.toMatch(/up to \$/);
     expect(notice.textContent).toContain("It comes out of what you earn from this piece, starting with the first sale, until it is covered.");
     expect(notice.closest(".hidden")).toBeNull();
-    const tick = within(notice).getByRole("checkbox", { name: "Take $6.50 a new file from what this piece earns" });
+    const tick = within(notice).getByRole("checkbox", { name: "Take $6.50 per new file from what this piece earns" });
     // The whole line is the tap target, at least 44px tall.
     expect(tick.closest("label")?.className).toMatch(/\bmin-h-11\b/);
   });
@@ -116,7 +116,7 @@ describe("the stitch file fee notice", () => {
     await act(async () => fireEvent.click(bar().getByRole("button", { name: "Publish" })));
     expect(api.savePiece).not.toHaveBeenCalled();
     expect(screen.getByRole("region", { name: "Save and publish" }).querySelector("[data-save-bar-note]")?.textContent).toBe(REFUSAL);
-    const tick = screen.getByRole("checkbox", { name: "Take $6.50 a new file from what this piece earns" });
+    const tick = screen.getByRole("checkbox", { name: "Take $6.50 per new file from what this piece earns" });
     await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "end", behavior: "smooth" }));
     expect(document.activeElement).toBe(tick);
 

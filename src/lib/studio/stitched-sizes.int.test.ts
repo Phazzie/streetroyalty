@@ -31,10 +31,12 @@ vi.mock("../pod/index.ts", async (importOriginal) => {
 const { addToCart, priceCart } = await import("./cart.server.ts");
 const { getShopDesign, publishDesign, saveDesign } = await import("./designs.server.ts");
 const { getSql } = await import("../db.ts");
+const { FALLBACK, withPublicErrors } = await import("../errors.ts");
+const { startCheckout } = await import("./orders.server.ts");
 const { STITCH_FEE_CENTS_PER_SPOT } = await import("../pod/embroidery.ts");
 const { truncateAll } = await import("../../test/db.ts");
 const { pngDataUrl } = await import("../../test/png.ts");
-const { seedUser } = await import("../../test/seed.ts");
+const { RECIPIENT, seedUser } = await import("../../test/seed.ts");
 
 const word = [{ id: "SR", type: "text", text: "SR", x: 0.5, y: 0.5, scale: 1, rotation: 0 }];
 
@@ -65,5 +67,9 @@ describe("a size Printful doesn't stitch today", () => {
     await addToCart("bo", design.id, "hoodie-pullover-black-l");
     await sql`update cart_items set variant_id = ${UNSTITCHED} where user_id = 'bo'`;
     await expect(priceCart("bo")).rejects.toThrow("Chest hoodie can't be stitched in that size right now. Pick another size.");
+    // Word for word through the checkout server function's wrapper, which hides anything not written for people.
+    await expect(
+      withPublicErrors("checkout", FALLBACK.checkout, () => startCheckout("bo", { recipient: RECIPIENT, shippingMethod: "STANDARD" })),
+    ).rejects.toMatchObject({ name: "PublicError", message: "Chest hoodie can't be stitched in that size right now. Pick another size." });
   });
 });

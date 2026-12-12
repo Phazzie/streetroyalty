@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addToCart, priceCart } from "./cart.server.ts";
+import { addToCart, priceCart, quoteShipping } from "./cart.server.ts";
 import { getDesign, publishDesign, saveDesign, storePrintFile, unpublishDesign } from "./designs.server.ts";
 import { completeSandboxPayment, dbStore, startCheckout } from "./orders.server.ts";
 import { getSql } from "../db.ts";
+import { FALLBACK, withPublicErrors } from "../errors.ts";
 import { CHEY_MAKER } from "../label/launch.ts";
 import { STITCH_FEE_CENTS_PER_SPOT, stitchFeeRefusal } from "../pod/embroidery.ts";
 import { earningsFor } from "../stores/stores.server.ts";
@@ -76,7 +77,7 @@ describe("publishing a stitched piece", () => {
   it("is refused without the fee agreed, or with another amount, and nothing is written", async () => {
     const design = await hat("ada", { back: "BK" });
     await expect(publishDesign("ada", design.id)).rejects.toThrow(stitchFeeRefusal(2));
-    await expect(publishDesign("ada", design.id, FEE)).rejects.toThrow(stitchFeeRefusal(2));
+    await expect(publishDesign("ada", design.id, FEE)).rejects.toMatchObject({ name: "PublicError", message: stitchFeeRefusal(2) });
     expect(stitchFeeRefusal(2)).toBe(
       "This piece is stitched. Printful charges $6.50 for each stitched spot's file, once per file, and publishing adds 2 new files: $13. Tick the box to agree it comes out of what this piece earns, then publish.",
     );
@@ -217,9 +218,10 @@ describe("saving a stitched piece on the rack", () => {
     const design = await hat("ada");
     await publishDesign("ada", design.id, FEE);
     await expect(hat("ada", { id: design.id, title: "Renamed" })).resolves.toMatchObject({ title: "Renamed" });
-    await expect(hat("ada", { id: design.id, front: "NEW" })).rejects.toThrow(
-      "This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.",
-    );
+    await expect(hat("ada", { id: design.id, front: "NEW" })).rejects.toMatchObject({
+      name: "PublicError",
+      message: "This piece is on the rack. New stitched art needs a new stitch file, so remix it and stitch the copy.",
+    });
     expect((await getDesign("ada", design.id)).layers.map((layer) => (layer.type === "text" ? layer.text : ""))).toEqual(["SR"]);
   });
 
@@ -241,6 +243,9 @@ describe("buying a stitched piece in live mode", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("down", { status: 503 })));
     Object.assign(process.env, LIVE);
     await expect(priceCart("ada")).rejects.toThrow("Publish Cap first. That is where you agree to the stitch file fee.");
+    // Word for word through the shipping-rates server function's wrapper (checkout's first step),
+    // which hides anything not written for people.
+    await expect(withPublicErrors("shipping-quote", FALLBACK.shipping, () => quoteShipping("ada", RECIPIENT))).rejects.toMatchObject({ name: "PublicError", message: "Publish Cap first. That is where you agree to the stitch file fee." });
     process.env.POD_MODE = "sandbox";
     await publishDesign("ada", design.id, FEE);
     process.env.POD_MODE = "live";

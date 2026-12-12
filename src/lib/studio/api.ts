@@ -1,5 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "../auth/middleware.ts";
+import { FALLBACK, SHIP_TO_REFUSED, withPublicErrors } from "../errors.ts";
+
+/** Printful refusing a shipping quote as a bad request: the address is all the shopper sent. */
+function shipToRefused(error: unknown): string | null {
+  const { name, status } = (error ?? {}) as { name?: unknown; status?: unknown };
+  return name === "PodError" && status === 400 ? SHIP_TO_REFUSED : null;
+}
 
 export const getStudioConfig = createServerFn({ method: "GET" }).handler(async () => {
   const { readStudioConfig } = await import("./repo.server.ts");
@@ -23,8 +30,10 @@ export const getCatalogProduct = createServerFn({ method: "GET" })
     return { productId };
   })
   .handler(async ({ data }) => {
-    const { loadProduct } = await import("./repo.server.ts");
-    return loadProduct(data.productId);
+    return withPublicErrors("catalog-product", FALLBACK.piece, async () => {
+      const { loadProduct } = await import("./repo.server.ts");
+      return loadProduct(data.productId);
+    });
   });
 
 export const savePiece = createServerFn({ method: "POST" })
@@ -65,16 +74,20 @@ export const photoMockup = createServerFn({ method: "POST" })
     spots: input?.spots,
   }))
   .handler(async ({ data, context }) => {
-    const { makePhotoMockup } = await import("./photo.server.ts");
-    return makePhotoMockup(context.userId, data);
+    return withPublicErrors("photo-mockup", FALLBACK.photos, async () => {
+      const { makePhotoMockup } = await import("./photo.server.ts");
+      return makePhotoMockup(context.userId, data);
+    });
   });
 
 export const photoMockupStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { taskId?: string }) => ({ taskId: String(input?.taskId ?? "") }))
   .handler(async ({ data }) => {
-    const { checkPhotoMockup } = await import("./photo.server.ts");
-    return checkPhotoMockup(data.taskId);
+    return withPublicErrors("photo-mockup", FALLBACK.photos, async () => {
+      const { checkPhotoMockup } = await import("./photo.server.ts");
+      return checkPhotoMockup(data.taskId);
+    });
   });
 
 /** `stitchFeeCents` is the stitch file fee the designer ticked to agree to, for a stitched piece. */
@@ -145,8 +158,10 @@ export const shopList = createServerFn({ method: "GET" }).handler(async () => {
 export const shopPiece = createServerFn({ method: "GET" })
   .validator((input: { slug?: string }) => ({ slug: String(input?.slug ?? "") }))
   .handler(async ({ data }) => {
-    const { getShopDesign } = await import("./repo.server.ts");
-    return getShopDesign(data.slug);
+    return withPublicErrors("shop-piece", FALLBACK.piece, async () => {
+      const { getShopDesign } = await import("./repo.server.ts");
+      return getShopDesign(data.slug);
+    });
   });
 
 export const cartAdd = createServerFn({ method: "POST" })
@@ -156,9 +171,11 @@ export const cartAdd = createServerFn({ method: "POST" })
     variantId: String(input?.variantId ?? ""),
   }))
   .handler(async ({ data, context }) => {
-    const { addToCart } = await import("./repo.server.ts");
-    await addToCart(context.userId, data.designId, data.variantId);
-    return { ok: true };
+    return withPublicErrors("cart", FALLBACK.bag, async () => {
+      const { addToCart } = await import("./repo.server.ts");
+      await addToCart(context.userId, data.designId, data.variantId);
+      return { ok: true };
+    });
   });
 
 export const cartNudge = createServerFn({ method: "POST" })
@@ -168,9 +185,11 @@ export const cartNudge = createServerFn({ method: "POST" })
     delta: Number(input?.delta),
   }))
   .handler(async ({ data, context }) => {
-    const { nudgeCart } = await import("./repo.server.ts");
-    await nudgeCart(context.userId, data.cartId, data.delta);
-    return { ok: true };
+    return withPublicErrors("cart", FALLBACK.bag, async () => {
+      const { nudgeCart } = await import("./repo.server.ts");
+      await nudgeCart(context.userId, data.cartId, data.delta);
+      return { ok: true };
+    });
   });
 
 export const cartSet = createServerFn({ method: "POST" })
@@ -180,24 +199,35 @@ export const cartSet = createServerFn({ method: "POST" })
     quantity: Number(input?.quantity ?? 1),
   }))
   .handler(async ({ data, context }) => {
-    const { updateCart } = await import("./repo.server.ts");
-    await updateCart(context.userId, data.cartId, data.quantity);
-    return { ok: true };
+    return withPublicErrors("cart", FALLBACK.bag, async () => {
+      const { updateCart } = await import("./repo.server.ts");
+      await updateCart(context.userId, data.cartId, data.quantity);
+      return { ok: true };
+    });
   });
 
 export const cartList = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const { listCart } = await import("./repo.server.ts");
-    return listCart(context.userId);
+    return withPublicErrors("cart", FALLBACK.bag, async () => {
+      const { listCart } = await import("./repo.server.ts");
+      return listCart(context.userId);
+    });
   });
 
 export const shippingQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { recipient?: unknown }) => ({ recipient: input?.recipient }))
   .handler(async ({ data, context }) => {
-    const { quoteShipping } = await import("./repo.server.ts");
-    return quoteShipping(context.userId, data.recipient);
+    return withPublicErrors(
+      "shipping-quote",
+      FALLBACK.shipping,
+      async () => {
+        const { quoteShipping } = await import("./repo.server.ts");
+        return quoteShipping(context.userId, data.recipient);
+      },
+      shipToRefused,
+    );
   });
 
 export const beginCheckout = createServerFn({ method: "POST" })
@@ -207,31 +237,39 @@ export const beginCheckout = createServerFn({ method: "POST" })
     shippingMethod: String(input?.shippingMethod ?? ""),
   }))
   .handler(async ({ data, context }) => {
-    const { startCheckout } = await import("./repo.server.ts");
-    return startCheckout(context.userId, data);
+    return withPublicErrors("checkout", FALLBACK.checkout, async () => {
+      const { startCheckout } = await import("./repo.server.ts");
+      return startCheckout(context.userId, data);
+    });
   });
 
 export const paySandbox = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { orderId?: string }) => ({ orderId: String(input?.orderId ?? "") }))
   .handler(async ({ data, context }) => {
-    const { completeSandboxPayment } = await import("./repo.server.ts");
-    return completeSandboxPayment(context.userId, data.orderId);
+    return withPublicErrors("sandbox-pay", FALLBACK.practicePay, async () => {
+      const { completeSandboxPayment } = await import("./repo.server.ts");
+      return completeSandboxPayment(context.userId, data.orderId);
+    });
   });
 
 export const confirmStripeReturn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { sessionId?: string }) => ({ sessionId: String(input?.sessionId ?? "") }))
   .handler(async ({ data, context }) => {
-    const { syncStripeReturn } = await import("./repo.server.ts");
-    return syncStripeReturn(context.userId, data.sessionId);
+    return withPublicErrors("stripe-return", FALLBACK.stripeReturn, async () => {
+      const { syncStripeReturn } = await import("./repo.server.ts");
+      return syncStripeReturn(context.userId, data.sessionId);
+    });
   });
 
 export const myOrders = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const { listOrders } = await import("./repo.server.ts");
-    return listOrders(context.userId);
+    return withPublicErrors("orders", FALLBACK.orders, async () => {
+      const { listOrders } = await import("./repo.server.ts");
+      return listOrders(context.userId);
+    });
   });
 
 export const retryPrint = createServerFn({ method: "POST" })
