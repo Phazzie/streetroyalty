@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CatalogReadError, createCatalogReader } from "./catalog-reader.server.ts";
+import { readPrices } from "./catalog-rules.ts";
 
 function readerWith(respond: (url: string) => Response | Promise<Response>, maxWaitMs = 60_000, deadline?: number) {
   const urls: string[] = [];
@@ -66,6 +67,32 @@ describe("the catalog reader", () => {
     );
     expect(await reader.listPage(0, 100)).toEqual({ items: [], total: 0 });
     expect(await reader.prices("71")).toBeNull();
+  });
+
+  it("reads a product's prices with no region and for North America, every page, and keeps the higher of each", async () => {
+    const { reader, urls } = readerWith((url) => {
+      const query = new URL(url).searchParams;
+      const offset = Number(query.get("offset"));
+      const america = query.get("selling_region_name") === "north_america";
+      const variants = Array.from({ length: offset === 0 ? 100 : 1 }, (_, index) => ({
+        id: offset + index,
+        techniques: [{ technique_key: "dtg", price: america && index === 0 ? "19.75" : "17.25", discounted_price: "14.75" }],
+      }));
+      const back = { id: "back", technique_key: "dtg", price: america ? "5.75" : "6.75", discounted_price: "5.50" };
+      return Response.json({ data: { currency: "USD", product: { placements: [back] }, variants }, paging: { total: 101 } });
+    });
+    const prices = readPrices(await reader.prices("586"));
+    expect(prices.variants.size).toBe(101);
+    expect(prices.variants.get("0")).toBe(1975);
+    expect(prices.variants.get("100")).toBe(1975);
+    expect(prices.variants.get("1")).toBe(1725);
+    expect(prices.spots.get("back")).toBe(675);
+    expect(urls.map((url) => new URL(url).search)).toEqual([
+      "?currency=USD&limit=100&offset=0",
+      "?currency=USD&limit=100&offset=100",
+      "?currency=USD&selling_region_name=north_america&limit=100&offset=0",
+      "?currency=USD&selling_region_name=north_america&limit=100&offset=100",
+    ]);
   });
 
   it("passes on Printful's own error message", async () => {

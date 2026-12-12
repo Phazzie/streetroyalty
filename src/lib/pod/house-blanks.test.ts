@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ALL_LAUNCH_PIECES, printName } from "../label/launch.ts";
 import {
   HOUSE_BLANKS,
@@ -49,7 +49,7 @@ describe("the house pieces", () => {
       assert.deepEqual(spot(id, "label_outside"), {
         placement: "label_outside",
         title: "Outside label",
-        extraCents: 249,
+        extraCents: id === "tee-heavy" ? 275 : 249,
         widthIn: 3,
         heightIn: 3,
         conflicts: ["back", "embroidery_chest_left"],
@@ -59,7 +59,7 @@ describe("the house pieces", () => {
       assert.deepEqual(spot(id, "label_inside"), {
         placement: "label_inside",
         title: "Inside label",
-        extraCents: 99,
+        extraCents: 150,
         widthIn: 2.5,
         heightIn: 0.94,
         conflicts: ["label_outside", ...STITCHED_TOP],
@@ -67,7 +67,7 @@ describe("the house pieces", () => {
       assert.deepEqual(spot(id, "label_outside"), {
         placement: "label_outside",
         title: "Outside label",
-        extraCents: 249,
+        extraCents: 275,
         widthIn: 3,
         heightIn: 3,
         conflicts: ["back", "label_inside", ...STITCHED_TOP],
@@ -182,12 +182,48 @@ describe("the house pieces", () => {
     assert.equal(sizeCode("One size"), "one-size");
   });
 
+  it("charges Printful's v2 list prices, the higher of no region and North America, never lowered", () => {
+    const cents = (id: string, color: string, size: string) => houseBlank(id)!.colors.find((item) => item.code === color)!.variants[size]!.cents;
+    const extra = (id: string, key: string) => houseBlank(id)!.placements.find((item) => item.placement === key)!.extraCents;
+    expect([
+      cents("tee-heavy", "black", "S"),
+      cents("tee-heavy", "black", "3XL"),
+      cents("tee-heavy", "ivory", "3XL"),
+      cents("tee-heavy", "chalky-mint", "4XL"),
+      cents("tee-heavy", "violet", "4XL"),
+    ]).toEqual([1975, 2050, 2025, 2175, 2395]);
+    expect([
+      cents("hoodie-pullover", "black", "3XL"),
+      cents("hoodie-pullover", "white", "3XL"),
+      cents("hoodie-pullover", "bone", "S"),
+      cents("hoodie-pullover", "white", "M"),
+    ]).toEqual([3325, 3184, 2784, 3050]);
+    expect([
+      cents("crew-sweat", "black", "L"),
+      cents("crew-sweat", "black", "M"),
+      cents("crew-sweat", "bone", "3XL"),
+      cents("crew-sweat", "agave", "2XL"),
+      cents("crew-sweat", "white", "3XL"),
+    ]).toEqual([2675, 2725, 2853, 2653, 2853]);
+    expect(cents("tote-corner", "black", "One size")).toBe(1775);
+    expect(cents("longsleeve-block", "black", "S")).toBe(2001);
+    expect(cents("jogger-court", "black", "2XL")).toBe(3198);
+    expect(cents("cap-dad", "spruce", "One size")).toBe(1575);
+    for (const id of ["tee-heavy", "hoodie-pullover", "crew-sweat", "tote-corner"]) expect(extra(id, "back"), id).toBe(675);
+    expect(extra("longsleeve-block", "back")).toBe(595);
+    expect([extra("hoodie-pullover", "label_inside"), extra("crew-sweat", "label_inside")]).toEqual([150, 150]);
+    expect(["tee-heavy", "hoodie-pullover", "crew-sweat", "longsleeve-block"].map((id) => extra(id, "label_outside"))).toEqual([275, 275, 275, 249]);
+    expect(extra("tee-heavy", "sleeve_left")).toBe(275);
+    expect(["hoodie-pullover", "crew-sweat"].map((id) => extra(id, "sleeve_right"))).toEqual([675, 675]);
+    expect(extra("cap-dad", "embroidery_back")).toBe(350);
+  });
+
   it("adds each spot's surcharge once", () => {
     const tee = houseBlank("tee-heavy");
     assert.equal(placementExtraCents(tee, ["front"]), 0);
-    assert.equal(placementExtraCents(tee, ["front", "back", "back", "sleeve_left"]), 595 + 249);
+    assert.equal(placementExtraCents(tee, ["front", "back", "back", "sleeve_left"]), 675 + 275);
     assert.equal(placementExtraCents(null, ["back"]), 0);
-    assert.equal(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"]), 99);
+    assert.equal(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"]), 150);
   });
 
   it("keeps every colour the launch pieces and the home page name", () => {
@@ -210,7 +246,7 @@ describe("the stitched spots", () => {
   const spot = (id: string, key: string) => houseBlank(id)?.placements.find((item) => item.placement === key);
 
   it("puts a left chest on the four tops and wrists on the hoodie and crew, at Printful's sizes and our surcharges", () => {
-    const surcharge: Record<string, number> = { "tee-heavy": 325, "longsleeve-block": 295, "hoodie-pullover": 357, "crew-sweat": 325 };
+    const surcharge: Record<string, number> = { "tee-heavy": 350, "longsleeve-block": 295, "hoodie-pullover": 357, "crew-sweat": 350 };
     for (const [id, cents] of Object.entries(surcharge)) {
       assert.deepEqual(
         { ...spot(id, "embroidery_chest_left"), conflicts: undefined },
@@ -275,13 +311,14 @@ describe("the stitched spots", () => {
       beanie.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents]),
       [["embroidery_front", "Front", 5, 1.75, 0]],
     );
-    // v2 catalog-variants and /prices, read 2026-12-12 (list prices).
+    // v2 catalog-variants and /prices, read 2026-12-12: the higher list price of no region and
+    // North America (spruce and green camo are 15.75 there, 14.94 with no region).
     const row = (blank: typeof cap) => blank.colors.map((item) => [item.code, item.hex, item.variants["One size"]!.id, item.variants["One size"]!.cents]);
     assert.deepEqual(row(cap), [
       ["black", "#181717", 7854, 1795], ["white", "#ffffff", 7853, 1795], ["khaki", "#b49771", 7855, 1795],
       ["stone", "#d6bdad", 7859, 1795], ["navy", "#182031", 7857, 1795], ["light-blue", "#b5cbda", 7856, 1795],
       ["pink", "#fab2ba", 7858, 1795], ["cranberry", "#a3001b", 12735, 1795], ["dark-grey", "#39353a", 12736, 1795],
-      ["spruce", "#183a31", 8745, 1494], ["green-camo", "#415446", 9794, 1494],
+      ["spruce", "#183a31", 8745, 1575], ["green-camo", "#415446", 9794, 1575],
     ]);
     assert.deepEqual(row(beanie), [
       ["black", "#0c0c0c", 8936, 1625], ["white", "#ffffff", 8938, 1625], ["heather-grey", "#a19f9b", 8937, 1625],
@@ -294,13 +331,13 @@ describe("the stitched spots", () => {
   });
 
   it("never sells a stitched top below what Printful charges for it", () => {
-    // Printful, 2026-12-12 (v2 /prices, discounted): the variant where embroidery costs the
+    // Printful, 2026-12-12 (v2 /prices, list): the variant where embroidery costs the
     // most over DTG on each top, and Printful's surcharge for each stitched spot after the first.
     const printful = [
-      { id: "hoodie-pullover", dtg: 2877, embroidery: 3234, extra: 325 },
-      { id: "crew-sweat", dtg: 2095, embroidery: 2325, extra: 325 },
-      { id: "tee-heavy", dtg: 1738, embroidery: 2014, extra: 325 },
-      { id: "longsleeve-block", dtg: 1705, embroidery: 1882, extra: 274 },
+      { id: "hoodie-pullover", dtg: 2595, embroidery: 2850, extra: 350 },
+      { id: "crew-sweat", dtg: 2395, embroidery: 2575, extra: 350 },
+      { id: "tee-heavy", dtg: 2195, embroidery: 2475, extra: 350 },
+      { id: "longsleeve-block", dtg: 2001, embroidery: 2209, extra: 295 },
     ];
     for (const top of printful) {
       const blank = houseBlank(top.id)!;

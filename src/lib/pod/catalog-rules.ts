@@ -9,7 +9,7 @@
  * least one DTG spot that takes a picture file. Everything else is left out with a
  * plain reason, so the owner can see why it is missing.
  */
-import { applyMarkup, moneyToCents } from "./money.ts";
+import { applyMarkup, printfulPriceCents } from "./money.ts";
 
 /* --------------------------------------------------------------- groups */
 
@@ -300,7 +300,7 @@ export function readPrices(input: unknown): CatalogPrices {
     const placement = str(item?.id ?? item?.placement);
     if (!item || !placement) continue;
     const technique = techniqueKey(item.technique_key ?? item.technique);
-    const cents = moneyToCents(item.discounted_price ?? item.price);
+    const cents = printfulPriceCents(item);
     if (technique === "embroidery" && cents != null) prices.stitchSpots.set(placement, cents);
     if (technique && technique !== "dtg") continue;
     if (cents != null) prices.spots.set(placement, cents);
@@ -314,13 +314,62 @@ export function readPrices(input: unknown): CatalogPrices {
     for (const option of list(item.techniques)) {
       const technique = record(option);
       const key = techniqueKey(technique?.technique_key ?? technique?.technique);
-      const cents = moneyToCents(technique?.discounted_price ?? technique?.price);
+      const cents = printfulPriceCents(technique);
       if (cents == null) continue;
       if (key === "dtg") prices.variants.set(id, cents);
       if (key === "embroidery") prices.stitchVariants.set(id, cents);
     }
   }
   return prices;
+}
+
+/**
+ * Where Printful's prices are read. Prices differ by selling region, and which region bills a
+ * US order isn't known until a real order at go-live, so both are read: no region, and North America.
+ */
+export function pricePaths(productId: string | number): string[] {
+  const path = `/v2/catalog-products/${encodeURIComponent(String(productId))}/prices?currency=USD`;
+  return [path, `${path}&selling_region_name=north_america`];
+}
+
+/**
+ * Several reads of `/prices` (its pages, and both regions) as one, keeping the entry with the
+ * higher list price for each variant's technique and each spot, so nothing is priced under either.
+ */
+export function higherPriceRead(reads: readonly unknown[]): Record<string, unknown> | null {
+  let first: Record<string, unknown> | null = null;
+  const higher = (known: Record<string, unknown> | undefined, item: Record<string, unknown>) =>
+    known && (printfulPriceCents(known) ?? -1) >= (printfulPriceCents(item) ?? -1) ? known : item;
+  const spots = new Map<string, Record<string, unknown>>();
+  const variants = new Map<string, { item: Record<string, unknown>; techniques: Map<string, Record<string, unknown>> }>();
+  for (const read of reads) {
+    const data = record(read);
+    if (!data) continue;
+    first ??= data;
+    for (const entry of list(record(data.product)?.placements)) {
+      const item = record(entry);
+      const key = str(item?.id ?? item?.placement);
+      if (item && key) spots.set(key, higher(spots.get(key), item));
+    }
+    for (const entry of list(data.variants)) {
+      const item = record(entry);
+      const id = str(item?.id ?? item?.catalog_variant_id);
+      if (!item || !id) continue;
+      const known = variants.get(id) ?? { item, techniques: new Map() };
+      for (const option of list(item.techniques)) {
+        const technique = record(option);
+        const key = techniqueKey(technique?.technique_key ?? technique?.technique);
+        if (technique && key) known.techniques.set(key, higher(known.techniques.get(key), technique));
+      }
+      variants.set(id, known);
+    }
+  }
+  if (!first) return null;
+  return {
+    ...first,
+    product: { ...record(first.product), placements: [...spots.values()] },
+    variants: [...variants.values()].map(({ item, techniques }) => ({ ...item, techniques: [...techniques.values()] })),
+  };
 }
 
 /* -------------------------------------------------------------- variants */

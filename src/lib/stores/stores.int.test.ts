@@ -9,8 +9,8 @@ import { RECIPIENT, TEE, seedDesign, seedUser } from "../../test/seed.ts";
 import { floorCents } from "./pricing.ts";
 import { earningsFor, ensureStore, setPiecePrice, storeIdFor } from "./stores.server.ts";
 
-const TEE_PRICE = 3500; // the site price: wholesale 1560 at the 2.2 markup, rounded up
-const TEE_MAKING = 1560;
+const TEE_PRICE = 4400; // the site price: wholesale 1975 at the 2.2 markup, rounded up
+const TEE_MAKING = 1975;
 const STANDARD = { recipient: RECIPIENT, shippingMethod: "STANDARD" };
 
 async function splits(orderId: string) {
@@ -99,7 +99,7 @@ describe("the designer's own price", () => {
   it("is refused below the floor, so a piece never sells at a loss", async () => {
     const piece = await seedDesign("ada", { published: true });
     await expect(setPiecePrice("ada", piece.id, 1200)).rejects.toThrow(
-      /lowest price for this piece is \$18/,
+      /lowest price for this piece is \$22/,
     );
   });
 
@@ -124,7 +124,7 @@ describe("the designer's own price", () => {
       makingCents: TEE_MAKING,
     });
     expect(after.sizes.find((size) => size.variantId === TEE.otherSize)?.retailCents).toBe(
-      sitePriceL + 1300,
+      sitePriceL + 4800 - TEE_PRICE,
     );
 
     await addToCart("bo", piece.id, TEE.variantId);
@@ -167,16 +167,16 @@ describe("the designer's own price", () => {
 
   it("keeps a saved price when the fee goes up, and checkout charges the new floor", async () => {
     const piece = await seedDesign("ada", { published: true });
-    await setPiecePrice("ada", piece.id, 1800);
+    await setPiecePrice("ada", piece.id, 2200);
     vi.stubEnv("MONEY_CARD_FEE_PERCENT", "10");
     const sql = await getSql();
     const [row] = await sql<{ retail_cents: number }>`
       select retail_cents from designs where id = ${piece.id}
     `;
-    expect(Number(row?.retail_cents)).toBe(1800);
+    expect(Number(row?.retail_cents)).toBe(2200);
     await addToCart("bo", piece.id, TEE.variantId);
     const { lines } = await priceCart("bo");
-    expect(lines[0]?.unitCents).toBeGreaterThan(1800);
+    expect(lines[0]?.unitCents).toBeGreaterThan(2200);
   });
 });
 
@@ -244,7 +244,7 @@ describe("the split of a sale", () => {
     await addToCart("bo", piece.id, TEE.variantId);
     const started = await startCheckout("bo", STANDARD);
     const [line] = await splits(started.orderId);
-    expect(line).toMatchObject({ house_bps: 1000, house_cents: 350 });
+    expect(line).toMatchObject({ house_bps: 1000, house_cents: TEE_PRICE / 10 });
   });
 
   it("never counts test-mode orders as real money once the shop is live", async () => {

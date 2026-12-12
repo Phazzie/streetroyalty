@@ -11,6 +11,14 @@ export function moneyToCents(value: unknown): number | null {
   return Number(dollars) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
+/**
+ * One Printful price entry in cents: the list price, because a discounted price carries store
+ * discounts this store may not have (Printful v2 docs). The discounted one only when that is all there is.
+ */
+export function printfulPriceCents(entry: Record<string, unknown> | null | undefined): number | null {
+  return moneyToCents(entry?.price ?? entry?.discounted_price);
+}
+
 export function centsToDecimal(cents: number): string {
   const sign = cents < 0 ? "-" : "";
   const abs = Math.abs(Math.round(cents));

@@ -64,8 +64,8 @@ describe("reading Printful's catalog", () => {
       ]),
     );
     expect(status.lastReport?.shown).toBe(2);
-    // Only printable pieces cost a detail read.
-    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(2);
+    // Only printable pieces cost a detail read: prices with no region and for North America.
+    expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(4);
   });
 
   it("opens one piece with its variants, and finds a piece by one of its variants", async () => {
@@ -272,8 +272,9 @@ describe("reading prices", () => {
     const seen: string[] = [];
     server.use(
       http.get(`${API}/71/prices`, ({ request }) => {
-        const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
-        seen.push(String(offset));
+        const query = new URL(request.url).searchParams;
+        const offset = Number(query.get("offset") ?? 0);
+        seen.push(`${query.get("selling_region_name") ?? "none"} ${offset}`);
         const ids = Array.from({ length: offset === 0 ? 100 : 20 }, (_, index) => offset + index + 1);
         return HttpResponse.json({
           data: {
@@ -286,7 +287,7 @@ describe("reading prices", () => {
       }),
     );
     const prices = (await reader().prices("71")) as { variants: unknown[]; currency: string };
-    expect(seen).toEqual(["0", "100"]);
+    expect(seen).toEqual(["none 0", "none 100", "north_america 0", "north_america 100"]);
     expect(prices.variants).toHaveLength(120);
     expect(prices.currency).toBe("USD");
   });
