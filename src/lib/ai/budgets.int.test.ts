@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askClaude } from "./claude.server.ts";
-import { AI_BUDGETS_ONLY } from "./budgets.ts";
+import { AI_BUDGETS_ONLY, VOUCH_LISTED } from "./budgets.ts";
 import { listAiBudgets, removeAiBudget, saveAiBudget, vouchForEmail } from "./budgets.server.ts";
 import { getSql } from "../db.ts";
 import { truncateAll } from "../../test/db.ts";
@@ -119,5 +119,28 @@ describe("the AI budgets page", () => {
     expect(board.people.find((row) => row.email === "chey@example.com")?.account).toBe("proven");
     // The rest of her $0.20: 25 calls in all.
     expect(await callsUntilRefused("chey")).toBe(12);
+  });
+
+  it("won't vouch for an email on the admin list or the house designer list", async () => {
+    process.env.STUDIO_ADMIN_EMAILS = "owner@example.com, partner@example.com";
+    const sql = await getSql();
+    await sql`
+      insert into "user" ("id", "name", "email", "emailVerified") values
+        ('partner', 'partner', 'partner@example.com', false),
+        ('house', 'house', 'chey@cheysociety.com', false)
+    `;
+    await expect(vouchForEmail("owner", " Partner@Example.com ")).rejects.toThrow(VOUCH_LISTED);
+    await expect(vouchForEmail("owner", "CHEY@cheysociety.com")).rejects.toThrow(VOUCH_LISTED);
+    // A grandfathered admin can't vouch for itself either.
+    await expect(vouchForEmail("owner", "owner@example.com")).rejects.toThrow(VOUCH_LISTED);
+    const rows = await sql<{ id: string; verified: boolean }>`
+      select id, "emailVerified" as verified from "user" where id in ('partner', 'house') order by id
+    `;
+    expect(rows).toEqual([
+      { id: "house", verified: false },
+      { id: "partner", verified: false },
+    ]);
+    expect(VOUCH_LISTED).toMatch(/Grok/);
+    expect(VOUCH_LISTED).toMatch(/account mail/);
   });
 });

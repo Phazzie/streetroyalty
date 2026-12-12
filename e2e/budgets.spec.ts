@@ -1,7 +1,8 @@
-import { expect, signInAsShop, signUp, test, writesData } from "./fixtures";
+import { expect, needsGate, signInAsShop, signUp, test, writesData } from "./fixtures";
 
 test.describe("the AI budgets page", () => {
   writesData();
+  needsGate();
 
   test("lets the shop set someone's daily Claude budget, and turns everyone else away", async ({ page, browser }) => {
     test.setTimeout(120_000);
