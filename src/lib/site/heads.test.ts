@@ -17,9 +17,31 @@ describe("a piece page's head", () => {
       { name: "description", content: "Heavy Tee in Black, $38. Printed when you order it." },
     ]);
   });
+
+  it("cuts a long piece title at 80 characters with an ellipsis, never inside an emoji", () => {
+    const title = `${"a".repeat(79)}🔥🔥 and more`;
+    const [first] = pieceMeta({
+      title,
+      productName: "Heavy Tee",
+      colorName: "Black",
+      retailCents: 3800,
+      makerName: "Ada",
+      makerHandle: "ada",
+    });
+    expect(first).toEqual({ title: `${"a".repeat(79)}🔥… by Ada · Chey Society` });
+  });
 });
 
 describe("a maker page's head", () => {
+  it("cuts the bio on whole characters, so an emoji is never split", () => {
+    const bio = `${"b".repeat(149)}😀😀`;
+    const content = (makerMeta({ name: "Ada", handle: "ada", bio })[1] as { content: string })
+      .content;
+    expect(content).toBe(`${"b".repeat(149)}😀`);
+    // No lone half of a surrogate pair.
+    expect(content).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
   it("uses the first 150 characters of the bio, on one line", () => {
     const bio = `Made in\nthe Bronx. ${"x".repeat(200)}`;
     const [title, description] = makerMeta({ name: "Ada", handle: "ada", bio });

@@ -48,7 +48,10 @@ const { Route } = await import("@/routes/m.$handle.tsx");
 type Options = {
   component: () => React.ReactNode;
   notFoundComponent: () => React.ReactNode;
-  loader: (context: { params: { handle: string } }) => Promise<unknown>;
+  loader: (context: {
+    params: { handle: string };
+    location?: { search: Record<string, unknown> };
+  }) => Promise<unknown>;
 };
 const {
   component: MakerPage,
@@ -90,19 +93,22 @@ describe("a maker's page under an old handle", () => {
 describe("the server's answer for a maker link", () => {
   it("moves a held old handle for good to the maker's handle today", async () => {
     mocks.makerHead.mockResolvedValue({ moved: "ada_k" });
-    await expect(loader({ params: { handle: "ada" } })).rejects.toEqual({
+    await expect(
+      loader({ params: { handle: "ada" }, location: { search: { x: "1" } } }),
+    ).rejects.toEqual({
       redirect: {
         to: "/m/$handle",
         params: { handle: "ada_k" },
+        search: { x: "1" },
         statusCode: 301,
-        headers: { "cache-control": "public, max-age=3600" },
+        headers: { "cache-control": "public, max-age=300" },
       },
     });
   });
 
   it("is a 404 for a handle nobody has, in today's words", async () => {
     mocks.makerHead.mockResolvedValue(null);
-    await expect(loader({ params: { handle: "nobody-here-zz" } })).rejects.toEqual({
+    await expect(loader({ params: { handle: "nobody-here-zz" }, location: { search: {} } })).rejects.toEqual({
       isNotFound: true,
     });
     mocks.params = { handle: "nobody-here-zz" };
@@ -113,8 +119,8 @@ describe("the server's answer for a maker link", () => {
   it("carries the maker for the head, and still opens the page when the read fails", async () => {
     const head = { name: "Ada", handle: "ada", bio: "" };
     mocks.makerHead.mockResolvedValue(head);
-    await expect(loader({ params: { handle: "ada" } })).resolves.toEqual({ head });
+    await expect(loader({ params: { handle: "ada" }, location: { search: {} } })).resolves.toEqual({ head });
     mocks.makerHead.mockRejectedValue(new Error("database down"));
-    await expect(loader({ params: { handle: "ada" } })).resolves.toEqual({ head: null });
+    await expect(loader({ params: { handle: "ada" }, location: { search: {} } })).resolves.toEqual({ head: null });
   });
 });

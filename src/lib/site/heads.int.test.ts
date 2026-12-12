@@ -70,4 +70,23 @@ describe("makerHeadFor", () => {
     `;
     expect(await makerHeadFor("ada")).toEqual({ moved: "ada_k" });
   });
+  it("is null, so a 404 and not a 301, once the hold has run out", async () => {
+    await maker("a", "ada_k");
+    const sql = await getSql();
+    await sql`
+      insert into handle_holds (handle, user_id, held_until)
+      values ('ada', 'a', now() - interval '1 second')
+    `;
+    expect(await makerHeadFor("ada")).toBeNull();
+  });
+
+  it("is null once a kept-for-good hold is past the 90 days it still leads", async () => {
+    await maker("a", "ada_k");
+    const sql = await getSql();
+    await sql`
+      insert into handle_holds (handle, user_id, held_until, created_at)
+      values ('ada', 'a', 'infinity', now() - interval '91 days')
+    `;
+    expect(await makerHeadFor("ada")).toBeNull();
+  });
 });

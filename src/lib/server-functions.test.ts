@@ -30,6 +30,8 @@ const OPEN: Record<string, string> = {
   rackList: "the public rack, with makers and crown counts",
   rackPiece: "a public rack page",
   makerPage: "a maker's public shop window, published pieces only",
+  pieceHead: "a published piece's public tab title and search line",
+  makerHead: "a maker's public name and bio, or where a held old handle moved",
   pieceFamily: "a published piece's public family tree",
   tryOnStatus: "says whether try-on is on and the daily allowance; the same for everyone",
   goLiveBoard: "lists services and missing variable names; per-variable status only for admins",

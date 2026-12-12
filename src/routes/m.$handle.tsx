@@ -17,16 +17,18 @@ export const Route = createFileRoute("/m/$handle")({
   // The maker's name for the tab and link previews. A handle nobody has is a 404, and a held
   // old handle moves for good (301) to the one its maker uses now. When the read itself
   // fails, the page still opens and the browser fetch says why.
-  loader: async ({ params }) => {
+  loader: async ({ params, location }) => {
     const head = await makerHead({ data: { handle: params.handle } }).catch(() => undefined);
     if (head === null) throw notFound();
     if (head && "moved" in head) {
-      // An hour, not forever: the maker can take the old handle back, and holds run out.
+      // Kept five minutes, not forever: the maker can take the old handle back, or the hold
+      // runs out and someone else takes it. The query string goes along.
       throw redirect({
         to: "/m/$handle",
         params: { handle: head.moved },
+        search: location.search,
         statusCode: 301,
-        headers: { "cache-control": "public, max-age=3600" },
+        headers: { "cache-control": "public, max-age=300" },
       });
     }
     return { head: head ?? null };

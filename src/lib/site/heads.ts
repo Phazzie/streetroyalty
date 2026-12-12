@@ -31,10 +31,16 @@ export const makerHead = createServerFn({ method: "GET" })
     return makerHeadFor(data.handle);
   });
 
+/** At most `limit` characters, counted as code points so an emoji is never cut in half. */
+function cut(text: string, limit: number, more = ""): string {
+  const chars = Array.from(text);
+  return chars.length > limit ? `${chars.slice(0, limit).join("")}${more}` : text;
+}
+
 /** "Night Bus by Ada · Chey Society" and "Heavy Tee in Black, $38. Printed when you order it." */
 export function pieceMeta(head: PieceHead): Meta[] {
   return [
-    { title: pageTitle(`${head.title} by ${head.makerName}`) },
+    { title: pageTitle(`${cut(head.title, 80, "…")} by ${head.makerName}`) },
     {
       name: "description",
       content: `${head.productName} in ${head.colorName}, ${formatMoney(head.retailCents)}. Printed when you order it.`,
@@ -49,7 +55,7 @@ export function makerMeta(head: MakerHead): Meta[] {
     { title: pageTitle(`${head.name} (@${head.handle})`) },
     {
       name: "description",
-      content: bio ? bio.slice(0, 150) : `Pieces by ${head.name} on ${PLATFORM.name}.`,
+      content: bio ? cut(bio, 150) : `Pieces by ${head.name} on ${PLATFORM.name}.`,
     },
   ];
 }
