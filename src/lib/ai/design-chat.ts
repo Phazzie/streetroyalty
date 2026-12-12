@@ -31,7 +31,9 @@ export const designChat = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<DesignChatResult> => {
     if (!data.message || !data.context) return { ok: false, kind: "bad" };
     const { admit, giveBack, remaining } = await import("./guard.server.ts");
-    const verdict = await admit("text", context.userId);
+    // One moment for the count and any give-back, so a turn that spans midnight gives back to its own day.
+    const counted = new Date();
+    const verdict = await admit("text", context.userId, counted);
     if (verdict !== "ok") return { ok: false, kind: verdict };
     const [{ thinkChat }, { studioKitFor }] = await Promise.all([
       import("./brain.server.ts"),
@@ -51,7 +53,7 @@ export const designChat = createServerFn({ method: "POST" })
     const answer = thought ? parseAnswer(thought.raw, kit) : null;
     if (!answer) {
       // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
-      if (!billed) await giveBack("text", context.userId);
+      if (!billed) await giveBack("text", context.userId, counted);
       return { ok: false, kind: "missed" };
     }
     return { ok: true, ...answer, textLeft: await remaining("text", context.userId) };

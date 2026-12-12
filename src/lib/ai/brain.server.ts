@@ -73,7 +73,9 @@ const WRITER =
 export async function guardedText(prompt: string, maxTokens = 180, userId?: string): Promise<string | null> {
   if (!textReady()) return null;
   const { giveBack, spend } = await import("./guard.server.ts");
-  if (!(await spend("text", userId)).ok) return null;
+  // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
+  const counted = new Date();
+  if (!(await spend("text", userId, counted)).ok) return null;
   // Claude thinks before it answers, so it gets room for that on top of the short answer.
   const claude = await askClaudeTry({
     system: WRITER,
@@ -85,6 +87,6 @@ export async function guardedText(prompt: string, maxTokens = 180, userId?: stri
   if (claude.answer) return claude.answer.text;
   const grok = await completeTextTry(prompt, maxTokens, userId);
   if (grok.text) return grok.text;
-  if (!claude.billed && !grok.billed) await giveBack("text", userId);
+  if (!claude.billed && !grok.billed) await giveBack("text", userId, counted);
   return null;
 }

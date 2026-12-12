@@ -295,8 +295,9 @@ export function WornPreview({
   }
 
   const picturesLeft = allowance?.pictures === false ? 0 : (allowance?.image ?? null);
-  const askLine =
-    allowance?.pictures === false
+  const askLine = !ready
+    ? "Add something to wear first."
+    : allowance?.pictures === false
       ? "AI pictures are off right now."
       : picturesLeft === null
         ? "It uses 1 of your AI pictures for today."
@@ -305,7 +306,8 @@ export function WornPreview({
           : `It uses 1 of your ${picturesLeft} AI pictures left today.`;
 
   function wear() {
-    if (ai.blocked) return;
+    // The design can empty while the question is open; a blank garment is not worth a picture.
+    if (ai.blocked || !ready) return;
     setAsking(false);
     void flight.current(async () => {
       setBusy(true);
@@ -399,7 +401,7 @@ export function WornPreview({
             <button
               type="button"
               className="chip chip-on"
-              disabled={busy || (picturesLeft !== null && picturesLeft <= 0)}
+              disabled={busy || !ready || (picturesLeft !== null && picturesLeft <= 0)}
               onClick={() => {
                 refocus.current = true;
                 wear();

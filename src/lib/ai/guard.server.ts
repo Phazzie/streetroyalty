@@ -101,8 +101,8 @@ async function sweep(day: string) {
 }
 
 /** Records one generation. A refusal means the request must not be sent to xAI. */
-export async function spend(kind: AiKind, userId?: string): Promise<SpendVerdict> {
-  return count(kind, readLimits(process.env)[kind], userId);
+export async function spend(kind: AiKind, userId?: string, at?: Date): Promise<SpendVerdict> {
+  return count(kind, readLimits(process.env)[kind], userId, { at });
 }
 
 /**
@@ -110,7 +110,11 @@ export async function spend(kind: AiKind, userId?: string): Promise<SpendVerdict
  * Pass the verified account when the caller is signed in so a new address does not
  * open a fresh allowance. With no account the address is the bucket, as before.
  */
-export type CountOptions = { onStoreError?: "memory" | "closed" };
+export type CountOptions = {
+  onStoreError?: "memory" | "closed";
+  /** When the use is counted, which picks the day. Pass the same moment to `giveBack`. */
+  at?: Date;
+};
 
 export async function count(
   kind: string,
@@ -118,7 +122,7 @@ export async function count(
   userId?: string,
   options?: CountOptions,
 ): Promise<SpendVerdict> {
-  const day = usageDay(new Date());
+  const day = usageDay(options?.at ?? new Date());
   const account = accountId(userId);
   const addressBucket = visitorBucket(day);
   const bucket = account ? visitorBucket(day, userId) : addressBucket;
@@ -155,23 +159,24 @@ export function providerReady(kind: AiKind): boolean {
  * been checked, so a malformed request cannot use up the day's allowance.
  * With no key for that kind nothing is counted, because nothing will be spent.
  */
-export async function admit(kind: AiKind, userId?: string): Promise<Admission> {
+export async function admit(kind: AiKind, userId?: string, at?: Date): Promise<Admission> {
   if (!providerReady(kind)) return "unavailable";
-  return (await spend(kind, userId)).ok ? "ok" : "limit";
+  return (await spend(kind, userId, at)).ok ? "ok" : "limit";
 }
 
 /**
  * Hands back one use counted by `spend` when the call ended with no answer and nothing
  * was billed. At most ten a day per person, so a run of refused calls can't go on free.
- * Never below 0, and never throws.
+ * `at` is the moment the use was counted, so a call that runs past midnight gives back
+ * to the day it was counted on. Never below 0, and never throws.
  */
-export async function giveBack(kind: AiKind, userId?: string): Promise<void> {
+export async function giveBack(kind: AiKind, userId?: string, at: Date = new Date()): Promise<void> {
   try {
     if (!(await count("give-back", { visitor: 10, global: 1_000_000 }, userId)).ok) {
       console.warn("ai give back", "daily cap");
       return;
     }
-    const day = usageDay(new Date());
+    const day = usageDay(at);
     const bucket = accountId(userId) ? visitorBucket(day, userId) : visitorBucket(day);
     // The site's count comes down only if this visitor's did: nothing counted, nothing to give.
     try {
@@ -186,7 +191,9 @@ export async function giveBack(kind: AiKind, userId?: string): Promise<void> {
       }
     } catch (error) {
       console.error("ai give back", error);
-      const store = memory(day);
+      // Memory keeps only today; a use counted on a day already gone has nothing left to give.
+      const store = globalRef.__srAiUsage__;
+      if (!store || store.day !== day) return;
       for (const who of [bucket, "global"]) {
         const key = `${who}|${kind}`;
         const now = store.counts.get(key) ?? 0;

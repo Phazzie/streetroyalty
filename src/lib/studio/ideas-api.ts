@@ -30,7 +30,9 @@ export const ideaCards = createServerFn({ method: "POST" })
       import("./ideas.ts"),
       import("./studio-kit.server.ts"),
     ]);
-    const verdict = await admit("text", context.userId);
+    // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
+    const counted = new Date();
+    const verdict = await admit("text", context.userId, counted);
     if (verdict !== "ok") return { ok: false, kind: verdict };
     let summaries: Awaited<ReturnType<typeof listPieces>> = [];
     try {
@@ -58,7 +60,7 @@ export const ideaCards = createServerFn({ method: "POST" })
     const cards = thought ? ideas.parseIdeas(thought.raw, pieces, kit) : [];
     if (cards.length === 0) {
       // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
-      if (!billed) await giveBack("text", context.userId);
+      if (!billed) await giveBack("text", context.userId, counted);
       return { ok: false, kind: "missed" };
     }
     return { ok: true, cards, textLeft: await remaining("text", context.userId) };

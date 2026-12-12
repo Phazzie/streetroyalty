@@ -375,6 +375,30 @@ describe("a daily text use with no answer", () => {
     expect(await textCounts()).toEqual(before);
   });
 
+  it("is given back to the day it was counted on when the call runs past midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-02T00:00:05Z") });
+    await spend("text"); // a use that belongs to the new day
+    vi.setSystemTime(new Date("2026-03-01T23:59:59Z"));
+    server.use(
+      http.post(CLAUDE_URL, () => {
+        vi.setSystemTime(new Date("2026-03-02T00:00:10Z"));
+        return HttpResponse.json({}, { status: 529 });
+      }),
+    );
+    server.use(http.post(XAI_URL, () => HttpResponse.json({}, { status: 503 })));
+    expect(await guardedText("name this shirt")).toBeNull();
+    const sql = await getSql();
+    const rows = await sql<{ day: string; bucket: string; count: number }>`
+      select day, bucket, count from ai_usage where kind = 'text' order by day, bucket
+    `;
+    expect(rows.map((row) => `${row.day} ${row.bucket === "global" ? "site" : "visitor"} ${Number(row.count)}`)).toEqual([
+      "2026-03-01 site 0",
+      "2026-03-01 visitor 0",
+      "2026-03-02 site 1",
+      "2026-03-02 visitor 1",
+    ]);
+  });
+
   it("is kept when Claude billed a cut-off reply, even though Grok failed", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     claudeSays("Night Sh", { input_tokens: 100, output_tokens: 1500 }, "max_tokens");

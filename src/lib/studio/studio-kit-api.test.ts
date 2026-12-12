@@ -34,11 +34,12 @@ const spy = vi.hoisted(() => ({
   studioKitFor: vi.fn(),
   thinkChat: vi.fn(),
   giveBack: vi.fn(),
+  admit: vi.fn(),
 }));
 vi.mock("./studio-kit.server.ts", () => ({ studioKitFor: spy.studioKitFor }));
 vi.mock("../ai/brain.server.ts", () => ({ thinkChat: spy.thinkChat }));
 vi.mock("../ai/guard.server.ts", () => ({
-  admit: async () => "ok",
+  admit: spy.admit,
   remaining: async () => 5,
   providerReady: () => true,
   giveBack: spy.giveBack,
@@ -77,6 +78,7 @@ beforeEach(() => {
   spy.studioKitFor.mockReset();
   spy.thinkChat.mockReset();
   spy.giveBack.mockReset();
+  spy.admit.mockReset().mockResolvedValue("ok");
 });
 
 const systemSent = () => String(spy.thinkChat.mock.calls[0]?.[0] ?? "");
@@ -172,9 +174,12 @@ describe("an answer that never came", () => {
     expect(await (designChat as unknown as Fake)({ data: chatData, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
     expect(await (ideaCards as unknown as Fake)({ data: { idea: "" }, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
     expect(spy.giveBack.mock.calls).toEqual([
-      ["text", "ada"],
-      ["text", "ada"],
+      ["text", "ada", expect.any(Date)],
+      ["text", "ada", expect.any(Date)],
     ]);
+    // Each give-back goes to the moment its own use was counted.
+    expect(spy.giveBack.mock.calls[0]?.[2]).toBe(spy.admit.mock.calls[0]?.[2]);
+    expect(spy.giveBack.mock.calls[1]?.[2]).toBe(spy.admit.mock.calls[1]?.[2]);
   });
 
   it("keeps the use when an answer was billed but would not parse", async () => {

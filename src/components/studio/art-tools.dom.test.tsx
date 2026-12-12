@@ -173,6 +173,28 @@ describe("see it worn", () => {
     await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
+  it("spends nothing if the design empties while the question is open", async () => {
+    const props = {
+      exportPrint: async () => "data:image/png;base64,AAAA",
+      colorHex: "#111111",
+      colorName: "Black",
+      productType: "tee",
+      placement: "front",
+      onNote: () => undefined,
+    };
+    const view = render(<WornPreview ready {...props} />);
+    await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "See it worn" }));
+    await screen.findByRole("button", { name: "Make it" });
+    // The last layer is deleted in the Layers panel, which is still showing.
+    view.rerender(<WornPreview ready={false} {...props} />);
+    expect(screen.getByText("Add something to wear first.")).toBeTruthy();
+    const make = screen.getByRole("button", { name: "Make it" }) as HTMLButtonElement;
+    expect(make.disabled).toBe(true);
+    fireEvent.click(make);
+    expect(mocks.generateLook).not.toHaveBeenCalled();
+  });
+
   it("closes the question on Not now without a call", async () => {
     renderWorn();
     await waitFor(() => expect(mocks.aiAllowance).toHaveBeenCalled());

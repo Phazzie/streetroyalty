@@ -235,6 +235,40 @@ describe("giving a use back when nothing answered", () => {
     expect(await remaining("text")).toBe(3);
   });
 
+  it("gives back to the day the use was counted on, even after midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T23:59:59Z") });
+    const counted = new Date();
+    // The account signs in from its own address, so its count starts fresh.
+    const visitor = () => asVisitor("203.0.113.7");
+    const account = () => asVisitor("198.51.100.9");
+    visitor();
+    await spend("text", undefined, counted);
+    account();
+    await spend("text", "ada", counted);
+    vi.setSystemTime(new Date("2026-03-02T00:00:01Z"));
+    // Uses that belong to the new day.
+    visitor();
+    await spend("text");
+    account();
+    await spend("text", "ada");
+    visitor();
+    await giveBack("text", undefined, counted);
+    account();
+    await giveBack("text", "ada", counted);
+    const byDay = (await usage())
+      .filter((row) => row.kind === "text")
+      .map((row) => `${row.day} ${row.bucket[0]} ${Number(row.count)}`)
+      .sort();
+    expect(byDay).toEqual([
+      "2026-03-01 g 0",
+      "2026-03-01 u 0",
+      "2026-03-01 v 0",
+      "2026-03-02 g 2",
+      "2026-03-02 u 1",
+      "2026-03-02 v 1",
+    ]);
+  });
+
   it("gives back at most ten a day, so a run of failures can't go on for free", async () => {
     process.env.AI_VISITOR_TEXT = "40";
     for (let index = 0; index < 12; index += 1) {
