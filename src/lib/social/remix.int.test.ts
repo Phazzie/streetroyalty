@@ -360,6 +360,23 @@ describe("a piece's family", () => {
     expect((await readFamily(root.slug)).chain[0]?.mockupUrl).toBe(heavy);
   });
 
+  it("shows a kept Printful photo, which can be nearly 1.9M characters", async () => {
+    const root = await seedDesign("ada", { title: "Do Better", published: true });
+    const remix = await publishedRemix("bo", root.slug);
+    const sql = await getSql();
+    // A 1,350,000-byte JPEG copied on save, as the studio keeps a Printful photo.
+    const kept = `data:image/jpeg;base64,${Buffer.alloc(1_350_000, 7).toString("base64")}`;
+    expect(kept.length).toBeGreaterThan(1_800_000);
+    const light = "data:image/svg+xml;utf8,%3Csvg%2F%3E";
+    await sql`update designs set mockup_url = ${kept} where id = ${root.id}`;
+    await sql`update designs set mockup_url = ${light} where id = ${remix.id}`;
+
+    const fromRoot = await readFamily(root.slug);
+    expect(fromRoot.chain[0]?.mockupUrl).toBe(kept);
+    expect(fromRoot.remixes[0]?.mockupUrl).toBe(light);
+    expect((await readFamily(remix.slug)).chain[0]?.mockupUrl).toBe(kept);
+  });
+
   it("stops sending pictures once one answer holds enough of them", async () => {
     const root = await seedDesign("ada", { title: "Do Better", published: true });
     await publishedRemix("bo", root.slug);

@@ -56,10 +56,11 @@ export type FamilyLimits = {
 };
 
 /**
- * A mockup from the print provider is a short link. A sandbox mockup is a data URL with the
- * artwork inside it, usually a few hundred thousand characters, so about three of those fit.
+ * Every rack picture is a data URL: a drawn mockup is usually a few hundred thousand
+ * characters, and a kept Printful photo up to about 1.87M. One picture may be as long as a
+ * save allows (2,000,000); the whole answer still carries at most 2,000,000 of them.
  */
-export const FAMILY_LIMITS: FamilyLimits = { walk: 5000, picture: 600_000, pictures: 2_000_000 };
+export const FAMILY_LIMITS: FamilyLimits = { walk: 5000, picture: 2_000_000, pictures: 2_000_000 };
 
 const SUFFIX = " remix";
 const MAX_TITLE = 80;
