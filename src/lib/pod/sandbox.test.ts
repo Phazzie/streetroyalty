@@ -511,8 +511,8 @@ describe("the neck labels in practice mode", () => {
     const hoodie = await provider.getProduct("hoodie-pullover");
     const spot = (key: string) => hoodie.placements.find((item) => item.placement === key);
     const stitched = ["embroidery_chest_left", "embroidery_wrist_left", "embroidery_wrist_right"];
-    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 99, conflicts: ["label_outside", ...stitched] });
-    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 249, conflicts: ["back", "label_inside", ...stitched] });
+    expect(spot("label_inside")).toMatchObject({ title: "Inside label", technique: "dtg", extraWholesaleCents: 150, conflicts: ["label_outside", ...stitched] });
+    expect(spot("label_outside")).toMatchObject({ title: "Outside label", extraWholesaleCents: 275, conflicts: ["back", "label_inside", ...stitched] });
     expect(spot("back")?.conflicts).toEqual(["label_outside", ...stitched]);
     // The front clashes only with the stitched spots.
     expect(spot("front")?.conflicts).toEqual(stitched);
@@ -523,7 +523,7 @@ describe("the neck labels in practice mode", () => {
       // The front stays first, so anything that falls back to the first area still gets the front.
       expect(variant.printAreas[0]?.placement).toBe("front");
     }
-    expect(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"])).toBe(99);
+    expect(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"])).toBe(150);
   });
 
   it("offers the tee only the outside label, and the joggers and tote none", async () => {

@@ -2,7 +2,14 @@
  * The regular (placement-printed) pieces the studio sells. Each one is a real
  * Printful catalog product, read from the public v1 API on 2026-11-26:
  * `GET https://api.printful.com/products/{id}` gives the variant ids, colour
- * hexes, wholesale prices, stock and the placement surcharges below.
+ * hexes and stock below.
+ *
+ * Prices are Printful's v2 list prices from `/v2/catalog-products/{id}/prices`, read
+ * 2026-12-12: list, not discounted, as a discounted price carries store discounts this store
+ * may not have. Printful prices by selling region and which one bills a US order isn't known
+ * yet, so each figure is the higher of the no-region and North America reads, and never lower
+ * than the figure it replaced. The variant price includes the front; each other spot adds its
+ * own price. house-prices.ts checks them against Printful.
  *
  * The sandbox serves these same products, colours and sizes, so a piece built
  * in sandbox is the piece Printful makes once the shop goes live. Sandbox ids
@@ -14,8 +21,8 @@
  * DTF needs another kind of file, so it is left out. A piece is printed or stitched, never
  * both, until Printful's mix of the two is worked out. Print sizes are Printful's own, from
  * `/v2/catalog-products/{id}/catalog-variants`; the stitched spots' surcharges are the
- * larger of Printful's extra-placement price and, on a top, the most its embroidery base
- * costs over its DTG base (read 2026-12-12).
+ * larger of Printful's placement price and, on a top, the most its embroidery base costs
+ * over its DTG base (read 2026-12-12).
  */
 import { STITCHED } from "./embroidery.ts";
 import { PRINT_DPI, type PrintArea } from "./types.ts";
@@ -97,10 +104,10 @@ function spot(
 // Printful prints the back or the outside label (it sits just under the back collar), and
 // the inside or the outside label, never both of a pair.
 // Each top gets its own copies, so no two pieces share a spot or its list.
-const backSpot = () => spot("back", "Back", 5.95, 12, 16, ["label_outside"]);
-const insideLabel = () => spot("label_inside", "Inside label", 0.99, 2.5, 0.94, ["label_outside"]);
-const outsideLabel = (withInside: boolean) =>
-  spot("label_outside", "Outside label", 2.49, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
+const backSpot = (dollars: number) => spot("back", "Back", dollars, 12, 16, ["label_outside"]);
+const insideLabel = (dollars: number) => spot("label_inside", "Inside label", dollars, 2.5, 0.94, ["label_outside"]);
+const outsideLabel = (withInside: boolean, dollars: number) =>
+  spot("label_outside", "Outside label", dollars, 3, 3, withInside ? ["back", "label_inside"] : ["back"]);
 
 const stitch = (placement: string, title: string, extraDollars: number, widthIn: number, heightIn: number, conflicts?: string[]): HousePlacement => ({
   ...spot(placement, title, extraDollars, widthIn, heightIn, conflicts),
@@ -143,9 +150,17 @@ function sized(ids: number[], sizes: string[], prices: number[], stock: (0 | 1)[
 }
 
 const TEE_SIZES = ["S", "M", "L", "XL", "2XL", "3XL", "4XL"];
-const TEE_PRICES = [15.6, 15.6, 15.6, 15.6, 17.6, 19.6, 21.6];
+// Printful prices some colours apart from the rest.
+const TEE_PRICES = [19.75, 19.75, 19.75, 19.75, 21.25, 20.5, 21.95];
+const TEE_PRICES_VIOLET = [19.75, 19.75, 19.75, 19.75, 21.25, 22.5, 23.95];
+const TEE_PRICES_IVORY = [19.75, 19.75, 19.75, 19.75, 21.25, 20.25, 21.95];
+const TEE_PRICES_PASTEL = [17.25, 17.25, 17.25, 17.25, 18.75, 20.25, 21.75];
 const HOODIE_SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
+const HOODIE_PRICES_BLACK = [30.5, 30.5, 30.5, 30.5, 31.75, 33.25];
+const HOODIE_PRICES_WHITE = [30.5, 30.5, 30.5, 30.5, 31.75, 31.84];
 const HOODIE_PRICES = [27.84, 27.84, 27.84, 27.84, 29.84, 31.84];
+const CREW_PRICES_BLACK = [27.25, 27.25, 26.75, 27.25, 28.75, 28.53];
+const CREW_PRICES_WHITE = [27.25, 27.25, 27.25, 27.25, 28.75, 28.53];
 const CREW_PRICES = [24.53, 24.53, 24.53, 24.53, 26.53, 28.53];
 const LONG_PRICES = [20.01, 20.01, 20.01, 20.01, 22.01, 24.01];
 const PANTS_SIZES = ["XS", "S", "M", "L", "XL", "2XL"];
@@ -163,21 +178,21 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      backSpot(),
-      spot("sleeve_left", "Left sleeve", 2.49, 4, 3.5),
-      spot("sleeve_right", "Right sleeve", 2.49, 4, 3.5),
-      outsideLabel(false),
-      chestLeft(3.25),
+      backSpot(6.75),
+      spot("sleeve_left", "Left sleeve", 2.75, 4, 3.5),
+      spot("sleeve_right", "Right sleeve", 2.75, 4, 3.5),
+      outsideLabel(false, 2.75),
+      chestLeft(3.5),
     ],
     sizes: TEE_SIZES,
     colors: [
       color("black", "Black", "#1b1b1c", sized([15114, 15115, 15116, 15117, 15118, 16326, 17500], TEE_SIZES, TEE_PRICES)),
-      color("ivory", "Ivory", "#fff4d9", sized([16523, 16524, 16525, 16526, 16527, 16528, 17507], TEE_SIZES, TEE_PRICES)),
+      color("ivory", "Ivory", "#fff4d9", sized([16523, 16524, 16525, 16526, 16527, 16528, 17507], TEE_SIZES, TEE_PRICES_IVORY)),
       color("white", "White", "#ffffff", sized([15124, 15125, 15126, 15127, 15128, 16335, 17508], TEE_SIZES, TEE_PRICES)),
       color("pepper", "Pepper", "#514f4c", sized([17693, 17694, 17695, 17696, 17697, 17698, 17699], TEE_SIZES, TEE_PRICES)),
-      color("chalky-mint", "Chalky Mint", "#a1f2dc", sized([21513, 21514, 21515, 21516, 21517, 21518, 21519], TEE_SIZES, TEE_PRICES)),
-      color("orchid", "Orchid", "#ead3f2", sized([21257, 21258, 21259, 21260, 21261, 21262, 21263], TEE_SIZES, TEE_PRICES)),
-      color("violet", "Violet", "#9a8ad2", sized([15186, 15187, 15188, 15189, 15190, 16333, 17502], TEE_SIZES, TEE_PRICES)),
+      color("chalky-mint", "Chalky Mint", "#a1f2dc", sized([21513, 21514, 21515, 21516, 21517, 21518, 21519], TEE_SIZES, TEE_PRICES_PASTEL)),
+      color("orchid", "Orchid", "#ead3f2", sized([21257, 21258, 21259, 21260, 21261, 21262, 21263], TEE_SIZES, TEE_PRICES_PASTEL)),
+      color("violet", "Violet", "#9a8ad2", sized([15186, 15187, 15188, 15189, 15190, 16333, 17502], TEE_SIZES, TEE_PRICES_VIOLET)),
     ],
     shape: "tee",
   },
@@ -192,19 +207,20 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 12),
-      backSpot(),
-      spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
-      spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      insideLabel(),
-      outsideLabel(true),
+      backSpot(6.75),
+      spot("sleeve_left", "Left sleeve", 6.75, 3, 12),
+      spot("sleeve_right", "Right sleeve", 6.75, 3, 12),
+      insideLabel(1.5),
+      outsideLabel(true, 2.75),
+      // 3.57 from before, over Printful's 3.50: never lowered.
       chestLeft(3.57),
       ...wrists(3.57),
     ],
     sizes: HOODIE_SIZES,
     colors: [
-      color("black", "Black", "#080808", sized([10779, 10780, 10781, 10782, 10783, 13416], HOODIE_SIZES, HOODIE_PRICES)),
+      color("black", "Black", "#080808", sized([10779, 10780, 10781, 10782, 10783, 13416], HOODIE_SIZES, HOODIE_PRICES_BLACK)),
       color("bone", "Bone", "#f5e8ce", sized([20284, 20285, 20286, 20287, 20288, 20289], HOODIE_SIZES, HOODIE_PRICES)),
-      color("white", "White", "#ffffff", sized([10774, 10775, 10776, 10777, 10778, 13421], HOODIE_SIZES, HOODIE_PRICES)),
+      color("white", "White", "#ffffff", sized([10774, 10775, 10776, 10777, 10778, 13421], HOODIE_SIZES, HOODIE_PRICES_WHITE)),
       color("lavender", "Lavender", "#ffdcf3", sized([25005, 25006, 25007, 25008, 25009, 25010], HOODIE_SIZES, HOODIE_PRICES)),
       color("dusty-rose", "Dusty Rose", "#d27e6f", sized([13887, 13888, 13889, 13890, 13891, 13892], HOODIE_SIZES, HOODIE_PRICES)),
       color("sky-blue", "Sky Blue", "#d6edf7", sized([13917, 13918, 13919, 13920, 13921, 13922], HOODIE_SIZES, HOODIE_PRICES)),
@@ -223,19 +239,19 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      backSpot(),
-      spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
-      spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      insideLabel(),
-      outsideLabel(true),
-      chestLeft(3.25),
-      ...wrists(3.25),
+      backSpot(6.75),
+      spot("sleeve_left", "Left sleeve", 6.75, 3, 12),
+      spot("sleeve_right", "Right sleeve", 6.75, 3, 12),
+      insideLabel(1.5),
+      outsideLabel(true, 2.75),
+      chestLeft(3.5),
+      ...wrists(3.5),
     ],
     sizes: HOODIE_SIZES,
     colors: [
-      color("black", "Black", "#101010", sized([11254, 11255, 11256, 11257, 11258, 13258], HOODIE_SIZES, CREW_PRICES)),
+      color("black", "Black", "#101010", sized([11254, 11255, 11256, 11257, 11258, 13258], HOODIE_SIZES, CREW_PRICES_BLACK)),
       color("bone", "Bone", "#f5e8ce", sized([20357, 20356, 20355, 20354, 20353, 20352], HOODIE_SIZES, CREW_PRICES)),
-      color("white", "White", "#ffffff", sized([11249, 11250, 11251, 11252, 11253, 13261], HOODIE_SIZES, CREW_PRICES)),
+      color("white", "White", "#ffffff", sized([11249, 11250, 11251, 11252, 11253, 13261], HOODIE_SIZES, CREW_PRICES_WHITE)),
       color("vintage-black", "Vintage Black", "#43413d", sized([20363, 20362, 20361, 20360, 20359, 20358], HOODIE_SIZES, CREW_PRICES)),
       color("lavender", "Lavender", "#ffdcf3", sized([25550, 25551, 25552, 25553, 25554, 25555], HOODIE_SIZES, CREW_PRICES)),
       color("agave", "Agave", "#c0d7d2", sized([13950, 13951, 13952, 13953, 13954, 13955], HOODIE_SIZES, CREW_PRICES)),
@@ -254,10 +270,10 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     technique: "dtg",
     placements: [
       spot("front", "Front", 0, 12, 16),
-      backSpot(),
+      backSpot(5.95),
       spot("sleeve_left", "Left sleeve", 5.95, 3, 12),
       spot("sleeve_right", "Right sleeve", 5.95, 3, 12),
-      outsideLabel(false),
+      outsideLabel(false, 2.49),
       chestLeft(2.95),
     ],
     sizes: HOODIE_SIZES,
@@ -304,11 +320,11 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     description:
       "Organic cotton twill tote, 16 by 14.5 inches with a 5-inch gusset. Prints on both sides.",
     technique: "dtg",
-    placements: [spot("front", "Front", 0, 10, 10), spot("back", "Back", 5.95, 10, 10)],
+    placements: [spot("front", "Front", 0, 10, 10), spot("back", "Back", 6.75, 10, 10)],
     sizes: ["One size"],
     colors: [
-      color("black", "Black", "#101010", [["One size", 10457, 15.87]]),
-      color("oyster", "Oyster", "#edcea5", [["One size", 10458, 15.87]]),
+      color("black", "Black", "#101010", [["One size", 10457, 17.75]]),
+      color("oyster", "Oyster", "#edcea5", [["One size", 10458, 17.75]]),
     ],
     shape: "tote",
   },
@@ -333,8 +349,8 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       oneSize("pink", "Pink", "#fab2ba", 7858, 17.95),
       oneSize("cranberry", "Cranberry", "#a3001b", 12735, 17.95),
       oneSize("dark-grey", "Dark Grey", "#39353a", 12736, 17.95),
-      oneSize("spruce", "Spruce", "#183a31", 8745, 14.94),
-      oneSize("green-camo", "Green Camo", "#415446", 9794, 14.94),
+      oneSize("spruce", "Spruce", "#183a31", 8745, 15.75),
+      oneSize("green-camo", "Green Camo", "#415446", 9794, 15.75),
     ],
     shape: "hat",
   },
@@ -401,8 +417,8 @@ export function houseAreas(blank: HouseBlank): PrintArea[] {
 }
 
 /**
- * What printing these spots adds to the wholesale price, in cents. Printful
- * charges each spot's surcharge; the front carries none.
+ * What printing these spots adds to the wholesale price, in cents. Printful's variant price
+ * includes one placement, the front; each other spot adds its own price.
  */
 export function placementExtraCents(blank: HouseBlank | null, placements: readonly string[]): number {
   if (!blank) return 0;

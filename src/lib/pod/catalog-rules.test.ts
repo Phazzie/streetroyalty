@@ -3,6 +3,8 @@ import {
   classifyProduct,
   dtgSpots,
   groupFor,
+  higherPriceRead,
+  pricePaths,
   pricedSummary,
   readAvailability,
   readPrices,
@@ -132,6 +134,33 @@ describe("prices and variants", () => {
     expect(prices.spots.get("back")).toBe(595);
     expect(prices.spots.has("embroidery_chest_left")).toBe(false);
     expect(prices.titles.get("back")).toBe("Back");
+  });
+
+  it("reads Printful's list price, not the discounted one, for variants and spots alike", () => {
+    const listed = readPrices({
+      product: {
+        placements: [
+          { id: "back", technique_key: "dtg", price: "6.75", discounted_price: "6.50" },
+          { id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" },
+        ],
+      },
+      variants: [
+        {
+          id: 15114,
+          techniques: [
+            { technique_key: "dtg", price: "17.25", discounted_price: "14.75" },
+            { technique_key: "embroidery", price: "19.95", discounted_price: "16.95" },
+          ],
+        },
+        { id: 15115, techniques: [{ technique_key: "dtg", discounted_price: "15.60" }] },
+      ],
+    });
+    expect(listed.variants.get("15114")).toBe(1725);
+    expect(listed.spots.get("back")).toBe(675);
+    expect(listed.stitchVariants.get("15114")).toBe(1995);
+    expect(listed.stitchSpots.get("embroidery_chest_left")).toBe(350);
+    // Only a discounted figure: that one.
+    expect(listed.variants.get("15115")).toBe(1560);
   });
 
   it("keeps embroidery prices in their own maps, for a house top's stitched spots", () => {
@@ -300,5 +329,82 @@ describe("prices and variants", () => {
     expect(sortSizes(["15oz", "11oz"])).toEqual(["15oz", "11oz"]);
     expect(sortSizes(["32", "30", "34"])).toEqual(["32", "30", "34"]);
     expect(sortSizes(["One size"])).toEqual(["One size"]);
+  });
+});
+
+describe("prices read more than one way", () => {
+  // GET /v2/catalog-products/586/prices, read 2026-12-12 with no region and for North America, trimmed.
+  const noRegion = {
+    currency: "USD",
+    product: {
+      id: 586,
+      placements: [
+        { id: "front", technique_key: "dtg", price: "6.75", discounted_price: "6.50" },
+        { id: "back", technique_key: "dtg", price: "6.75", discounted_price: "6.50" },
+        { id: "embroidery_chest_left", technique_key: "embroidery", price: "3.50", discounted_price: "3.25" },
+      ],
+    },
+    variants: [
+      {
+        id: 15114,
+        techniques: [
+          { technique_key: "dtg", price: "17.25", discounted_price: "14.75" },
+          { technique_key: "embroidery", price: "19.95", discounted_price: "16.95" },
+        ],
+      },
+    ],
+  };
+  const northAmerica = {
+    currency: "USD",
+    product: {
+      id: 586,
+      placements: [
+        { id: "front", technique_key: "dtg", price: "5.75", discounted_price: "5.50" },
+        { id: "back", technique_key: "dtg", price: "5.75", discounted_price: "5.50" },
+        { id: "embroidery_chest_left", technique_key: "embroidery", price: "2.95", discounted_price: "2.75" },
+      ],
+    },
+    variants: [
+      {
+        id: 15114,
+        techniques: [
+          { technique_key: "dtg", price: "19.75", discounted_price: "16.50" },
+          { technique_key: "embroidery", price: "20.25", discounted_price: "18.50" },
+        ],
+      },
+    ],
+  };
+
+  it("keeps the higher list price of each variant and each spot", () => {
+    const prices = readPrices(higherPriceRead([noRegion, northAmerica]));
+    expect(prices.variants.get("15114")).toBe(1975);
+    expect(prices.stitchVariants.get("15114")).toBe(2025);
+    expect(prices.spots.get("back")).toBe(675);
+    expect(prices.stitchSpots.get("embroidery_chest_left")).toBe(350);
+    // The order of the reads doesn't matter.
+    expect(readPrices(higherPriceRead([northAmerica, noRegion]))).toEqual(prices);
+  });
+
+  it("joins pages of variants into one read", () => {
+    const second = { ...noRegion, variants: [{ id: 17497, techniques: [{ technique_key: "dtg", price: "21.95" }] }] };
+    const prices = readPrices(higherPriceRead([noRegion, second]));
+    expect([...prices.variants.entries()]).toEqual([
+      ["15114", 1725],
+      ["17497", 2195],
+    ]);
+    expect(higherPriceRead([noRegion, second])).toMatchObject({ currency: "USD", product: { id: 586 } });
+  });
+
+  it("reads nothing as nothing", () => {
+    expect(higherPriceRead([])).toBeNull();
+    expect(higherPriceRead([null, "nope", [1]])).toBeNull();
+    expect(readPrices(higherPriceRead([{ variants: [{ id: 1 }, { techniques: [] }, "x"] }])).variants.size).toBe(0);
+  });
+
+  it("asks Printful for the no-region price and the North America one", () => {
+    expect(pricePaths("586")).toEqual([
+      "/v2/catalog-products/586/prices?currency=USD",
+      "/v2/catalog-products/586/prices?currency=USD&selling_region_name=north_america",
+    ]);
   });
 });

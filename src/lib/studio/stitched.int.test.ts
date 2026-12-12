@@ -58,8 +58,8 @@ describe("a stitched piece", () => {
       ["embroidery_chest_left", "embroidery"],
       ["embroidery_wrist_left", "embroidery"],
     ]);
-    // M black is $27.84 wholesale; each stitched spot adds $3.57, marked up.
-    expect(again.retailCents).toBe(applyMarkup(2784, 2.2) + 2 * applyMarkup(357, 2.2));
+    // M black is $30.50 wholesale; each stitched spot adds $3.57, marked up.
+    expect(again.retailCents).toBe(applyMarkup(3050, 2.2) + 2 * applyMarkup(357, 2.2));
 
     await expect(publishDesign("ada", design.id)).rejects.toThrow(
       "Stitched pieces open for sale once the stitch file fee step is in. You can still save it and buy it.",
