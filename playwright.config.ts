@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
+import { GATE_ORIGIN } from "./e2e/gate";
 
 /**
  * Browser journeys against the built app, not the dev server, because that is
@@ -19,6 +20,8 @@ const executablePath = process.env.PW_CHROMIUM_PATH || (existsSync(bundled) ? bu
 
 export default defineConfig({
   testDir: "e2e",
+  // A stand-in Grok gate, so the shop account signs in with a proven email (e2e/gate.ts).
+  globalSetup: "./e2e/gate.ts",
   outputDir: "test-results",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
@@ -56,8 +59,10 @@ export default defineConfig({
           BETTER_AUTH_SECRET: "e2e-only-secret-e2e-only-secret-e2e",
           STRIPE_WEBHOOK_SECRET: "whsec_e2e",
           PRINTFUL_WEBHOOK_SECRET: "printful-e2e",
-          // The one account e2e/shop-orders.spec.ts signs up to run the shop.
+          // The one account e2e/shop-orders.spec.ts signs in as to run the shop.
           STUDIO_ADMIN_EMAILS: "shop-e2e@example.com",
+          // Admin needs a proven email; the stand-in gate proves it (e2e/gate.ts).
+          GROK_GATE_ORIGIN: GATE_ORIGIN,
           XAI_API_KEY: "",
         },
       },

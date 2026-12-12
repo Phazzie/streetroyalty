@@ -3,7 +3,7 @@ import type { BrandKit } from "../brand/kit.ts";
 import { CHEY_KIT } from "../brand/kits/chey.ts";
 import { readStoreKit } from "../brand/store-kit.server.ts";
 import type { Sql } from "../db.ts";
-import { ownedEmail } from "./admin.server.ts";
+import { provenEmail } from "./admin.server.ts";
 import { brandColours } from "./my-colours.ts";
 import { NO_KIT, type StudioKit } from "./studio-kit.ts";
 
@@ -51,7 +51,7 @@ function withColours(kit: StudioKit, brand: Pick<BrandKit, "palette" | "garmentC
 async function houseDesignedFor(userId: string, sql: Sql | undefined) {
   const designers = houseDesigners();
   if (designers.size === 0) return undefined;
-  const email = await ownedEmail(userId, sql);
+  const email = await provenEmail(userId, { sql, grandfather: true });
   return email ? designers.get(email.trim().toLowerCase()) : undefined;
 }
 

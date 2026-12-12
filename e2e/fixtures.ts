@@ -1,4 +1,8 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { gateToken } from "./gate";
+
+/** The header the Grok gate signs a viewer in with (src/lib/auth/gate-identity.server.ts). */
+const GATE_IDENTITY_HEADER = "x-grok-identity";
 
 /** Console noise that is not the app's doing. */
 const IGNORED = [
@@ -135,20 +139,19 @@ export const ADDRESS = {
 const SHOP_EMAIL = "shop-e2e@example.com";
 
 /**
- * Signs in as the one shop account the preview server knows, making it the first time.
- * Both screen sizes and any retry share the server, so the account may already exist.
+ * Signs in as the one shop account the preview server knows, through the stand-in Grok
+ * gate (e2e/gate.ts), which proves its email: admin rights need a confirmed email, and a
+ * password sign-up with mail off has none. Both screen sizes and any retry share the
+ * server, so the account may already exist; the gate signs it back in.
  */
 export async function signInAsShop(page: Page): Promise<void> {
-  const origin = new URL(test.info().project.use.baseURL ?? "http://127.0.0.1:8081").origin;
-  const headers = { origin, "content-type": "application/json" };
-  const account = { email: SHOP_EMAIL, password: "correct horse battery" };
   await expect(async () => {
-    const made = await page.request.post("/api/auth/sign-up/email", {
-      headers,
-      data: { ...account, name: "shop" },
+    const answer = await page.request.get("/api/auth/get-session", {
+      headers: { [GATE_IDENTITY_HEADER]: await gateToken("e2e-shop", SHOP_EMAIL) },
     });
-    if (made.ok()) return;
-    const back = await page.request.post("/api/auth/sign-in/email", { headers, data: account });
-    expect(back.ok(), `sign-in answered ${back.status()}`).toBe(true);
+    expect(answer.ok(), `get-session answered ${answer.status()}`).toBe(true);
+    const session = (await answer.json()) as { user?: { email?: string; emailVerified?: boolean } } | null;
+    expect(session?.user?.email).toBe(SHOP_EMAIL);
+    expect(session?.user?.emailVerified, "the shop account's email is proven").toBe(true);
   }).toPass({ timeout: 50_000, intervals: [3000] });
 }

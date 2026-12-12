@@ -22,11 +22,19 @@ const CHEY = {
   },
 };
 
-async function person(id: string, opts: { email: string; verified: boolean; providers?: string[] }) {
+/** A day after the grandfather cutoff in admin.server.ts, unless a test says otherwise. */
+const AFTER = "2026-12-14T00:00:00Z";
+const BEFORE = "2026-12-12T00:00:00Z";
+
+async function person(
+  id: string,
+  opts: { email: string; verified: boolean; providers?: string[]; createdAt?: string },
+) {
   const sql = await getSql();
+  const createdAt = opts.createdAt ?? AFTER;
   await sql`
-    insert into "user" ("id", "name", "email", "emailVerified")
-    values (${id}, ${id}, ${opts.email}, ${opts.verified})
+    insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+    values (${id}, ${id}, ${opts.email}, ${opts.verified}, ${createdAt}, ${createdAt})
   `;
   for (const provider of opts.providers ?? []) {
     await sql`
@@ -76,10 +84,23 @@ describe("the studio kit for a signed-in designer", () => {
     expect(await studioKitFor(CHEY_MAKER.id)).toEqual(CHEY);
   });
 
-  it("is Chey Society's for Cheyenne, who really owns the listed email", async () => {
-    mailOn();
-    await person("cheyenne", { email: "Chey@CheySociety.com", verified: false, providers: ["grok-google"] });
+  it("is Chey Society's for Cheyenne's account made before the cutoff, while mail is off", async () => {
+    await person("cheyenne", { email: "Chey@CheySociety.com", verified: false, createdAt: BEFORE });
     expect(await studioKitFor("cheyenne")).toEqual(CHEY);
+    mailOn();
+    expect(await studioKitFor("cheyenne")).toEqual({ id: "", name: "" });
+  });
+
+  it("is not Chey Society's for an unconfirmed account made after the cutoff, with mail off", async () => {
+    await person("squatter", { email: "chey@cheysociety.com", verified: false });
+    expect(await studioKitFor("squatter")).toEqual({ id: "", name: "" });
+  });
+
+  it("is not Chey Society's because a Google account is linked, without a confirmed email", async () => {
+    await person("google", { email: "chey@cheysociety.com", verified: false, providers: ["grok-google"] });
+    expect(await studioKitFor("google")).toEqual({ id: "", name: "" });
+    mailOn();
+    expect(await studioKitFor("google")).toEqual({ id: "", name: "" });
   });
 
   it("is Chey Society's for a password account whose email was confirmed", async () => {

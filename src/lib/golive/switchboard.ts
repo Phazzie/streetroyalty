@@ -4,6 +4,7 @@ import { assertLivePaymentHasPrinter } from "../pod/order-flow.ts";
 import { readPaymentsMode, readPodMode, stripeKeyMismatch } from "../pod/index.ts";
 import { printSigningSecret } from "../pod/print-access.ts";
 import type { PaymentsMode, PodMode } from "../pod/types.ts";
+import { adminEmails } from "../studio/admin.ts";
 import { SERVICES, serviceSpec, type ServiceId } from "./services.ts";
 
 /**
@@ -108,8 +109,8 @@ function build(id: ServiceId, env: Env, reading: Reading): ServiceReport {
 }
 
 function readAdmins(env: Env): Reading {
-  // The same split isStudioAdmin does: a list of blanks and commas is no list.
-  const listed = (env.STUDIO_ADMIN_EMAILS ?? "").split(",").some((item) => item.trim());
+  // A list of blanks and commas is no list.
+  const listed = adminEmails(env.STUDIO_ADMIN_EMAILS).length > 0;
   return listed
     ? { lamp: "on", now: "The emails on the list can read this board live." }
     : { lamp: "off", now: serviceSpec("admins").without, empty: ["STUDIO_ADMIN_EMAILS"] };
