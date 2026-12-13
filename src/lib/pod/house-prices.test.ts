@@ -352,7 +352,8 @@ describe("the house prices against what Printful charges", () => {
     );
     expect(ours("hoodie-zip", ["back"])).toBe(2749 + 595);
     expect(charge("hoodie-zip", row("hoodie-zip").noRegion, ["back"])).toBe(2749);
-    expect(ours("shorts-fleece", ["leg_front_left", "leg_back_left"])).toBe(2647 + 595 * 2);
+    expect(ours("shorts-fleece", ["leg_front_left", "leg_back_left"])).toBe(2647 + 595);
+    expect(ours("shorts-fleece", ["leg_front_right"])).toBe(2647);
     expect(
       charge("shorts-fleece", row("shorts-fleece").noRegion, ["leg_front_left", "leg_back_left"]),
     ).toBe(2647 + 595);

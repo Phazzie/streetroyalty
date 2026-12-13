@@ -81,6 +81,14 @@ export function keepFor(priceCents: number, makingCents: number, rules: PriceRul
   );
 }
 
+/**
+ * A stitched piece's floor, raised by the stitch fee that is still unpaid, so the house
+ * is not out the fee when the piece earns less than it or is refunded after Printful made it.
+ */
+export function floorWithFee(makingCents: number, stitchFeeCents: number, rules: PriceRules): number {
+  return floorCents(makingCents + Math.max(0, cents(stitchFeeCents)), rules);
+}
+
 /** The lowest whole-dollar price that keeps at least the minimum. */
 export function floorCents(makingCents: number, rules: PriceRules): number {
   const need = Math.max(0, cents(rules.minKeepCents));
@@ -105,9 +113,15 @@ export function unitCents(input: {
   makingCents: number;
   deltaCents: number;
   rules: PriceRules;
+  /** Unpaid stitch file fee, in cents. Raises the floor while the fee is still owed. */
+  stitchFeeCents?: number;
 }): number {
   const asked = cents(input.siteCents) + cents(input.deltaCents);
-  return Math.min(MAX_CENTS, Math.max(asked, floorCents(input.makingCents, input.rules)));
+  const floor =
+    input.stitchFeeCents && input.stitchFeeCents > 0
+      ? floorWithFee(input.makingCents, input.stitchFeeCents, input.rules)
+      : floorCents(input.makingCents, input.rules);
+  return Math.min(MAX_CENTS, Math.max(asked, floor));
 }
 
 /** What making one piece costs, from the printer's price. Falls back to the markup estimate. */

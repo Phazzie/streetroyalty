@@ -2,6 +2,7 @@ import { isPublicHttpUrl } from "./validate.ts";
 import { getRequest } from "@tanstack/react-start/server";
 import { type Sql } from "../db.ts";
 import { mixedExtraCents } from "../pod/embroidery.ts";
+import { includedLeg } from "../pod/house-blanks.ts";
 import { getPodProvider, readPaymentsMode, readPodMode, readMarkup } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { printFileAuthorized, printSigningSecret, signedPrintFileUrl } from "../pod/print-access.ts";
@@ -135,10 +136,12 @@ export function spotExtraCents(
   product: Pick<CatalogProduct, "placements" | "mixedExtraRetailCents">,
   placements: readonly string[],
 ): number {
+  const keys = [...new Set(placements)];
+  const free = includedLeg(keys, product.placements);
   return (
-    [...new Set(placements)].reduce(
+    keys.reduce(
       (sum, key) =>
-        sum + (product.placements.find((item) => item.placement === key)?.extraRetailCents ?? 0),
+        sum + (key === free ? 0 : (product.placements.find((item) => item.placement === key)?.extraRetailCents ?? 0)),
       0,
     ) + mixedExtraCents(product, placements, "retail")
   );
@@ -149,10 +152,13 @@ export function spotExtraWholesaleCents(
   product: Pick<CatalogProduct, "placements" | "mixedExtraWholesaleCents">,
   placements: readonly string[],
 ): number {
+  const keys = [...new Set(placements)];
+  const free = includedLeg(keys, product.placements);
   return (
-    [...new Set(placements)].reduce(
+    keys.reduce(
       (sum, key) =>
-        sum + (product.placements.find((item) => item.placement === key)?.extraWholesaleCents ?? 0),
+        sum +
+        (key === free ? 0 : (product.placements.find((item) => item.placement === key)?.extraWholesaleCents ?? 0)),
       0,
     ) + mixedExtraCents(product, placements, "wholesale")
   );

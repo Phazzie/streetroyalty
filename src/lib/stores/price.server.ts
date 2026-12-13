@@ -1,3 +1,4 @@
+import { stitchQuoteCents } from "../pod/embroidery.ts";
 import { readMarkup } from "../pod/index.ts";
 import type { CatalogProduct, CatalogVariant } from "../pod/types.ts";
 import {
@@ -7,7 +8,7 @@ import {
   type DesignRow,
 } from "../studio/shared.server.ts";
 import { readMoneyFees } from "../made/money-settings.ts";
-import { floorCents, makingCentsOf, unitCents, type PriceRules } from "./pricing.ts";
+import { floorWithFee, makingCentsOf, unitCents, type PriceRules } from "./pricing.ts";
 import { readStoreSettings } from "./settings.ts";
 
 /** The store rules and the card fee in use now, read from settings. */
@@ -46,15 +47,19 @@ export function pricePiece(
     markup: readMarkup(process.env),
   });
   const rules = livePriceRules();
+  // The fee stays unpaid until a sale covers it, and stays due after a refund once Printful
+  // has stitched the file, so the floor keeps the fee for as long as the piece is stitched.
+  const stitchFeeCents = stitchQuoteCents(designSpots(row));
   return {
     siteCents,
     makingCents,
-    floorCents: floorCents(makingCents, rules),
+    floorCents: floorWithFee(makingCents, stitchFeeCents, rules),
     unitCents: unitCents({
       siteCents,
       makingCents,
       deltaCents: Number(row.price_delta_cents ?? 0),
       rules,
+      stitchFeeCents,
     }),
   };
 }

@@ -18,6 +18,7 @@ import {
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { spotClashes } from "./print-spots.ts";
 import { pricePiece } from "../stores/price.server.ts";
+import { fallbackPrintArea } from "./blanks.ts";
 import { PublicError } from "../errors.ts";
 import { DATA_MARKER, pictureAddress } from "../social/picture.ts";
 
@@ -259,8 +260,7 @@ export async function priceCart(userId: string) {
     if (!variant || variant.retailCents == null)
       throw new PublicError(`${row.title} is not available in that size.`);
     if (!variant.inStock) throw new PublicError(`${row.title} is out of stock in that size.`);
-    const area =
-      variant.printAreas.find((item) => item.placement === row.placement) ?? variant.printAreas[0];
+    const area = fallbackPrintArea(variant.printAreas, row.placement);
     // A piece prints every spot that has art, each from its own file.
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))

@@ -37,6 +37,7 @@ import { shownLayers } from "./layers.ts";
 import { visualLayers } from "./design-key.ts";
 import { cleanTags, DESCRIPTION_MAX } from "./look-over.ts";
 import { pricePiece } from "../stores/price.server.ts";
+import { fallbackPrintArea } from "./blanks.ts";
 import { readStoreSettings } from "../stores/settings.ts";
 import { brandForMaker } from "../brand/brand.server.ts";
 import { savedPicture } from "./keep-mockup.server.ts";
@@ -257,9 +258,7 @@ export async function saveDesign(
   const warnings: string[] = pictureWarning ? [pictureWarning] : [];
   if (print) {
     const dims = imageDimensions(print.mime, print.base64);
-    const area =
-      variant.printAreas.find((item) => item.placement === placement.placement) ??
-      variant.printAreas[0];
+    const area = fallbackPrintArea(variant.printAreas, placement.placement);
     if (dims && area) {
       const warning = printQualityWarning(dims, area);
       if (warning) warnings.push(warning);
@@ -414,9 +413,7 @@ export async function generateMockup(input: {
   if (!variant) throw new Error("Pick a color and size first.");
   const placement = product.placements.find((item) => item.placement === input.placement);
   if (!placement) throw new Error("That placement is not on this product.");
-  const area =
-    variant.printAreas.find((item) => item.placement === placement.placement) ??
-    variant.printAreas[0];
+  const area = fallbackPrintArea(variant.printAreas, placement.placement);
   let publicUrl: string | undefined;
   if (readStudioConfig().podMode === "live") {
     const print = parsePrintFile(input.printFile);

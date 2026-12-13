@@ -22,7 +22,7 @@ import { catalogAvailability, catalogPrices, catalogProduct, catalogVariants } f
 
 describe("the rules a piece's details are read under", () => {
   it("are on version 6, so the sync reads the five new house pieces' stitched areas and prices", () => {
-    expect(DETAIL_VERSION).toBe(6);
+    expect(DETAIL_VERSION).toBe(7);
   });
 });
 

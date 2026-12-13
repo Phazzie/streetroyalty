@@ -537,7 +537,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
     description:
       "8.5 oz fleece shorts with an elastic waist, drawcord, hand pockets and a back pocket. Each leg prints front and back; the hem corners stitch.",
     technique: "dtg",
-    // Every leg at its list price, as on the sweatpants.
+    // Each leg at its list price. The first printed leg comes with the piece.
     placements: [
       spot("leg_front_left", "Left leg, front", 5.95, 7, 8),
       spot("leg_front_right", "Right leg, front", 5.95, 7, 8),
@@ -546,8 +546,7 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       stitch("embroidery_corner_left", "Left corner (stitched)", 2.95, 4, 4),
       stitch("embroidery_corner_right", "Right corner (stitched)", 2.95, 4, 4),
     ],
-    // Lets a printed and stitched piece check out. No leg is free yet, so the first printed leg
-    // counts twice (in the variant price and at $5.95) until 7.15 makes it free. Practice mode only.
+    // Lets a printed and stitched piece check out. The first printed leg comes with the piece.
     mixCents: 595,
     sizes: SHORTS_SIZES,
     colors: [
@@ -593,13 +592,27 @@ export function houseAreas(blank: HouseBlank): PrintArea[] {
 }
 
 /**
+ * The leg Printful's variant price already includes: the first chosen leg, in the blank's
+ * own order. Each other leg adds its own price.
+ */
+export function includedLeg(
+  placements: readonly string[],
+  order: readonly { placement: string }[],
+): string | undefined {
+  const chosen = new Set(placements);
+  return order.find((item) => item.placement.startsWith("leg_") && chosen.has(item.placement))?.placement;
+}
+
+/**
  * What printing these spots adds to the wholesale price, in cents. Printful's variant price
- * includes one placement, the front; each other spot adds its own price.
+ * includes one placement, the front, or the first chosen leg; each other spot adds its own price.
  */
 export function placementExtraCents(blank: HouseBlank | null, placements: readonly string[]): number {
   if (!blank) return 0;
-  return [...new Set(placements)].reduce(
-    (sum, key) => sum + (blank.placements.find((item) => item.placement === key)?.extraCents ?? 0),
+  const keys = [...new Set(placements)];
+  const free = includedLeg(keys, blank.placements);
+  return keys.reduce(
+    (sum, key) => sum + (key === free ? 0 : (blank.placements.find((item) => item.placement === key)?.extraCents ?? 0)),
     0,
   );
 }

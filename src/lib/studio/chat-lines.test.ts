@@ -53,4 +53,10 @@ describe("lines from Claude", () => {
     expect(prompt).toContain("Use \\n in text for a new line, up to 6 lines; arc bends one line only.");
     expect(prompt).toContain("Keep a layer's line breaks unless asked to change them.");
   });
+
+  it("allows stitching on stitched spots", () => {
+    const prompt = systemPrompt();
+    expect(prompt).toMatch(/stitched spots/);
+    expect(prompt).not.toContain("add embroidery,");
+  });
 });

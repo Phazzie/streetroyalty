@@ -28,11 +28,26 @@ export function namedColors(detail: CatalogProduct): { name: string; hex: string
   return [...new Map(detail.variants.map((item) => [item.color, { name: item.color, hex: item.colorHex }])).values()];
 }
 
+/** True for a neck or inside label, which is never a print spot to fall back to. */
+export function isLabelArea(placement: string): boolean {
+  return /label/.test(placement);
+}
+
+/**
+ * The area for a spot, or the first area that is not a label. A live variant can list
+ * `label_inside_dtf` first, and that size must not stand in for a missing spot.
+ */
+export function fallbackPrintArea(
+  areas: readonly PrintArea[] | undefined,
+  placement: string,
+): PrintArea | undefined {
+  return areas?.find((item) => item.placement === placement) ?? areas?.find((item) => !isLabelArea(item.placement));
+}
+
 /** The print area of one spot on this variant, with a safe stand-in while the catalog loads. */
 export function printAreaFor(variant: CatalogVariant | null, placement: string): PrintArea {
   return (
-    variant?.printAreas.find((item) => item.placement === placement) ??
-    variant?.printAreas[0] ?? { placement, widthIn: 12, heightIn: 16, dpi: PRINT_DPI }
+    fallbackPrintArea(variant?.printAreas, placement) ?? { placement, widthIn: 12, heightIn: 16, dpi: PRINT_DPI }
   );
 }
 
