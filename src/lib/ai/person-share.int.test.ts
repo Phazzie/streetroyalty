@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { thinkChat } from "./brain.server.ts";
 import { personMeter, reserveSpend, settleSpend, spentToday } from "./budget.server.ts";
+import { ownPotsToday } from "./budgets.server.ts";
 import { askClaude, CLAUDE_PROVIDER } from "./claude.server.ts";
 import { dailyCapMicroUsd, OPEN_POT_METER } from "./claude-cost.ts";
 import { GROK_PROVIDER } from "./grok-cost.ts";
@@ -337,6 +338,29 @@ describe("an own pot, set in AI_CLAUDE_BUDGETS", () => {
     expect(await callsUntilRefused("q", 1)).toBe(10);
     expect(await callsUntilRefused("ada", 0.5)).toBe(3);
     expect(await spentToday(CLAUDE_PROVIDER)).toBe(26_500_000);
+  });
+
+  it("refuses P at the site's row, the day plus today's pots, while her own row still has room", async () => {
+    // Everything but a millionth of $21.33 is already on the site's row; P's own row is empty.
+    expect(await reserveSpend(CLAUDE_PROVIDER, day + 15_000_000 - 1, 100_000_000)).toBe(true);
+    expect(await claudeCall("p", 1)).toBe(true);
+    expect(await claudeCall("p", 1)).toBe(false);
+    expect(await spentBy("p")).toBe(1_000_000);
+    expect(seenTo("api.anthropic.com")).toHaveLength(1);
+  });
+
+  it("counts her pot on the site's row from her first call after she is proven, before the minute's answer catches up", async () => {
+    const sql = await getSql();
+    await sql`update "user" set "emailVerified" = false where id = 'p'`;
+    // Kept for a minute: no pot today, as far as this server knows.
+    expect(await ownPotsToday()).toBe(0);
+    // She proves her email by the link or the Grok gate, which doesn't clear what is kept.
+    await sql`update "user" set "emailVerified" = true where id = 'p'`;
+    expect(await ownPotsToday()).toBe(0);
+    // Everyone else has used the whole site's day; her calls come on top of it, not out of it.
+    expect(await reserveSpend(CLAUDE_PROVIDER, day, day * 2, now, { who: "u:filler", capMicro: day, pool: { meter: OPEN_POT_METER, capMicro: day } })).toBe(true);
+    expect(await callsUntilRefused("p", 1)).toBe(15);
+    expect(await spentToday(OPEN_POT_METER)).toBe(day);
   });
 
   it("can stop Claude for everyone else until midnight when her pot is taken away mid-day", async () => {

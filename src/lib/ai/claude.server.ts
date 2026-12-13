@@ -147,10 +147,13 @@ export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
   const day = dailyCapMicroUsd(process.env);
   // Someone with an own pot spends it on their own row and the site's only, so they never
   // shrink anyone else's day. Everyone else shares the open pot, capped at the site's day.
-  // The site's row takes the day plus today's own pots, and keeps every Claude dollar.
+  // The site's row takes the day plus today's own pots, and keeps every Claude dollar. Her
+  // own pot counts even before the minute-long answer of ownPotsToday has caught up with an
+  // account just proven, so she never eats into everyone else's day.
   const pool = potMicro > 0 ? undefined : { meter: OPEN_POT_METER, capMicro: day };
   const share = { who, capMicro: personCapForEmail(email, process.env, saved), pool };
-  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, day + ownPots, now, share))) return UNSENT;
+  const siteCap = day + Math.max(ownPots, potMicro);
+  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, siteCap, now, share))) return UNSENT;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
   let charge = hold;

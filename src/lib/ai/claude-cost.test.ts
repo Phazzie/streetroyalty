@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_BIGGER_SHARE_EMAILS,
   OPEN_POT_METER,
   costMicroUsd,
   dailyCapMicroUsd,
@@ -118,7 +119,7 @@ describe("an own pot, set in AI_CLAUDE_BUDGETS", () => {
     expect(ownPotForEmail("nobody@example.test", setting)).toBe(0);
     expect(ownPotForEmail(null, setting)).toBe(0);
     // The list's $4 is a limit, not a pot.
-    expect(ownPotForEmail("chey@cheysociety.com", {})).toBe(0);
+    expect(ownPotForEmail(DEFAULT_BIGGER_SHARE_EMAILS, {})).toBe(0);
     expect(ownPotForEmail("l@example.test", { AI_CLAUDE_BIGGER_SHARE_EMAILS: "l@example.test", AI_CLAUDE_BIGGER_SHARE_DAILY_USD: "20" })).toBe(0);
   });
 

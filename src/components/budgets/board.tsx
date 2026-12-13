@@ -128,15 +128,16 @@ export function AiBudgetsBoard() {
           How much Claude each person can use in a day. The whole site can use {dollars(board.siteDailyUsd)} a day, and
           everyone without their own budget gets {dollars(board.usualUsd)}.{" "}
           {board.ownPotsUsd > 0
-            ? `People with an own pot, set in Vercel, spend it from their own day, on top: ${dollars(board.ownPotsUsd)} a day now, so Claude can cost at most ${dollars(board.siteDailyUsd + board.ownPotsUsd)} a day. `
+            ? `People with an own pot, set in Vercel, spend it from their own day, on top: ${roundDollars(board.ownPotsUsd)} a day now, so Claude can cost at most ${dollars(board.siteDailyUsd + board.ownPotsUsd)} a day. `
             : ""}
           When someone runs out, Grok takes over.
         </p>
         {board.people.some((row) => row.ownPotUsd > 0) ? (
           <p className="mt-1 text-sm text-muted">
             An own pot is changed only in Vercel (AI_CLAUDE_BUDGETS). A smaller monthly Claude budget doesn't lower it;
-            only $0 (Claude off) stops it. Lowering or removing a pot during the day can stop Claude for everyone else
-            until midnight UTC, because what it already spent still counts against the site's day. Grok still answers.
+            only turning Claude off ($0 monthly or $0 usual share) stops it. Lowering or removing a pot during the day
+            can stop Claude for everyone else until midnight UTC, because what it already spent still counts against the
+            site's day. Grok still answers.
           </p>
         ) : null}
         <p className="mt-1 text-sm text-muted">
@@ -190,11 +191,17 @@ export function AiBudgetsBoard() {
                 <p className="break-all font-display">{row.email}</p>
                 {row.ownPotUsd > 0 ? (
                   <>
-                    <p className="text-sm text-muted">
-                      Own pot {roundDollars(row.ownPotUsd)} a day, set in Vercel. Adds up to{" "}
-                      {roundDollars(row.ownPotUsd * 30)} a month on top of the monthly budget.
-                      {row.spentTodayUsd != null ? ` Used ${dollars(row.spentTodayUsd)} today.` : ""}
-                    </p>
+                    {row.account === "proven" ? (
+                      <p className="text-sm text-muted">
+                        Own pot {roundDollars(row.ownPotUsd)} a day, set in Vercel. Adds up to{" "}
+                        {roundDollars(row.ownPotUsd * 30)} a month on top of the monthly budget.
+                        {row.spentTodayUsd != null ? ` Used ${dollars(row.spentTodayUsd)} today.` : ""}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted">
+                        Own pot {roundDollars(row.ownPotUsd)} a day once their account is proven.
+                      </p>
+                    )}
                     {row.source === "page" ? (
                       <p className="text-sm text-muted">
                         {dollars(row.dailyUsd)} a day set here, replaced by the own pot set in Vercel.

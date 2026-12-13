@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 describe("the AI budgets page's opening sentence", () => {
-  it("names the site's day and the usual share when nothing is set aside", async () => {
+  it("names the site's day and the usual share when nobody has an own pot", async () => {
     expect(await opening(BOARD)).toBe(
       "How much Claude each person can use in a day. The whole site can use $6.33 a day, and everyone without their own budget gets $1.50. When someone runs out, Grok takes over.",
     );
@@ -58,7 +58,7 @@ describe("the AI budgets page's opening sentence", () => {
 
   it("names today's own pots and the most Claude can cost in a day", async () => {
     expect(await opening({ ...BOARD, ownPotsUsd: 15 })).toBe(
-      "How much Claude each person can use in a day. The whole site can use $6.33 a day, and everyone without their own budget gets $1.50. People with an own pot, set in Vercel, spend it from their own day, on top: $15.00 a day now, so Claude can cost at most $21.33 a day. When someone runs out, Grok takes over.",
+      "How much Claude each person can use in a day. The whole site can use $6.33 a day, and everyone without their own budget gets $1.50. People with an own pot, set in Vercel, spend it from their own day, on top: $15 a day now, so Claude can cost at most $21.33 a day. When someone runs out, Grok takes over.",
     );
   });
 });
@@ -86,8 +86,14 @@ describe("own pots on the AI budgets page", () => {
   it("says what lowering the monthly budget or a pot does, only when there is a pot", async () => {
     await opening({ ...BOARD, ownPotsUsd: 15, people: [P] });
     expect(screen.getByText(/^An own pot is changed only in Vercel/).textContent).toBe(
-      "An own pot is changed only in Vercel (AI_CLAUDE_BUDGETS). A smaller monthly Claude budget doesn't lower it; only $0 (Claude off) stops it. Lowering or removing a pot during the day can stop Claude for everyone else until midnight UTC, because what it already spent still counts against the site's day. Grok still answers.",
+      "An own pot is changed only in Vercel (AI_CLAUDE_BUDGETS). A smaller monthly Claude budget doesn't lower it; only turning Claude off ($0 monthly or $0 usual share) stops it. Lowering or removing a pot during the day can stop Claude for everyone else until midnight UTC, because what it already spent still counts against the site's day. Grok still answers.",
     );
+  });
+
+  it("says an unproven account's pot counts only once it is proven", async () => {
+    await opening({ ...BOARD, people: [{ ...P, account: "unproven", spentTodayUsd: 0 }, { ...P, email: "m@example.test", account: "none" }] });
+    expect(screen.getAllByText("Own pot $15 a day once their account is proven.")).toHaveLength(2);
+    expect(screen.queryByText(/Adds up to/)).toBeNull();
   });
 
   it("keeps the held-to note for a budget the site's day holds back", async () => {
