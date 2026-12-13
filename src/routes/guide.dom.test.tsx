@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { isNotFound, isRedirect } from "@tanstack/react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The brand guide's tab title, its search line, and the page for a guide not open yet. */
 
@@ -33,6 +34,15 @@ vi.mock("@/components/site/shell", async () => {
       createElement("div", { "data-testid": "site-shell" }, children as never),
   };
 });
+
+const read = vi.hoisted(() => ({ answer: null as unknown, fails: false, asked: [] as unknown[] }));
+vi.mock("@/lib/brand/guide-api", () => ({
+  brandGuide: async (ask: unknown) => {
+    read.asked.push(ask);
+    if (read.fails) throw new Error("database down");
+    return read.answer;
+  },
+}));
 
 type Meta = { title?: string; name?: string; content?: string; property?: string };
 const { Route } = await import("./guide.$handle.tsx");
@@ -76,5 +86,67 @@ describe("a guide not open yet", () => {
     expect(screen.getByRole("link", { name: "Back to the rack" }).getAttribute("href")).toBe(
       "/rack",
     );
+  });
+});
+
+describe("the guide's loader", () => {
+  const load = (handle = "ada") =>
+    (
+      Route.options.loader as (context: {
+        params: { handle: string };
+        location: { search: Record<string, unknown> };
+      }) => Promise<unknown>
+    )({ params: { handle }, location: { search: {} } });
+
+  async function thrownBy(handle = "ada"): Promise<unknown> {
+    try {
+      await load(handle);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected the loader to throw");
+  }
+
+  beforeEach(() => {
+    read.answer = null;
+    read.fails = false;
+    read.asked = [];
+  });
+
+  it("asks for the handle in the address", async () => {
+    read.answer = { name: "Ada" };
+    expect(await load("ada")).toEqual({ guide: { name: "Ada" }, failed: false });
+    expect(read.asked).toEqual([{ data: { handle: "ada" } }]);
+  });
+
+  it("is a 404 for a brand with nothing on the rack yet", async () => {
+    read.answer = { closed: true, handle: "bo" };
+    expect(isNotFound(await thrownBy("bo"))).toBe(true);
+  });
+
+  it("is a 404 for a handle nobody has", async () => {
+    read.answer = null;
+    expect(isNotFound(await thrownBy("nobody-here-zz"))).toBe(true);
+  });
+
+  it("moves a held old handle for good, kept five minutes", async () => {
+    read.answer = { moved: "ada_k" };
+    const thrown = await thrownBy("ada");
+    expect(isRedirect(thrown)).toBe(true);
+    const moved = thrown as Response & {
+      options: { to?: string; params?: unknown; statusCode?: number; headers?: unknown };
+    };
+    expect(moved.status).toBe(301);
+    expect(moved.options).toMatchObject({
+      to: "/guide/$handle",
+      params: { handle: "ada_k" },
+      statusCode: 301,
+      headers: { "cache-control": "public, max-age=300" },
+    });
+  });
+
+  it("still opens the page, saying so, when the read itself fails", async () => {
+    read.fails = true;
+    expect(await load("ada")).toEqual({ guide: null, failed: true });
   });
 });

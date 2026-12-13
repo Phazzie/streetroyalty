@@ -23,6 +23,11 @@ export const FACES: Record<Font, string> = {
   mono: "Your device's monospace (no download)",
 };
 
+/** How many type families the kit sets: Loud and Narrow are one family at two weights. */
+export function faceCount(face: { display: Font; body: Font }): number {
+  return new Set([face.display, face.body].map((font) => FACES[font].split(",")[0])).size;
+}
+
 /** How far type can go on a colour, and in which of the kit's two type colours. */
 export type TypeOn = {
   on: "ink" | "ground";

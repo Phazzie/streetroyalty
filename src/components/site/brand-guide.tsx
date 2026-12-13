@@ -4,6 +4,7 @@ import { PLATFORM } from "@/lib/brand/platform";
 import {
   FACES,
   chipType,
+  faceCount,
   guideVars,
   rgbOf,
   typeOnLine,
@@ -32,7 +33,7 @@ export function BrandGuide({ guide }: { guide: GuideData }) {
     },
     {
       title: "Type",
-      readout: guide.face.display === guide.face.body ? "1 face" : "2 faces",
+      readout: count(faceCount(guide.face), "face"),
       body: <TypeSection guide={guide} />,
     },
   ];
@@ -56,7 +57,7 @@ export function BrandGuide({ guide }: { guide: GuideData }) {
           </div>
           <div className="gd-title">
             <div className="min-w-0">
-              <h1 id="gd-name" className="gd-name">
+              <h1 id="gd-name" className="gd-name gd-display">
                 {guide.name}
               </h1>
               {guide.tagline ? <p className="gd-tagline">{guide.tagline}</p> : null}
@@ -68,7 +69,6 @@ export function BrandGuide({ guide }: { guide: GuideData }) {
               <p className="gd-save-hint">Opens your browser's print window. Pick Save as PDF.</p>
             </div>
           </div>
-          <ColourBar colours={guide.colours} />
         </header>
 
         {sections.map((section, index) => {
@@ -77,7 +77,7 @@ export function BrandGuide({ guide }: { guide: GuideData }) {
             <section key={section.title} className="gd-section" aria-labelledby={`gd-s${n}`}>
               <div className="gd-section-head">
                 <h2 id={`gd-s${n}`} className="gd-section-title">
-                  <span className="gd-section-n">{n}</span> <span>{section.title}</span>
+                  <span className="gd-section-n gd-display">{n}</span> <span>{section.title}</span>
                 </h2>
                 <span aria-hidden="true" className="gd-leader" />
                 <span className="gd-label">{section.readout}</span>
@@ -115,25 +115,6 @@ function Registration() {
   );
 }
 
-/** A press sheet's colour bar: every colour solid, then at half and a quarter. */
-function ColourBar({ colours }: { colours: GuideColour[] }) {
-  return (
-    <div aria-hidden="true" className="gd-bar">
-      {colours.map((colour) => (
-        <span key={`${colour.role}-${colour.hex}`} className="gd-bar-group">
-          {["100%", "50%", "25%"].map((share) => (
-            <span
-              key={share}
-              className="gd-bar-cell gd-keep"
-              style={{ "--chip": colour.hex, "--share": share } as CSSProperties}
-            />
-          ))}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 const SIZES = [96, 48, 24];
 
 function MarkSection({ guide }: { guide: GuideData }) {
@@ -142,10 +123,6 @@ function MarkSection({ guide }: { guide: GuideData }) {
     <div className="gd-mark">
       <figure className="gd-crop">
         <div className="gd-crop-frame">
-          <span aria-hidden="true" className="gd-crop-corner gd-crop-tl" />
-          <span aria-hidden="true" className="gd-crop-corner gd-crop-tr" />
-          <span aria-hidden="true" className="gd-crop-corner gd-crop-bl" />
-          <span aria-hidden="true" className="gd-crop-corner gd-crop-br" />
           <div className="gd-mark-card gd-keep" style={card}>
             <img src={guide.mark} alt={`${guide.name} mark`} className="gd-mark-big" />
           </div>
@@ -224,12 +201,12 @@ function Chip({ colour, n, guide }: { colour: GuideColour; n: number; guide: Gui
       <div className="gd-chip-draw gd-keep" style={{ "--chip": colour.hex } as CSSProperties}>
         <span aria-hidden="true" className="gd-chip-film" />
         {drawn ? (
-          <span className="gd-chip-tag" style={{ color: drawn }}>
+          <span className="gd-chip-tag gd-label" style={{ color: drawn }}>
             {colour.role}
           </span>
         ) : null}
         {sample ? (
-          <span aria-hidden="true" className="gd-chip-aa" style={{ color: sample }}>
+          <span aria-hidden="true" className="gd-chip-aa gd-display" style={{ color: sample }}>
             Aa
           </span>
         ) : null}
@@ -260,14 +237,14 @@ function TypeSection({ guide }: { guide: GuideData }) {
           <span className="gd-label">Headline</span>
           <span className="gd-code">{FACES[guide.face.display]}</span>
         </figcaption>
-        <p className="gd-spec-name">{guide.name}</p>
+        <p className="gd-spec-name gd-display">{guide.name}</p>
         <div className="gd-spec-rows">
-          <p aria-hidden="true" className="gd-spec-aa">
+          <p aria-hidden="true" className="gd-spec-aa gd-display">
             Aa
           </p>
           <div className="min-w-0">
             {ALPHABET.map((row) => (
-              <p key={row} className="gd-spec-row">
+              <p key={row} className="gd-spec-row gd-display">
                 {row}
               </p>
             ))}

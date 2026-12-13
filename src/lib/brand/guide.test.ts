@@ -7,6 +7,7 @@ import { mergeChoices } from "./brand-choices.ts";
 import {
   FACES,
   chipType,
+  faceCount,
   guideColours,
   guideFace,
   guideGarments,
@@ -178,6 +179,13 @@ describe("faces", () => {
     expect(Object.keys(FACES).sort()).toEqual(Object.keys(FONTS).sort());
     expect(FACES.loud).toBe("Big Shoulders Display, Black 900");
     expect(FACES.serif).toBe("Instrument Serif, Italic");
+  });
+
+  it("counts faces by family, so Loud over Narrow is one", () => {
+    expect(faceCount({ display: "loud", body: "narrow" })).toBe(1);
+    expect(faceCount({ display: "loud", body: "loud" })).toBe(1);
+    expect(faceCount({ display: "loud", body: "serif" })).toBe(2);
+    expect(faceCount({ display: "mono", body: "narrow" })).toBe(2);
   });
 });
 

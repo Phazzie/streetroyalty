@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mergeChoices } from "@/lib/brand/brand-choices";
@@ -121,5 +122,28 @@ describe("the brand guide page", () => {
     const root = container.querySelector<HTMLElement>(".gd")!;
     expect(root.style.getPropertyValue("--g-ground")).toBe("#0a0a0b");
     expect(root.style.getPropertyValue("--g-ink")).toBe("#f2ece4");
+  });
+
+  it("counts its type by family: Loud over Narrow is one face", () => {
+    const { unmount } = render(<BrandGuide guide={guideOf(CHEY_KIT)} />);
+    expect(screen.getByText("2 faces")).toBeTruthy();
+    unmount();
+    const one = { ...CHEY_KIT, type: { display: "loud", body: "narrow" } } as const;
+    render(<BrandGuide guide={guideOf(one)} />);
+    expect(screen.getByText("1 face")).toBeTruthy();
+  });
+});
+
+describe("the brand guide on paper", () => {
+  const css = readFileSync("src/components/site/brand-guide.css", "utf8");
+  const print = css.slice(css.indexOf("@media print"));
+
+  it("hides the Save button and its hint", () => {
+    expect(print).toMatch(/\.gd-save\s*\{\s*display:\s*none;/);
+  });
+
+  it("prints on the site's paper token, never a raw white", () => {
+    expect(print).toContain("--g-sheet: var(--color-paper)");
+    expect(print).not.toMatch(/#fff\b|#ffffff|\bwhite\b/i);
   });
 });

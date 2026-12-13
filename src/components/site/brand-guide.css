@@ -11,6 +11,7 @@
   /* Drawdown card stock and what is printed on it: a fixed pair, readable on any kit. */
   --g-card: var(--color-paper);
   --g-card-type: var(--color-night);
+  --g-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   /* Nested site parts (the tee's stroke) read on the kit's ground. */
   --color-ink: var(--g-type);
   --color-fg: var(--g-type);
@@ -27,11 +28,11 @@
   padding: 1rem 1rem 0;
 }
 
-.gd p,
-.gd figure,
-.gd dl,
-.gd dd {
-  margin: 0;
+/* The kit's headline face, as its poster sets it. */
+.gd-display {
+  font-family: var(--pf-display);
+  font-weight: var(--pf-display-weight);
+  font-style: var(--g-display-style);
 }
 
 .gd-label {
@@ -45,7 +46,7 @@
 
 /* Codes read like a spec sheet: the device's typewriter, figures in columns. */
 .gd-code {
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--g-mono);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
@@ -56,7 +57,9 @@
 }
 
 /* A dotted leader, the brand sheet's index line. Decoration: the kit's line colour. */
-.gd-leader {
+.gd-leader,
+.gd-specs dt::after {
+  content: "";
   flex: 1 1 auto;
   min-width: 0.75rem;
   border-bottom: 2px dotted var(--g-line);
@@ -78,13 +81,16 @@
   padding-block: 0.6rem;
 }
 
-.gd-slug {
-  border-bottom: 2px solid var(--g-type);
-}
-
-.gd-slug .gd-label {
+.gd-slug .gd-label,
+.gd-foot .gd-label,
+.gd-job {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.gd-slug,
+.gd-title {
+  border-bottom: 2px solid var(--g-type);
 }
 
 .gd-title {
@@ -95,21 +101,16 @@
 }
 
 .gd-name {
-  margin: 0;
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
   text-transform: var(--g-display-case);
   font-size: clamp(3rem, 14cqi, 9rem);
   line-height: 0.86;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .gd-tagline {
   max-width: 38ch;
-  margin-top: 1rem !important;
+  margin-top: 1rem;
   font-family: var(--pf-body);
   font-weight: var(--pf-body-weight);
   font-style: var(--pf-hush-style);
@@ -127,8 +128,6 @@
 .gd-save-button {
   min-height: 3rem;
   padding: 0 1.5rem;
-  border: 0;
-  border-radius: 0;
   background: var(--g-button);
   color: var(--g-button-type);
   font-family: var(--font-display);
@@ -163,25 +162,6 @@
   line-height: 1.35;
 }
 
-/* A press sheet's colour bar: each colour solid, at half and at a quarter on the stock. */
-.gd-bar {
-  display: flex;
-  gap: 3px;
-  padding-block: 0.5rem;
-  border-block: 2px solid var(--g-type);
-}
-
-.gd-bar-group {
-  display: flex;
-  flex: 1 1 0;
-}
-
-.gd-bar-cell {
-  flex: 1 1 0;
-  height: 0.85rem;
-  background: color-mix(in srgb, var(--chip) var(--share), var(--g-card));
-}
-
 /* ---- Sections ---- */
 
 .gd-section {
@@ -209,7 +189,6 @@
   flex: none;
   align-items: baseline;
   gap: 0.6rem;
-  margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 0.95rem;
@@ -219,9 +198,6 @@
 
 /* The section number is the one place the accent is type: 44px, where 3:1 is enough. */
 .gd-section-n {
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
   font-size: 2.75rem;
   line-height: 0.8;
   letter-spacing: 0;
@@ -245,6 +221,33 @@
   max-width: 26rem;
 }
 
+/*
+ * Printer's crop marks: at each corner a short line along each edge, stopping short of the
+ * trim. Eight strokes drawn as one layer around the frame (--cut: how far out they reach).
+ */
+.gd-crop-frame::before {
+  --cut: 1.2rem;
+  --at: calc(var(--cut) - 1px);
+  --far: calc(100% - var(--cut) + 1px);
+  --ink: linear-gradient(var(--g-type) 0 0);
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--cut));
+  pointer-events: none;
+  background:
+    var(--ink) 0 var(--at) / 0.9rem 2px,
+    var(--ink) 100% var(--at) / 0.9rem 2px,
+    var(--ink) 0 var(--far) / 0.9rem 2px,
+    var(--ink) 100% var(--far) / 0.9rem 2px,
+    var(--ink) var(--at) 0 / 2px 0.9rem,
+    var(--ink) var(--far) 0 / 2px 0.9rem,
+    var(--ink) var(--at) 100% / 2px 0.9rem,
+    var(--ink) var(--far) 100% / 2px 0.9rem;
+  background-repeat: no-repeat;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
 .gd-mark-card {
   background: var(--card);
 }
@@ -264,71 +267,6 @@
   object-fit: contain;
 }
 
-/* Printer's crop marks: two short lines at each corner that stop short of the trim. */
-.gd-crop-corner {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.gd-crop-corner::before,
-.gd-crop-corner::after {
-  content: "";
-  position: absolute;
-}
-
-.gd-crop-corner::before {
-  width: 0.9rem;
-  top: -1px;
-  border-top: 2px solid var(--g-type);
-}
-
-.gd-crop-corner::after {
-  height: 0.9rem;
-  left: -1px;
-  border-left: 2px solid var(--g-type);
-}
-
-.gd-crop-tl,
-.gd-crop-bl {
-  left: 0;
-}
-
-.gd-crop-tr,
-.gd-crop-br {
-  right: 0;
-}
-
-.gd-crop-tl,
-.gd-crop-tr {
-  top: 0;
-}
-
-.gd-crop-bl,
-.gd-crop-br {
-  bottom: 0;
-}
-
-.gd-crop-tl::before,
-.gd-crop-bl::before {
-  right: 0.3rem;
-}
-
-.gd-crop-tr::before,
-.gd-crop-br::before {
-  left: 0.3rem;
-}
-
-.gd-crop-tl::after,
-.gd-crop-tr::after {
-  bottom: 0.3rem;
-}
-
-.gd-crop-bl::after,
-.gd-crop-br::after {
-  top: 0.3rem;
-}
-
 .gd-mark-side {
   display: grid;
   align-content: start;
@@ -341,24 +279,15 @@
   max-width: 26rem;
 }
 
-.gd-specs > div {
+.gd-specs > div,
+.gd-specs dt {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
 }
 
 .gd-specs dt {
-  display: flex;
   flex: 1 1 auto;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.gd-specs dt::after {
-  content: "";
-  flex: 1 1 auto;
-  min-width: 0.75rem;
-  border-bottom: 2px dotted var(--g-line);
 }
 
 .gd-specs dd {
@@ -369,7 +298,7 @@
 }
 
 .gd-specs dd.gd-code {
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--g-mono);
   font-weight: 400;
   text-transform: none;
 }
@@ -379,9 +308,6 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .gd-rung {
@@ -421,9 +347,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 /* A drawdown card: card stock, the ink pulled down it, its name printed underneath. */
@@ -497,13 +420,7 @@
 .gd-chip-tag {
   position: absolute;
   top: 0.7rem;
-  left: 0.75rem;
-  right: 0.75rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.74rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  inset-inline: 0.75rem;
 }
 
 /* Type at 44px: shown on any colour where big type reads (3:1). */
@@ -511,9 +428,6 @@
   position: absolute;
   left: 0.7rem;
   bottom: 24%;
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
   font-size: 2.75rem;
   line-height: 1;
 }
@@ -541,7 +455,7 @@
 }
 
 .gd-chip-type {
-  margin-top: 0.4rem !important;
+  margin-top: 0.4rem;
   padding-top: 0.4rem;
   border-top: 2px dotted var(--g-card-type);
   font-size: 0.8rem;
@@ -558,9 +472,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .gd-tee {
@@ -577,7 +488,9 @@
   gap: 1.25rem;
 }
 
+/* Sized to its own box (cqi), so a specimen scales the same on a phone, a laptop and paper. */
 .gd-specimen {
+  container-type: inline-size;
   min-width: 0;
   padding: 1.1rem 1.1rem 1.25rem;
   border: 2px solid var(--g-type);
@@ -596,11 +509,8 @@
 }
 
 .gd-spec-name {
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
   text-transform: var(--g-display-case);
-  font-size: clamp(2.25rem, 7vw, 4.5rem);
+  font-size: clamp(2.25rem, 10cqi, 4.5rem);
   line-height: 0.9;
   overflow-wrap: anywhere;
 }
@@ -610,25 +520,19 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: end;
   gap: 1.25rem;
-  margin-top: 1.1rem !important;
+  margin-top: 1.1rem;
   padding-top: 1.1rem;
   border-top: 2px dotted var(--g-line);
 }
 
 .gd-spec-aa {
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
-  font-size: clamp(4.5rem, 11vw, 7.5rem);
+  font-size: clamp(4.5rem, 16cqi, 7.5rem);
   line-height: 0.8;
   color: var(--g-number);
 }
 
 .gd-spec-row {
-  font-family: var(--pf-display);
-  font-weight: var(--pf-display-weight);
-  font-style: var(--g-display-style);
-  font-size: clamp(1.3rem, 4.2vw, 2.25rem);
+  font-size: clamp(1.3rem, 5cqi, 2.25rem);
   line-height: 1.08;
   letter-spacing: 0.04em;
   overflow-wrap: anywhere;
@@ -637,9 +541,6 @@
 .gd-waterfall {
   display: grid;
   gap: 0.9rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .gd-fall {
@@ -670,12 +571,6 @@
   margin-top: 0.5rem;
   padding-block: 0.9rem 2.5rem;
   border-top: 2px solid var(--g-type);
-}
-
-.gd-foot .gd-label,
-.gd-job {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .gd-job {
@@ -731,6 +626,11 @@
     margin: 12mm;
   }
 
+  /* The whole sheet a size down on paper: every rem follows, so a full kit fits two pages. */
+  html:has(.gd) {
+    font-size: 80%;
+  }
+
   html:has(.gd),
   html:has(.gd) body,
   div:has(> main > .gd) {
@@ -766,16 +666,16 @@
   }
 
   .gd-title {
-    padding-block: 1rem 1rem;
+    padding-block: 1rem;
   }
 
   .gd-name {
-    font-size: clamp(2.5rem, 9cqi, 4.25rem);
+    font-size: clamp(2.5rem, 9cqi, 5.5rem);
   }
 
   /* A section may run onto the next page, but never leaves its head behind or cuts a part. */
   .gd-section {
-    padding-block: 1.1rem 1.25rem;
+    padding-block: 1.25rem;
   }
 
   .gd-section-head {
@@ -783,79 +683,32 @@
     break-after: avoid;
   }
 
+  .gd-head,
   .gd-mark,
-  .gd-head {
+  .gd-comes,
+  .gd-foot {
     break-inside: avoid;
   }
 
   .gd-mark {
-    grid-template-columns: 12.5rem minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: 16rem minmax(0, 1fr);
   }
 
-  .gd-crop {
-    padding: 1rem;
-  }
-
+  /* Five across and square on paper. */
   .gd-chips {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.6rem;
   }
 
-  .gd-chip .gd-code {
-    font-size: 0.64rem;
-    letter-spacing: 0;
-  }
-
-  .gd-chip .gd-label {
-    font-size: 0.6rem;
-    letter-spacing: 0.1em;
-  }
-
-  .gd-chip-type {
-    font-size: 0.72rem;
-  }
-
-  /* Square on paper, so a full kit and its pieces stay within three pages. */
   .gd-chip-draw {
     aspect-ratio: 1;
-  }
-
-  .gd-chip-aa {
-    font-size: 2rem;
-  }
-
-  .gd-chip-card {
-    padding: 0.4rem 0.6rem 0.55rem;
-  }
-
-  .gd-chip-name {
-    font-size: 1rem;
-  }
-
-  .gd-comes {
-    margin-top: 1rem;
-    break-inside: avoid;
   }
 
   .gd-type {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
 
-  .gd-spec-name {
-    font-size: 2.1rem;
-  }
-
-  .gd-spec-aa {
-    font-size: 4.5rem;
-  }
-
-  .gd-spec-row {
-    font-size: 1.35rem;
-  }
-
   .gd-foot {
     padding-block: 0.6rem 0;
-    break-inside: avoid;
   }
 }
