@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "claude/*": false,
-      "dependabot/**": false
+      "dependabot/**": false,
+      "cursor/**": false
     }
   },
   "schedules": {
