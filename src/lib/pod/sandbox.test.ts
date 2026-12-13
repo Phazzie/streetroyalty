@@ -174,6 +174,26 @@ describe("sandbox mockups", () => {
     ).rejects.toThrow();
   });
 
+  it("draws the snapback, trucker and bucket as their own shapes, and moves the window for the back and sides", () => {
+    const drawn = (shape: "hat" | "snapback" | "trucker" | "bucket", placement: string) =>
+      decode(buildMockupSvg({ shape, colorHex: "#141414", placement, layers: [] }));
+    const pathOf = (svg: string) => /<path d="([^"]+)"/.exec(svg)?.[1];
+    const windowOf = (svg: string) =>
+      /<clipPath id="print"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/.exec(svg)?.slice(1);
+    const dad = pathOf(drawn("hat", "embroidery_front"));
+    const snap = pathOf(drawn("snapback", "embroidery_front"));
+    const trucker = pathOf(drawn("trucker", "embroidery_front"));
+    const bucket = pathOf(drawn("bucket", "embroidery_front"));
+    expect(new Set([dad, snap, trucker, bucket]).size).toBe(4);
+    expect(pathOf(drawn("snapback", "embroidery_back"))).not.toBe(snap);
+    expect(pathOf(drawn("snapback", "embroidery_left"))).not.toBe(snap);
+    expect(pathOf(drawn("snapback", "embroidery_right"))).not.toBe(pathOf(drawn("snapback", "embroidery_left")));
+    expect(windowOf(drawn("snapback", "embroidery_back"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("snapback", "embroidery_left"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("snapback", "embroidery_front_large"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("trucker", "embroidery_front_large"))).not.toEqual(windowOf(drawn("trucker", "embroidery_front")));
+  });
+
   it("uses dark ink on a light garment and light ink on a dark one", () => {
     const outline = (colorHex: string) =>
       /stroke="(#[0-9a-f]{6})" stroke-width="3"/.exec(

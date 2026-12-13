@@ -194,8 +194,26 @@ function safeHref(src: string): string | null {
   return null;
 }
 
-function garmentPath(shape: Blank["shape"]): string {
-  if (shape === "hat" || shape === "snapback" || shape === "trucker" || shape === "bucket") {
+function garmentPath(shape: Blank["shape"], placement = ""): string {
+  if (shape === "snapback") {
+    if (/left/i.test(placement)) {
+      return "M292 168 C246 160 186 190 174 244 L166 312 L114 322 L110 350 L178 354 L294 336 C322 324 328 280 320 238 C314 200 308 176 292 168 Z";
+    }
+    if (/right/i.test(placement)) {
+      return "M188 168 C234 160 294 190 306 244 L314 312 L366 322 L370 350 L302 354 L186 336 C158 324 152 280 160 238 C166 200 172 176 188 168 Z";
+    }
+    if (/back/i.test(placement)) {
+      return "M156 168 C156 118 284 118 284 168 L286 292 L268 318 L172 318 L154 292 Z";
+    }
+    return "M158 162 C158 112 282 112 282 162 L284 236 L332 244 L330 270 L110 270 L108 244 L156 236 Z";
+  }
+  if (shape === "trucker") {
+    return "M164 172 C164 128 276 128 276 172 L278 242 C332 252 344 292 304 300 L136 300 C96 292 108 252 162 242 Z";
+  }
+  if (shape === "bucket") {
+    return "M170 148 L270 148 L302 248 L352 318 L332 362 L108 362 L88 318 L138 248 Z";
+  }
+  if (shape === "hat") {
     return "M70 150 C70 70 330 70 330 150 C360 160 370 190 340 200 L300 190 V230 H100 V190 L60 200 C30 190 40 160 70 150 Z";
   }
   if (shape === "hoodie") {
@@ -217,9 +235,19 @@ function printWindow(
   shape: Blank["shape"],
   placement: string,
 ): { x: number; y: number; w: number; h: number } {
-  if (shape === "hat" || shape === "snapback" || shape === "trucker" || shape === "bucket") {
-    return { x: 150, y: 118, w: 140, h: 52 };
+  if (shape === "hat") return { x: 150, y: 118, w: 140, h: 52 };
+  if (shape === "snapback") {
+    if (/front_large/i.test(placement)) return { x: 148, y: 156, w: 144, h: 64 };
+    if (/left/i.test(placement)) return { x: 176, y: 232, w: 64, h: 36 };
+    if (/right/i.test(placement)) return { x: 200, y: 232, w: 64, h: 36 };
+    if (/back/i.test(placement)) return { x: 176, y: 210, w: 88, h: 40 };
+    return { x: 168, y: 168, w: 104, h: 48 };
   }
+  if (shape === "trucker") {
+    if (/front_large/i.test(placement)) return { x: 156, y: 168, w: 128, h: 58 };
+    return { x: 174, y: 176, w: 92, h: 44 };
+  }
+  if (shape === "bucket") return { x: 176, y: 188, w: 88, h: 40 };
   if (shape === "tote") return { x: 160, y: 180, w: 120, h: 120 };
   if (shape === "joggers") {
     return placement === "back"
@@ -285,6 +313,7 @@ export function buildMockupSvg(input: {
   layers: DesignLayer[];
 }): string {
   const window = printWindow(input.shape, input.placement);
+  const outline = garmentPath(input.shape, input.placement);
   const ink = luminance(input.colorHex) > 0.6 ? "#141018" : "#f6f1ff";
   const layers = input.layers
     .filter(isShown)
@@ -297,8 +326,8 @@ export function buildMockupSvg(input: {
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 480">
   <rect width="440" height="480" fill="#120a1c"/>
-  <path d="${garmentPath(input.shape)}" fill="${escapeXml(input.colorHex)}" stroke="${ink}" stroke-width="3"/>
-  <path d="${garmentPath(input.shape)}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="8" transform="translate(0 6)"/>
+  <path d="${outline}" fill="${escapeXml(input.colorHex)}" stroke="${ink}" stroke-width="3"/>
+  <path d="${outline}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="8" transform="translate(0 6)"/>
   <clipPath id="print"><rect x="${window.x}" y="${window.y}" width="${window.w}" height="${window.h}" rx="6"/></clipPath>
   <g clip-path="url(#print)">${layers}</g>
   <rect x="${window.x}" y="${window.y}" width="${window.w}" height="${window.h}" fill="none" stroke="${ink}" stroke-dasharray="4 4" opacity="0.45"/>
