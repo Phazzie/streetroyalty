@@ -533,12 +533,6 @@ function housePieces(pieces: readonly IdeaPiece[], pieceId: string): IdeaPiece[]
   return house.length > 0 ? house : usable.slice(0, 6);
 }
 
-/**
- * Cards the studio offers with no model behind it, so a signed-out visitor, or anyone
- * when the AI is down, still gets finished looks. Words the designer typed go on them;
- * a longer idea becomes the card's picture to draw. Looks built on stamps come words-only
- * unless the designer's kit offers those stamps.
- */
 /** Where a house look lands: the piece's first spot, unless a zip runs down it; then the first clear one. */
 function lookSpot(piece: IdeaPiece): string {
   const clear = piece.spots.find((item) => {
@@ -553,6 +547,12 @@ function lookSpot(piece: IdeaPiece): string {
   return (clear ?? piece.spots[0]!).placement;
 }
 
+/**
+ * Cards the studio offers with no model behind it, so a signed-out visitor, or anyone
+ * when the AI is down, still gets finished looks. Words the designer typed go on them;
+ * a longer idea becomes the card's picture to draw. Looks built on stamps come words-only
+ * unless the designer's kit offers those stamps.
+ */
 export function houseIdeas(
   pieces: readonly IdeaPiece[],
   idea = "",

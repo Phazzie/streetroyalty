@@ -546,6 +546,8 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       stitch("embroidery_corner_left", "Left corner (stitched)", 2.95, 4, 4),
       stitch("embroidery_corner_right", "Right corner (stitched)", 2.95, 4, 4),
     ],
+    // Lets a printed and stitched piece check out. No leg is free yet, so the first printed leg
+    // counts twice (in the variant price and at $5.95) until 7.15 makes it free. Practice mode only.
     mixCents: 595,
     sizes: SHORTS_SIZES,
     colors: [
