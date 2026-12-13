@@ -9,36 +9,60 @@ import { pricePiece } from "./price.server.ts";
  * Writes each design's current unit price back to `retail_cents`, so rack cards show
  * the price the piece has now. A designer's own price change is kept: `pricePiece`
  * still adds `price_delta_cents`. A piece the printer cannot price keeps its stored figure.
- * Stops at `deadline` so a catalog sync can still release its lock; the next run continues.
+ * Stops at `deadline` so a catalog sync can still release its lock. The next run
+ * continues after the last design this one finished, then starts over once every
+ * design has been priced.
  */
-export async function recomputeRetailCents(deadline = Date.now() + 60_000): Promise<number> {
+export async function recomputeRetailCents(
+  deadline = Date.now() + 60_000,
+  now: () => number = Date.now,
+): Promise<number> {
   const sql = await getSql();
-  const rows = await sql<DesignRow>`select * from designs order by id`;
+  const saved = await sql<{ after_id: string | null }>`
+    select after_id from retail_recompute where id = 1
+  `;
+  const after = saved[0]?.after_id ?? null;
+  const rows = after
+    ? await sql<DesignRow>`select * from designs where id > ${after} order by id`
+    : await sql<DesignRow>`select * from designs order by id`;
   const printer = activePrinter(readPodMode(process.env));
   const products = new Map<string, CatalogProduct>();
   let updated = 0;
+  let last = after;
+  let finished = true;
   for (const row of rows) {
-    if (Date.now() > deadline) break;
+    if (now() > deadline) {
+      finished = false;
+      break;
+    }
     try {
       const lookup = catalogLookupId(
         printer,
         row.template_id ?? row.product_id,
         row.provider_catalog_id,
       );
-      if (!lookup) continue;
-      let product = products.get(lookup);
-      if (!product) {
-        product = await getPodProvider().getProduct(lookup);
-        products.set(lookup, product);
+      if (lookup) {
+        let product = products.get(lookup);
+        if (!product) {
+          product = await getPodProvider().getProduct(lookup);
+          products.set(lookup, product);
+        }
+        const variant = findVariant(product, printer, row.variant_id);
+        const priced = variant ? pricePiece(row, product, variant) : null;
+        if (priced && priced.unitCents !== Number(row.retail_cents)) {
+          await sql`update designs set retail_cents = ${priced.unitCents} where id = ${row.id}`;
+          updated += 1;
+        }
       }
-      const variant = findVariant(product, printer, row.variant_id);
-      const priced = variant ? pricePiece(row, product, variant) : null;
-      if (!priced || priced.unitCents === Number(row.retail_cents)) continue;
-      await sql`update designs set retail_cents = ${priced.unitCents} where id = ${row.id}`;
-      updated += 1;
     } catch {
       // Leave the stored price when the printer cannot be read for this piece.
     }
+    last = row.id;
   }
+  const next = finished ? null : last;
+  await sql`
+    insert into retail_recompute (id, after_id) values (1, ${next})
+    on conflict (id) do update set after_id = ${next}
+  `;
   return updated;
 }
