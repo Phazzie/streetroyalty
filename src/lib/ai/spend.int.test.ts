@@ -2,11 +2,17 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
 import { guardedText } from "./brain.server.ts";
+import { personMeter, reserveSpend, spentToday } from "./budget.server.ts";
+import { GROK_PROVIDER } from "./grok-cost.ts";
 import { admit, count, giveBack, remaining, spend } from "./guard.server.ts";
+import { usageDay } from "./limits.ts";
+import { meterPerson } from "./person.server.ts";
+import { LOOK_CAP } from "../studio/cleanup.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { xaiChat } from "../../test/fixtures/xai.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
 import { asVisitor, clearRequest } from "../../test/request.ts";
+import { seedUser } from "../../test/seed.ts";
 
 /**
  * The daily caps are the only thing between a public page and the owner's xAI
@@ -276,6 +282,117 @@ describe("giving a use back when nothing answered", () => {
       await giveBack("text");
     }
     expect(await remaining("text")).toBe(38);
+  });
+});
+
+describe("a person with an own pot", () => {
+  // P has a proven $15 own pot in AI_CLAUDE_BUDGETS: her dollars are the limit, not the count.
+  const textRows = async () =>
+    (await usage()).filter((row) => row.kind === "text").map((row) => `${row.bucket === "global" ? "global" : row.bucket[0]} ${Number(row.count)}`);
+
+  beforeEach(async () => {
+    process.env.AI_CLAUDE_BUDGETS = "p@example.test:15";
+    await seedUser("p", "p@example.test");
+    await seedUser("ada");
+  });
+
+  it("is not counted for text asks at all, neither her own count nor the site's", async () => {
+    expect((await spend("text", "ada")).ok).toBe(true);
+    const verdicts = [];
+    for (let ask = 0; ask < 45; ask += 1) verdicts.push((await spend("text", "p")).ok);
+    expect(verdicts.every(Boolean)).toBe(true);
+    expect(await textRows()).toEqual(["global 1", "u 1"]);
+  });
+
+  it("still stops everyone without a pot at ask 41", async () => {
+    const verdicts = [];
+    for (let ask = 0; ask < 41; ask += 1) verdicts.push((await spend("text", "ada")).ok);
+    expect(verdicts.filter(Boolean)).toHaveLength(40);
+    expect(verdicts[40]).toBe(false);
+  });
+
+  it("counts her as usual when her pot can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    process.env.AI_VISITOR_TEXT = "1";
+    const sql = await getSql();
+    await sql`alter table "user" rename to user_away`;
+    try {
+      expect((await spend("text", "p")).ok).toBe(true);
+      expect((await spend("text", "p")).ok).toBe(false);
+    } finally {
+      await sql`alter table user_away rename to "user"`;
+    }
+    expect(await textRows()).toEqual(["global 1", "u 2"]);
+  });
+
+  it("counts her as usual while either text cap is switched off", async () => {
+    process.env.AI_VISITOR_TEXT = "0";
+    expect(await spend("text", "p")).toEqual({ ok: false, reason: "visitor" });
+    delete process.env.AI_VISITOR_TEXT;
+    process.env.AI_DAILY_TEXT = "0";
+    expect(await spend("text", "p")).toEqual({ ok: false, reason: "global" });
+  });
+
+  it("gives nothing back for her, and uses none of her ten give-backs", async () => {
+    // Counted before her pot existed.
+    delete process.env.AI_CLAUDE_BUDGETS;
+    await spend("text", "p");
+    await spend("text", "p");
+    process.env.AI_CLAUDE_BUDGETS = "p@example.test:15";
+    await giveBack("text", "p");
+    expect(await textRows()).toEqual(["global 2", "u 2"]);
+    expect((await usage()).filter((row) => row.kind === "give-back")).toEqual([]);
+  });
+
+  it("still counts her pictures and her clean-up looks", async () => {
+    const pictures = [];
+    for (let ask = 0; ask < 11; ask += 1) pictures.push((await spend("image", "p")).ok);
+    expect(pictures.filter(Boolean)).toHaveLength(10);
+    expect(pictures[10]).toBe(false);
+    const looks = [];
+    for (let ask = 0; ask < 31; ask += 1) looks.push((await count("clean-look", LOOK_CAP, "p")).ok);
+    expect(looks.filter(Boolean)).toHaveLength(30);
+    expect(looks[30]).toBe(false);
+  });
+
+  it("reads no account for a signed-out visitor or the shared dev id", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sql = await getSql();
+    await sql`alter table "user" rename to user_away`;
+    try {
+      await spend("text");
+      await spend("text", "dev-user");
+      await giveBack("text");
+      await giveBack("text", "dev-user");
+      expect(errors.mock.calls.filter(([what]) => what === "ai own pot")).toEqual([]);
+      // A signed-in account is read, and here the read fails.
+      await spend("text", "p");
+      expect(errors.mock.calls.filter(([what]) => what === "ai own pot")).toHaveLength(1);
+    } finally {
+      await sql`alter table user_away rename to "user"`;
+    }
+  });
+
+  it("holds her to Grok's usual $0.50 once her Claude pot is used up", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+    const now = new Date();
+    const who = meterPerson(usageDay(now), "p") ?? "";
+    expect(await reserveSpend("claude", 15_000_000, 100_000_000, now, { who, capMicro: 15_000_000 })).toBe(true);
+    // 2,900 answer tokens at $6/M plus 12 in at $2/M: 1.7 cents, under the 1.8-cent hold.
+    server.use(
+      http.post("https://api.x.ai/v1/chat/completions", () =>
+        HttpResponse.json({ ...xaiChat("Fit goes hard."), usage: { prompt_tokens: 12, completion_tokens: 2900, total_tokens: 2912 } }),
+      ),
+    );
+    const answers = [];
+    for (let ask = 0; ask < 45; ask += 1) answers.push(await guardedText("hi", 1500, "p"));
+    expect(seenTo("api.anthropic.com")).toEqual([]);
+    expect(answers.filter(Boolean).length).toBeLessThan(45);
+    expect(answers.at(-1)).toBeNull();
+    const grok = (await spentToday(personMeter(GROK_PROVIDER, who))) ?? 0;
+    expect(grok).toBeGreaterThanOrEqual(500_000);
+    expect(grok).toBeLessThanOrEqual(500_000 + 18_002);
+    expect(await textRows()).toEqual([]);
   });
 });
 

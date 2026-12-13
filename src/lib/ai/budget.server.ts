@@ -20,8 +20,8 @@ import { usageDay } from "./limits.ts";
 
 /**
  * One person's share of a service's day: who they are today, and the most they may spend.
- * `pool`, when set, is a shared row they are also held under (Claude's open pot: what is
- * left for everyone without a set-aside).
+ * `pool`, when set, is a shared row they are also held under (Claude's open pot: the site's
+ * day, shared by everyone without an own pot).
  */
 export type PersonShare = { who: string; capMicro: number; pool?: { meter: string; capMicro: number } };
 

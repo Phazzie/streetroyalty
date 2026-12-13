@@ -6,15 +6,13 @@ import {
   dailyCapMicroUsd,
   maxCostMicroUsd,
   microToCents,
-  namedBudgetFor,
   OPEN_POT_METER,
-  openPotMicroUsd,
   personCapForEmail,
-  setAsideFor,
 } from "./claude-cost.ts";
 import { usageDay } from "./limits.ts";
-import { savedBudgetFor, setAsideToday } from "./budgets.server.ts";
-import { accountEmail, meterPerson } from "./person.server.ts";
+import { ownPotsToday } from "./budgets.server.ts";
+import { claudeBudgetOf } from "./own-pot.server.ts";
+import { meterPerson } from "./person.server.ts";
 
 /**
  * The studio's one door to Claude. Every text and thinking job goes through `askClaude`,
@@ -136,25 +134,23 @@ export async function askClaudeTry(ask: ClaudeAsk): Promise<ClaudeTry> {
   const now = new Date();
   const who = meterPerson(usageDay(now), ask.userId);
   if (!who) return UNSENT;
-  // An account or budget that can't be read stops the call (Grok answers instead) rather
-  // than guessing, because a saved budget can be smaller than the usual share.
-  const budget = await accountEmail(ask.userId)
-    .then(async (email) => ({ email, saved: await savedBudgetFor(email), setAside: await setAsideToday() }))
+  // An account, budget or pot that can't be read stops the call (Grok answers instead)
+  // rather than guessing, because a saved budget can be smaller than the usual share.
+  const budget = await claudeBudgetOf(ask.userId)
+    .then(async (read) => ({ ...read, ownPots: await ownPotsToday() }))
     .catch((error: unknown) => {
       console.error("ai budget read", error);
       return null;
     });
   if (!budget) return UNSENT;
-  const { email, saved, setAside } = budget;
-  // Someone with a set-aside is held on their own row and the site's only; everyone else
-  // shares the open pot, so they can't spend the part of the day kept for them. The pot is
-  // held even when nothing is set aside (capped at the whole day), so a reserve that appears
-  // mid-day already counts what everyone else spent.
-  const named = namedBudgetFor(email, process.env, saved);
-  const keptForThem = named !== null && setAsideFor(named.micro, process.env) > 0;
-  const pool = keptForThem ? undefined : { meter: OPEN_POT_METER, capMicro: openPotMicroUsd(process.env, setAside) };
+  const { email, saved, potMicro, ownPots } = budget;
+  const day = dailyCapMicroUsd(process.env);
+  // Someone with an own pot spends it on their own row and the site's only, so they never
+  // shrink anyone else's day. Everyone else shares the open pot, capped at the site's day.
+  // The site's row takes the day plus today's own pots, and keeps every Claude dollar.
+  const pool = potMicro > 0 ? undefined : { meter: OPEN_POT_METER, capMicro: day };
   const share = { who, capMicro: personCapForEmail(email, process.env, saved), pool };
-  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, dailyCapMicroUsd(process.env), now, share))) return UNSENT;
+  if (!(await reserveSpend(CLAUDE_PROVIDER, hold, day + ownPots, now, share))) return UNSENT;
   // What to settle the hold at. It stays at the full hold unless the call is known to
   // have cost less: a timeout or dropped connection may still have been billed.
   let charge = hold;
