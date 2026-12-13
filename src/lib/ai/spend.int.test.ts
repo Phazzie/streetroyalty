@@ -326,6 +326,7 @@ describe("what the counters store", () => {
     await sql`insert into ai_spend (day, provider, micro_usd, calls) values
       ('2026-04-01', 'claude:u:oldperson', 10, 1),
       ('2026-04-01', 'claude:v:oldvisitor', 11, 1),
+      ('2026-04-01', 'claude:open', 15, 1),
       ('2026-04-01', 'claude', 20, 1),
       ('2026-04-01', 'grok', 30, 1),
       ('2026-04-01', 'recraft', 40, 1),
@@ -338,6 +339,7 @@ describe("what the counters store", () => {
       `;
       expect(rows.map((row) => `${row.day} ${row.provider}`)).toEqual([
         "2026-04-01 claude",
+        "2026-04-01 claude:open",
         "2026-04-01 grok",
         "2026-04-01 recraft",
         "2026-04-03 claude:u:oncutoff",
