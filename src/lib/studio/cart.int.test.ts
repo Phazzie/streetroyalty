@@ -153,6 +153,14 @@ describe("changing a quantity", () => {
 });
 
 describe("pricing", () => {
+  it("says a missing size is unavailable", async () => {
+    const design = await seedDesign("ada");
+    await addToCart("ada", design.id, TEE.variantId);
+    const sql = await getSql();
+    await sql`update cart_items set variant_id = ${"no-such-size"} where user_id = ${"ada"}`;
+    await expect(priceCart("ada")).rejects.toThrow(/not available in that size/);
+  });
+
   it("prices from the catalog", async () => {
     const design = await seedDesign("ada");
     await addToCart("ada", design.id, TEE.variantId);
