@@ -88,4 +88,50 @@ describe("piece cards", () => {
       expect(live["beanie-cuffed"]).toEqual(["embroidery_front"]);
     }
   });
+  it("shows the box tee, the three new hoodies and the shorts once each, as house pieces on their shelves", () => {
+    // The sync already lists all five as Printful pieces: their synced cards give way.
+    const synced = ["917", "892", "943", "970", "482"].map((id) => summary(id, { fromCents: 900 }));
+    const list = shelves(synced, 2.2, { labels: true });
+    const where = (id: string) =>
+      list.find((shelf) => shelf.pieces.some((card) => card.id === id))?.key;
+    expect(
+      ["tee-box", "hoodie-oversized", "hoodie-zip", "hoodie-dyed", "shorts-fleece"].map(where),
+    ).toEqual(["tees", "hoodies", "hoodies", "hoodies", "bottoms"]);
+    const cards = list.flatMap((shelf) => shelf.pieces);
+    for (const id of ["917", "892", "943", "970", "482"]) {
+      expect(
+        cards.filter((card) => card.printfulId === id).map((card) => card.house),
+        id,
+      ).toEqual([true]);
+    }
+    const card = (id: string) => cards.find((item) => item.id === id)!;
+    expect(card("hoodie-zip")).toMatchObject({
+      shape: "ziphoodie",
+      fromCents: 6100,
+      sizes: "S to 3XL",
+    });
+    expect(card("hoodie-oversized").shape).toBe("hoodienocords");
+    expect(card("shorts-fleece")).toMatchObject({
+      shape: "shorts",
+      fromCents: 5900,
+      sizes: "S to 2XL",
+    });
+    expect(card("tee-box").spots.map((spot) => spot.placement)).toEqual([
+      "front",
+      "back",
+      "sleeve_left",
+      "sleeve_right",
+      "label_inside",
+      "label_outside",
+      "embroidery_chest_left",
+    ]);
+    expect(
+      card("hoodie-dyed").spots.find((spot) => spot.placement === "label_outside"),
+    ).toMatchObject({ widthIn: 2, heightIn: 2 });
+    // Live cards leave the labels and a top's stitched spots off until Printful is read.
+    const live = shelves(synced, 2.2).flatMap((shelf) => shelf.pieces);
+    expect(
+      live.find((item) => item.id === "shorts-fleece")?.spots.map((spot) => spot.placement),
+    ).toEqual(["leg_front_left", "leg_front_right", "leg_back_left", "leg_back_right"]);
+  });
 });

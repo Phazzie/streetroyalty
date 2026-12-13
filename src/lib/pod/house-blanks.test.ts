@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_LAUNCH_PIECES, printName } from "../label/launch.ts";
@@ -28,6 +29,11 @@ describe("the house pieces", () => {
         ["tote-corner", 367],
         ["cap-dad", 206],
         ["beanie-cuffed", 266],
+        ["tee-box", 917],
+        ["hoodie-oversized", 892],
+        ["hoodie-zip", 943],
+        ["hoodie-dyed", 970],
+        ["shorts-fleece", 482],
       ],
     );
     assert.equal(houseBlank("hat-dad"), null);
@@ -154,6 +160,50 @@ describe("the house pieces", () => {
       367: { front: [10, 10], back: [10, 10] },
       206: { embroidery_front: [4, 1.75], embroidery_back: [2, 1] },
       266: { embroidery_front: [5, 1.75] },
+      // 917's inside label is listed at 3 x 3 and at 3 x 1.13: the strip is the one used.
+      917: {
+        front: [12, 16],
+        back: [12, 16],
+        sleeve_left: [4, 3.5],
+        sleeve_right: [4, 3.5],
+        label_inside: [3, 1.13],
+        label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+      },
+      892: {
+        front: [11, 11],
+        back: [12, 16],
+        sleeve_left: [3, 12],
+        sleeve_right: [3, 12],
+        label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+        embroidery_wrist_left: [2, 3],
+        embroidery_wrist_right: [2, 3],
+      },
+      943: {
+        front: [13, 13],
+        back: [12, 16],
+        sleeve_left: [3, 12],
+        sleeve_right: [3, 12],
+        label_outside: [3, 3],
+        embroidery_chest_left: [4, 4],
+      },
+      970: {
+        front: [14, 14],
+        back: [12, 16],
+        sleeve_left: [3, 12],
+        sleeve_right: [3, 12],
+        label_outside: [2, 2],
+        embroidery_chest_left: [4, 4],
+      },
+      482: {
+        leg_front_left: [7, 8],
+        leg_front_right: [7, 8],
+        leg_back_left: [7, 8],
+        leg_back_right: [7, 8],
+        embroidery_corner_left: [4, 4],
+        embroidery_corner_right: [4, 4],
+      },
     };
     for (const blank of HOUSE_BLANKS) {
       const sizes = Object.fromEntries(blank.placements.map((item) => [item.placement, [item.widthIn, item.heightIn]]));
@@ -291,10 +341,24 @@ describe("the stitched spots", () => {
     }
   });
 
-  it("charges a top printed and stitched its front's v2 list price, and nothing else carries a mix charge", () => {
+  it("charges a piece printed and stitched its front's v2 list price (the shorts a leg's), and nothing else carries a mix charge", () => {
     assert.deepEqual(
       HOUSE_BLANKS.map((blank) => [blank.printfulId, blank.mixCents]),
-      [[586, 675], [380, 675], [411, 675], [753, 595], [412, undefined], [367, undefined], [206, undefined], [266, undefined]],
+      [
+        [586, 675],
+        [380, 675],
+        [411, 675],
+        [753, 595],
+        [412, undefined],
+        [367, undefined],
+        [206, undefined],
+        [266, undefined],
+        [917, 595],
+        [892, 595],
+        [943, 595],
+        [970, 595],
+        [482, 595],
+      ],
     );
   });
 
@@ -365,6 +429,325 @@ describe("the stitched spots", () => {
         const ours = top.dtg + placementExtraCents(blank, stitched.slice(0, n));
         const theirs = top.embroidery + top.extra * (n - 1);
         assert.ok(ours >= theirs, `${top.id} with ${n} stitched spots: ${ours} < ${theirs}`);
+      }
+    }
+  });
+});
+
+describe("the box tee, the three new hoodies and the fleece shorts", () => {
+  const blank = (id: string) => houseBlank(id)!;
+  type Colour = [code: string, name: string, hex: string, ids: number[], out?: string[]];
+  // v2 catalog-variants and /availability (US), read 2026-12-12: black first (Pepper on the
+  // garment-dyed hoodie), and the sizes Printful had out of stock.
+  const COLOURS: Record<string, { sizes: string[]; dollars: number[]; colours: Colour[] }> = {
+    "tee-box": {
+      sizes: ["S", "M", "L", "XL", "2XL", "3XL", "4XL"],
+      dollars: [17.8, 17.8, 17.8, 17.8, 19.8, 21.8, 23.8],
+      colours: [
+        ["black", "Black", "#0e0e0e", [23577, 23578, 23579, 23580, 23581, 23582, 23583]],
+        [
+          "navy-blazer",
+          "Navy Blazer",
+          "#1b2229",
+          [23584, 23585, 23586, 23587, 23588, 23589, 23590],
+        ],
+        [
+          "vintage-black",
+          "Vintage Black",
+          "#363533",
+          [23591, 23592, 23593, 23594, 23595, 23596, 23597],
+        ],
+        [
+          "vintage-white",
+          "Vintage White",
+          "#fff9f2",
+          [23598, 23599, 23600, 23601, 23602, 23603, 23604],
+          ["S", "M", "L", "XL"],
+        ],
+        ["white", "White", "#ffffff", [23605, 23606, 23607, 23608, 23609, 23610, 23611]],
+      ],
+    },
+    "hoodie-oversized": {
+      sizes: ["S", "M", "L", "XL", "2XL", "3XL"],
+      dollars: [37.23, 37.23, 37.23, 37.23, 39.23, 41.23],
+      colours: [
+        ["black", "Black", "#0e0b0b", [22958, 22960, 22962, 22964, 22966, 22968]],
+        ["true-royal", "True Royal", "#2353c4", [53802, 53805, 53808, 53811, 53814, 53817]],
+        [
+          "vintage-heather-grey",
+          "Vintage Heather Grey",
+          "#fff6e3",
+          [53820, 53821, 53822, 53823, 53824, 53825],
+        ],
+        ["asphalt", "Asphalt", "#716b63", [22951, 22952, 22953, 22954, 22955, 22956]],
+        [
+          "athletic-heather",
+          "Athletic Heather",
+          "#f2f2f2",
+          [22957, 22959, 22961, 22963, 22965, 22967],
+        ],
+        ["dust", "Dust", "#f4e7d6", [22969, 22971, 22973, 22975, 22977, 22979]],
+        ["forest", "Forest", "#233c27", [22970, 22972, 22974, 22976, 22978, 22980]],
+        ["maroon", "Maroon", "#621926", [22981, 22982, 22983, 22984, 22985, 22986]],
+        ["navy", "Navy", "#24283c", [22987, 22988, 22989, 22990, 22991, 22992]],
+        ["vintage-black", "Vintage Black", "#161816", [22993, 22994, 22995, 22996, 22997, 22998]],
+        ["vintage-brown", "Vintage Brown", "#9e7551", [22999, 23000, 23001, 23002, 23003, 23004]],
+        ["white", "White", "#ffffff", [23005, 23006, 23007, 23008, 23009, 23010]],
+      ],
+    },
+    "hoodie-zip": {
+      sizes: ["S", "M", "L", "XL", "2XL", "3XL"],
+      dollars: [27.49, 27.49, 27.49, 27.49, 29.49, 31.49],
+      colours: [
+        ["black", "Black", "#1a1a1a", [24251, 24257, 24263, 24269, 24275, 25689]],
+        ["burgundy", "Burgundy", "#8c2f39", [25701, 25702, 25703, 25704, 25705, 25706]],
+        [
+          "charcoal-heather",
+          "Charcoal Heather",
+          "#4b4844",
+          [24252, 24258, 24264, 24270, 24276, 25690],
+        ],
+        [
+          "heather-grey",
+          "Heather Grey",
+          "#cdcdcd",
+          [24253, 24259, 24265, 24271, 24277, 25691],
+          ["M"],
+        ],
+        ["navy", "Navy", "#2b3339", [24254, 24260, 24266, 24272, 24278, 25692]],
+        [
+          "oatmeal-heather",
+          "Oatmeal Heather",
+          "#f7f2eb",
+          [24255, 24261, 24267, 24273, 24279, 25693],
+        ],
+        ["red", "Red", "#ec262d", [25707, 25708, 25709, 25710, 25711, 25712]],
+        ["sandshell", "Sandshell", "#fff6e3", [25719, 25720, 25721, 25722, 25723, 25724], ["3XL"]],
+        ["seafoam", "Seafoam", "#cde0cd", [25713, 25714, 25715, 25716, 25717, 25718], ["3XL"]],
+        ["white", "White", "#ffffff", [25695, 25696, 25697, 25698, 25699, 25700]],
+      ],
+    },
+    "hoodie-dyed": {
+      sizes: ["S", "M", "L", "XL", "2XL", "3XL"],
+      dollars: [40.75, 40.75, 40.75, 40.75, 42.75, 44.75],
+      colours: [
+        ["pepper", "Pepper", "#5c574f", [24850, 24851, 24852, 24853, 24854, 24855]],
+        ["blue-jean", "Blue Jean", "#939dab", [24808, 24809, 24810, 24811, 24812, 24813]],
+        ["blue-spruce", "Blue Spruce", "#5a7260", [24814, 24815, 24816, 24817, 24818, 24819]],
+        ["crimson", "Crimson", "#c75b5b", [24820, 24821, 24822, 24823, 24824, 24825]],
+        ["denim", "Denim", "#6c6e7a", [24826, 24827, 24828, 24829, 24830, 24831]],
+        ["flo-blue", "Flo Blue", "#8695d4", [24832, 24833, 24834, 24835, 24836, 24837], ["M"]],
+        ["grey", "Grey", "#9e9a96", [24838, 24839, 24840, 24841, 24842, 24843]],
+        ["light-green", "Light Green", "#709875", [24844, 24845, 24846, 24847, 24848, 24849]],
+        ["seafoam", "Seafoam", "#79b59f", [24856, 24857, 24858, 24859, 24860, 24861]],
+        ["true-navy", "True Navy", "#2c334e", [24862, 24863, 24864, 24865, 24866, 24867]],
+        ["white", "White", "#ffffff", [24868, 24869, 24870, 24871, 24872, 24873]],
+      ],
+    },
+    "shorts-fleece": {
+      sizes: ["S", "M", "L", "XL", "2XL"],
+      dollars: [26.47, 26.47, 26.47, 26.47, 28.47],
+      colours: [
+        ["black", "Black", "#151515", [12444, 12445, 12446, 12447, 12448]],
+        ["heather-grey", "Heather Grey", "#b9b9b9", [12449, 12450, 12451, 12452, 12453]],
+        ["white", "White", "#ffffff", [12454, 12455, 12456, 12457, 12458]],
+      ],
+    },
+  };
+
+  it("are the last five, after the eight that were here, which are unchanged", () => {
+    assert.deepEqual(
+      HOUSE_BLANKS.slice(-5).map((item) => item.id),
+      Object.keys(COLOURS),
+    );
+    // The first eight as main had them (67e8825), every figure, spot, colour and list.
+    const before = createHash("sha256")
+      .update(JSON.stringify(HOUSE_BLANKS.slice(0, 8)))
+      .digest("hex");
+    assert.equal(before, "9a34a33d36dd800dc074c6239426ee98ccad108c12d22a5eded58520175de1e1");
+  });
+
+  it("offer every Printful colour and size, with its variant id, list price and stock", () => {
+    for (const [id, want] of Object.entries(COLOURS)) {
+      const piece = blank(id);
+      assert.deepEqual(piece.sizes, want.sizes, id);
+      assert.deepEqual(
+        piece.colors.map((item) => [item.code, item.name, item.hex]),
+        want.colours.map(([code, name, hex]) => [code, name, hex]),
+        id,
+      );
+      for (const [code, , , ids, out = []] of want.colours) {
+        const variants = piece.colors.find((item) => item.code === code)!.variants;
+        assert.deepEqual(
+          variants,
+          Object.fromEntries(
+            want.sizes.map((size, index) => [
+              size,
+              {
+                id: ids[index],
+                cents: Math.round(want.dollars[index]! * 100),
+                inStock: !out.includes(size),
+              },
+            ]),
+          ),
+          `${id} ${code}`,
+        );
+      }
+    }
+    const cents = (id: string, color: string, size: string) =>
+      blank(id).colors.find((item) => item.code === color)!.variants[size]!.cents;
+    expect([
+      cents("tee-box", "black", "S"),
+      cents("tee-box", "black", "4XL"),
+      cents("hoodie-oversized", "black", "3XL"),
+      cents("hoodie-zip", "black", "S"),
+      cents("hoodie-dyed", "pepper", "2XL"),
+      cents("shorts-fleece", "white", "2XL"),
+    ]).toEqual([1780, 2380, 4123, 2749, 4275, 2847]);
+    assert.equal(printfulVariantFor("hoodie-zip-black-s"), "24251");
+    assert.equal(printfulVariantFor("hoodie-oversized-true-royal-3xl"), "53817");
+    assert.equal(printfulVariantFor("shorts-fleece-heather-grey-2xl"), "12453");
+  });
+
+  it("list their spots in order, at Printful's sizes and list prices, with every clash two-way", () => {
+    type Spot = [
+      placement: string,
+      title: string,
+      cents: number,
+      w: number,
+      h: number,
+      conflicts?: string[],
+    ];
+    const top = (front: [number, number], label: [number, number]): Spot[] => [
+      ["front", "Front", 0, ...front, ["embroidery_chest_left"]],
+      ["back", "Back", 595, 12, 16, ["label_outside"]],
+      ["sleeve_left", "Left sleeve", 595, 3, 12],
+      ["sleeve_right", "Right sleeve", 595, 3, 12],
+      ["label_outside", "Outside label", 249, ...label, ["back"]],
+      ["embroidery_chest_left", "Left chest (stitched)", 295, 4, 4, ["front"]],
+    ];
+    const want: Record<string, Spot[]> = {
+      "tee-box": [
+        ["front", "Front", 0, 12, 16, ["embroidery_chest_left"]],
+        ["back", "Back", 595, 12, 16, ["label_outside"]],
+        ["sleeve_left", "Left sleeve", 249, 4, 3.5],
+        ["sleeve_right", "Right sleeve", 249, 4, 3.5],
+        ["label_inside", "Inside label", 99, 3, 1.13, ["label_outside"]],
+        ["label_outside", "Outside label", 249, 3, 3, ["back", "label_inside"]],
+        ["embroidery_chest_left", "Left chest (stitched)", 295, 4, 4, ["front"]],
+      ],
+      "hoodie-oversized": [
+        ["front", "Front", 0, 11, 11, ["embroidery_chest_left"]],
+        ["back", "Back", 595, 12, 16, ["label_outside"]],
+        [
+          "sleeve_left",
+          "Left sleeve",
+          595,
+          3,
+          12,
+          ["embroidery_wrist_left", "embroidery_wrist_right"],
+        ],
+        [
+          "sleeve_right",
+          "Right sleeve",
+          595,
+          3,
+          12,
+          ["embroidery_wrist_left", "embroidery_wrist_right"],
+        ],
+        ["label_outside", "Outside label", 249, 3, 3, ["back"]],
+        ["embroidery_chest_left", "Left chest (stitched)", 295, 4, 4, ["front"]],
+        [
+          "embroidery_wrist_left",
+          "Left wrist (stitched)",
+          295,
+          2,
+          3,
+          ["sleeve_left", "sleeve_right"],
+        ],
+        [
+          "embroidery_wrist_right",
+          "Right wrist (stitched)",
+          295,
+          2,
+          3,
+          ["sleeve_left", "sleeve_right"],
+        ],
+      ],
+      "hoodie-zip": top([13, 13], [3, 3]),
+      "hoodie-dyed": top([14, 14], [2, 2]),
+      "shorts-fleece": [
+        ["leg_front_left", "Left leg, front", 595, 7, 8],
+        ["leg_front_right", "Right leg, front", 595, 7, 8],
+        ["leg_back_left", "Left leg, back", 595, 7, 8],
+        ["leg_back_right", "Right leg, back", 595, 7, 8],
+        ["embroidery_corner_left", "Left corner (stitched)", 295, 4, 4],
+        ["embroidery_corner_right", "Right corner (stitched)", 295, 4, 4],
+      ],
+    };
+    for (const [id, spots] of Object.entries(want)) {
+      const piece = blank(id);
+      assert.equal(piece.technique, "dtg", id);
+      assert.equal(piece.mixCents, 595, id);
+      assert.deepEqual(
+        piece.placements,
+        spots.map(([placement, title, extraCents, widthIn, heightIn, conflicts]) => ({
+          placement,
+          title,
+          extraCents,
+          widthIn,
+          heightIn,
+          ...(conflicts ? { conflicts } : {}),
+          ...(placement.startsWith("embroidery_") ? { technique: "embroidery" } : {}),
+        })),
+        id,
+      );
+    }
+    assert.deepEqual(
+      Object.keys(COLOURS).map((id) => [
+        blank(id).name,
+        blank(id).model,
+        blank(id).type,
+        blank(id).shape,
+      ]),
+      [
+        ["Box Tee", "Cotton Heritage MC1087", "T-Shirt", "tee"],
+        ["Oversized Hoodie", "Bella+Canvas 4719", "Hoodie", "hoodienocords"],
+        ["Full-Zip Hoodie", "Lane Seven LS14003", "Zip Hoodie", "ziphoodie"],
+        ["Garment-Dyed Hoodie", "Comfort Colors 1567", "Hoodie", "hoodie"],
+        ["Fleece Shorts", "Independent Trading Co. IND20SRT", "Shorts", "shorts"],
+      ],
+    );
+    // Live mode, until MIXED_LIVE: the shorts' legs and corners keep apart like any top's spots.
+    assert.deepEqual(techniqueClashes(blank("shorts-fleece")).embroidery_corner_left, [
+      "leg_front_left",
+      "leg_front_right",
+      "leg_back_left",
+      "leg_back_right",
+    ]);
+  });
+
+  it("never sell a stitched spot below what Printful charges for it", () => {
+    // v2 /prices, list, 2026-12-12: the variant where embroidery costs the most over DTG, and
+    // Printful's price for each stitched spot after the first.
+    const printful = [
+      { id: "tee-box", dtg: 1780, embroidery: 1988, extra: 295 },
+      { id: "hoodie-oversized", dtg: 3723, embroidery: 3927, extra: 295 },
+      { id: "hoodie-zip", dtg: 2749, embroidery: 2953, extra: 295 },
+      { id: "hoodie-dyed", dtg: 4075, embroidery: 4279, extra: 295 },
+      { id: "shorts-fleece", dtg: 2647, embroidery: 2647, extra: 295 },
+    ];
+    for (const item of printful) {
+      const piece = blank(item.id);
+      const stitched = piece.placements
+        .filter((spot) => spot.technique === "embroidery")
+        .map((spot) => spot.placement);
+      for (let n = 1; n <= stitched.length; n += 1) {
+        const ours = item.dtg + placementExtraCents(piece, stitched.slice(0, n));
+        assert.ok(
+          ours >= item.embroidery + item.extra * (n - 1),
+          `${item.id} with ${n} stitched spots`,
+        );
       }
     }
   });

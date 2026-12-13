@@ -100,9 +100,12 @@ async function sweep(day: string) {
   }
   try {
     const sql = await getSql();
-    await sql`delete from ai_spend where day < ${cutoff} and position(':' in provider) > 0`;
+    // Person meters are named service:who. claude:open is the shared pot, so it stays.
+    await sql`delete from ai_spend where day < ${cutoff} and position(':' in provider) > 0 and provider <> 'claude:open'`;
   } catch (error) {
     console.error("ai spend sweep", error);
+    // A later counted request today should try the delete again.
+    if (store.sweptDay === day) store.sweptDay = "";
   }
 }
 

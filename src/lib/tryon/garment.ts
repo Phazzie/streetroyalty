@@ -77,6 +77,8 @@ export function printSpot(piece: PieceKind, placement: string): string {
         ? `down the back of the ${side} leg`
         : `down the front of the ${side} leg`;
     }
+    // The shorts' stitched hem corners: embroidery_corner_left, embroidery_corner_right.
+    if (/\bcorner\b/.test(spot) && side) return `near the hem of the ${side} leg`;
     if (spot === "front") return "on the front of the upper thigh";
     if (spot === "back") return "across the back, just under the waistband";
     return `on the ${spot}`;

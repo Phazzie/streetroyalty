@@ -188,6 +188,31 @@ describe("free house cards", () => {
     }
   });
 
+  it("puts a look on the back of a piece with a zip down its front", () => {
+    const zip: IdeaPiece = {
+      ...hoodie,
+      id: "hoodie-zip",
+      name: "Full-Zip Hoodie",
+      shape: "ziphoodie",
+      spots: [
+        { placement: "front", title: "Front", extraCents: 0, widthIn: 13, heightIn: 13 },
+        { placement: "back", title: "Back", extraCents: 1400, widthIn: 12, heightIn: 16 },
+      ],
+    };
+    const cards = houseIdeas([zip, tee]);
+    expect(
+      cards.filter((card) => card.piece.id === "hoodie-zip").map((card) => card.placement),
+    ).toEqual(["back", "back", "back"]);
+    expect(cards.find((card) => card.piece.id === "hoodie-zip")?.area).toEqual({
+      widthIn: 12,
+      heightIn: 16,
+    });
+    // Every other piece keeps its first spot.
+    expect(
+      new Set(cards.filter((card) => card.piece.id === "tee").map((card) => card.placement)),
+    ).toEqual(new Set(["front"]));
+  });
+
   it("puts no stamp and no Chicago on any card for a kit without stamps", () => {
     for (let seed = 0; seed <= 5; seed += 1) {
       for (const idea of ["", "no days off", "a tiger with flames for my brother"]) {

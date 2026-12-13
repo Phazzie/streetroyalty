@@ -32,6 +32,8 @@ const OPEN: Record<string, string> = {
   makerPage: "a maker's public shop window, published pieces only",
   pieceHead: "a published piece's public tab title and search line",
   makerHead: "a maker's public name and bio, or where a held old handle moved",
+  brandGuide:
+    "a brand's public guide: kit colours, type, tagline, spots and published pieces; never avoidWords or ids",
   pieceFamily: "a published piece's public family tree",
   tryOnStatus: "says whether try-on is on and the daily allowance; the same for everyone",
   goLiveBoard: "lists services and missing variable names; per-variable status only for admins",

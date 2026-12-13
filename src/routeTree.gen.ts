@@ -44,6 +44,8 @@ import { Route as StoreRouteImport } from './routes/store'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EpisodesSlugRouteImport } from './routes/episodes.$slug'
+import { Route as GuideHandleRouteImport } from './routes/guide.$handle'
+import { Route as GuideStreetroyaltyRouteImport } from './routes/guide.streetroyalty'
 import { Route as MHandleRouteImport } from './routes/m.$handle'
 import { Route as MStreetroyaltyRouteImport } from './routes/m.streetroyalty'
 import { Route as RackIndexRouteImport } from './routes/rack.index'
@@ -234,6 +236,16 @@ const EpisodesSlugRoute = EpisodesSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => EpisodesRoute,
 } as any)
+const GuideHandleRoute = GuideHandleRouteImport.update({
+  id: '/guide/$handle',
+  path: '/guide/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideStreetroyaltyRoute = GuideStreetroyaltyRouteImport.update({
+  id: '/guide/streetroyalty',
+  path: '/guide/streetroyalty',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MHandleRoute = MHandleRouteImport.update({
   id: '/m/$handle',
   path: '/m/$handle',
@@ -341,6 +353,8 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
+  '/guide/streetroyalty': typeof GuideStreetroyaltyRoute
   '/m/$handle': typeof MHandleRoute
   '/m/streetroyalty': typeof MStreetroyaltyRoute
   '/rack/$slug': typeof RackSlugRoute
@@ -391,6 +405,8 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
+  '/guide/streetroyalty': typeof GuideStreetroyaltyRoute
   '/m/$handle': typeof MHandleRoute
   '/m/streetroyalty': typeof MStreetroyaltyRoute
   '/rack/$slug': typeof RackSlugRoute
@@ -443,6 +459,8 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
+  '/guide/streetroyalty': typeof GuideStreetroyaltyRoute
   '/m/$handle': typeof MHandleRoute
   '/m/streetroyalty': typeof MStreetroyaltyRoute
   '/rack/$slug': typeof RackSlugRoute
@@ -496,6 +514,8 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
+    | '/guide/streetroyalty'
     | '/m/$handle'
     | '/m/streetroyalty'
     | '/rack/$slug'
@@ -546,6 +566,8 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
+    | '/guide/streetroyalty'
     | '/m/$handle'
     | '/m/streetroyalty'
     | '/rack/$slug'
@@ -597,6 +619,8 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
+    | '/guide/streetroyalty'
     | '/m/$handle'
     | '/m/streetroyalty'
     | '/rack/$slug'
@@ -648,6 +672,8 @@ export interface RootRouteChildren {
   StoreRoute: typeof StoreRoute
   StudioRoute: typeof StudioRoute
   TermsRoute: typeof TermsRoute
+  GuideHandleRoute: typeof GuideHandleRoute
+  GuideStreetroyaltyRoute: typeof GuideStreetroyaltyRoute
   MHandleRoute: typeof MHandleRoute
   MStreetroyaltyRoute: typeof MStreetroyaltyRoute
   TagSlugRoute: typeof TagSlugRoute
@@ -909,6 +935,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EpisodesSlugRouteImport
       parentRoute: typeof EpisodesRoute
     }
+    '/guide/$handle': {
+      id: '/guide/$handle'
+      path: '/guide/$handle'
+      fullPath: '/guide/$handle'
+      preLoaderRoute: typeof GuideHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/streetroyalty': {
+      id: '/guide/streetroyalty'
+      path: '/guide/streetroyalty'
+      fullPath: '/guide/streetroyalty'
+      preLoaderRoute: typeof GuideStreetroyaltyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/m/$handle': {
       id: '/m/$handle'
       path: '/m/$handle'
@@ -1069,6 +1109,8 @@ const rootRouteChildren: RootRouteChildren = {
   StoreRoute: StoreRoute,
   StudioRoute: StudioRoute,
   TermsRoute: TermsRoute,
+  GuideHandleRoute: GuideHandleRoute,
+  GuideStreetroyaltyRoute: GuideStreetroyaltyRoute,
   MHandleRoute: MHandleRoute,
   MStreetroyaltyRoute: MStreetroyaltyRoute,
   TagSlugRoute: TagSlugRoute,

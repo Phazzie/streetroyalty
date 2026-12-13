@@ -56,12 +56,14 @@ function printerNow(): PrinterId {
 /** Load the printer's product for a template id or an unmapped catalog id. */
 export async function openCatalog(productId: string) {
   const printer = printerNow();
-  const templateId = resolveTemplateId(productId);
+  const templateId = resolveTemplateId(productId, printer);
   const catalogId = templateId ? catalogIdFor(printer, templateId) : productId;
   if (!catalogId) throw new Error("That garment is not bound to this printer yet.");
   const provider = getPodProvider();
   const product = await provider.getProduct(catalogId);
-  return { provider, printer, templateId: templateId ?? productId, catalogId, product };
+  // A Printful id served as its house piece (practice mode, no synced row) saves the house id.
+  const served = templateId ?? resolveTemplateId(product.id, printer);
+  return { provider, printer, templateId: served ?? productId, catalogId, product };
 }
 
 export async function listCollections(userId: string): Promise<CollectionRecord[]> {
@@ -489,7 +491,7 @@ export async function publishDesign(userId: string, designId: string, agreedCent
   const templateId = row.template_id ?? row.product_id;
   const printer = printerNow();
   let providerProductId = row.provider_product_id ?? null;
-  if (config.podMode === "live" && resolveTemplateId(templateId) && !catalogIdFor(printer, templateId)) {
+  if (config.podMode === "live" && resolveTemplateId(templateId, printer) && !catalogIdFor(printer, templateId)) {
     throw new Error("That garment is not bound to this printer yet.");
   }
   // Printful's v1 store copy is unproven for stitched files and nothing reads it, so a
