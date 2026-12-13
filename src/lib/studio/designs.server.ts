@@ -1,4 +1,5 @@
 import { getSql } from "../db.ts";
+import { claimLiveFile, openFile, putFile } from "../files/store.server.ts";
 import { isStitched, STITCH_FEE_CENTS_PER_SPOT, stitchesIn, stitchFeeCents, stitchFeeRefusal } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import { centsToDecimal } from "../pod/money.ts";
@@ -146,10 +147,7 @@ type SaveInput = {
 export async function storePrintFile(userId: string, printFile: unknown): Promise<string> {
   const print = parsePrintFile(printFile);
   if (!print) throw new Error("There is no print file to keep.");
-  const id = crypto.randomUUID();
-  const sql = await getSql();
-  await sql`insert into print_files (id, user_id, mime, data_base64) values (${id}, ${userId}, ${print.mime}, ${print.base64})`;
-  return id;
+  return putFile(userId, print);
 }
 
 /** Reads the extra spots a maker sent, keeping only spots this product prints and files this maker owns. */
@@ -163,7 +161,6 @@ async function parseExtraSpots(
   if (!Array.isArray(input)) throw new Error("The spots did not come through.");
   const seen = new Set([primary]);
   const spots: DesignSpot[] = [];
-  const sql = await getSql();
   for (const entry of input.slice(0, product.placements.length)) {
     const item = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
     const key = String(item.placement ?? "");
@@ -177,10 +174,7 @@ async function parseExtraSpots(
     let printFileId: string | null = null;
     if (item.printFileId && shownLayers(layers).length > 0) {
       const id = String(item.printFileId);
-      const owned = await sql<{ id: string }>`
-        select id from print_files where id = ${id} and user_id = ${userId} and mime like 'image/%'
-      `;
-      if (!owned[0]) throw new Error("A print file for one of the spots is missing.");
+      if (!(await claimLiveFile(userId, id))) throw new Error("A print file for one of the spots is missing.");
       printFileId = id;
     }
     spots.push({ placement: key, technique: placement.technique, layers, printFileId });
@@ -252,7 +246,7 @@ export async function saveDesign(
   // A Printful photo's link dies after a day, so the site keeps its own copy, before anything is written.
   const { mockup, warning: pictureWarning } = await savedPicture(input.mockupUrl, existing?.mockup_url);
   if (newMain && print) {
-    await sql`insert into print_files (id, user_id, mime, data_base64) values (${newMain}, ${userId}, ${print.mime}, ${print.base64})`;
+    await putFile(userId, { ...print, id: newMain });
   }
   const warnings: string[] = pictureWarning ? [pictureWarning] : [];
   if (print) {
@@ -422,9 +416,7 @@ export async function generateMockup(input: {
     const print = parsePrintFile(input.printFile);
     if (!print || !input.userId)
       throw new Error("Sign in and export the print file before asking Printful for a mockup.");
-    const sql = await getSql();
-    const fileId = crypto.randomUUID();
-    await sql`insert into print_files (id, user_id, mime, data_base64) values (${fileId}, ${input.userId}, ${print.mime}, ${print.base64})`;
+    const fileId = await putFile(input.userId, print);
     publicUrl = fileUrl(fileId);
     if (!isPublicHttpUrl(publicUrl)) {
       throw new Error(
@@ -722,16 +714,7 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
 export async function readPrintFile(
   id: string,
 ): Promise<{ mime: string; bytes: Uint8Array } | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const sql = await getSql();
-  const rows = await sql<{
-    mime: string;
-    data_base64: string;
-  }>`select mime, data_base64 from print_files where id = ${id}`;
-  const row = rows[0];
-  if (!row) return null;
-  const binary = atob(row.data_base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return { mime: row.mime, bytes };
+  const file = await openFile(id);
+  if (!file) return null;
+  return { mime: file.mime, bytes: new Uint8Array(await new Response(file.body).arrayBuffer()) };
 }
