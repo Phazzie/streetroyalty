@@ -44,6 +44,7 @@ import { Route as StoreRouteImport } from './routes/store'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as EpisodesSlugRouteImport } from './routes/episodes.$slug'
+import { Route as GuideHandleRouteImport } from './routes/guide.$handle'
 import { Route as MHandleRouteImport } from './routes/m.$handle'
 import { Route as RackIndexRouteImport } from './routes/rack.index'
 import { Route as RackSlugRouteImport } from './routes/rack.$slug'
@@ -233,6 +234,11 @@ const EpisodesSlugRoute = EpisodesSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => EpisodesRoute,
 } as any)
+const GuideHandleRoute = GuideHandleRouteImport.update({
+  id: '/guide/$handle',
+  path: '/guide/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MHandleRoute = MHandleRouteImport.update({
   id: '/m/$handle',
   path: '/m/$handle',
@@ -335,6 +341,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
@@ -384,6 +391,7 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
@@ -435,6 +443,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/terms': typeof TermsRoute
   '/episodes/$slug': typeof EpisodesSlugRoute
+  '/guide/$handle': typeof GuideHandleRoute
   '/m/$handle': typeof MHandleRoute
   '/rack/$slug': typeof RackSlugRoute
   '/tag/$slug': typeof TagSlugRoute
@@ -487,6 +496,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
@@ -536,6 +546,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/terms'
     | '/episodes/$slug'
+    | '/guide/$handle'
     | '/m/$handle'
     | '/rack/$slug'
     | '/tag/$slug'
@@ -636,6 +648,7 @@ export interface RootRouteChildren {
   StoreRoute: typeof StoreRoute
   StudioRoute: typeof StudioRoute
   TermsRoute: typeof TermsRoute
+  GuideHandleRoute: typeof GuideHandleRoute
   MHandleRoute: typeof MHandleRoute
   TagSlugRoute: typeof TagSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -896,6 +909,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EpisodesSlugRouteImport
       parentRoute: typeof EpisodesRoute
     }
+    '/guide/$handle': {
+      id: '/guide/$handle'
+      path: '/guide/$handle'
+      fullPath: '/guide/$handle'
+      preLoaderRoute: typeof GuideHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/m/$handle': {
       id: '/m/$handle'
       path: '/m/$handle'
@@ -1049,6 +1069,7 @@ const rootRouteChildren: RootRouteChildren = {
   StoreRoute: StoreRoute,
   StudioRoute: StudioRoute,
   TermsRoute: TermsRoute,
+  GuideHandleRoute: GuideHandleRoute,
   MHandleRoute: MHandleRoute,
   TagSlugRoute: TagSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

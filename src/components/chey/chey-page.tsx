@@ -268,6 +268,13 @@ function Outro() {
           >
             Her shop window
           </Link>
+          <Link
+            to="/guide/$handle"
+            params={{ handle: CHEY_KIT.handle }}
+            className="pf-btn pf-btn-ghost"
+          >
+            Her brand guide
+          </Link>
         </div>
       </div>
     </section>
