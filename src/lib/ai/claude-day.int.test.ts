@@ -46,4 +46,38 @@ describe("one person's Claude day", () => {
     await sql`update "user" set "emailVerified" = false where id = 'p'`;
     await expect(claudeDayFor("p")).resolves.toBeNull();
   });
+
+  it("shows nothing for the shared dev account", async () => {
+    await expect(claudeDayFor("dev-user")).resolves.toBeNull();
+  });
+
+  it("shows $0.00 of the pot before anything is spent", async () => {
+    const day = await claudeDayFor("p", new Date("2026-12-13T15:00:00.000Z"));
+    expect(day).toEqual({ spentUsd: 0, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" });
+  });
+
+  it("gives each person only their own figures", async () => {
+    process.env.AI_CLAUDE_BUDGETS = "p@example.test:15, q@example.test:10";
+    const now = new Date("2026-12-13T15:00:00.000Z");
+    const sql = await getSql();
+    const p = meterPerson(usageDay(now), "p");
+    const q = meterPerson(usageDay(now), "q");
+    expect(p && q && p !== q).toBeTruthy();
+    await sql`
+      insert into ai_spend (day, provider, micro_usd, calls)
+      values
+        (${usageDay(now)}, ${personMeter("claude", p!)}, ${3_400_000}, ${2}),
+        (${usageDay(now)}, ${personMeter("claude", q!)}, ${1_250_000}, ${1})
+    `;
+    await expect(claudeDayFor("p", now)).resolves.toEqual({
+      spentUsd: 3.4,
+      ofUsd: 15,
+      resetsAt: "2026-12-14T00:00:00.000Z",
+    });
+    await expect(claudeDayFor("q", now)).resolves.toEqual({
+      spentUsd: 1.25,
+      ofUsd: 10,
+      resetsAt: "2026-12-14T00:00:00.000Z",
+    });
+  });
 });

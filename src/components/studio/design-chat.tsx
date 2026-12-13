@@ -75,7 +75,6 @@ export function DesignChat({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
-<<<<<<< HEAD
   const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number; pictures: boolean } | null>(null);
   const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
   const nextId = useRef(1);
@@ -219,17 +218,14 @@ export function DesignChat({
     <section className="studio-card chat-card border-2 border-ink bg-surface" aria-label="Design chat">
       <div className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3">
         <h2 className="font-display text-sm tracking-wide uppercase">Talk it into shape</h2>
-        <span className="text-right text-[0.7rem] leading-tight text-muted" aria-live="polite">
-          {ai
-            ? claudeDay
-              ? "Claude today"
-              : `${allowance?.text ?? 0} AI chats left today`
-            : access.signedOut
-              ? "Simple edits, no sign-in"
-              : "Simple edits"}
-        </span>
+        {ai && claudeDay ? (
+          <ClaudeMeter day={claudeDay} compact />
+        ) : (
+          <span className="text-right text-[0.7rem] leading-tight text-muted" aria-live="polite">
+            {ai ? `${allowance?.text ?? 0} AI chats left today` : access.signedOut ? "Simple edits, no sign-in" : "Simple edits"}
+          </span>
+        )}
       </div>
-      {ai ? <ClaudeMeter day={claudeDay} compact /> : null}
 
       {bubbles.length === 0 ? (
         <div className="flex flex-col gap-3 p-4">

@@ -364,7 +364,7 @@ export async function describeStore(
     .slice(0, DESCRIBE_MAX);
   if (description.length < 3) throw new Error("Say a few words about the store first.");
   const profile = await ensureProfile(ownerId);
-  const { claudeDayField } = await import("../ai/claude-day.ts");
+  const { claudeDayField } = await import("../ai/claude-day.server.ts");
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
   // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
   const counted = new Date();

@@ -93,7 +93,7 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
   const pictures = readPictures(input.pictures);
   const facts = readFacts(input.facts);
   if (facts.spots.length === 0) throw new Error("There is nothing on the piece to look at.");
-  const { claudeDayField } = await import("../ai/claude-day.ts");
+  const { claudeDayField } = await import("../ai/claude-day.server.ts");
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
   // One moment for the count and any give-back, so a look that spans midnight gives back to its own day.
   const counted = new Date();

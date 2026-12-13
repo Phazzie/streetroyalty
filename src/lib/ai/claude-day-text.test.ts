@@ -17,6 +17,7 @@ describe("the words on the Claude meter", () => {
 
   it("keeps cents on a budget that is not a whole dollar", () => {
     expect(claudeDayText(day(1, 12.5), new Date("2026-12-13T18:00:00.000Z"), "UTC").figure).toBe("$1.00 of $12.50");
+    expect(claudeDayText(day(0, 12.5), new Date("2026-12-13T18:00:00.000Z"), "UTC").figure).toBe("$0.00 of $12.50");
   });
 
   it("names the local time the day comes back", () => {

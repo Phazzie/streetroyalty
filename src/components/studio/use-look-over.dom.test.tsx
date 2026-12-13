@@ -89,6 +89,37 @@ describe("Claude's look-over never lands on a piece that changed while it looked
   });
 });
 
+describe("the Claude meter after a look-over", () => {
+  it("keeps the day and drops the asks-left words when the answer carries one", async () => {
+    const view = setup();
+    let running: Promise<void> = Promise.resolve();
+    await act(async () => {
+      running = view.result.current.run();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      answer({
+        ...REPLY,
+        claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" },
+      });
+      await running;
+    });
+    expect(view.result.current.claudeDay).toEqual({
+      spentUsd: 3.4,
+      ofUsd: 15,
+      resetsAt: "2026-12-14T00:00:00.000Z",
+    });
+    expect(view.result.current.note).not.toMatch(/AI ask/);
+  });
+
+  it("still says how many asks are left when there is no day", async () => {
+    const view = setup();
+    await lookAndAnswer(view);
+    expect(view.result.current.claudeDay).toBeNull();
+    expect(view.result.current.note).toMatch(/9 AI asks left today/);
+  });
+});
+
 describe("what Claude is told", () => {
   it("leaves hidden layers out, since they do not print", () => {
     const facts = lookFacts({

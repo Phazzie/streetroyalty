@@ -35,7 +35,7 @@ export const ideaCards = createServerFn({ method: "POST" })
     const counted = new Date();
     const verdict = await admit("text", context.userId, counted);
     if (verdict !== "ok") {
-      const { claudeDayField } = await import("../ai/claude-day.ts");
+      const { claudeDayField } = await import("../ai/claude-day.server.ts");
       return { ok: false, kind: verdict, ...(await claudeDayField(context.userId)) };
     }
     let summaries: Awaited<ReturnType<typeof listPieces>> = [];
@@ -54,7 +54,7 @@ export const ideaCards = createServerFn({ method: "POST" })
     if (pieces.length === 0) {
       // Nothing was asked, so the use comes back.
       await giveBack("text", context.userId, counted);
-      const { claudeDayField } = await import("../ai/claude-day.ts");
+      const { claudeDayField } = await import("../ai/claude-day.server.ts");
       return { ok: false, kind: "missed", ...(await claudeDayField(context.userId)) };
     }
     const { thinkChat } = await import("../ai/brain.server.ts");
@@ -67,7 +67,7 @@ export const ideaCards = createServerFn({ method: "POST" })
       (raw) => ideas.parseIdeas(raw, pieces, kit).length > 0,
     );
     const cards = thought ? ideas.parseIdeas(thought.raw, pieces, kit) : [];
-    const { claudeDayField } = await import("../ai/claude-day.ts");
+    const { claudeDayField } = await import("../ai/claude-day.server.ts");
     if (cards.length === 0) {
       // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
       if (!billed) await giveBack("text", context.userId, counted);

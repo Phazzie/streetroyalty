@@ -36,7 +36,7 @@ export const designChat = createServerFn({ method: "POST" })
     const counted = new Date();
     const verdict = await admit("text", context.userId, counted);
     if (verdict !== "ok") {
-      const { claudeDayField } = await import("./claude-day.ts");
+      const { claudeDayField } = await import("./claude-day.server.ts");
       return { ok: false, kind: verdict, ...(await claudeDayField(context.userId)) };
     }
     const [{ thinkChat }, { studioKitFor }] = await Promise.all([
@@ -55,7 +55,7 @@ export const designChat = createServerFn({ method: "POST" })
       (raw) => parseAnswer(raw, kit) !== null,
     );
     const answer = thought ? parseAnswer(thought.raw, kit) : null;
-    const { claudeDayField } = await import("./claude-day.ts");
+    const { claudeDayField } = await import("./claude-day.server.ts");
     if (!answer) {
       // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
       if (!billed) await giveBack("text", context.userId, counted);

@@ -10,11 +10,16 @@ describe("the Claude meter", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("shows the figure, and the label when it is not compact", async () => {
-    render(<ClaudeMeter day={day} />);
-    expect(await screen.findByText("$3.40 of $15")).toBeTruthy();
-    expect(screen.getByText("Claude today")).toBeTruthy();
-    expect(screen.getByRole("meter", { name: "Claude today" })).toBeTruthy();
+  it("shows the figure, the meter values, and a fill that matches the fraction", async () => {
+    const { container } = render(<ClaudeMeter day={day} />);
+    expect(await screen.findByText("Claude today: $3.40 of $15")).toBeTruthy();
+    const meter = screen.getByRole("meter", { name: "Claude today: $3.40 of $15" });
+    expect(meter.getAttribute("aria-valuemin")).toBe("0");
+    expect(meter.getAttribute("aria-valuemax")).toBe("15");
+    expect(meter.getAttribute("aria-valuenow")).toBe("3.4");
+    expect(meter.getAttribute("aria-valuetext")).toBe("$3.40 of $15 used today");
+    const fill = container.querySelector("[data-fill]") as HTMLElement;
+    expect(fill.style.width).toBe(`${Math.round((3.4 / 15) * 1000) / 10}%`);
   });
 
   it("drops the visible label in the compact form", async () => {
