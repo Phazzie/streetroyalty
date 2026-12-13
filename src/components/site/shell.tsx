@@ -151,7 +151,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
   return (
     <header
       className={cn(
-        "night inset-x-0 top-0 z-40 transition-[background-color,border-color] duration-300",
+        "night inset-x-0 top-0 z-40 transition-[background-color,border-color] duration-300 print:hidden",
         overlay ? "fixed" : "sticky",
         solid
           ? "border-b border-line bg-night/90 backdrop-blur-md"
@@ -184,7 +184,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
 
 export function SiteFooter() {
   return (
-    <footer className="night border-t border-line">
+    <footer className="night border-t border-line print:hidden">
       <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
         <div>
           <Wordmark />
@@ -294,7 +294,7 @@ export function SiteShell({
     >
       <a
         href="#site-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-fg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-fg print:hidden"
       >
         Skip to the page
       </a>
