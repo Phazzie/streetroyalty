@@ -21,7 +21,7 @@ const NOUN: Record<string, string> = {
   "beanie-cuffed": "beanie",
   "cap-snapback": "cap",
   "cap-trucker": "cap",
-  "hat-bucket": "cap",
+  "hat-bucket": "bucket hat",
   "tee-box": "t-shirt",
   "hoodie-oversized": "pullover hoodie",
   "hoodie-zip": "zip-up hoodie",
