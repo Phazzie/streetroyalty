@@ -60,7 +60,8 @@ describe("visual-diff pages", () => {
   it("shoots the house shop, a maker the practice data really has", () => {
     expect(DEFAULT_PAGES).toContain("/m/cheysociety");
     expect(DEFAULT_PAGES).not.toContain("/m/chey");
-    expect(DEFAULT_PAGES).toHaveLength(14);
+    expect(DEFAULT_PAGES).toHaveLength(15);
+    expect(DEFAULT_PAGES.indexOf("/studio?open=editor")).toBe(DEFAULT_PAGES.indexOf("/studio") + 1);
   });
 });
 

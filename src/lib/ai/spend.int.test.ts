@@ -319,6 +319,32 @@ describe("what the counters store", () => {
       expect((await usage()).some((row) => row.day === "2020-01-01")).toBe(false);
     });
   });
+
+  it("deletes per-person spend rows older than a week and keeps site-wide rows", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-10T12:00:00Z") });
+    const sql = await getSql();
+    await sql`insert into ai_spend (day, provider, micro_usd, calls) values
+      ('2026-04-01', 'claude:u:oldperson', 10, 1),
+      ('2026-04-01', 'claude:v:oldvisitor', 11, 1),
+      ('2026-04-01', 'claude', 20, 1),
+      ('2026-04-01', 'grok', 30, 1),
+      ('2026-04-01', 'recraft', 40, 1),
+      ('2026-04-03', 'claude:u:oncutoff', 50, 1),
+      ('2026-04-09', 'claude:u:recent', 60, 1)`;
+    await spend("image");
+    await vi.waitFor(async () => {
+      const rows = await sql<{ day: string; provider: string }>`
+        select day, provider from ai_spend order by day, provider
+      `;
+      expect(rows.map((row) => `${row.day} ${row.provider}`)).toEqual([
+        "2026-04-01 claude",
+        "2026-04-01 grok",
+        "2026-04-01 recraft",
+        "2026-04-03 claude:u:oncutoff",
+        "2026-04-09 claude:u:recent",
+      ]);
+    });
+  });
 });
 
 describe("a text call to xAI", () => {

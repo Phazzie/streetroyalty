@@ -340,4 +340,12 @@ describe("GET /api/cron/catalog", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ skipped: "no-key" });
   });
+
+  it("refuses a bearer token of the right length but the wrong value", async () => {
+    process.env.CRON_SECRET = "a-long-cron-secret-123";
+    const expected = "Bearer a-long-cron-secret-123";
+    const wrong = "Bearer a-long-cron-secret-124";
+    expect(wrong).toHaveLength(expected.length);
+    expect((await call(wrong)).status).toBe(401);
+  });
 });
