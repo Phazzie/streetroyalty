@@ -12,6 +12,11 @@
       "schedule": "0 9 * * *",
       "path": "/api/cron/catalog",
       "requestMethod": "GET"
+    },
+    "file-sweep": {
+      "schedule": "30 9 * * *",
+      "path": "/api/cron/files",
+      "requestMethod": "GET"
     }
   }
 }

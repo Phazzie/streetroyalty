@@ -50,6 +50,7 @@ import { Route as RackSlugRouteImport } from './routes/rack.$slug'
 import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
+import { Route as ApiCronFilesRouteImport } from './routes/api/cron/files'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
 import { Route as ApiHealthClaudeRouteImport } from './routes/api/health/claude'
 import { Route as ApiMarksHandleRouteImport } from './routes/api/marks/$handle'
@@ -263,6 +264,11 @@ const ApiCronCatalogRoute = ApiCronCatalogRouteImport.update({
   path: '/api/cron/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronFilesRoute = ApiCronFilesRouteImport.update({
+  id: '/api/cron/files',
+  path: '/api/cron/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev/seed',
   path: '/api/dev/seed',
@@ -341,6 +347,7 @@ export interface FileRoutesByFullPath {
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
+  '/api/cron/files': typeof ApiCronFilesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -390,6 +397,7 @@ export interface FileRoutesByTo {
   '/rack': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
+  '/api/cron/files': typeof ApiCronFilesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -441,6 +449,7 @@ export interface FileRoutesById {
   '/rack/': typeof RackIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
+  '/api/cron/files': typeof ApiCronFilesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -493,6 +502,7 @@ export interface FileRouteTypes {
     | '/rack/'
     | '/api/auth/$'
     | '/api/cron/catalog'
+    | '/api/cron/files'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -542,6 +552,7 @@ export interface FileRouteTypes {
     | '/rack'
     | '/api/auth/$'
     | '/api/cron/catalog'
+    | '/api/cron/files'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -592,6 +603,7 @@ export interface FileRouteTypes {
     | '/rack/'
     | '/api/auth/$'
     | '/api/cron/catalog'
+    | '/api/cron/files'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -640,6 +652,7 @@ export interface RootRouteChildren {
   TagSlugRoute: typeof TagSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronCatalogRoute: typeof ApiCronCatalogRoute
+  ApiCronFilesRoute: typeof ApiCronFilesRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiHealthClaudeRoute: typeof ApiHealthClaudeRoute
   ApiMarksHandleRoute: typeof ApiMarksHandleRoute
@@ -938,6 +951,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/files': {
+      id: '/api/cron/files'
+      path: '/api/cron/files'
+      fullPath: '/api/cron/files'
+      preLoaderRoute: typeof ApiCronFilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/dev/seed': {
       id: '/api/dev/seed'
       path: '/api/dev/seed'
@@ -1053,6 +1073,7 @@ const rootRouteChildren: RootRouteChildren = {
   TagSlugRoute: TagSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronCatalogRoute: ApiCronCatalogRoute,
+  ApiCronFilesRoute: ApiCronFilesRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiHealthClaudeRoute: ApiHealthClaudeRoute,
   ApiMarksHandleRoute: ApiMarksHandleRoute,
