@@ -9,19 +9,21 @@ import {
 
 describe("house blanks and printer catalog ids", () => {
   it("reads a house blank from its own id or its Printful catalog id", () => {
-    expect(resolveTemplateId("tee-heavy")).toBe("tee-heavy");
+    expect(resolveTemplateId("tee-heavy", "printful")).toBe("tee-heavy");
+    expect(resolveTemplateId("tee-heavy", "sandbox")).toBe("tee-heavy");
     const live = catalogIdFor("printful", "tee-heavy");
     expect(live).toMatch(/^\d+$/);
-    expect(resolveTemplateId(live ?? "")).toBe("tee-heavy");
+    expect(resolveTemplateId(live ?? "", "printful")).toBe("tee-heavy");
     expect(catalogIdFor("sandbox", "tee-heavy")).toBe("tee-heavy");
   });
 
   it("passes an id that is not ours through untouched, and never maps an old all-over id", () => {
     for (const id of ["aop-hoodie", "388", "71"]) {
-      expect(resolveTemplateId(id)).toBeNull();
+      expect(resolveTemplateId(id, "printful")).toBeNull();
+      expect(resolveTemplateId(id, "sandbox")).toBeNull();
       expect(catalogLookupId("printful", id)).toBe(id);
     }
-    expect(resolveTemplateId("")).toBeNull();
+    expect(resolveTemplateId("", "printful")).toBeNull();
     expect(catalogIdFor("printful", "", "71")).toBe("71");
   });
 
@@ -32,7 +34,6 @@ describe("house blanks and printer catalog ids", () => {
     expect(catalogIdFor("sandbox", "943")).toBe("943");
     expect(catalogLookupId("sandbox", "943", "943")).toBe("943");
     expect(resolveTemplateId("943", "printful")).toBe("hoodie-zip");
-    expect(resolveTemplateId("943")).toBe("hoodie-zip");
     expect(catalogIdFor("printful", "943")).toBe("943");
     expect(catalogIdFor("printful", "hoodie-zip")).toBe("943");
     // A house id is a house id in either mode.

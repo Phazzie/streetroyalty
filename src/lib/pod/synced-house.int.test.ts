@@ -4,11 +4,12 @@ import { getSql } from "../db.ts";
 import { addToCart, listCart } from "../studio/cart.server.ts";
 import { getDesign, saveDesign, storePrintFile } from "../studio/designs.server.ts";
 import { startCheckout } from "../studio/orders.server.ts";
+import { loadProduct } from "../studio/shared.server.ts";
 import { DETAIL_VERSION } from "./catalog-rules.ts";
 import { houseBlankByPrintfulId } from "./house-blanks.ts";
 import { getPodProvider } from "./index.ts";
 import { applyMarkup } from "./money.ts";
-import { sharedSandboxOrders } from "./sandbox.ts";
+import { sandboxVariantId, sharedSandboxOrders } from "./sandbox.ts";
 import { truncateAll } from "../../test/db.ts";
 import { fakePrintful } from "../../test/msw/printful.ts";
 import { seenTo, server } from "../../test/msw/server.ts";
@@ -81,6 +82,61 @@ async function saveOn943(userId: string) {
   });
 }
 
+/** Live mode, with Printful's 943 and a Stripe session faked. */
+function goLive() {
+  process.env.POD_MODE = "live";
+  process.env.PAYMENTS_MODE = "live";
+  process.env.PRINTFUL_API_KEY = "pf_test_key";
+  process.env.PRINTFUL_STORE_ID = "1";
+  process.env.STRIPE_SECRET_KEY = "sk_live_key";
+  process.env.PRINT_FILE_SIGNING_SECRET = "a-long-print-secret";
+  process.env.APP_PUBLIC_URL = "https://streetroyalty.com";
+  const printful = fakePrintful();
+  // Printful's 943 as /v2/catalog-products/943 lists it (2026-12-12), cut to the spots offered.
+  server.use(
+    http.get("https://api.printful.com/v2/catalog-products/943", () =>
+      HttpResponse.json({
+        data: {
+          id: 943,
+          name: "Unisex Premium Full Zip Hoodie | Lane Seven LS14003",
+          type: "HOODIE",
+          techniques: [
+            { key: "dtg", display_name: "DTG printing", is_default: true },
+            { key: "embroidery", display_name: "Embroidery", is_default: false },
+          ],
+          placements: [
+            { placement: "front", technique: "dtg", conflicting_placements: ["front_large"] },
+            {
+              placement: "back",
+              technique: "dtg",
+              conflicting_placements: ["label_outside", "back_large"],
+            },
+            {
+              placement: "embroidery_chest_left",
+              technique: "embroidery",
+              conflicting_placements: ["embroidery_chest_center"],
+            },
+            { placement: "sleeve_left", technique: "dtg", conflicting_placements: [] },
+            { placement: "sleeve_right", technique: "dtg", conflicting_placements: [] },
+            {
+              placement: "label_outside",
+              technique: "dtg",
+              conflicting_placements: ["back", "back_large"],
+            },
+          ],
+        },
+      }),
+    ),
+    http.post("https://api.stripe.com/v1/checkout/sessions", () =>
+      HttpResponse.json({
+        id: "cs_test_943",
+        url: "https://checkout.stripe.com/c/pay/cs_test_943",
+      }),
+    ),
+  );
+  return printful;
+}
+
 beforeEach(async () => {
   await truncateAll();
   process.env.POD_MODE = "sandbox";
@@ -116,58 +172,22 @@ describe("a piece saved on the synced full-zip hoodie", () => {
     });
   });
 
+  it("loads in practice mode as the synced piece, on its own sizes", async () => {
+    const product = await loadProduct("943");
+    expect(product.id).toBe("943");
+    expect(product.variants.map((item) => item.id)).toEqual([BLACK_S]);
+  });
+
+  it("loads live as the house piece", async () => {
+    goLive();
+    const product = await loadProduct("943");
+    expect(product.id).toBe("hoodie-zip");
+    expect(product.variants.some((item) => item.id === BLACK_S)).toBe(true);
+  });
+
   it("opens, prices and checks out live through the house path, on the same variant and spots", async () => {
     const saved = await saveOn943("ada");
-    process.env.POD_MODE = "live";
-    process.env.PAYMENTS_MODE = "live";
-    process.env.PRINTFUL_API_KEY = "pf_test_key";
-    process.env.PRINTFUL_STORE_ID = "1";
-    process.env.STRIPE_SECRET_KEY = "sk_live_key";
-    process.env.PRINT_FILE_SIGNING_SECRET = "a-long-print-secret";
-    process.env.APP_PUBLIC_URL = "https://streetroyalty.com";
-    const printful = fakePrintful();
-    // Printful's 943 as /v2/catalog-products/943 lists it (2026-12-12), cut to the spots offered.
-    server.use(
-      http.get("https://api.printful.com/v2/catalog-products/943", () =>
-        HttpResponse.json({
-          data: {
-            id: 943,
-            name: "Unisex Premium Full Zip Hoodie | Lane Seven LS14003",
-            type: "HOODIE",
-            techniques: [
-              { key: "dtg", display_name: "DTG printing", is_default: true },
-              { key: "embroidery", display_name: "Embroidery", is_default: false },
-            ],
-            placements: [
-              { placement: "front", technique: "dtg", conflicting_placements: ["front_large"] },
-              {
-                placement: "back",
-                technique: "dtg",
-                conflicting_placements: ["label_outside", "back_large"],
-              },
-              {
-                placement: "embroidery_chest_left",
-                technique: "embroidery",
-                conflicting_placements: ["embroidery_chest_center"],
-              },
-              { placement: "sleeve_left", technique: "dtg", conflicting_placements: [] },
-              { placement: "sleeve_right", technique: "dtg", conflicting_placements: [] },
-              {
-                placement: "label_outside",
-                technique: "dtg",
-                conflicting_placements: ["back", "back_large"],
-              },
-            ],
-          },
-        }),
-      ),
-      http.post("https://api.stripe.com/v1/checkout/sessions", () =>
-        HttpResponse.json({
-          id: "cs_test_943",
-          url: "https://checkout.stripe.com/c/pay/cs_test_943",
-        }),
-      ),
-    );
+    const printful = goLive();
 
     const product = await getPodProvider().getProduct("943");
     expect(product).toMatchObject({
@@ -199,5 +219,29 @@ describe("a piece saved on the synced full-zip hoodie", () => {
     ).order_items[0]!;
     expect(item.catalog_variant_id).toBe(Number(BLACK_S));
     expect(item.placements.map((spot) => spot.placement)).toEqual(["front", "back"]);
+  });
+});
+
+describe("an older house piece's Printful id in practice mode, with no synced row", () => {
+  it("opens, saves and goes in the cart as the house piece", async () => {
+    const product = await loadProduct("586");
+    expect(product.id).toBe("tee-heavy");
+    const variantId = sandboxVariantId("tee-heavy", "black", "m");
+    const saved = await saveDesign("ada", {
+      title: "Night Shift",
+      productId: "586",
+      variantId,
+      placement: "front",
+      layers: word("NIGHT"),
+      printFile: pngDataUrl(1800, 2400),
+      mockupUrl: "data:image/svg+xml;utf8,%3Csvg%2F%3E",
+    });
+    const sql = await getSql();
+    const [row] = await sql<{
+      template_id: string;
+    }>`select template_id from designs where id = ${saved.id}`;
+    expect(row?.template_id).toBe("tee-heavy");
+    await addToCart("ada", saved.id, variantId);
+    expect((await listCart("ada"))[0]).toMatchObject({ variantId });
   });
 });

@@ -40,7 +40,7 @@ export function findVariant(
  * piece it was saved on: a product that joined the house list later (943, the full-zip
  * hoodie) keeps its saved Printful sizes, which the house piece's practice ids don't have.
  */
-export function resolveTemplateId(id: string, printer?: PrinterId): string | null {
+export function resolveTemplateId(id: string, printer: PrinterId): string | null {
   if (!id) return null;
   if (isSandboxPlacementProduct(id)) return id;
   const sandbox = templateForProduct("sandbox", id);

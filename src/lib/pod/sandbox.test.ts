@@ -16,6 +16,7 @@ import {
   sandboxVariantId,
   sharedSandboxOrders,
 } from "./sandbox.ts";
+import type { CatalogPiece } from "./catalog-rules.ts";
 import type { DesignLayer } from "./types.ts";
 
 const WORD: DesignLayer = {
@@ -721,5 +722,45 @@ describe("the box tee, the three new hoodies and the fleece shorts in practice m
     expect(
       tee.variants[0]?.printAreas.find((area) => area.placement === "label_inside"),
     ).toMatchObject({ widthIn: 3, heightIn: 1.13 });
+  });
+});
+
+describe("a house piece's Printful id in practice mode", () => {
+  // The heavyweight tee as the catalog sync would have stored it under Printful's 586.
+  const synced586: CatalogPiece = {
+    summary: {
+      id: "586",
+      name: "Unisex Garment-Dyed Heavyweight T-Shirt | Comfort Colors 1717",
+      type: "T-SHIRT",
+      group: "tees",
+      description: "",
+      colors: [{ name: "Black", hex: "#1a1a1a" }],
+      sizes: ["S"],
+      spots: [{ placement: "front", title: "Front", extraCents: 0 }],
+      fromCents: 1395,
+    },
+    variants: [
+      { id: "15114", size: "S", color: "Black", hex: "#1a1a1a", cents: 1395, areas: [{ placement: "front", widthIn: 12, heightIn: 16 }] },
+    ],
+  };
+  const source = (rows: Record<string, CatalogPiece>) => ({
+    piece: async (id: string) => rows[id] ?? null,
+    productForVariant: async () => null,
+  });
+
+  it("opens the synced piece when the sync stored one", async () => {
+    const product = await createSandboxProvider(new Map(), 2.2, source({ "586": synced586 })).getProduct("586");
+    expect(product.id).toBe("586");
+    expect(product.variants.map((item) => item.id)).toEqual(["15114"]);
+  });
+
+  it("opens the house piece when no synced row exists, with or without a pieces source", async () => {
+    const house = await createSandboxProvider().getProduct("tee-heavy");
+    for (const provider of [createSandboxProvider(new Map(), 2.2, source({})), createSandboxProvider()]) {
+      const product = await provider.getProduct("586");
+      expect(product.id).toBe("tee-heavy");
+      expect(product.variants.map((item) => item.id)).toEqual(house.variants.map((item) => item.id));
+    }
+    await expect(createSandboxProvider().getProduct("999999")).rejects.toThrow("Unknown sandbox product 999999");
   });
 });

@@ -208,12 +208,13 @@ export function readStudioConfig(): StudioConfig {
 
 export async function loadCatalog(offset: number, limit: number) {
   const provider = getPodProvider();
+  const printer = activePrinter(readStudioConfig().podMode);
   const page = await provider.listProducts({ offset, limit });
   return {
     ...readStudioConfig(),
     provider: provider.id,
     products: page.products.map((product) => ({
-      id: resolveTemplateId(product.id) ?? product.id,
+      id: resolveTemplateId(product.id, printer) ?? product.id,
       name: product.name,
       type: product.type,
       brand: product.brand,

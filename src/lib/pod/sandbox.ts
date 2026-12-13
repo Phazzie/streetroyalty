@@ -6,7 +6,7 @@ import { arcLayout, clampFx, isFlatText } from "../text/layout.ts";
 import { pieceProduct, pieceVariants, type PiecesSource } from "./catalog-product.ts";
 import { shapeForGroup } from "./catalog-rules.ts";
 import { isMixed } from "./embroidery.ts";
-import { HOUSE_BLANKS, houseAreas, sizeCode } from "./house-blanks.ts";
+import { HOUSE_BLANKS, houseAreas, houseBlankByPrintfulId, sizeCode, type HouseBlank } from "./house-blanks.ts";
 import { applyMarkup } from "./money.ts";
 import { PRINTFUL_WEBHOOK_EVENTS } from "./webhook-events.ts";
 import type {
@@ -60,17 +60,7 @@ type Blank = {
   }[];
   sizes: BlankSize[];
   wholesaleCents: number;
-  shape:
-    | "tee"
-    | "hoodie"
-    | "hoodienocords"
-    | "ziphoodie"
-    | "hat"
-    | "beanie"
-    | "crew"
-    | "tote"
-    | "joggers"
-    | "shorts";
+  shape: HouseBlank["shape"];
   /** What a piece both printed and stitched adds, in cents. */
   mixCents?: number;
 };
@@ -411,7 +401,9 @@ export function createSandboxProvider(
     async getProduct(productId) {
       const piece = await syncedPiece(productId);
       if (piece) return pieceProduct(piece, markup);
-      return toProduct(findBlank(productId), markup, true);
+      // A house piece's Printful id with no synced row is that house piece.
+      const house = houseBlankByPrintfulId(productId);
+      return toProduct(findBlank(house?.id ?? productId), markup, true);
     },
     async uploadFile(file: FileUpload) {
       return { id: nextId(), url: file.url, status: "ok" };
