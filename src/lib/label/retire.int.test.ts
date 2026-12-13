@@ -351,6 +351,23 @@ describe("once per server", () => {
     );
   });
 
+  it("settles before a direct piece link or a checkout, with no rack page visited", async () => {
+    const { label } = await productionLike();
+    const piece = label[0]!;
+    await addToCart("bo", piece.id, piece.variant_id);
+    vi.stubEnv("SR_LABEL_STOCK", "1");
+    vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await expect(rackPiece(null, piece.slug)).rejects.toThrow(OFF_RACK);
+
+    resetLabelStockForTests();
+    await settleLabelRack(true);
+    await expect(startCheckout("bo", STANDARD)).rejects.toThrow(
+      `"${piece.title}" is no longer for sale. Remove it from your bag to check out.`,
+    );
+    expect((await piecesOf(LABEL_MAKER.id)).every((row) => row.status === "draft")).toBe(true);
+  });
+
   it("still stocks when settling can't read the database, and tries again later", async () => {
     vi.stubEnv("SR_LABEL_STOCK", "1");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
