@@ -10,7 +10,8 @@ export const Route = createFileRoute("/api/cron/files")({
     handlers: {
       GET: async ({ request }) => {
         const secret = process.env.CRON_SECRET?.trim();
-        if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+        const { safeEqualText } = await import("@/lib/pod/signature");
+        if (!secret || !safeEqualText(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
           return new Response("Unauthorized", { status: 401 });
         }
         const { sweepFiles } = await import("@/lib/files/sweep.server");
