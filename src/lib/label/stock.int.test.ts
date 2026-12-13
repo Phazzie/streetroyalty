@@ -11,6 +11,7 @@ import {
   LABEL_MAKER,
   LAUNCH_PIECES,
   launchLayers,
+  onRack,
   printName,
   type LaunchPiece,
 } from "./launch.ts";
@@ -43,10 +44,11 @@ describe("the label's launch pieces", () => {
   });
 
   it("puts every piece on the rack once, under its shop's name, priced like the cart", async () => {
-    const first = await stockLabel();
+    // Every launch piece can still be made and priced, on the rack or not.
+    const first = await stockLabel(ALL_LAUNCH_PIECES);
     expect(first.failed).toEqual([]);
     expect(first.made).toHaveLength(ALL_LAUNCH_PIECES.length);
-    expect(await stockLabel()).toEqual({ made: [], failed: [] });
+    expect(await stockLabel(ALL_LAUNCH_PIECES)).toEqual({ made: [], failed: [] });
 
     const { pieces: rack } = await rackList(null, "fresh");
     expect(rack).toHaveLength(ALL_LAUNCH_PIECES.length);
@@ -111,7 +113,8 @@ describe("the label's launch pieces", () => {
     vi.stubEnv("SR_LABEL_STOCK", "1");
     await Promise.all([ensureLabelStock(), ensureLabelStock()]);
     const rows = await sql<{ count: number }>`select count(*)::int as count from label_stock`;
-    expect(rows[0]?.count).toBe(ALL_LAUNCH_PIECES.length);
+    expect(rows[0]?.count).toBe(ALL_LAUNCH_PIECES.filter((piece) => onRack(piece)).length);
+    expect(rows[0]?.count).toBe(4);
   });
 
   it("keeps a piece an earlier run published but never recorded, instead of a second copy", async () => {
