@@ -50,12 +50,20 @@ export async function recomputeRetailCents(
         const variant = findVariant(product, printer, row.variant_id);
         const priced = variant ? pricePiece(row, product, variant) : null;
         if (priced && priced.unitCents !== Number(row.retail_cents)) {
-          await sql`update designs set retail_cents = ${priced.unitCents} where id = ${row.id}`;
-          updated += 1;
+          // Leave a price the designer changed after this row was read.
+          const written = await sql<{ id: string }>`
+            update designs set retail_cents = ${priced.unitCents}
+            where id = ${row.id}
+              and retail_cents = ${row.retail_cents}
+              and coalesce(price_delta_cents, 0) = ${Number(row.price_delta_cents ?? 0)}
+              and updated_at = ${row.updated_at}
+            returning id
+          `;
+          if (written.length > 0) updated += 1;
         }
       }
-    } catch {
-      // Leave the stored price when the printer cannot be read for this piece.
+    } catch (error) {
+      console.error("retail recompute", row.id, error);
     }
     last = row.id;
   }

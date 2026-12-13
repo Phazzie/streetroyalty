@@ -16,13 +16,18 @@ export async function checkHousePriceDrift(
     for (const path of pricePaths(blank.printfulId)) {
       for (let offset = 0; offset < 2000; offset += 100) {
         const url = `https://api.printful.com${path}&limit=100&offset=${offset}`;
-        let response = await fetchImpl(url, { method: "GET", headers: { Accept: "application/json" } });
+        const read = (headers: Record<string, string>) =>
+          fetchImpl(url, { method: "GET", headers, signal: AbortSignal.timeout(15_000) });
+        let response: Response;
+        try {
+          response = await read({ Accept: "application/json" });
+        } catch {
+          response = await read({ Accept: "application/json" });
+        }
+        if (response.status === 429 || response.status >= 500) response = await read({ Accept: "application/json" });
         const key = process.env.PRINTFUL_API_KEY?.trim();
         if ((response.status === 401 || response.status === 403) && key) {
-          response = await fetchImpl(url, {
-            method: "GET",
-            headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
-          });
+          response = await read({ Accept: "application/json", Authorization: `Bearer ${key}` });
         }
         if (!response.ok) throw new Error(`Printful prices ${response.status}`);
         const json = (await response.json()) as {

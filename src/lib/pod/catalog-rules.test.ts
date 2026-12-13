@@ -292,6 +292,25 @@ describe("prices and variants", () => {
     ];
     expect([...readAvailability(list, "embroidery")]).toEqual(["1"]);
     expect([...readAvailability(list)]).toEqual(["2"]);
+    expect(
+      readAvailability(
+        [
+          {
+            catalog_variant_id: 3,
+            techniques: [
+              {
+                technique: "embroidery",
+                selling_regions: [
+                  { name: "europe", availability: "in stock" },
+                  { name: "usa", availability: "out of stock" },
+                ],
+              },
+            ],
+          },
+        ],
+        "embroidery",
+      ).size,
+    ).toBe(0);
   });
 
   it("reads nothing from a shape it doesn't know", () => {

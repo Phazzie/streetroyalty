@@ -99,9 +99,11 @@ export function mixedExtraCents(
     return found ? [found] : [];
   });
   const oldMain = main != null && !isStitched({ placement: main }) && !product.placements.some((item) => item.placement === main);
-  const chosenLegs = product.placements.filter(
-    (item) => item.placement.startsWith("leg_") && placements.includes(item.placement),
-  );
+  const chosenLegs = product.placements.some((item) => item.placement === "front")
+    ? []
+    : product.placements.filter(
+        (item) => item.placement.startsWith("leg_") && placements.includes(item.placement),
+      );
   const freeLeg = chosenLegs[0]?.placement;
   const freePrinted =
     oldMain ||

@@ -599,6 +599,8 @@ export function includedLeg(
   placements: readonly string[],
   order: readonly { placement: string }[],
 ): string | undefined {
+  // A piece with a front already includes that print. Only a leg piece includes its first leg.
+  if (order.some((item) => item.placement === "front")) return undefined;
   const chosen = new Set(placements);
   return order.find((item) => item.placement.startsWith("leg_") && chosen.has(item.placement))?.placement;
 }

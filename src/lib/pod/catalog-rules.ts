@@ -502,7 +502,12 @@ export function readAvailability(input: unknown, technique = "dtg"): Set<string>
     if (!item || !id) continue;
     const own = list(item.techniques).map(record).find((option) => techniqueKey(option?.technique ?? option?.technique_key) === technique);
     const regions = list(own?.selling_regions).map(record);
-    if (regions.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
+    const named = regions.filter((region) => str(region?.name));
+    const local =
+      named.length === 0
+        ? regions
+        : named.filter((region) => ["usa", "us", "united states"].includes(str(region?.name).toLowerCase()));
+    if (local.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
   }
   return inStock;
 }

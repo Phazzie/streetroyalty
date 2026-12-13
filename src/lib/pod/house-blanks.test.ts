@@ -8,6 +8,7 @@ import {
   houseAreas,
   houseBlank,
   houseVariantIds,
+  includedLeg,
   placementExtraCents,
   printfulVariantFor,
   sizeCode,
@@ -277,6 +278,7 @@ describe("the house pieces", () => {
     assert.equal(placementExtraCents(null, ["back"]), 0);
     assert.equal(placementExtraCents(houseBlank("hoodie-pullover"), ["front", "label_inside"]), 150);
     // The first printed leg comes with the piece; each other leg adds its own price.
+    assert.equal(includedLeg(["leg_front_left", "front"], [{ placement: "front" }, { placement: "leg_front_left" }]), undefined);
     assert.equal(placementExtraCents(houseBlank("jogger-court"), ["leg_front_left"]), 0);
     assert.equal(placementExtraCents(houseBlank("jogger-court"), ["leg_front_right"]), 0);
     assert.equal(placementExtraCents(houseBlank("jogger-court"), ["leg_front_left", "leg_back_left"]), 595);

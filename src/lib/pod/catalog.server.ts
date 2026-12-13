@@ -143,10 +143,13 @@ export async function catalogStatus(): Promise<CatalogStatus> {
     select reason, name, product_id from pod_catalog where not printable order by reason, name
   `;
   // House hats are sold as stitched pieces. They are not missing from the catalog.
-  const houseIds = new Set(HOUSE_BLANKS.map((blank) => String(blank.printfulId)));
+  // Other house blanks that cannot be printed stay on the list with their reason.
+  const houseHats = new Set(
+    HOUSE_BLANKS.filter((blank) => blank.technique === "embroidery").map((blank) => String(blank.printfulId)),
+  );
   const byReason = new Map<string, string[]>();
   for (const row of left) {
-    if (houseIds.has(String(row.product_id))) continue;
+    if (houseHats.has(String(row.product_id))) continue;
     byReason.set(row.reason, [...(byReason.get(row.reason) ?? []), row.name]);
   }
   const iso = (value: string | Date | null | undefined) => (value ? new Date(value).toISOString() : null);

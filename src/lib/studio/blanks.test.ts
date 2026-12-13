@@ -72,12 +72,16 @@ describe("the blank picker's helpers", () => {
       ...tee.variants[0]!,
       printAreas: [
         { placement: "label_inside_dtf", widthIn: 2.5, heightIn: 0.94, dpi: 150 },
-        { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 },
+        { placement: "front", widthIn: 11, heightIn: 15, dpi: 150 },
         { placement: "back", widthIn: 14, heightIn: 18, dpi: 150 },
       ],
     };
-    expect(printAreaFor(labeled, "sleeve").placement).toBe("front");
-    expect(printAreaFor(labeled, "sleeve").widthIn).toBe(12);
+    expect(printAreaFor(labeled, "sleeve")).toEqual({
+      placement: "front",
+      widthIn: 11,
+      heightIn: 15,
+      dpi: 150,
+    });
     const onlyLabels = {
       ...labeled,
       printAreas: [{ placement: "label_inside_dtf", widthIn: 2.5, heightIn: 0.94, dpi: 150 }],
