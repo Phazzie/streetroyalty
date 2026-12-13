@@ -20,7 +20,8 @@ export type FileBackend = {
   remove(id: string): Promise<void>;
 };
 
-const backends: Record<string, FileBackend> = { db: dbBackend };
+/** The stores this server reads and deletes from, by the name in the `store` column. Tests may add a fake. */
+export const fileBackends: Record<string, FileBackend> = { db: dbBackend };
 
 const ID = /^[0-9a-f-]{36}$/i;
 /** Read and send in pieces this big, so a big file is never one chunk. */
@@ -100,7 +101,7 @@ export async function openFile(
   `;
   const row = rows[0];
   if (!row) return null;
-  const backend = backends[row.store];
+  const backend = fileBackends[row.store];
   if (!backend) {
     console.error("file store", { id, store: row.store });
     return null;
@@ -120,34 +121,41 @@ export async function openFile(
   return { mime: row.mime, byteSize: bytes.length, body };
 }
 
-/** An extra condition on the row (alias `f`), with its own values numbered from $2. */
+/**
+ * An extra condition on the row (alias `f`), with its own values numbered from $2. Raw SQL:
+ * internal to src/lib/files only, and never built from anything a visitor sent.
+ */
 export type RemoveGuard = { where: string; params: unknown[] };
 
 /**
  * Removes a file's bytes and keeps its row as a tombstone (data_base64 '', deleted_at set).
- * The guard is checked before the store deletes anything and again in the same statement that
- * writes the tombstone. A store that fails to delete throws and leaves the row as it was.
- * True when this call removed it; a second call is false. Only the sweep calls it, and while
- * SWEEP_REMOVES is off it removes nothing at all.
+ * The tombstone is written first, in one statement that checks the guard, and only then does
+ * the file's store delete the bytes. A guard that fails touches nothing; a store that fails to
+ * delete only leaves bytes behind ("leaked"), never a live row without its bytes.
+ * "removed" or "leaked" when this call made the tombstone; null when it didn't (already
+ * removed, the guard failed, or no store here can delete it). Only the sweep calls it, and
+ * while SWEEP_REMOVES is off it removes nothing at all.
  */
-export async function removeFile(id: string, guard: RemoveGuard = { where: "true", params: [] }): Promise<boolean> {
-  if (!SWEEP_REMOVES) return false;
+export async function removeFile(
+  id: string,
+  guard: RemoveGuard = { where: "true", params: [] },
+): Promise<"removed" | "leaked" | null> {
+  if (!SWEEP_REMOVES) return null;
   const sql = await getSql();
-  const values = [id, ...guard.params];
-  const found = await sql.query<{ store: string }>(
-    `select f.store from print_files f where f.id = $1 and f.deleted_at is null and (${guard.where})`,
-    values,
-  );
-  const row = found[0];
-  if (!row) return false;
-  const backend = backends[row.store];
-  if (!backend) throw new Error(`No store reads "${row.store}" files.`);
-  await backend.remove(id);
-  const done = await sql.query<{ id: string }>(
+  const stores = `$${guard.params.length + 2}`;
+  const done = await sql.query<{ store: string }>(
     `update print_files f set data_base64 = '', deleted_at = now()
-     where f.id = $1 and f.deleted_at is null and (${guard.where})
-     returning f.id`,
-    values,
+     where f.id = $1 and f.deleted_at is null and f.store = any(string_to_array(${stores}, ',')) and (${guard.where})
+     returning f.store`,
+    [id, ...guard.params, Object.keys(fileBackends).join(",")],
   );
-  return done.length > 0;
+  const row = done[0];
+  if (!row) return null;
+  try {
+    await fileBackends[row.store]?.remove(id);
+    return "removed";
+  } catch (error) {
+    console.error("file store", { id, store: row.store, error: error instanceof Error ? error.message : String(error) });
+    return "leaked";
+  }
 }

@@ -32,8 +32,10 @@ export type SweepReport = {
   /** Free files marked over a day ago: what this run removes, or would if it removed. */
   wouldRemove: Tally;
   removed: Tally;
-  /** Files whose store failed to delete the bytes. Their rows are as they were. */
+  /** Removed files whose store failed to delete the bytes: tombstones whose bytes were left behind. */
   failed: number;
+  /** How long the run took. */
+  durationMs: number;
   error?: string;
 };
 
@@ -53,26 +55,24 @@ const grace = `${PRINT_GRACE_HOURS} hours`;
 /**
  * Every live print file with the rules that keep it, in one statement. The ids pieces name and
  * the makers older orders protect are each built once, then joined, never searched per file.
+ * Ids are read from the saved text by pattern, not parsed as JSON: Postgres refuses some text
+ * JSON.stringify writes (a NUL or a lone surrogate in a layer's words), and one such piece
+ * must not stop the run. A pattern that matches too much only keeps more files.
  */
 const CANDIDATES = `
   with named as materialized (
     select print_file_id as id from designs where print_file_id is not null
     union
-    select s.spot ->> 'printFileId'
-    from designs d
-    cross join lateral json_array_elements(
-      case when d.spots_json like '[%' then d.spots_json::json else '[]'::json end
-    ) as s(spot)
+    select m[1] from designs d
+    cross join lateral regexp_matches(coalesce(d.spots_json, ''), '"printFileId"\\s*:\\s*"([^"]+)"', 'g') as m
   ),
   lines as (
     select order_id, design_id, maker_id as owner_id from sale_splits
     union
     select o.id, d.id, d.user_id
     from orders o
-    cross join lateral json_array_elements(
-      case when o.items_json like '[%' then o.items_json::json else '[]'::json end
-    ) as i(item)
-    join designs d on d.id = i.item ->> 'designId'
+    cross join lateral regexp_matches(o.items_json, '"designId"\\s*:\\s*"([^"]+)"', 'g') as m
+    join designs d on d.id = m[1]
   ),
   legacy as materialized (
     select l.owner_id, max(o.created_at) as until
@@ -99,6 +99,8 @@ const CANDIDATES = `
 /**
  * Checked again for one file in the statement that removes it: the mark is still a day old and
  * nothing came to name it since the run began. $2 is when the run read the names, $3 the grace.
+ * The spot check reads only pieces saved since then, so anything that ever writes spots_json
+ * must also set updated_at = now(), as saveDesign does.
  */
 const STILL_FREE = `
   f.kind = 'print' and not f.upload_pending
@@ -142,7 +144,9 @@ export async function sweepFiles(options: { limit: number; deadline: number }): 
     wouldRemove: empty(),
     removed: empty(),
     failed: 0,
+    durationMs: 0,
   };
+  const started = Date.now();
   try {
     const sql = await getSql();
     const [{ at } = { at: "" }] = await sql<{ at: string }>`select now()::text as at`;
@@ -177,19 +181,18 @@ export async function sweepFiles(options: { limit: number; deadline: number }): 
         where id = any(string_to_array(${idList(mark)}, ',')) and sweep_marked_at is null and deleted_at is null
       `;
     }
-    if (!SWEEP_REMOVES) return report;
-    for (const file of ripe.slice(0, options.limit)) {
-      if (Date.now() > options.deadline) break;
-      try {
-        if (await removeFile(file.id, stillFree(at))) add(report.removed, file);
-      } catch (error) {
-        report.failed += 1;
-        console.error("file sweep", { id: file.id, error: error instanceof Error ? error.message : String(error) });
+    if (SWEEP_REMOVES) {
+      for (const file of ripe.slice(0, options.limit)) {
+        if (Date.now() > options.deadline) break;
+        const outcome = await removeFile(file.id, stillFree(at));
+        if (outcome) add(report.removed, file);
+        if (outcome === "leaked") report.failed += 1;
       }
     }
   } catch (error) {
     report.error = error instanceof Error ? error.message : String(error);
     console.error("file sweep", { error: report.error });
   }
+  report.durationMs = Date.now() - started;
   return report;
 }

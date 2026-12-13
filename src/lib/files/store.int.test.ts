@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSql } from "../db.ts";
-import { dbBackend } from "./db-store.server.ts";
-import { claimLiveFile, fileSizes, openFile, putFile, removeFile } from "./store.server.ts";
+import { claimLiveFile, fileBackends, fileSizes, openFile, putFile, removeFile, type FileBackend } from "./store.server.ts";
 import { truncateAll } from "../../test/db.ts";
 import { pngDataUrl } from "../../test/png.ts";
 
@@ -233,25 +232,68 @@ describe("claimLiveFile", () => {
 describe("removeFile", () => {
   it("drops the bytes and keeps the row as a tombstone, and a second call changes nothing", async () => {
     const id = await putFile("ada", { mime: "image/png", base64: base64Of(pngDataUrl(4, 4)) });
-    expect(await removeFile(id)).toBe(true);
+    expect(await removeFile(id)).toBe("removed");
     const gone = await row(id);
     expect(gone?.data_base64).toBe("");
     expect(gone?.deleted_at).not.toBeNull();
-    expect(await removeFile(id)).toBe(false);
+    expect(await removeFile(id)).toBeNull();
     expect((await row(id))?.deleted_at).toEqual(gone?.deleted_at);
-  });
-
-  it("leaves the row as it was when its store can't delete the bytes", async () => {
-    const id = await putFile("ada", { mime: "image/png", base64: base64Of(pngDataUrl(4, 4)) });
-    const before = await row(id);
-    vi.spyOn(dbBackend, "remove").mockRejectedValue(new Error("store down"));
-    await expect(removeFile(id)).rejects.toThrow("store down");
-    expect(await row(id)).toEqual(before);
   });
 
   it("removes nothing when the guard no longer holds", async () => {
     const id = await putFile("ada", { mime: "image/png", base64: base64Of(pngDataUrl(4, 4)) });
-    expect(await removeFile(id, { where: "f.user_id = $2", params: ["bo"] })).toBe(false);
+    expect(await removeFile(id, { where: "f.user_id = $2", params: ["bo"] })).toBeNull();
     expect((await row(id))?.deleted_at).toBeNull();
+  });
+
+  describe("with bytes kept in an outside store", () => {
+    const FAKE = "77777777-7777-4777-8777-777777777777";
+    const order: string[] = [];
+    const fake: FileBackend = {
+      put: async () => "",
+      read: async () => new Uint8Array([1, 2, 3]),
+      remove: vi.fn(async (id: string) => {
+        const now = await row(id);
+        order.push(now?.deleted_at ? "remove after tombstone" : "remove before tombstone");
+      }),
+    };
+
+    beforeEach(async () => {
+      order.length = 0;
+      vi.mocked(fake.remove).mockClear();
+      fileBackends.fake = fake;
+      const sql = await getSql();
+      await sql`insert into print_files (id, user_id, mime, data_base64, store) values (${FAKE}, 'ada', 'image/png', '', 'fake')`;
+    });
+
+    afterEach(() => {
+      delete fileBackends.fake;
+    });
+
+    it("writes the tombstone first and deletes the bytes after", async () => {
+      expect(await removeFile(FAKE)).toBe("removed");
+      expect(order).toEqual(["remove after tombstone"]);
+      expect((await row(FAKE))?.deleted_at).not.toBeNull();
+    });
+
+    it("never touches the store when the guard fails", async () => {
+      expect(await removeFile(FAKE, { where: "f.user_id = $2", params: ["bo"] })).toBeNull();
+      expect(fake.remove).not.toHaveBeenCalled();
+      expect((await row(FAKE))?.deleted_at).toBeNull();
+    });
+
+    it("only leaks bytes when the store fails to delete them: the row is a tombstone either way", async () => {
+      vi.mocked(fake.remove).mockRejectedValueOnce(new Error("store down"));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await removeFile(FAKE)).toBe("leaked");
+      expect((await row(FAKE))?.deleted_at).not.toBeNull();
+      expect(await openFile(FAKE)).toBeNull();
+    });
+
+    it("leaves a row alone whose store this server can't delete from", async () => {
+      delete fileBackends.fake;
+      expect(await removeFile(FAKE)).toBeNull();
+      expect((await row(FAKE))?.deleted_at).toBeNull();
+    });
   });
 });

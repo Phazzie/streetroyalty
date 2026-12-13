@@ -412,7 +412,7 @@ describe("one run", () => {
     expect(report.removed.count).toBe(0);
   });
 
-  it("finishes when a store can't delete a file's bytes, and leaves that row as it was", async () => {
+  it("finishes when a store can't delete a file's bytes: that row is a tombstone and the bytes are counted as left over", async () => {
     const first = await loose("ada", 11);
     const second = await loose("ada", 12);
     await age(3, { id: first });
@@ -424,27 +424,57 @@ describe("one run", () => {
     const report = await sweep();
     expect(spy).toHaveBeenCalledTimes(2);
     expect(report.failed).toBe(1);
-    expect(report.removed.count).toBe(1);
-    expect(await state(first)).toBe("live");
+    expect(report.removed.count).toBe(2);
+    expect(await state(first)).toBe("removed");
     expect(await state(second)).toBe("removed");
-    const sql = await getSql();
-    const rows = await sql<{ data_base64: string }>`select data_base64 from print_files where id = ${first}`;
-    expect(rows[0]?.data_base64).toBe(pngDataUrl(11, 11).split(",")[1]);
   });
 
-  it("reports an error instead of throwing, and removes nothing", async () => {
-    await loose("ada");
+  it("says how long it took", async () => {
+    const report = await sweep();
+    expect(report.durationMs).toBeGreaterThanOrEqual(0);
+    expect(Number.isInteger(report.durationMs)).toBe(true);
+  });
+});
+
+describe("pieces whose saved text the database can't read as JSON", () => {
+  it("finishes when a spots_json is not JSON at all, and still keeps what other pieces name", async () => {
+    const design = await tee("ada");
+    const free = await loose("ada");
     await age();
-    await sweep();
-    await nextDay();
     const sql = await getSql();
     await sql`insert into designs (id, user_id, title, slug, product_id, product_name, product_type, variant_id, variant_label,
         color_name, color_hex, size_label, placement, technique, layers_json, retail_cents, spots_json)
       values ('broken', 'ada', 'B', 'broken', 'p', 'p', 'tee', 'v', 'v', 'c', '#000', 'm', 'front', 'dtg', '[]', 100, '[not json')`;
-    const report = await sweep();
-    expect(report.error).toBeTruthy();
-    expect(report.removed.count).toBe(0);
-    expect((await liveFiles()).length).toBe(1);
+    const report = await twoRuns();
+    expect(report.error).toBeUndefined();
+    expect(await state(design.printFileId ?? "")).toBe("live");
+    expect(await state(free)).toBe("removed");
+  });
+
+  it.each([
+    ["a NUL", "A\u0000B"],
+    ["a lone surrogate", "A\ud83dB"],
+  ])("finishes when a spot's text holds %s, and still protects that piece's files and an order's", async (_what, word) => {
+    const design = await tee("ada", { back: word });
+    await publishDesign("ada", design.id);
+    const sql = await getSql();
+    const [saved] = await sql<{ spots_json: string }>`select spots_json from designs where id = ${design.id}`;
+    expect(saved?.spots_json).toContain(JSON.stringify(word).slice(1, -1));
+    // An order from before order_files names the piece, so the maker's older files stay too.
+    const older = await loose("ada");
+    await age(10);
+    const orderId = crypto.randomUUID();
+    await seedOrderRow(
+      { id: orderId, status: "paid", paymentStatus: "paid", totalCents: 3000, providerOrderId: null } as never,
+      { userId: "cy", items: [{ title: word, designId: design.id, variantId: TEE.variantId, quantity: 1 }] },
+    );
+    await sql`update orders set created_at = now() - interval '5 days' where id = ${orderId}`;
+    const report = await twoRuns();
+    expect(report.error).toBeUndefined();
+    expect(report.live.count).toBe(3);
+    for (const spot of (await getDesign("ada", design.id)).spots) expect(await state(spot.printFileId ?? "")).toBe("live");
+    expect(await state(older)).toBe("live");
+    expect(report.kept.legacy.count).toBe(3);
   });
 });
 
@@ -460,7 +490,7 @@ describe("the check made again in the statement that removes a file", () => {
 
   it("removes a file that is still free", async () => {
     const { id, at } = await ripe();
-    expect(await removeFile(id, stillFree(at))).toBe(true);
+    expect(await removeFile(id, stillFree(at))).toBe("removed");
   });
 
   it.each([
@@ -498,7 +528,7 @@ describe("the check made again in the statement that removes a file", () => {
   ])("removes nothing when %s", async (_what, change) => {
     const { id, at, sql } = await ripe();
     await change(id, sql);
-    expect(await removeFile(id, stillFree(at))).toBe(false);
+    expect(await removeFile(id, stillFree(at))).toBeNull();
     expect(await state(id)).toBe("live");
   });
 });

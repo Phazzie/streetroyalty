@@ -81,7 +81,7 @@ describe("while the sweep only reports", () => {
 
     const direct = await sweepFiles({ limit: 500, deadline: Date.now() + 60_000 });
     expect(direct.removed.count).toBe(0);
-    expect(await removeFile(id)).toBe(false);
+    expect(await removeFile(id)).toBeNull();
     expect(remove).not.toHaveBeenCalled();
     expect(await bytesOf(id)).toEqual({ data_base64: PNG, deleted_at: null });
     expect((await printFile(id)).status).toBe(200);
