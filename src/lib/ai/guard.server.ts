@@ -98,6 +98,12 @@ async function sweep(day: string) {
   } catch (error) {
     console.error("ai usage sweep", error);
   }
+  try {
+    const sql = await getSql();
+    await sql`delete from ai_spend where day < ${cutoff} and position(':' in provider) > 0`;
+  } catch (error) {
+    console.error("ai spend sweep", error);
+  }
 }
 
 /** Records one generation. A refusal means the request must not be sent to xAI. */

@@ -69,13 +69,14 @@ who do not dress by anybody's rules. **(derived wording)**
 - It has to be uniquely the founder's. **Open decision:** his taste has not been captured
   yet. He needs to be asked.
 - The colour-blocked sweatsuits in the site's pictures are the first pieces he wants made
-  for real: lilac with cream, and mint with peach (`public/brand/prod-*-hoodie.webp`,
-  `prod-*-jogger.webp`). The two-tone is printed. Printful does not sew panels or piping.
+  for real: lilac with cream, and mint with peach (the old generated pictures are in git
+  history, `67e8825:public/brand/prod-*-hoodie.webp` and `prod-*-jogger.webp`). The two-tone
+  is printed. Printful does not sew panels or piping.
 - mkbhd.com is not a reference.
 
 ## Evidence on Hand
 
-- Every brand and product picture in `public/brand/` is generated. No real garment
+- Every brand and product picture the site has used is generated. No real garment
   exists yet.
 - No customers, reviews, press, sales figures or founder story are on record. Future work
   must not invent them, and the founder's personal story is his to tell.

@@ -15,7 +15,7 @@
  *   node scripts/visual-diff.mjs --base http://127.0.0.1:8111 --head http://127.0.0.1:8112
  *
  * Options:
- *   --pages /,/rack       only these paths (default: the list below)
+ *   --pages /,/rack       only these paths (default: the list below, including /studio?open=editor)
  *   --max-pixels 50       differing pixels a page may have before it counts as changed
  *   --out <dir>           where pictures and the report go (default screenshots/visual-diff)
  *   --mask <selectors>    also blank these elements on both sides, one CSS selector list
@@ -48,6 +48,7 @@ export const DEFAULT_PAGES = [
   FIRST_PIECE,
   "/pieces",
   "/studio",
+  "/studio?open=editor",
   "/store",
   "/gallery",
   "/cart",
