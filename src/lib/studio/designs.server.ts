@@ -680,6 +680,13 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
       if (!variant.inStock) return false;
       // Nor a size Printful doesn't stitch today, on a stitched piece.
       if (!stitchesIn(variant, spots)) return false;
+      // A size Printful can stitch but not print keeps only stitched areas.
+      if (
+        spots.some((spot) => !isStitched(spot)) &&
+        !variant.printAreas.some((area) => !area.placement.includes("label") && !area.placement.startsWith("embroidery_"))
+      ) {
+        return false;
+      }
       if (chosen?.colorCode && variant.colorCode) return variant.colorCode === chosen.colorCode;
       return variant.id === madeIn;
     })
@@ -692,7 +699,16 @@ export async function getShopDesign(slug: string): Promise<ShopPiece> {
         makingCents: price?.makingCents ?? null,
       };
     });
-  if (chosen?.inStock !== false && (!chosen || stitchesIn(chosen, spots)) && !sizes.some((size) => size.variantId === madeIn)) {
+  const chosenPrints =
+    !chosen ||
+    spots.every((spot) => isStitched(spot)) ||
+    chosen.printAreas.some((area) => !area.placement.includes("label") && !area.placement.startsWith("embroidery_"));
+  if (
+    chosen?.inStock !== false &&
+    (!chosen || stitchesIn(chosen, spots)) &&
+    chosenPrints &&
+    !sizes.some((size) => size.variantId === madeIn)
+  ) {
     sizes.push({
       variantId: row.variant_id,
       label: row.size_label,

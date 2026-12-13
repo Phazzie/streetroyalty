@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/cron/house-prices")({
         const { recomputeRetailCents } = await import("@/lib/stores/retail.server");
         try {
           const report = await checkHousePriceDrift();
-          const repriced = await recomputeRetailCents();
+          const repriced = await recomputeRetailCents(Date.now() + 60_000);
           return Response.json({ ...report, repriced }, { status: report.drift.length > 0 ? 502 : 200 });
         } catch (error) {
           const message = error instanceof Error ? error.message.slice(0, 300) : "Price check failed";

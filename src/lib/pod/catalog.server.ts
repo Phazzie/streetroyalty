@@ -235,6 +235,12 @@ async function readDetail(reader: CatalogReader, productId: string, base: Catalo
       if (stitchedArea) return stitchStock == null || sewn;
       return printed;
     });
+    // A size Printful cannot stitch leaves the stitchable set, so one unavailable size
+    // does not drop the stitched spot from every other size.
+    if (stitchStock != null && !sewn) {
+      const { stitchCents: _unavailable, ...rest } = variant;
+      return [{ ...rest, areas }];
+    }
     return [{ ...variant, areas }];
   });
   if (variants.length === 0) {
@@ -358,7 +364,7 @@ export async function syncCatalog(options: {
     Object.assign(report, await counts());
     if (!report.error) {
       const { recomputeRetailCents } = await import("../stores/retail.server.ts");
-      await recomputeRetailCents().catch((error: unknown) => {
+      await recomputeRetailCents(deadline).catch((error: unknown) => {
         console.error("retail recompute", error);
       });
     }

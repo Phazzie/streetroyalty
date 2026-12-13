@@ -199,6 +199,7 @@ describe("what can really be ordered", () => {
     expect(first).toBeTruthy();
     expect(first?.areas.some((area) => area.placement === "embroidery_chest_left")).toBe(false);
     expect(first?.areas.some((area) => area.placement === "front")).toBe(true);
+    expect(first?.stitchCents).toBeUndefined();
     // DTG out of stock, embroidery still in stock: the size stays for stitching.
     expect(second).toBeTruthy();
     expect(second?.areas.some((area) => area.placement === "embroidery_chest_left")).toBe(true);
