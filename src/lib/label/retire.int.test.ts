@@ -118,6 +118,18 @@ describe("a fresh database", () => {
 });
 
 describe("hiding the label's pieces", () => {
+  it("takes down a stray published copy the stock record never noted", async () => {
+    await productionLike();
+    const stray = await seedDesign(LABEL_MAKER.id, { published: true, title: "Stray Copy" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+
+    const settled = await settleLabelRack(false);
+    expect(settled.hidden).toContain(stray.id);
+    expect((await piecesOf(LABEL_MAKER.id)).find((row) => row.id === stray.id)?.status).toBe(
+      "draft",
+    );
+  });
+
   it("drafts all 8, leaves everyone else's alone, and deletes nothing", async () => {
     const { ada, label, chey } = await productionLike();
     const designsBefore = await rowCount("designs");

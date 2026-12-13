@@ -213,7 +213,10 @@ export async function stockLabel(
   return { made, failed };
 }
 
-/** A report the shop took the piece down for, or is still judging. False when it can't tell. */
+/**
+ * A report the shop took the piece down for, or is still judging. False when it can't tell.
+ * Mirrors the report check inside `publishDesign` (designs.server.ts); change both together.
+ */
 async function underReport(designId: string): Promise<boolean> {
   try {
     const sql = await getSql();
@@ -288,7 +291,9 @@ const WAIT_MS = 8000;
 
 /**
  * Once per server: put the label's pieces where the switch says, then stock the rack, and
- * never let a failure here break the page asking. `labelOnRack` is for tests.
+ * never let a failure here break the page asking. `labelOnRack` is for tests and only
+ * counts on a fresh run (after `resetLabelStockForTests()`): the once-per-server promise
+ * ignores it afterwards.
  */
 export function ensureLabelStock(labelOnRack = LABEL_ON_RACK): Promise<unknown> {
   // Tests empty the tables before each one and count what they put there themselves.
