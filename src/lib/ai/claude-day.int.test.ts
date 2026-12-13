@@ -1,0 +1,49 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { getSql } from "../db.ts";
+import { personMeter } from "./budget.server.ts";
+import { usageDay } from "./limits.ts";
+import { meterPerson } from "./person.server.ts";
+import { claudeDayFor } from "./own-pot.server.ts";
+import { truncateAll } from "../../test/db.ts";
+import { seedUser } from "../../test/seed.ts";
+
+describe("one person's Claude day", () => {
+  beforeEach(async () => {
+    await truncateAll();
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+    process.env.AI_CLAUDE_BUDGETS = "p@example.test:15";
+    await seedUser("p", "p@example.test");
+    await seedUser("q", "q@example.test");
+  });
+
+  it("reads today's spend for a proven own pot", async () => {
+    const now = new Date("2026-12-13T15:00:00.000Z");
+    const who = meterPerson(usageDay(now), "p");
+    expect(who).toBeTruthy();
+    const sql = await getSql();
+    await sql`
+      insert into ai_spend (day, provider, micro_usd, calls)
+      values (${usageDay(now)}, ${personMeter("claude", who!)}, ${3_400_000}, ${2})
+    `;
+    await expect(claudeDayFor("p", now)).resolves.toEqual({
+      spentUsd: 3.4,
+      ofUsd: 15,
+      resetsAt: "2026-12-14T00:00:00.000Z",
+    });
+  });
+
+  it("shows nothing for someone without an own pot", async () => {
+    await expect(claudeDayFor("q")).resolves.toBeNull();
+  });
+
+  it("shows nothing when there is no Claude key", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    await expect(claudeDayFor("p")).resolves.toBeNull();
+  });
+
+  it("shows nothing for an email that was never proven", async () => {
+    const sql = await getSql();
+    await sql`update "user" set "emailVerified" = false where id = 'p'`;
+    await expect(claudeDayFor("p")).resolves.toBeNull();
+  });
+});

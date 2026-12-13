@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "../auth/middleware.ts";
 import type { IdeaCard } from "./ideas.ts";
+import type { ClaudeDay } from "../ai/claude-day-text.ts";
 
 export type IdeaCardsResult =
-  | { ok: true; cards: IdeaCard[]; textLeft: number }
-  | { ok: false; kind: "unavailable" | "limit" | "missed" };
+  | { ok: true; cards: IdeaCard[]; textLeft: number; claudeDay?: ClaudeDay }
+  | { ok: false; kind: "unavailable" | "limit" | "missed"; claudeDay?: ClaudeDay };
 
 /**
  * Finished looks for the start screen. Claude (or Grok when Claude can't answer) gets the
@@ -33,7 +34,10 @@ export const ideaCards = createServerFn({ method: "POST" })
     // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
     const counted = new Date();
     const verdict = await admit("text", context.userId, counted);
-    if (verdict !== "ok") return { ok: false, kind: verdict };
+    if (verdict !== "ok") {
+      const { claudeDayField } = await import("../ai/claude-day.ts");
+      return { ok: false, kind: verdict, ...(await claudeDayField(context.userId)) };
+    }
     let summaries: Awaited<ReturnType<typeof listPieces>> = [];
     try {
       summaries = await listPieces();
@@ -50,7 +54,8 @@ export const ideaCards = createServerFn({ method: "POST" })
     if (pieces.length === 0) {
       // Nothing was asked, so the use comes back.
       await giveBack("text", context.userId, counted);
-      return { ok: false, kind: "missed" };
+      const { claudeDayField } = await import("../ai/claude-day.ts");
+      return { ok: false, kind: "missed", ...(await claudeDayField(context.userId)) };
     }
     const { thinkChat } = await import("../ai/brain.server.ts");
     // The designer's own stamps, looked up here, never taken from the browser.
@@ -62,10 +67,16 @@ export const ideaCards = createServerFn({ method: "POST" })
       (raw) => ideas.parseIdeas(raw, pieces, kit).length > 0,
     );
     const cards = thought ? ideas.parseIdeas(thought.raw, pieces, kit) : [];
+    const { claudeDayField } = await import("../ai/claude-day.ts");
     if (cards.length === 0) {
       // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
       if (!billed) await giveBack("text", context.userId, counted);
-      return { ok: false, kind: "missed" };
+      return { ok: false, kind: "missed", ...(await claudeDayField(context.userId)) };
     }
-    return { ok: true, cards, textLeft: await remaining("text", context.userId) };
+    return {
+      ok: true,
+      cards,
+      textLeft: await remaining("text", context.userId),
+      ...(await claudeDayField(context.userId)),
+    };
   });

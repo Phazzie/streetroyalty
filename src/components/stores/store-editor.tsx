@@ -1,6 +1,8 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useBlocker } from "@tanstack/react-router";
+import { ClaudeMeter } from "@/components/ai/claude-meter";
+import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { FRONT_VIEWS, StoreFront } from "@/components/makers/fronts/store-front";
 import { ProfileForm } from "@/components/makers/profile-form";
 import { Note } from "@/components/studio/shell";
@@ -294,6 +296,7 @@ export function StoreEditor({
   const [describe, setDescribe] = useState("");
   const [thinking, setThinking] = useState(false);
   const [describeNote, setDescribeNote] = useState("");
+  const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
   const [logoNote, setLogoNote] = useState("");
   const savedDraft = useMemo(() => draftFromKit(saved.kit), [saved.kit]);
   // What Save sends: a word typed but never added still counts.
@@ -597,11 +600,14 @@ export function StoreEditor({
                 setDescribeNote("");
                 void describeMyStore({ data: { description: describe, current: look } })
                   .then((result) => {
+                    if (result.claudeDay) setClaudeDay(result.claudeDay);
                     if (result.ok) {
                       setStatus("");
                       setLook(result.look);
                       setDescribeNote(
-                        `Here's Claude's take, in the preview. Save it to keep it. ${result.textLeft} AI asks left today.`,
+                        result.claudeDay
+                          ? "Here's Claude's take, in the preview. Save it to keep it."
+                          : `Here's Claude's take, in the preview. Save it to keep it. ${result.textLeft} AI asks left today.`,
                       );
                     } else if (result.kind === "limit") {
                       setDescribeNote(
@@ -623,6 +629,7 @@ export function StoreEditor({
             >
               {thinking ? "Styling" : "Style it for me"}
             </Button>
+            <ClaudeMeter day={claudeDay} grokTakesOver={false} />
           </Field>
 
           <SectionHead

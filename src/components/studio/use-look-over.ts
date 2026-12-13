@@ -4,6 +4,7 @@ import type { BlankState } from "@/components/studio/use-blank";
 import type { PrintCheckState } from "@/components/studio/use-print-check";
 import type { SaveState } from "@/components/studio/use-save";
 import { isUnauthorized } from "@/lib/ai/access";
+import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { issuesVerdict, sortIssues, type DesignIssue } from "@/lib/studio/design-check";
 import { shownLayers } from "@/lib/studio/layers";
@@ -86,6 +87,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   const [seen, setSeen] = useState<Seen | null>(null);
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState("");
+  const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
   const busy = useRef(false);
 
   const spots = check.spotsChecked;
@@ -134,13 +136,14 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
         found: check.issues,
       });
       const result = await askLookOver({ data: { pictures, facts } });
+      if (result.claudeDay) setClaudeDay(result.claudeDay);
       if (!result.ok) {
         setNote(NOTES[result.kind]);
         return;
       }
-      const left = `${result.textLeft} AI ask${result.textLeft === 1 ? "" : "s"} left today.`;
+      const left = result.claudeDay ? "" : `${result.textLeft} AI ask${result.textLeft === 1 ? "" : "s"} left today.`;
       if (latest.current.key !== asked.key) {
-        setNote(`The piece changed while Claude looked, so its read is set aside. Look again for a fresh one. ${left}`);
+        setNote(`The piece changed while Claude looked, so its read is set aside. Look again for a fresh one. ${left}`.trim());
         return;
       }
       setSeen({ key: asked.key, verdict: result.verdict, issues: result.issues });
@@ -148,7 +151,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
         keep.applyListing(result.listing);
         setNote(left);
       } else {
-        setNote(result.listing ? `You edited the listing while Claude looked, so yours stays. ${left}` : left);
+        setNote((result.listing ? `You edited the listing while Claude looked, so yours stays. ${left}` : left).trim());
       }
     } catch (error) {
       setNote(isUnauthorized(error) ? "Sign in and Claude will look it over." : NOTES.failed);
@@ -164,7 +167,7 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   /** How the piece stands with Claude's finds counted too, so "Clean" never sits above one of them. */
   const level = issuesVerdict(issues);
 
-  return { issues, level, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, run };
+  return { issues, level, verdict: current?.verdict ?? "", looked: Boolean(current), looking, note, claudeDay, run };
 }
 
 export type LookOverState = ReturnType<typeof useLookOver>;

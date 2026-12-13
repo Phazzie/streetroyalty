@@ -1,3 +1,4 @@
+import type { ClaudeDay } from "../ai/claude-day-text.ts";
 import { askClaudeTry, claudeReady, type ClaudeImage } from "../ai/claude.server.ts";
 import { admit, giveBack, remaining } from "../ai/guard.server.ts";
 import {
@@ -17,8 +18,8 @@ import {
  */
 
 export type LookOverResult =
-  | ({ ok: true; textLeft: number } & LookOver)
-  | { ok: false; kind: "unavailable" | "limit" | "missed" };
+  | ({ ok: true; textLeft: number; claudeDay?: ClaudeDay } & LookOver)
+  | { ok: false; kind: "unavailable" | "limit" | "missed"; claudeDay?: ClaudeDay };
 
 /** Largest picture of one spot, decoded. */
 const MAX_PICTURE_BYTES = 400_000;
@@ -92,11 +93,12 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
   const pictures = readPictures(input.pictures);
   const facts = readFacts(input.facts);
   if (facts.spots.length === 0) throw new Error("There is nothing on the piece to look at.");
+  const { claudeDayField } = await import("../ai/claude-day.ts");
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
   // One moment for the count and any give-back, so a look that spans midnight gives back to its own day.
   const counted = new Date();
   const verdict = await admit("text", userId, counted);
-  if (verdict !== "ok") return { ok: false, kind: verdict };
+  if (verdict !== "ok") return { ok: false, kind: verdict, ...(await claudeDayField(userId)) };
   const tried = await askClaudeTry({
     system: lookOverSystemPrompt(),
     messages: [{ role: "user", content: lookOverPrompt(facts) }],
@@ -111,7 +113,7 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
   if (!look) {
     // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
     if (!tried.billed) await giveBack("text", userId, counted);
-    return { ok: false, kind: "missed" };
+    return { ok: false, kind: "missed", ...(await claudeDayField(userId)) };
   }
-  return { ok: true, ...look, textLeft: await remaining("text", userId) };
+  return { ok: true, ...look, textLeft: await remaining("text", userId), ...(await claudeDayField(userId)) };
 }

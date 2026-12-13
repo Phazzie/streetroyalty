@@ -346,8 +346,8 @@ export async function saveKit(ownerId: string, input: KitSaveInput): Promise<Kit
 }
 
 export type DescribeResult =
-  | { ok: true; look: StoreLook; textLeft: number }
-  | { ok: false; kind: "unavailable" | "limit" | "missed" };
+  | { ok: true; look: StoreLook; textLeft: number; claudeDay?: import("../ai/claude-day-text.ts").ClaudeDay }
+  | { ok: false; kind: "unavailable" | "limit" | "missed"; claudeDay?: import("../ai/claude-day-text.ts").ClaudeDay };
 
 /**
  * "Describe your store": the designer says the mood in a sentence, and Claude picks from the
@@ -364,11 +364,12 @@ export async function describeStore(
     .slice(0, DESCRIBE_MAX);
   if (description.length < 3) throw new Error("Say a few words about the store first.");
   const profile = await ensureProfile(ownerId);
+  const { claudeDayField } = await import("../ai/claude-day.ts");
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
   // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
   const counted = new Date();
   const verdict = await admit("text", ownerId, counted);
-  if (verdict !== "ok") return { ok: false, kind: verdict };
+  if (verdict !== "ok") return { ok: false, kind: verdict, ...(await claudeDayField(ownerId)) };
   const tried = await askClaudeTry({
     system: describeSystemPrompt(),
     messages: [{ role: "user", content: describePrompt(profile.display_name, description) }],
@@ -381,7 +382,7 @@ export async function describeStore(
   if (!look) {
     // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
     if (!tried.billed) await giveBack("text", ownerId, counted);
-    return { ok: false, kind: "missed" };
+    return { ok: false, kind: "missed", ...(await claudeDayField(ownerId)) };
   }
-  return { ok: true, look, textLeft: await remaining("text", ownerId) };
+  return { ok: true, look, textLeft: await remaining("text", ownerId), ...(await claudeDayField(ownerId)) };
 }

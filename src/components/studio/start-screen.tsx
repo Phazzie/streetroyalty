@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ClaudeMeter } from "@/components/ai/claude-meter";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
+import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { LookDeck, type DeckCard } from "@/components/studio/look-deck";
 import { useStudioKit } from "@/components/studio/use-studio-kit";
 import { Button } from "@/components/ui/button";
@@ -113,6 +115,7 @@ export function StartScreen({
   const [cards, setCards] = useState<DeckCard[]>(lastDeck?.cards ?? []);
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(lastDeck?.note ?? "");
+  const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
   const [canTalk, setCanTalk] = useState(false);
   const [talking, setTalking] = useState(false);
   const listener = useRef<Listener | null>(null);
@@ -169,6 +172,7 @@ export function StartScreen({
         data: { idea: next.words, pieceId: lock, seed: next.seed },
       });
       if (id !== ask.current) return;
+      if (result.claudeDay) setClaudeDay(result.claudeDay);
       if (!result.ok) {
         fallback(
           result.kind === "limit"
@@ -180,7 +184,7 @@ export function StartScreen({
         return;
       }
       setCards(result.cards.map((card) => ({ kind: "idea", card })));
-      setNote(result.textLeft <= 3 ? `${result.textLeft} more AI asks left today.` : "");
+      setNote(result.claudeDay || result.textLeft > 3 ? "" : `${result.textLeft} more AI asks left today.`);
     } catch (error) {
       if (ai.refused(error))
         fallback("These are the house looks. Sign in and Claude draws up looks just for you.");
@@ -311,6 +315,7 @@ export function StartScreen({
             {note}
           </p>
         ) : null}
+        <ClaudeMeter day={claudeDay} />
         <LookDeck
           cards={cards}
           loading={loading}
@@ -345,6 +350,7 @@ export function StartScreen({
           {note}
         </p>
       ) : null}
+      <ClaudeMeter day={claudeDay} />
 
       <div className="mt-6 grid gap-3">
         <input
