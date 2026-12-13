@@ -28,11 +28,22 @@ vi.mock("../db.ts", async (importOriginal) => {
 
 type Handler = (ctx: { request: Request; params: Record<string, string> }) => Promise<Response>;
 
-const get = (handle: string) => {
-  const handlers = (Route as unknown as { options: { server: { handlers: { GET: Handler } } } })
-    .options.server.handlers;
-  return handlers.GET({
-    request: new Request(`https://streetroyalty.test/api/marks/${handle}`),
+const handlers = () =>
+  (Route as unknown as { options: { server: { handlers: { GET: Handler } } } }).options.server.handlers;
+
+const getRaw = (handle: string, search = "") =>
+  handlers().GET({
+    request: new Request(`https://streetroyalty.test/api/marks/${handle}${search}`),
+    params: { handle },
+  });
+
+const get = async (handle: string) => {
+  const response = await getRaw(handle);
+  const location = response.headers.get("location") ?? "";
+  if (response.status !== 302 || !location.includes("v=")) return response;
+  const next = new URL(location, "https://streetroyalty.test");
+  return handlers().GET({
+    request: new Request(next),
     params: { handle },
   });
 };
@@ -83,6 +94,35 @@ describe("GET /api/marks/$handle", () => {
     expect(response.headers.get("content-security-policy")).toBe(CSP);
     const bytes = Buffer.from(await response.arrayBuffer());
     expect(bytes.equals(Buffer.from(LOGO.split(",")[1] ?? "", "base64"))).toBe(true);
+  });
+
+  it("sends a mark to an address that changes when the logo changes", async () => {
+    const handle = await named("ada", "Moth Rust");
+    await saveLook("ada", { ground: "night", accent: "#ff5a6a", logo: LOGO });
+
+    const first = await getRaw(handle);
+    expect(first.status).toBe(302);
+    expect(first.headers.get("cache-control")).toBe("no-store");
+    const firstLocation = first.headers.get("location") ?? "";
+    expect(firstLocation).toMatch(new RegExp(`^/api/marks/${handle}\\?v=[a-z0-9]+$`));
+
+    const nextLogo = pngDataUrl(5, 5);
+    await saveLook("ada", { ground: "night", accent: "#ff5a6a", logo: nextLogo });
+    const second = await getRaw(handle);
+    const secondLocation = second.headers.get("location") ?? "";
+    expect(second.status).toBe(302);
+    expect(secondLocation).not.toBe(firstLocation);
+
+    const stale = new URL(firstLocation, "https://streetroyalty.test");
+    const moved = await handlers().GET({ request: new Request(stale), params: { handle } });
+    expect(moved.status).toBe(302);
+    expect(moved.headers.get("location")).toBe(secondLocation);
+
+    const fresh = new URL(secondLocation, "https://streetroyalty.test");
+    const picture = await handlers().GET({ request: new Request(fresh), params: { handle } });
+    expect(picture.status).toBe(200);
+    const bytes = Buffer.from(await picture.arrayBuffer());
+    expect(bytes.equals(Buffer.from(nextLogo.split(",")[1] ?? "", "base64"))).toBe(true);
   });
 
   it("stitches a monogram for a store with no logo, in the store's accent", async () => {

@@ -110,10 +110,38 @@ export function markResponse(mark: string): Response {
   return platformRedirect();
 }
 
+/** A short mark of the picture itself, so a new logo or monogram gets a new address. */
+export function markVersion(mark: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < mark.length; index += 1) {
+    hash ^= mark.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function versionedRedirect(request: Request, version: string): Response {
+  const url = new URL(request.url);
+  url.searchParams.set("v", version);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      ...COMMON,
+      "cache-control": "no-store",
+      location: `${url.pathname}${url.search}`,
+    },
+  });
+}
+
 /** The answer for /api/marks/<handle>. A failed lookup is the site's mark too, uncached. */
-export async function markAnswer(handle: string): Promise<Response> {
+export async function markAnswer(handle: string, request?: Request): Promise<Response> {
   try {
-    return markResponse(await markForHandle(handle));
+    const mark = await markForHandle(handle);
+    if (request) {
+      const version = markVersion(mark);
+      if (new URL(request.url).searchParams.get("v") !== version) return versionedRedirect(request, version);
+    }
+    return markResponse(mark);
   } catch {
     return uncachedPlatformRedirect();
   }
