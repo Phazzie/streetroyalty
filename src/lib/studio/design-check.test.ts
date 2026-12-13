@@ -488,3 +488,24 @@ describe("the thin-line check", () => {
     expect(kinds.indexOf("tiny-words")).toBeLessThan(kinds.indexOf("thin-line"));
   });
 });
+
+describe("the full-zip hoodie's own spots", () => {
+  const zip = HOUSE_BLANKS.find((blank) => blank.id === "hoodie-zip")!;
+  const area = (placement: string): PrintArea => {
+    const found = zip.placements.find((place) => place.placement === placement)!;
+    return { placement, widthIn: found.widthIn, heightIn: found.heightIn, dpi: 150 };
+  };
+
+  it("fails a centred word on the front, and its one tap moves it clear of the zip", () => {
+    const { input, issues } = check([words({ x: 0.5, y: 0.4 })], { area: area("front"), shape: zip.shape });
+    const found = issues.find((issue) => issue.kind === "seam");
+    expect(found).toMatchObject({ level: "fail", title: "Art runs over the zip", fix: { label: "Move it clear of the zip" } });
+    const fixed = afterFix(input, found!);
+    expect(fixed.issues.filter((issue) => issue.kind === "seam")).toEqual([]);
+  });
+
+  it("passes a word on the left chest, which no zip or seam crosses", () => {
+    const { issues } = check([words({ text: "CHEY", x: 0.5, y: 0.5 })], { area: area("embroidery_chest_left"), shape: zip.shape });
+    expect(issues.filter((issue) => issue.kind === "seam")).toEqual([]);
+  });
+});

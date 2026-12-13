@@ -420,9 +420,9 @@ export type CatalogPiece = {
  * again on the next sync runs instead of waiting a week, and a house piece's older copy is
  * passed over for a live read until then. 2: stock and print-size checks. 3: label print
  * areas. 4: stitched areas and prices on house pieces. 5: list prices, the higher of no
- * region and North America.
+ * region and North America. 6: stitched areas and prices of the five new house pieces.
  */
-export const DETAIL_VERSION = 5;
+export const DETAIL_VERSION = 6;
 
 /** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
 const LABEL_AREAS = new Set(["label_inside", "label_outside"]);

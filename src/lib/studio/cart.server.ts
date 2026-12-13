@@ -33,7 +33,7 @@ function printerNow() {
  * printable. A bare catalog number is not enough.
  */
 async function assertOrderable(productId: string): Promise<void> {
-  const templateId = resolveTemplateId(productId);
+  const templateId = resolveTemplateId(productId, printerNow());
   if (templateId) {
     if (!isPlacementBound(printerNow(), templateId)) {
       throw new PublicError("This blank is not bound to the printer yet.");

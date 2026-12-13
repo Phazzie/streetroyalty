@@ -208,12 +208,13 @@ export function readStudioConfig(): StudioConfig {
 
 export async function loadCatalog(offset: number, limit: number) {
   const provider = getPodProvider();
+  const printer = activePrinter(readStudioConfig().podMode);
   const page = await provider.listProducts({ offset, limit });
   return {
     ...readStudioConfig(),
     provider: provider.id,
     products: page.products.map((product) => ({
-      id: resolveTemplateId(product.id) ?? product.id,
+      id: resolveTemplateId(product.id, printer) ?? product.id,
       name: product.name,
       type: product.type,
       brand: product.brand,
@@ -235,7 +236,8 @@ export async function loadProduct(
   const catalogId = catalogIdFor(printer, productId, productId);
   if (!catalogId) throw new PublicError("That garment is not bound to this printer yet.");
   const product = await getPodProvider().getProduct(catalogId);
-  const templateId = resolveTemplateId(product.id) ?? resolveTemplateId(productId);
+  const templateId =
+    resolveTemplateId(product.id, printer) ?? resolveTemplateId(productId, printer);
   return { ...product, id: templateId ?? product.id, podMode: mode };
 }
 

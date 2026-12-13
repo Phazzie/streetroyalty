@@ -123,4 +123,50 @@ describe("printed and stitched on one piece", () => {
       expect(ours, `${id} ${spots.join(" + ")} under B`).toBeGreaterThanOrEqual(readingB);
     }
   });
+  it("never prices the box tee, the new hoodies or the shorts below either reading when mixed", async () => {
+    // Printful, 2026-12-12 (v2 /prices, list): the S-XL DTG and embroidery bases, the front's
+    // price, and a stitched spot's price. The same readings as above.
+    const printful: Record<
+      string,
+      { dtg: number; embroidery: number; front: number; stitch: number }
+    > = {
+      "hoodie-oversized": { dtg: 3723, embroidery: 3927, front: 595, stitch: 295 },
+      "tee-box": { dtg: 1780, embroidery: 1988, front: 595, stitch: 295 },
+      "hoodie-zip": { dtg: 2749, embroidery: 2953, front: 595, stitch: 295 },
+      "hoodie-dyed": { dtg: 4075, embroidery: 4279, front: 595, stitch: 295 },
+      "shorts-fleece": { dtg: 2647, embroidery: 2647, front: 595, stitch: 295 },
+    };
+    const cases: [string, string[], number][] = [
+      // ours: the base, the spots' surcharges, and the mix charge when the free front is stitched beside.
+      ["hoodie-oversized", ["front", "embroidery_wrist_left"], 4613],
+      ["tee-box", ["back", "embroidery_chest_left"], 2670],
+      ["hoodie-zip", ["back", "embroidery_chest_left"], 3639],
+      ["hoodie-dyed", ["sleeve_left", "embroidery_chest_left"], 4965],
+      ["shorts-fleece", ["leg_back_left", "embroidery_corner_left"], 3537],
+    ];
+    const provider = createSandboxProvider();
+    for (const [id, spots, expected] of cases) {
+      const top = printful[id]!;
+      const blank = houseBlank(id)!;
+      const product = await provider.getProduct(id);
+      const ours =
+        top.dtg + placementExtraCents(blank, spots) + mixedExtraCents(product, spots, "wholesale");
+      expect(ours, id).toBe(expected);
+      const printed = spots.filter((key) => !key.startsWith("embroidery_"));
+      const stitched = spots.filter((key) => key.startsWith("embroidery_"));
+      const readingA =
+        top.dtg +
+        printed.slice(1).reduce((sum, key) => sum + placementExtraCents(blank, [key]), 0) +
+        stitched.length * top.stitch;
+      const readingB =
+        top.embroidery +
+        printed.reduce(
+          (sum, key) => sum + (key === "front" ? top.front : placementExtraCents(blank, [key])),
+          0,
+        ) +
+        (stitched.length - 1) * top.stitch;
+      expect(ours, `${id} ${spots.join(" + ")} under A`).toBeGreaterThanOrEqual(readingA);
+      expect(ours, `${id} ${spots.join(" + ")} under B`).toBeGreaterThanOrEqual(readingB);
+    }
+  });
 });

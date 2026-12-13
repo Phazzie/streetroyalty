@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyProduct,
+  DETAIL_VERSION,
   dtgSpots,
   groupFor,
   higherPriceRead,
@@ -18,6 +19,12 @@ import {
   spotTitle,
 } from "./catalog-rules.ts";
 import { catalogAvailability, catalogPrices, catalogProduct, catalogVariants } from "../../test/fixtures/printful-catalog.ts";
+
+describe("the rules a piece's details are read under", () => {
+  it("are on version 6, so the sync reads the five new house pieces' stitched areas and prices", () => {
+    expect(DETAIL_VERSION).toBe(6);
+  });
+});
 
 describe("which group a Printful product belongs to", () => {
   it.each([
