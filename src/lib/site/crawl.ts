@@ -72,6 +72,8 @@ export type SitemapData = {
   /** Newest first. */
   pieces: { slug: string; updatedAt: Date }[];
   makers: string[];
+  /** Handles whose brand guide is open. */
+  guides: string[];
 };
 
 function escapeXml(value: string): string {
@@ -98,7 +100,7 @@ function entry(loc: string, lastmod?: Date): string {
   return `<url><loc>${escapeXml(loc)}</loc>${when}</url>`;
 }
 
-/** The site's pages, then pieces newest first, then makers, cut at SITEMAP_LIMIT. */
+/** The site's pages, then pieces newest first, then makers, then open brand guides, cut at SITEMAP_LIMIT. */
 export function sitemapXml(origin: string, data: SitemapData): string {
   const urls = [
     ...SITEMAP_PAGES.map((path) => entry(`${origin}${path}`)),
@@ -106,6 +108,7 @@ export function sitemapXml(origin: string, data: SitemapData): string {
       entry(`${origin}/rack/${segment(piece.slug)}`, piece.updatedAt),
     ),
     ...data.makers.map((handle) => entry(`${origin}/m/${segment(handle)}`)),
+    ...data.guides.map((handle) => entry(`${origin}/guide/${segment(handle)}`)),
   ].slice(0, SITEMAP_LIMIT);
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

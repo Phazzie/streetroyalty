@@ -565,6 +565,83 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- 04 Pieces ---- */
+
+.gd-pieces-more {
+  margin-bottom: 1rem;
+}
+
+.gd-pieces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.gd-piece {
+  min-width: 0;
+  border: 2px solid var(--g-type);
+  break-inside: avoid;
+}
+
+.gd-piece-link {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.gd-piece-link:focus-visible {
+  outline: 2px solid var(--g-type);
+  outline-offset: 2px;
+}
+
+.gd-piece-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: var(--g-sheet);
+}
+
+.gd-piece-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* ---- 05 Where the mark goes ---- */
+
+.gd-spot-groups {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.gd-spots {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.gd-spot-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.gd-spot {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  border: 2px solid var(--g-type);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* ---- Sheet foot ---- */
 
 .gd-foot {
@@ -580,6 +657,12 @@
 @media (min-width: 40rem) {
   .gd-sheet {
     padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 40rem) {
+  .gd-pieces {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -686,8 +769,15 @@
   .gd-head,
   .gd-mark,
   .gd-comes,
+  .gd-piece,
+  .gd-spots,
   .gd-foot {
     break-inside: avoid;
+  }
+
+  .gd-pieces {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
   }
 
   .gd-mark {

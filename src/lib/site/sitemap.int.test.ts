@@ -35,8 +35,18 @@ describe("the sitemap", () => {
     const locs = [...doc.getElementsByTagName("loc")].map((node) => node.textContent);
     expect(locs).toContain(`https://cheysociety.com/rack/${await slugOf(live.id)}`);
     expect(locs).toContain("https://cheysociety.com/m/ada");
+    expect(locs).toContain("https://cheysociety.com/guide/ada");
     expect(locs).not.toContain(`https://cheysociety.com/rack/${await slugOf(draft.id)}`);
     expect(locs).not.toContain("https://cheysociety.com/m/bo");
+    expect(locs).not.toContain("https://cheysociety.com/guide/bo");
+  });
+
+  it("lists a house shop's guide before it has a piece on the rack", async () => {
+    const { CHEY_MAKER } = await import("../label/launch.ts");
+    await maker(CHEY_MAKER.id, CHEY_MAKER.handle);
+    const xml = sitemapXml("https://cheysociety.com", await sitemapData());
+    expect(xml).toContain("<loc>https://cheysociety.com/guide/cheysociety</loc>");
+    expect(xml).not.toContain("<loc>https://cheysociety.com/m/cheysociety</loc>");
   });
 
   it("escapes a slug that holds an ampersand", async () => {
