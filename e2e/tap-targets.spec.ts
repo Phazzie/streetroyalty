@@ -39,7 +39,7 @@ async function firstPiece(page: Page): Promise<string> {
   return (await link.getAttribute("href")) ?? "/rack";
 }
 
-for (const path of [...DEFAULT_PAGES, "/studio?open=editor"]) {
+for (const path of [...new Set([...DEFAULT_PAGES, "/studio?open=editor"])]) {
   test(`${path}: every tap target is at least 44px, nothing scrolls sideways`, async ({
     page,
     watched,
