@@ -71,21 +71,34 @@ export function DpiDemo() {
     const target = canvas.current;
     const ctx = target?.getContext("2d");
     if (!target || !ctx) return;
-    // The window shows one patch of the print. Fewer dots an inch means fewer squares in it.
-    const across = Math.max(
-      6,
-      Math.min(target.width, Math.round((target.width * dpi) / STUDIO_DPI)),
-    );
-    const down = Math.max(3, Math.round(across / 2));
-    const small = document.createElement("canvas");
-    small.width = across;
-    small.height = down;
-    const smallCtx = small.getContext("2d");
-    if (!smallCtx) return;
-    drawArt(smallCtx, across, down);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, target.width, target.height);
-    ctx.drawImage(small, 0, 0, target.width, target.height);
+    const draw = () => {
+      // The window shows one patch of the print. Fewer dots an inch means fewer squares in it.
+      const across = Math.max(
+        6,
+        Math.min(target.width, Math.round((target.width * dpi) / STUDIO_DPI)),
+      );
+      const down = Math.max(3, Math.round(across / 2));
+      const small = document.createElement("canvas");
+      small.width = across;
+      small.height = down;
+      const smallCtx = small.getContext("2d");
+      if (!smallCtx) return;
+      drawArt(smallCtx, across, down);
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, target.width, target.height);
+      ctx.drawImage(small, 0, 0, target.width, target.height);
+    };
+    draw();
+    let cancelled = false;
+    const fonts = typeof document === "undefined" ? undefined : document.fonts;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
+        if (!cancelled) draw();
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [dpi]);
 
   return (
