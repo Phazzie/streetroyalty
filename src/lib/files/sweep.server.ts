@@ -116,6 +116,13 @@ const STILL_FREE = `
     where s.maker_id = f.user_id and f.created_at <= o.created_at
       and not exists (select 1 from order_files x where x.order_id = s.order_id and x.design_id = s.design_id)
   )
+  and not exists (
+    select 1 from orders o
+    cross join lateral regexp_matches(o.items_json, '"designId"\\s*:\\s*"([^"]+)"', 'g') as m
+    join designs d on d.id = m[1]
+    where d.user_id = f.user_id and f.created_at <= o.created_at
+      and not exists (select 1 from order_files x where x.order_id = o.id and x.design_id = d.id)
+  )
 `;
 
 /** The removal guard for a run that read the names at `at`. */

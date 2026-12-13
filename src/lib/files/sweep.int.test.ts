@@ -525,6 +525,13 @@ describe("the check made again in the statement that removes a file", () => {
         values ('o2', 'd2:x', 'd2', 'house', 'designer', 'ada', 1, 3000, 3000, 1500, 100, 1000, 300, 1100)
       `;
     }],
+    ["an older order names its maker's piece only in its items", async () => {
+      const design = await tee("ada");
+      await seedOrderRow(
+        { id: "o3", status: "paid", paymentStatus: "paid", totalCents: 3000, providerOrderId: null } as never,
+        { userId: "cy", items: [{ title: "Crown Tee", designId: design.id, variantId: TEE.variantId, quantity: 1 }] },
+      );
+    }],
   ])("removes nothing when %s", async (_what, change) => {
     const { id, at, sql } = await ripe();
     await change(id, sql);
