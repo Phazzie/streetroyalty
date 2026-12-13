@@ -131,6 +131,7 @@ function findSeams(input: {
   const shape = resolveShape(input.shape);
   // A cap is embroidered across its front seam on purpose, so a cap has none to warn about.
   // A beanie is stitched through its folded cuff on purpose too.
+  // A snapback, a trucker and a bucket hat are embroidered across the front seam the same way.
   if (shape === "hat" || shape === "beanie" || shape === "snapback" || shape === "trucker" || shape === "bucket") return [];
   // Printful prints a neck label flat, so the collar lines beside it are no seam to warn about.
   if (/^label_/.test(input.placement)) return [];
