@@ -454,7 +454,7 @@ describe("the Claude meter on describe your store", () => {
       ok: true,
       look: DEFAULT_LOOK,
       textLeft: 4,
-      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" },
+      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
     });
     fireEvent.change(screen.getByLabelText("Describe your store"), { target: { value: "dark and quiet" } });
     fireEvent.click(screen.getByRole("button", { name: "Style it for me" }));

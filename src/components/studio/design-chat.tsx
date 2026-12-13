@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ClaudeMeter } from "@/components/ai/claude-meter";
+import { useClaudeDayReset } from "@/components/ai/use-claude-day";
 import { usePaidAiAccess } from "@/components/ai/use-paid-ai";
 import { ART_STYLES } from "@/lib/ai/art-styles";
 import { myClaudeDay } from "@/lib/ai/claude-day";
@@ -77,6 +78,7 @@ export function DesignChat({
   const [playing, setPlaying] = useState(false);
   const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number; pictures: boolean } | null>(null);
   const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
+  useClaudeDayReset(claudeDay, setClaudeDay);
   const nextId = useRef(1);
   const listRef = useRef<HTMLOListElement>(null);
   const stamps = stampsFor(kit).map((stamp) => stamp.id);

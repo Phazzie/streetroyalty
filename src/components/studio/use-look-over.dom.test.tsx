@@ -100,14 +100,14 @@ describe("the Claude meter after a look-over", () => {
     await act(async () => {
       answer({
         ...REPLY,
-        claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" },
+        claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
       });
       await running;
     });
     expect(view.result.current.claudeDay).toEqual({
       spentUsd: 3.4,
       ofUsd: 15,
-      resetsAt: "2026-12-14T00:00:00.000Z",
+      resetsAt: "2099-01-01T00:00:00.000Z",
     });
     expect(view.result.current.note).not.toMatch(/AI ask/);
   });

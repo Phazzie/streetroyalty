@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ClaudeMeter } from "@/components/ai/claude-meter";
+import { useClaudeDayReset } from "@/components/ai/use-claude-day";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { LookDeck, type DeckCard } from "@/components/studio/look-deck";
@@ -116,6 +117,7 @@ export function StartScreen({
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(lastDeck?.note ?? "");
   const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
+  useClaudeDayReset(claudeDay, setClaudeDay);
   const [canTalk, setCanTalk] = useState(false);
   const [talking, setTalking] = useState(false);
   const listener = useRef<Listener | null>(null);

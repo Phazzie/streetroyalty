@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { ClaudeMeter } from "@/components/ai/claude-meter";
+import { useClaudeDayReset } from "@/components/ai/use-claude-day";
 import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { FRONT_VIEWS, StoreFront } from "@/components/makers/fronts/store-front";
 import { ProfileForm } from "@/components/makers/profile-form";
@@ -297,6 +298,7 @@ export function StoreEditor({
   const [thinking, setThinking] = useState(false);
   const [describeNote, setDescribeNote] = useState("");
   const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
+  useClaudeDayReset(claudeDay, setClaudeDay);
   const [logoNote, setLogoNote] = useState("");
   const savedDraft = useMemo(() => draftFromKit(saved.kit), [saved.kit]);
   // What Save sends: a word typed but never added still counts.

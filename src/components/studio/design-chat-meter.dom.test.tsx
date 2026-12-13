@@ -77,7 +77,7 @@ describe("the design chat header and the Claude meter", () => {
   });
 
   it("shows the meter instead of chats left when the server sends a day", async () => {
-    mocks.myClaudeDay.mockResolvedValue({ spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" });
+    mocks.myClaudeDay.mockResolvedValue({ spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" });
     panel();
     expect(await screen.findByRole("meter")).toBeTruthy();
     expect(screen.queryByText(/AI chats left today/)).toBeNull();
@@ -85,13 +85,13 @@ describe("the design chat header and the Claude meter", () => {
   });
 
   it("updates the meter from the day an answer returns", async () => {
-    mocks.myClaudeDay.mockResolvedValue({ spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" });
+    mocks.myClaudeDay.mockResolvedValue({ spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" });
     mocks.designChat.mockResolvedValue({
       ok: true,
       reply: "Made the words red.",
       ops: [],
       textLeft: 39,
-      claudeDay: { spentUsd: 3.55, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" },
+      claudeDay: { spentUsd: 3.55, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
     });
     panel();
     await screen.findByText("$3.40 of $15");

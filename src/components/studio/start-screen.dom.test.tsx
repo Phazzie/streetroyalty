@@ -265,7 +265,7 @@ describe("the start screen", () => {
       ok: true,
       cards: [claudeCard],
       textLeft: 2,
-      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" },
+      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
     });
     renderStart();
     fireEvent.click(screen.getByRole("button", { name: /I have an idea/ }));
