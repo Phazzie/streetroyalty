@@ -6,6 +6,8 @@
  * The print files for these layers are rendered by the studio's own exporter
  * (`node scripts/label/render-launch.mjs`) and kept in ./prints. Change a piece
  * here, run that script, and commit both.
+ *
+ * Street Royalty's own pieces are kept here but are off the rack: see `LABEL_ON_RACK`.
  */
 import cheyMark from "./art/chey-mark.png?inline";
 
@@ -66,6 +68,18 @@ export type MakerKey = keyof typeof MAKERS;
 
 export function pieceMaker(piece: Pick<LaunchPiece, "maker">) {
   return MAKERS[piece.maker ?? "label"];
+}
+
+/**
+ * Street Royalty's launch pieces have been off the rack since the Chey Society rename
+ * (ticket 1.8). Nothing is deleted: set this to true and the next server start puts
+ * them back. Chey Society's pieces are always on the rack.
+ */
+export const LABEL_ON_RACK: boolean = false;
+
+/** True when a launch piece belongs on the rack. */
+export function onRack(piece: Pick<LaunchPiece, "maker">, labelOnRack = LABEL_ON_RACK): boolean {
+  return (piece.maker ?? "label") !== "label" || labelOnRack;
 }
 
 const LIME = "#d6ff3c";

@@ -209,6 +209,9 @@ export async function rackPiece(
   viewerId: string | null,
   slug: string,
 ): Promise<ShopPiece & Pick<RackPiece, "maker" | "crowns" | "crownedByMe" | "palette">> {
+  // A direct link can be a fresh server's first visit: settle the label's pieces first.
+  const { ensureLabelStock } = await import("../label/stock.server.ts");
+  await ensureLabelStock();
   const shop = await getShopDesign(slug);
   const [social] = (await piecesFor({ viewerId, sort: "fresh", slug, limit: 1 })).pieces;
   if (!social) throw new Error("That piece is not on the rack.");

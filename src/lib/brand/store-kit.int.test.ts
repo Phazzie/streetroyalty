@@ -284,7 +284,12 @@ describe("house shops", () => {
     });
   });
 
-  it("keep the plain front on both label shop pages, stocked on first visit", async () => {
+  it("keep the plain front on both label shop pages: Chey's stocked on first visit, the label's an empty window", async () => {
+    // Street Royalty's pieces are off the rack, so a fresh database never makes its shop.
+    // Production already has it, as an empty shop window.
+    const sql = await getSql();
+    await seedUser(LABEL_MAKER.id);
+    await sql`insert into profiles (user_id, handle, display_name) values (${LABEL_MAKER.id}, ${LABEL_MAKER.handle}, ${LABEL_MAKER.name})`;
     resetLabelStockForTests();
     vi.stubEnv("SR_LABEL_STOCK", "1");
     expect((await shopAt(null, "cheysociety")).look).toStrictEqual(DEFAULT_LOOK);

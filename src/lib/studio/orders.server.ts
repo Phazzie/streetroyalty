@@ -226,6 +226,9 @@ export async function startCheckout(
   options: { deadlineMs?: number } = {},
 ): Promise<CheckoutStart> {
   const deadline = Date.now() + (options.deadlineMs ?? CHECKOUT_DEADLINE_MS);
+  // A saved bag can reach checkout before any rack page has settled the label's pieces.
+  const { ensureLabelStock } = await import("../label/stock.server.ts");
+  await ensureLabelStock();
   const run = runCheckout(userId, input, deadline);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_resolve, reject) => {

@@ -8,13 +8,18 @@ import {
   publishDesign,
   saveDesign,
   storePrintFile,
+  unpublishDesign,
 } from "../studio/designs.server.ts";
 import { keepMockup } from "../studio/keep-mockup.server.ts";
 import { parseMockupUrl } from "../studio/validate.ts";
 import {
   ALL_LAUNCH_PIECES,
+  LABEL_MAKER,
+  LABEL_ON_RACK,
+  LAUNCH_PIECES,
   launchLayers,
   MAKERS,
+  onRack,
   pieceMaker,
   printName,
   type LaunchPiece,
@@ -138,7 +143,7 @@ export async function makeLaunchPiece(piece: LaunchPiece): Promise<string> {
  * back and is tried again the next time a server starts.
  */
 export async function stockLabel(
-  pieces: readonly LaunchPiece[] = ALL_LAUNCH_PIECES,
+  pieces: readonly LaunchPiece[] = ALL_LAUNCH_PIECES.filter((piece) => onRack(piece)),
 ): Promise<{ made: string[]; failed: string[] }> {
   const sql = await getSql();
   // A claim with no design after 30 minutes is from a server that stopped mid-piece. Free it.
@@ -208,6 +213,75 @@ export async function stockLabel(
   return { made, failed };
 }
 
+/**
+ * A report the shop took the piece down for, or is still judging. False when it can't tell.
+ * Mirrors the report check inside `publishDesign` (designs.server.ts); change both together.
+ */
+async function underReport(designId: string): Promise<boolean> {
+  try {
+    const sql = await getSql();
+    const rows = await sql`
+      select 1 from reports
+      where kind = 'piece' and target_id = ${designId} and status in ('removed', 'open')
+      limit 1
+    `;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export type RackSettled = { hidden: string[]; shown: string[]; held: string[]; failed: string[] };
+
+/**
+ * Puts the label's own pieces on or off the rack, as `LABEL_ON_RACK` says, through the
+ * same take-down and publish a designer uses. Nothing is deleted. Off takes down every
+ * published piece the label owns. On puts back the drafts `label_stock` recorded; a piece
+ * the shop took down after a report, or is judging, stays down and is `held`. Throws only
+ * when the first read fails.
+ */
+export async function settleLabelRack(labelOnRack = LABEL_ON_RACK): Promise<RackSettled> {
+  const sql = await getSql();
+  const settled: RackSettled = { hidden: [], shown: [], held: [], failed: [] };
+  if (!labelOnRack) {
+    const live = await sql<{ id: string }>`
+      select id from designs where user_id = ${LABEL_MAKER.id} and status = 'published' order by id
+    `;
+    for (const { id } of live) {
+      try {
+        await unpublishDesign(LABEL_MAKER.id, id);
+        settled.hidden.push(id);
+      } catch (error) {
+        settled.failed.push(id);
+        console.warn("[label] could not take this piece off the rack:", id, error);
+      }
+    }
+    if (settled.hidden.length > 0) console.info("[label] off the rack:", settled.hidden.length);
+    return settled;
+  }
+  const keys = LAUNCH_PIECES.map((piece) => piece.key).join(",");
+  const drafts = await sql<{ id: string }>`
+    select d.id from label_stock k
+    join designs d on d.id = k.design_id
+    where d.user_id = ${LABEL_MAKER.id} and d.status = 'draft'
+      and k.piece_key = any(string_to_array(${keys}, ','))
+    order by d.id
+  `;
+  for (const { id } of drafts) {
+    try {
+      await publishDesign(LABEL_MAKER.id, id);
+      settled.shown.push(id);
+    } catch (error) {
+      // publishDesign refuses a piece under a report; that is the shop's call, not a failure.
+      if (await underReport(id)) settled.held.push(id);
+      else settled.failed.push(id);
+      console.warn("[label] could not put this piece back on the rack:", id, error);
+    }
+  }
+  if (settled.shown.length > 0) console.info("[label] back on the rack:", settled.shown.length);
+  return settled;
+}
+
 let stocking: Promise<unknown> | null = null;
 let retryAfter = 0;
 /** A piece that failed is tried again after this long, not on every page view. */
@@ -215,22 +289,42 @@ const RETRY_MS = 5 * 60 * 1000;
 /** A page waits at most this long for stocking, then shows what is already there. */
 const WAIT_MS = 8000;
 
-/** Once per server: stock the rack, and never let a failure here break the page asking. */
-export function ensureLabelStock(): Promise<unknown> {
+/**
+ * Once per server: put the label's pieces where the switch says, then stock the rack, and
+ * never let a failure here break the page asking. `labelOnRack` is for tests and only
+ * counts on a fresh run (after `resetLabelStockForTests()`): the once-per-server promise
+ * ignores it afterwards.
+ */
+export function ensureLabelStock(labelOnRack = LABEL_ON_RACK): Promise<unknown> {
   // Tests empty the tables before each one and count what they put there themselves.
   if (process.env.VITEST && process.env.SR_LABEL_STOCK !== "1") return Promise.resolve();
   if (stocking && retryAfter && Date.now() > retryAfter) stocking = null;
   if (!stocking) {
     retryAfter = 0;
-    stocking = stockLabel().then(
-      (result) => {
-        if (result.failed.length > 0) retryAfter = Date.now() + RETRY_MS;
-      },
-      (error) => {
-        retryAfter = Date.now() + RETRY_MS;
-        console.warn("[label] stocking the rack failed:", error);
-      },
-    );
+    const later = () => {
+      retryAfter = Date.now() + RETRY_MS;
+    };
+    stocking = settleLabelRack(labelOnRack)
+      .then(
+        // A held piece stays down until the shop says otherwise: no point trying again.
+        (settled) => {
+          if (settled.failed.length > 0) later();
+        },
+        (error) => {
+          later();
+          console.warn("[label] settling the rack failed:", error);
+        },
+      )
+      .then(() => stockLabel(ALL_LAUNCH_PIECES.filter((piece) => onRack(piece, labelOnRack))))
+      .then(
+        (result) => {
+          if (result.failed.length > 0) later();
+        },
+        (error) => {
+          later();
+          console.warn("[label] stocking the rack failed:", error);
+        },
+      );
   }
   const run = stocking;
   // Stocking keeps going in the background; the page only waits a short while for it.
