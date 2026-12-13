@@ -29,6 +29,9 @@ describe("the house pieces", () => {
         ["tote-corner", 367],
         ["cap-dad", 206],
         ["beanie-cuffed", 266],
+        ["cap-snapback", 77],
+        ["cap-trucker", 252],
+        ["hat-bucket", 379],
         ["tee-box", 917],
         ["hoodie-oversized", 892],
         ["hoodie-zip", 943],
@@ -160,6 +163,16 @@ describe("the house pieces", () => {
       367: { front: [10, 10], back: [10, 10] },
       206: { embroidery_front: [4, 1.75], embroidery_back: [2, 1] },
       266: { embroidery_front: [5, 1.75] },
+      // Published embroidery areas. catalog-variants could not be read without a Printful key.
+      77: {
+        embroidery_front: [5.5, 2],
+        embroidery_front_large: [6.3, 2.56],
+        embroidery_back: [2, 1],
+        embroidery_left: [2, 1],
+        embroidery_right: [2, 1],
+      },
+      252: { embroidery_front: [4, 1.75], embroidery_front_large: [5.9, 2] },
+      379: { embroidery_front: [5.5, 2] },
       // 917's inside label is listed at 3 x 3 and at 3 x 1.13: the strip is the one used.
       917: {
         front: [12, 16],
@@ -353,6 +366,9 @@ describe("the stitched spots", () => {
         [367, undefined],
         [206, undefined],
         [266, undefined],
+        [77, undefined],
+        [252, undefined],
+        [379, undefined],
         [917, 595],
         [892, 595],
         [943, 595],
@@ -369,7 +385,7 @@ describe("the stitched spots", () => {
     for (const key of STITCHED_TOP) assert.deepEqual(clashes[key], printed, key);
     assert.deepEqual(techniqueClashes(houseBlank("tee-heavy")!).embroidery_chest_left, ["front", "back", "sleeve_left", "sleeve_right", "label_outside"]);
     // Nothing to keep apart on a piece of one technique.
-    for (const id of ["cap-dad", "beanie-cuffed", "jogger-court", "tote-corner"]) {
+    for (const id of ["cap-dad", "beanie-cuffed", "cap-snapback", "cap-trucker", "hat-bucket", "jogger-court", "tote-corner"]) {
       for (const list of Object.values(techniqueClashes(houseBlank(id)!))) assert.deepEqual(list, [], id);
     }
   });
@@ -410,6 +426,108 @@ describe("the stitched spots", () => {
     ]);
     assert.equal(printfulVariantFor("cap-dad-black-one-size"), "7854");
     assert.equal(printfulVariantFor("beanie-cuffed-gold-one-size"), "12882");
+  });
+
+  it("offers the snapback, the retro trucker and the bucket hat, stitched, in Printful's colours", () => {
+    const snap = houseBlank("cap-snapback")!;
+    const trucker = houseBlank("cap-trucker")!;
+    const bucket = houseBlank("hat-bucket")!;
+    for (const blank of [snap, trucker, bucket]) {
+      assert.equal(blank.technique, "embroidery");
+      assert.deepEqual(blank.sizes, ["One size"]);
+      for (const item of blank.placements) assert.equal(item.technique, "embroidery", item.placement);
+      assert.ok(blank.placements.every((item) => !/dtf|addon/.test(item.placement)));
+    }
+    assert.equal(snap.printfulId, 77);
+    assert.equal(snap.model, "Otto Cap 125-978");
+    assert.equal(snap.shape, "snapback");
+    assert.equal(snap.colors.length, 17);
+    assert.deepEqual(
+      snap.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents]),
+      [
+        ["embroidery_front", "Front", 5.5, 2, 0],
+        ["embroidery_front_large", "Front, large", 6.3, 2.56, 350],
+        ["embroidery_back", "Back", 2, 1, 350],
+        ["embroidery_left", "Left side", 2, 1, 350],
+        ["embroidery_right", "Right side", 2, 1, 350],
+      ],
+    );
+    assert.deepEqual(snap.placements.find((item) => item.placement === "embroidery_front")?.conflicts, ["embroidery_front_large"]);
+    assert.deepEqual(snap.placements.find((item) => item.placement === "embroidery_front_large")?.conflicts, ["embroidery_front"]);
+    assert.equal(trucker.printfulId, 252);
+    assert.equal(trucker.model, "Yupoong 6606");
+    assert.equal(trucker.shape, "trucker");
+    assert.equal(trucker.colors.length, 20);
+    assert.deepEqual(
+      trucker.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents]),
+      [
+        ["embroidery_front", "Front", 4, 1.75, 0],
+        ["embroidery_front_large", "Front, large", 5.9, 2, 350],
+      ],
+    );
+    assert.deepEqual(trucker.placements[0]?.conflicts, ["embroidery_front_large"]);
+    assert.equal(bucket.printfulId, 379);
+    assert.equal(bucket.model, "Big Accessories BX003");
+    assert.equal(bucket.shape, "bucket");
+    assert.equal(bucket.colors.length, 3);
+    assert.deepEqual(
+      bucket.placements.map((item) => [item.placement, item.title, item.widthIn, item.heightIn, item.extraCents, item.conflicts]),
+      [["embroidery_front", "Front", 5.5, 2, 0, undefined]],
+    );
+    const row = (blank: typeof snap) =>
+      blank.colors.map((item) => [item.code, item.hex, item.variants["One size"]!.id, item.variants["One size"]!.cents, item.variants["One size"]!.inStock]);
+    // Public catalog variants, read 2026-12-12. Prices are the public list, not the discounted
+    // figures, because the v2 list could not be read without a Printful key.
+    assert.deepEqual(row(snap), [
+      ["black", "#1a1616", 4468, 1734, true],
+      ["white", "#ffffff", 4473, 1734, true],
+      ["charcoal-gray", "#4d4f4c", 4474, 1734, true],
+      ["kelly-green", "#018b3b", 4470, 1734, true],
+      ["navy-blue", "#393150", 4469, 1734, true],
+      ["red", "#c6142c", 4467, 1734, true],
+      ["burgundy-maroon", "#501e29", 4569, 1734, true],
+      ["aqua-blue-black-black", "#6fbdd3", 4574, 1734, true],
+      ["black-charcoal-gray-charcoal-gray", "#4d4f4c", 4479, 1734, true],
+      ["black-gray-gray", "#afadaa", 4477, 1734, true],
+      ["black-red-red", "#c6142c", 4476, 1734, true],
+      ["black-white-white", "#ffffff", 4478, 1734, true],
+      ["gold-black-black", "#fbc15b", 4481, 1734, true],
+      ["gray-black-black", "#afadaa", 4483, 1734, true],
+      ["orange-black-black", "#cf532d", 4485, 1734, true],
+      ["purple-black-black", "#443362", 4482, 1734, true],
+      ["red-black-black", "#c6142c", 4475, 1734, true],
+    ]);
+    assert.deepEqual(row(trucker), [
+      ["black", "#181818", 8747, 1356, true],
+      ["white", "#ffffff", 8746, 1356, true],
+      ["caramel", "#97622e", 20394, 1356, true],
+      ["charcoal", "#3f3c38", 20390, 1356, true],
+      ["cranberry", "#7e293b", 20395, 1356, true],
+      ["dark-heather-gray", "#434344", 20391, 1356, true],
+      ["evergreen", "#385e3d", 20393, 1356, true],
+      ["khaki", "#b3a58e", 8752, 1356, true],
+      ["navy", "#24303b", 8751, 1356, true],
+      ["pink", "#dd7d9a", 8753, 1356, true],
+      ["red", "#c6172f", 8754, 1356, true],
+      ["silver", "#a4a4a3", 20392, 1356, true],
+      ["black-white", "#ffffff", 8748, 1356, true],
+      ["brown-khaki", "#4e3c32", 8749, 1356, true],
+      ["charcoal-black", "#3f3c38", 16709, 1356, true],
+      ["heather-grey-white", "#a4a3a3", 22454, 1356, true],
+      ["heather-black", "#a4a3a3", 16710, 1356, true],
+      ["moss-khaki", "#fcd18a", 8750, 1356, true],
+      ["navy-white", "#24303b", 8755, 1356, true],
+      ["rustic-orange-khaki", "#e55a31", 8756, 1356, true],
+    ]);
+    assert.deepEqual(row(bucket), [
+      ["black", "#070707", 10735, 1662, true],
+      ["white", "#ffffff", 10734, 1662, true],
+      ["navy", "#1c2432", 10736, 1662, true],
+    ]);
+    assert.equal(printfulVariantFor("cap-snapback-black-one-size"), "4468");
+    assert.equal(printfulVariantFor("cap-snapback-black-red-red-one-size"), "4476");
+    assert.equal(printfulVariantFor("cap-trucker-navy-white-one-size"), "8755");
+    assert.equal(printfulVariantFor("hat-bucket-navy-one-size"), "10736");
   });
 
   it("never sells a stitched top below what Printful charges for it", () => {

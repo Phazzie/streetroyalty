@@ -16,7 +16,7 @@ describe("the studio catalog", () => {
       provider: "sandbox",
       podMode: "sandbox",
       paymentsMode: "sandbox",
-      total: 13,
+      total: 16,
       offset: 1,
       limit: 2,
     });

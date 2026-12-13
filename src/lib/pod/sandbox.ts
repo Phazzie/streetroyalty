@@ -195,7 +195,7 @@ function safeHref(src: string): string | null {
 }
 
 function garmentPath(shape: Blank["shape"]): string {
-  if (shape === "hat") {
+  if (shape === "hat" || shape === "snapback" || shape === "trucker" || shape === "bucket") {
     return "M70 150 C70 70 330 70 330 150 C360 160 370 190 340 200 L300 190 V230 H100 V190 L60 200 C30 190 40 160 70 150 Z";
   }
   if (shape === "hoodie") {
@@ -217,7 +217,9 @@ function printWindow(
   shape: Blank["shape"],
   placement: string,
 ): { x: number; y: number; w: number; h: number } {
-  if (shape === "hat") return { x: 150, y: 118, w: 140, h: 52 };
+  if (shape === "hat" || shape === "snapback" || shape === "trucker" || shape === "bucket") {
+    return { x: 150, y: 118, w: 140, h: 52 };
+  }
   if (shape === "tote") return { x: 160, y: 180, w: 120, h: 120 };
   if (shape === "joggers") {
     return placement === "back"

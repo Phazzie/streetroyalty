@@ -19,6 +19,9 @@ const NOUN: Record<string, string> = {
   "tote-corner": "canvas tote bag",
   "cap-dad": "cap",
   "beanie-cuffed": "beanie",
+  "cap-snapback": "cap",
+  "cap-trucker": "cap",
+  "hat-bucket": "cap",
   "tee-box": "t-shirt",
   "hoodie-oversized": "pullover hoodie",
   "hoodie-zip": "zip-up hoodie",
@@ -68,6 +71,8 @@ describe("every sandbox blank", () => {
     // A stitched spot reads as where it sits.
     expect(spot("hoodie-pullover", "embroidery_chest_left")).toBe("on the chest left");
     expect(spot("cap-dad", "embroidery_front")).toBe("on the front panel");
+    expect(spot("cap-snapback", "embroidery_left")).toBe("on the left");
+    expect(spot("hat-bucket", "embroidery_front")).toBe("on the front panel");
     expect(spot("shorts-fleece", "leg_front_right")).toBe("down the front of the right leg");
     // A stitched hem corner sits low on the leg.
     expect(spot("shorts-fleece", "embroidery_corner_left")).toBe("near the hem of the left leg");

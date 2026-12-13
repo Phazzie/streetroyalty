@@ -87,6 +87,38 @@ describe("stitched spots: which drawing and which view", () => {
     for (const name of ["hat", "Hat", "Dad Hat", "cap", "Embroidered Dad Hat"]) {
       expect(resolveShape(name), name).toBe("hat");
     }
+    expect(resolveShape("snapback")).toBe("snapback");
+    expect(resolveShape("Snapback")).toBe("snapback");
+    expect(resolveShape("trucker")).toBe("trucker");
+    expect(resolveShape("Retro Trucker")).toBe("trucker");
+    expect(resolveShape("bucket")).toBe("bucket");
+    expect(resolveShape("Bucket Hat")).toBe("bucket");
+  });
+
+  it("draws a flat-visor snapback, a mesh trucker and a bucket, each unlike the dad hat", () => {
+    const dad = drawGarment("hat", "front").sil;
+    const snap = drawGarment("snapback", "front");
+    const trucker = drawGarment("trucker", "front");
+    const bucket = drawGarment("bucket", "front");
+    expect(snap.sil).not.toBe(dad);
+    expect(trucker.sil).not.toBe(snap.sil);
+    expect(bucket.sil).not.toBe(dad);
+    expect(new Set([snap.sil, trucker.sil, bucket.sil, dad]).size).toBe(4);
+    // The snapback's flat visor is a straight lip; the trucker's mesh shows on the back.
+    expect(drawGarment("trucker", "back").under.some((part) => part.kind === "rib")).toBe(true);
+    expect(resolveView("snapback", "embroidery_back")).toBe("back");
+    expect(resolveView("snapback", "embroidery_left")).toBe("front");
+    expect(resolveView("snapback", "embroidery_right")).toBe("front");
+    expect(resolveView("bucket", "sleeve_left")).toBe("front");
+    const left = draw("snapback", "embroidery_left").window;
+    const right = draw("snapback", "embroidery_right").window;
+    expect(centre(left)[0]).toBeLessThan(CX);
+    expect(centre(right)[0]).toBeGreaterThan(CX);
+    expect(draw("snapback", "embroidery_front_large").label).toBe("FRONT, LARGE");
+    expect(draw("trucker", "embroidery_front_large").label).toBe("FRONT, LARGE");
+    expect(areaSeams({ shape: "snapback", placement: "embroidery_front" })).toEqual([]);
+    expect(areaSeams({ shape: "trucker", placement: "embroidery_front" })).toEqual([]);
+    expect(areaSeams({ shape: "bucket", placement: "embroidery_front" })).toEqual([]);
   });
 
   it("turns a top to its sleeve for a wrist and keeps the left chest on the front", () => {

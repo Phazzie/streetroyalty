@@ -205,7 +205,7 @@ export function MadePage() {
             <ul className="mt-4 grid gap-2">
               <li>
                 Your art and your words on a tee, a hoodie, a crewneck, a long-sleeve, sweatpants,
-                a tote, a dad hat or a beanie.
+                a tote, a dad hat, a beanie, a snapback, a retro trucker or a bucket hat.
               </li>
               <li>Every spot the blank prints on can carry its own art: front, back, sleeves, legs.</li>
               <li>A logo can be stitched on the chest, the wrist or a hat. Printful turns your art into thread.</li>
