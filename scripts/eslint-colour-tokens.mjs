@@ -72,7 +72,7 @@ const CLASS = new RegExp(`(?<![\\w-])(?:${utility})-(${names})(?![\\w-])`, "g");
 const VAR = new RegExp(`--color-(${names})(?![\\w-])`, "g");
 const HEX = /(?<![\w&]|url\()#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi;
 // Only literal channels: rgb(var(--x)) and color-mix() are built from tokens.
-const FUNC = /(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.][^()]*\)/gi;
+const FUNC = /(?<![A-Za-z0-9-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.][^()]*\)/gi;
 
 /** Every string a component can carry a colour in: quotes, JSX attributes, template text. */
 function eachString(context, visit) {
