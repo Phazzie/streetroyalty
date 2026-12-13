@@ -111,6 +111,7 @@ tester.run("no-raw-hex", plugin.rules["no-raw-hex"], {
     'const a = { href: "#bad" };',
     'const a = <path fill="url(#fade)" />;',
     "const css = `.x { color: rgb(var(--r)); background: color-mix(in srgb, var(--color-bg) 50%, transparent); }`;",
+    'const a = "my_rgba";',
     {
       code: 'const a = ["#0a0a0b", "#FFF", "#0a0a0b"];',
       filename: file,
@@ -143,6 +144,10 @@ tester.run("no-raw-hex", plugin.rules["no-raw-hex"], {
       filename: file,
       options: [{ baseline: { [file]: { hex: { "#0a0a0b": 3 } } } }],
       errors: [{ messageId: "stale" }],
+    },
+    {
+      code: 'const a = "drop-shadow-[0_10px_30px_rgba(0,0,0,0.9)]";',
+      errors: [{ messageId: "hex" }],
     },
   ],
 });
