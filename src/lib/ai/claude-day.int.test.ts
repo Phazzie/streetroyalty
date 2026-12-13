@@ -29,6 +29,7 @@ describe("one person's Claude day", () => {
       spentUsd: 3.4,
       ofUsd: 15,
       resetsAt: "2026-12-14T00:00:00.000Z",
+      grokReady: false,
     });
   });
 
@@ -51,9 +52,15 @@ describe("one person's Claude day", () => {
     await expect(claudeDayFor("dev-user")).resolves.toBeNull();
   });
 
-  it("shows $0.00 of the pot before anything is spent", async () => {
+  it("leaves Grok ready when the shop has an xAI key", async () => {
+    process.env.XAI_API_KEY = "xai-test-key";
     const day = await claudeDayFor("p", new Date("2026-12-13T15:00:00.000Z"));
     expect(day).toEqual({ spentUsd: 0, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z" });
+  });
+
+  it("shows $0.00 of the pot before anything is spent", async () => {
+    const day = await claudeDayFor("p", new Date("2026-12-13T15:00:00.000Z"));
+    expect(day).toEqual({ spentUsd: 0, ofUsd: 15, resetsAt: "2026-12-14T00:00:00.000Z", grokReady: false });
   });
 
   it("gives each person only their own figures", async () => {
@@ -73,11 +80,13 @@ describe("one person's Claude day", () => {
       spentUsd: 3.4,
       ofUsd: 15,
       resetsAt: "2026-12-14T00:00:00.000Z",
+      grokReady: false,
     });
     await expect(claudeDayFor("q", now)).resolves.toEqual({
       spentUsd: 1.25,
       ofUsd: 10,
       resetsAt: "2026-12-14T00:00:00.000Z",
+      grokReady: false,
     });
   });
 });

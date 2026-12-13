@@ -1,5 +1,11 @@
 /** One person's Claude day, as the meter shows it. */
-export type ClaudeDay = { spentUsd: number; ofUsd: number; resetsAt: string };
+export type ClaudeDay = {
+  spentUsd: number;
+  ofUsd: number;
+  resetsAt: string;
+  /** False when Grok cannot answer, so the meter does not promise a fallback. */
+  grokReady?: boolean;
+};
 
 export type ClaudeDayText = {
   figure: string;

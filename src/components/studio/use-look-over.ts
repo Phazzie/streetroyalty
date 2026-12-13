@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
-import { useClaudeDayReset } from "@/components/ai/use-claude-day";
+import { useClaudeDayState } from "@/components/ai/use-claude-day";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { pieceSnapshot } from "@/components/studio/piece-snapshot";
 import type { BlankState } from "@/components/studio/use-blank";
 import type { PrintCheckState } from "@/components/studio/use-print-check";
 import type { SaveState } from "@/components/studio/use-save";
 import { isUnauthorized } from "@/lib/ai/access";
-import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { designVisualKey } from "@/lib/studio/design-key";
 import { issuesVerdict, sortIssues, type DesignIssue } from "@/lib/studio/design-check";
 import { shownLayers } from "@/lib/studio/layers";
@@ -88,8 +88,8 @@ export function useLookOver({ blank, check, keep }: { blank: BlankState; check: 
   const [seen, setSeen] = useState<Seen | null>(null);
   const [looking, setLooking] = useState(false);
   const [note, setNote] = useState("");
-  const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
-  useClaudeDayReset(claudeDay, setClaudeDay);
+  const { user } = useCurrentUserState();
+  const { day: claudeDay, showDay: setClaudeDay } = useClaudeDayState(user?.id ?? null);
   const busy = useRef(false);
 
   const spots = check.spotsChecked;

@@ -33,6 +33,11 @@ describe("the Claude meter", () => {
     expect((await screen.findByText(/Used up\. Back at/)).textContent).toContain("Grok answers until then.");
   });
 
+  it("leaves Grok out when Grok cannot answer", async () => {
+    render(<ClaudeMeter day={{ ...day, spentUsd: 15, grokReady: false }} />);
+    expect((await screen.findByText(/Used up\. Back at/)).textContent).not.toContain("Grok");
+  });
+
   it("leaves Grok out when Grok does not take over", async () => {
     render(<ClaudeMeter day={{ ...day, spentUsd: 15 }} grokTakesOver={false} />);
     expect((await screen.findByText(/Used up\. Back at/)).textContent).not.toContain("Grok");

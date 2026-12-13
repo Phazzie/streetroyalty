@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ClaudeMeter } from "@/components/ai/claude-meter";
-import { useClaudeDayReset } from "@/components/ai/use-claude-day";
+import { useClaudeDayState } from "@/components/ai/use-claude-day";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { usePaidAiAccess } from "@/components/ai/use-paid-ai";
 import { ART_STYLES } from "@/lib/ai/art-styles";
-import { myClaudeDay } from "@/lib/ai/claude-day";
-import type { ClaudeDay } from "@/lib/ai/claude-day-text";
 import { aiAllowance, designChat } from "@/lib/ai/design-chat";
 import { isUnauthorized } from "@/lib/ai/access";
 import {
@@ -77,8 +76,8 @@ export function DesignChat({
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number; pictures: boolean } | null>(null);
-  const [claudeDay, setClaudeDay] = useState<ClaudeDay | null>(null);
-  useClaudeDayReset(claudeDay, setClaudeDay);
+  const { user } = useCurrentUserState();
+  const { day: claudeDay, showDay: setClaudeDay, readDay } = useClaudeDayState(user?.id ?? null);
   const nextId = useRef(1);
   const listRef = useRef<HTMLOListElement>(null);
   const stamps = stampsFor(kit).map((stamp) => stamp.id);
@@ -89,10 +88,8 @@ export function DesignChat({
     void aiAllowance()
       .then(setAllowance)
       .catch(() => setAllowance(null));
-    void myClaudeDay()
-      .then(setClaudeDay)
-      .catch(() => setClaudeDay(null));
-  }, [access.pending, access.signedOut]);
+    readDay();
+  }, [access.pending, access.signedOut, user?.id, readDay]);
 
   useEffect(() => {
     const list = listRef.current;

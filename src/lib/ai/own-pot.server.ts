@@ -62,5 +62,7 @@ export async function claudeDayFor(userId: string, now = new Date()): Promise<Cl
   if (!who) return null;
   const spent = await spentToday(personMeter("claude", who), now);
   if (spent == null) return null;
-  return { spentUsd: dollars(spent), ofUsd: dollars(pot), resetsAt: nextMidnightUtc(now) };
+  const day = { spentUsd: dollars(spent), ofUsd: dollars(pot), resetsAt: nextMidnightUtc(now) };
+  if (!process.env.XAI_API_KEY?.trim()) return { ...day, grokReady: false };
+  return day;
 }

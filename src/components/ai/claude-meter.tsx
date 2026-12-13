@@ -37,7 +37,15 @@ export function ClaudeMeter({
       setText(null);
       return;
     }
-    setText(claudeDayText(day, new Date()));
+    const paint = () => setText(claudeDayText(day, new Date()));
+    paint();
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const wait = midnight.getTime() - now.getTime();
+    if (wait <= 0 || wait > 36 * 60 * 60 * 1000) return;
+    const timer = window.setTimeout(paint, wait + 50);
+    return () => window.clearTimeout(timer);
   }, [day]);
 
   if (!day || !text) return null;
@@ -45,7 +53,7 @@ export function ClaudeMeter({
   const fill = text.usedUp ? "bg-steel" : text.fraction >= 0.85 ? "bg-warn" : "bg-accent-deco";
   const width = `${Math.round(text.fraction * 1000) / 10}%`;
   const status = text.usedUp
-    ? grokTakesOver
+    ? grokTakesOver && day.grokReady !== false
       ? `Used up. Back at ${text.backAt}. Grok answers until then.`
       : `Used up. Back at ${text.backAt}.`
     : null;
