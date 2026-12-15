@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { cardFee } from "../made/math.ts";
-import { floorCents, keepFor, makingCentsOf, pieceSplit, splitOrder, unitCents } from "./pricing.ts";
+import {
+  floorCents,
+  floorWithFee,
+  keepFor,
+  makingCentsOf,
+  pieceSplit,
+  splitOrder,
+  unitCents,
+} from "./pricing.ts";
 
 const OPEN = { houseBps: 0, minKeepCents: 0 };
 
@@ -20,6 +28,23 @@ describe("the price floor", () => {
     expect(withKeep).toBeGreaterThan(1800);
     expect(keepFor(withKeep, 1560, { houseBps: 0, minKeepCents: 500 })).toBeGreaterThanOrEqual(500);
     expect(withCut % 100).toBe(0);
+  });
+
+  it("raises a stitched piece's floor by its unpaid stitch fee", () => {
+    const plain = floorCents(1560, OPEN);
+    expect(floorWithFee(1560, 0, OPEN)).toBe(plain);
+    const raised = floorWithFee(1560, 650, OPEN);
+    expect(raised).toBe(floorCents(1560 + 650, OPEN));
+    expect(raised).toBeGreaterThan(plain);
+    expect(raised % 100).toBe(0);
+    // The fee is unpaid until a sale covers it, so a later price still carries it.
+    expect(floorWithFee(1560, 1300, OPEN)).toBe(floorCents(1560 + 1300, OPEN));
+    expect(
+      unitCents({ siteCents: 1800, makingCents: 1560, deltaCents: 0, rules: OPEN, stitchFeeCents: 650 }),
+    ).toBe(raised);
+    expect(unitCents({ siteCents: 1800, makingCents: 1560, deltaCents: 0, rules: OPEN })).toBe(
+      Math.max(1800, plain),
+    );
   });
 });
 

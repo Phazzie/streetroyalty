@@ -99,8 +99,19 @@ export function mixedExtraCents(
     return found ? [found] : [];
   });
   const oldMain = main != null && !isStitched({ placement: main }) && !product.placements.some((item) => item.placement === main);
+  const chosenLegs = product.placements.some((item) => item.placement === "front")
+    ? []
+    : product.placements.filter(
+        (item) => item.placement.startsWith("leg_") && placements.includes(item.placement),
+      );
+  const freeLeg = chosenLegs[0]?.placement;
   const freePrinted =
-    oldMain || listed.some((spot) => spot.technique !== STITCHED && !spot.extraWholesaleCents && !spot.extraRetailCents);
+    oldMain ||
+    listed.some(
+      (spot) =>
+        spot.technique !== STITCHED &&
+        ((!spot.extraWholesaleCents && !spot.extraRetailCents) || spot.placement === freeLeg),
+    );
   if (!freePrinted || !listed.some((spot) => spot.technique === STITCHED)) return 0;
   return (key === "retail" ? product.mixedExtraRetailCents : product.mixedExtraWholesaleCents) ?? 0;
 }

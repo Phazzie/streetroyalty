@@ -42,6 +42,7 @@ describe("the database handle", () => {
       "0035_printer_holds.sql",
       "0036_handle_holds.sql",
       "0037_order_disputes.sql",
+      "0038_retail_recompute.sql",
     ]);
   });
 

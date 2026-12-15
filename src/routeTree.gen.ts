@@ -54,6 +54,7 @@ import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronCatalogRouteImport } from './routes/api/cron/catalog'
 import { Route as ApiCronFilesRouteImport } from './routes/api/cron/files'
+import { Route as ApiCronHousePricesRouteImport } from './routes/api/cron/house-prices'
 import { Route as ApiDevSeedRouteImport } from './routes/api/dev/seed'
 import { Route as ApiHealthClaudeRouteImport } from './routes/api/health/claude'
 import { Route as ApiMarksHandleRouteImport } from './routes/api/marks/$handle'
@@ -287,6 +288,11 @@ const ApiCronFilesRoute = ApiCronFilesRouteImport.update({
   path: '/api/cron/files',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronHousePricesRoute = ApiCronHousePricesRouteImport.update({
+  id: '/api/cron/house-prices',
+  path: '/api/cron/house-prices',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDevSeedRoute = ApiDevSeedRouteImport.update({
   id: '/api/dev/seed',
   path: '/api/dev/seed',
@@ -369,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/cron/files': typeof ApiCronFilesRoute
+  '/api/cron/house-prices': typeof ApiCronHousePricesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -422,6 +429,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/cron/files': typeof ApiCronFilesRoute
+  '/api/cron/house-prices': typeof ApiCronHousePricesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -477,6 +485,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/catalog': typeof ApiCronCatalogRoute
   '/api/cron/files': typeof ApiCronFilesRoute
+  '/api/cron/house-prices': typeof ApiCronHousePricesRoute
   '/api/dev/seed': typeof ApiDevSeedRoute
   '/api/health/claude': typeof ApiHealthClaudeRoute
   '/api/marks/$handle': typeof ApiMarksHandleRoute
@@ -533,6 +542,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/cron/files'
+    | '/api/cron/house-prices'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -586,6 +596,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/cron/files'
+    | '/api/cron/house-prices'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -640,6 +651,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/cron/catalog'
     | '/api/cron/files'
+    | '/api/cron/house-prices'
     | '/api/dev/seed'
     | '/api/health/claude'
     | '/api/marks/$handle'
@@ -692,6 +704,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronCatalogRoute: typeof ApiCronCatalogRoute
   ApiCronFilesRoute: typeof ApiCronFilesRoute
+  ApiCronHousePricesRoute: typeof ApiCronHousePricesRoute
   ApiDevSeedRoute: typeof ApiDevSeedRoute
   ApiHealthClaudeRoute: typeof ApiHealthClaudeRoute
   ApiMarksHandleRoute: typeof ApiMarksHandleRoute
@@ -1018,6 +1031,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronFilesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/house-prices': {
+      id: '/api/cron/house-prices'
+      path: '/api/cron/house-prices'
+      fullPath: '/api/cron/house-prices'
+      preLoaderRoute: typeof ApiCronHousePricesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/dev/seed': {
       id: '/api/dev/seed'
       path: '/api/dev/seed'
@@ -1137,6 +1157,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronCatalogRoute: ApiCronCatalogRoute,
   ApiCronFilesRoute: ApiCronFilesRoute,
+  ApiCronHousePricesRoute: ApiCronHousePricesRoute,
   ApiDevSeedRoute: ApiDevSeedRoute,
   ApiHealthClaudeRoute: ApiHealthClaudeRoute,
   ApiMarksHandleRoute: ApiMarksHandleRoute,

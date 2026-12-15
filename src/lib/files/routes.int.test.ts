@@ -94,6 +94,7 @@ describe("GET /api/cron/files", () => {
     expect(config.schedules).toEqual({
       "catalog-sync": { schedule: "0 9 * * *", path: "/api/cron/catalog", requestMethod: "GET" },
       "file-sweep": { schedule: "30 9 * * *", path: "/api/cron/files", requestMethod: "GET" },
+      "house-price-drift": { schedule: "0 10 * * *", path: "/api/cron/house-prices", requestMethod: "GET" },
     });
   });
 

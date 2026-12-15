@@ -59,10 +59,10 @@ describe("reading Printful's catalog", () => {
       expect.arrayContaining([
         { reason: REASONS.notClothing, count: 1, names: ["White Glossy Mug"] },
         { reason: REASONS.allOver, count: 1, names: ["All-Over Print Hoodie"] },
-        { reason: REASONS.embroidery, count: 1, names: ["Dad Hat"] },
         { reason: REASONS.discontinued, count: 1, names: ["Unisex Tee 12"] },
       ]),
     );
+    expect(status.leftOut.flatMap((group) => group.names)).not.toContain("Dad Hat");
     expect(status.lastReport?.shown).toBe(2);
     // Only printable pieces cost a detail read: prices with no region and for North America.
     expect(seenTo("api.printful.com").filter((call) => call.url.includes("/prices"))).toHaveLength(4);
@@ -168,6 +168,44 @@ describe("what can really be ordered", () => {
     );
     expect(await syncCatalog({ reader: reader() })).toMatchObject({ shown: 0, leftOut: 1 });
     expect((await catalogStatus()).leftOut[0]?.reason).toBe(REASONS.soldOut);
+  });
+
+  it("leaves a house hat off the left-out list, and still names another embroidery hat", async () => {
+    printfulHas([
+      catalogProduct(206, { techniques: [{ key: "embroidery" }], name: "Dad Hat" }),
+      catalogProduct(266, { techniques: [{ key: "embroidery" }], name: "Beanie" }),
+      catalogProduct(999, { techniques: [{ key: "embroidery" }], name: "Bucket Hat", type: "HAT" }),
+    ]);
+    await syncCatalog({ reader: reader() });
+    const names = (await catalogStatus()).leftOut.flatMap((group) => group.names);
+    expect(names).toContain("Bucket Hat");
+    expect(names).not.toContain("Dad Hat");
+    expect(names).not.toContain("Beanie");
+  });
+
+  it("reads embroidery availability for a house top, and drops stitched areas when embroidery is out", async () => {
+    printfulHas([catalogProduct(380, { type: "HOODIE", name: "Premium Pullover Hoodie" })]);
+    server.use(
+      http.get(`${API}/380/availability`, () => {
+        const body = catalogAvailability(380, { 38002: "out of stock" });
+        body.data[0]!.techniques[1]!.selling_regions[0]!.availability = "out of stock";
+        return HttpResponse.json(body);
+      }),
+    );
+    await syncCatalog({ reader: reader() });
+    const piece = await catalogPiece("380");
+    const first = piece?.variants.find((variant) => variant.id === "38001");
+    const second = piece?.variants.find((variant) => variant.id === "38002");
+    expect(first).toBeTruthy();
+    expect(first?.areas.some((area) => area.placement === "embroidery_chest_left")).toBe(false);
+    expect(first?.areas.some((area) => area.placement === "front")).toBe(true);
+    expect(first?.stitchCents).toBeUndefined();
+    // DTG out of stock, embroidery still in stock: the size stays for stitching.
+    expect(second).toBeTruthy();
+    expect(second?.areas.some((area) => area.placement === "embroidery_chest_left")).toBe(true);
+    expect(second?.areas.some((area) => area.placement === "front")).toBe(false);
+    const third = piece?.variants.find((variant) => variant.id === "38003");
+    expect(third?.areas.some((area) => area.placement === "embroidery_chest_left")).toBe(true);
   });
 
   it("never offers the mockup placement, so the front isn't charged twice", async () => {

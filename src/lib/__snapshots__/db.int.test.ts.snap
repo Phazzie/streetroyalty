@@ -287,6 +287,10 @@ exports[`the database handle > has the tables and columns the app reads 1`] = `
     "status: text",
     "target_id: text",
   ],
+  "retail_recompute": [
+    "after_id: text",
+    "id: integer",
+  ],
   "runway_runs": [
     "created_at: timestamp with time zone",
     "owner_key: text",

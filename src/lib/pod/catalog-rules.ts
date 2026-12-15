@@ -421,8 +421,9 @@ export type CatalogPiece = {
  * passed over for a live read until then. 2: stock and print-size checks. 3: label print
  * areas. 4: stitched areas and prices on house pieces. 5: list prices, the higher of no
  * region and North America. 6: stitched areas and prices of the five new house pieces.
+ * 7: embroidery availability on house tops.
  */
-export const DETAIL_VERSION = 6;
+export const DETAIL_VERSION = 7;
 
 /** Neck labels whose print areas are kept for the house tops, which offer them by hand. */
 const LABEL_AREAS = new Set(["label_inside", "label_outside"]);
@@ -501,7 +502,12 @@ export function readAvailability(input: unknown, technique = "dtg"): Set<string>
     if (!item || !id) continue;
     const own = list(item.techniques).map(record).find((option) => techniqueKey(option?.technique ?? option?.technique_key) === technique);
     const regions = list(own?.selling_regions).map(record);
-    if (regions.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
+    const named = regions.filter((region) => str(region?.name));
+    const local =
+      named.length === 0
+        ? regions
+        : named.filter((region) => ["usa", "us", "united states"].includes(str(region?.name).toLowerCase()));
+    if (local.some((region) => str(region?.availability).toLowerCase() === "in stock")) inStock.add(id);
   }
   return inStock;
 }

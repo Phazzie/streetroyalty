@@ -20,6 +20,7 @@ import {
 import { designSpots, fileUrl, sumCents, type DesignRow } from "./shared.server.ts";
 import { spotClashes } from "./print-spots.ts";
 import { pricePiece } from "../stores/price.server.ts";
+import { fallbackPrintArea } from "./blanks.ts";
 import { PublicError } from "../errors.ts";
 import { DATA_MARKER, pictureAddress } from "../social/picture.ts";
 
@@ -243,8 +244,7 @@ export async function priceCart(userId: string) {
     const variant = findVariant(product, printer, row.cart_variant_id);
     if (!variant || variant.retailCents == null) throw new PublicError(missingCartPrice(row.title, variant));
     if (!variant.inStock) throw new PublicError(`${row.title} is out of stock in that size.`);
-    const area =
-      variant.printAreas.find((item) => item.placement === row.placement) ?? variant.printAreas[0];
+    const area = fallbackPrintArea(variant.printAreas, row.placement);
     // A piece prints every spot that has art, each from its own file.
     const spots = designSpots(row);
     if (spots.some((spot) => !spot.printFileId))
@@ -284,11 +284,18 @@ export async function priceCart(userId: string) {
     if (!stitchesIn(variant, stitched))
       throw new PublicError(`${row.title} can't be stitched in that size right now. Pick another size.`);
     // A spot saved earlier (a neck label saved in practice mode, say) may not be one this
-    // size prints today. Refuse it here, before pricing, rather than at Printful. The main
-    // spot keeps its old fallback unless it is a label.
+    // size prints today. Refuse it here, before pricing, rather than at Printful. A printed
+    // main spot needs its own area too: a size Printful can stitch but not print keeps only
+    // its stitched areas.
+    const printableAreas = variant.printAreas.filter(
+      (item) => !item.placement.includes("label") && !item.placement.startsWith("embroidery_"),
+    );
     for (const spot of spots) {
-      if (spot.placement === row.placement && !spot.placement.startsWith("label_")) continue;
-      if (variant.printAreas.some((item) => item.placement === spot.placement)) continue;
+      if (spot.placement === row.placement && !spot.placement.startsWith("label_")) {
+        // An older main spot may be unlisted and still falls back. A size with no printed
+        // area left is one Printful can stitch but not print.
+        if (isStitched(spot) || printableAreas.length > 0) continue;
+      } else if (variant.printAreas.some((item) => item.placement === spot.placement)) continue;
       const name = product.placements.find((item) => item.placement === spot.placement)?.title ?? spot.placement;
       throw new PublicError(
         `${row.title} can't be printed on the ${name} in that size any more. Pick another size, or ask the maker to update the piece.`,

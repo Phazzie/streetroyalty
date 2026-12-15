@@ -74,12 +74,10 @@ const clip = (value: unknown, max: number) =>
 
 /**
  * Pieces the studio can design on: at least one print spot and one colour. Stitched spots
- * are left out until looks know how to stitch.
+ * stay, so a look can stitch them.
  */
 export function designable(pieces: readonly IdeaPiece[]): IdeaPiece[] {
-  return pieces
-    .map((piece) => ({ ...piece, spots: piece.spots.filter((spot) => !isStitched(spot)) }))
-    .filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
+  return pieces.filter((piece) => piece.spots.length > 0 && piece.colors.length > 0);
 }
 
 /**
@@ -120,7 +118,7 @@ export function ideaSystemPrompt(kit: { id: string } | null = null): string {
     "You are the creative director of an independent streetwear label's print studio. The people using it are not designers and many are not good with technology; they want clothes that look fly and look like nobody else's. You hand them finished looks on real pieces, and they pick one.",
     `Answer with JSON only: {"cards":[...]} with exactly ${MAX_CARDS} cards. Make them different from each other: different pieces where you can, different garment colours, different moods (gothic crest, loud sticker type, clean tour-shirt, scrawled marker, neon, minimal chest hit, a big back hit).`,
     'A card: {"title":"","pitch":"","piece":"<piece id>","color":"<one of that piece\'s colours>","ops":[],"art":null}. title is 2 to 4 words. pitch is one plain, warm sentence under 120 characters on what it is, no jargon, no emoji.',
-    `Only what is listed can be made: the listed pieces, their listed colours, ${stamps.length > 0 ? "text, the stamps below and AI art" : "text and AI art"}, on the piece's listed spots. No embroidery, patches, rhinestones, puff ink, panels or cut changes.`,
+    `Only what is listed can be made: the listed pieces, their listed colours, ${stamps.length > 0 ? "text, the stamps below and AI art" : "text and AI art"}, on the piece's listed spots. Stitching is allowed on the listed stitched spots. No patches, rhinestones, puff ink, panels or cut changes.`,
     "Positions: x and y run 0 to 1 across a spot's print area, 0.5,0.5 is the middle, y 0 is the top. Text scale 1 sets letters 14% of the area's height; long lines shrink to fit. Art scale 1 is 52% of the area's width. Scale runs 0.15 to 3.",
     'ops, at most 6: {"op":"add_text","spot":"front","text":"","font":"","color":"#rrggbb","x":0.5,"y":0.3,"scale":1,"rotation":0,"arc":0,"tracking":0,"stroke":"#rrggbb"} adds words (arc bends the line in degrees, -120 to 120, negative arches up; tracking is letter spacing 0 to 0.6; stroke is a sticker outline colour; outline:true prints only the letter outlines).',
     ...(stamps.length > 0
@@ -524,6 +522,16 @@ function fitToSpot(op: ChatOp, spot: string, area: SpotArea | undefined): ChatOp
   return !flat || fit.shrink >= fits ? op : { ...op, scale: Math.max(0.15, Math.round(scale * (fit.shrink / fits) * 100) / 100) };
 }
 
+/** Words on a small stitched spot grow until they read, then shrink back if they run wide. */
+function liftStitched(op: ChatOp, spot: string, area: SpotArea | undefined): ChatOp {
+  if (op.op !== "add_text" || !area || !isStitched({ placement: spot })) return op;
+  const scale = op.scale ?? 1;
+  const letter = area.heightIn * 0.14 * scale * 0.8;
+  if (letter >= 0.35) return fitToSpot(op, spot, area);
+  const grown = Math.min(3, Math.round(((scale * 0.35) / Math.max(0.01, letter)) * 100) / 100);
+  return fitToSpot({ ...op, scale: grown }, spot, area);
+}
+
 /** Pieces for free cards: the picked one, else house pieces first and then any others. */
 function housePieces(pieces: readonly IdeaPiece[], pieceId: string): IdeaPiece[] {
   const usable = designable(pieces);
@@ -585,7 +593,7 @@ export function houseIdeas(
           : op,
       )
       .filter((op) => !(picture && op.op === "add_stamp"))
-      .map((op) => fitToSpot(op, spot, area));
+      .map((op) => liftStitched(fitToSpot(op, spot, area), spot, area));
     cards.push({
       id: `house-${turn}-${piece.id}`,
       title: clip(look.title(words), 40),

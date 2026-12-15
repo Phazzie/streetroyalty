@@ -8,6 +8,9 @@ let answer: (value: unknown) => void = () => {};
 vi.mock("@/lib/studio/look-over-api", () => ({
   lookOver: () => new Promise((resolve) => (answer = resolve)),
 }));
+vi.mock("@/lib/auth/use-current-user", () => ({
+  useCurrentUserState: () => ({ user: { id: "ada" }, isPending: false }),
+}));
 vi.mock("@/components/studio/piece-snapshot", () => ({ pieceSnapshot: async () => "data:image/jpeg;base64,AAAA" }));
 
 const AREA = { placement: "front", widthIn: 12, heightIn: 16, dpi: 150 };

@@ -12,7 +12,7 @@ import {
   type CatalogSummary,
 } from "./catalog-rules.ts";
 import { isStitched } from "./embroidery.ts";
-import { houseBlankByPrintfulId } from "./house-blanks.ts";
+import { HOUSE_BLANKS, houseBlankByPrintfulId } from "./house-blanks.ts";
 
 export type { CatalogPiece } from "./catalog-rules.ts";
 
@@ -139,11 +139,19 @@ export async function catalogStatus(): Promise<CatalogStatus> {
       count(*) filter (where printable and detail_json is null)::int as waiting
     from pod_catalog
   `;
-  const left = await sql<{ reason: string; name: string }>`
-    select reason, name from pod_catalog where not printable order by reason, name
+  const left = await sql<{ reason: string; name: string; product_id: string }>`
+    select reason, name, product_id from pod_catalog where not printable order by reason, name
   `;
+  // House hats are sold as stitched pieces. They are not missing from the catalog.
+  // Other house blanks that cannot be printed stay on the list with their reason.
+  const houseHats = new Set(
+    HOUSE_BLANKS.filter((blank) => blank.technique === "embroidery").map((blank) => String(blank.printfulId)),
+  );
   const byReason = new Map<string, string[]>();
-  for (const row of left) byReason.set(row.reason, [...(byReason.get(row.reason) ?? []), row.name]);
+  for (const row of left) {
+    if (houseHats.has(String(row.product_id))) continue;
+    byReason.set(row.reason, [...(byReason.get(row.reason) ?? []), row.name]);
+  }
   const iso = (value: string | Date | null | undefined) => (value ? new Date(value).toISOString() : null);
   return {
     listedAt: iso(state?.listed_at),
@@ -215,8 +223,29 @@ async function readDetail(reader: CatalogReader, productId: string, base: Catalo
   // A house top keeps its stitched spots' areas and prices, which the studio offers by hand.
   const stitched = (houseBlankByPrintfulId(productId)?.placements ?? []).filter(isStitched).map((spot) => spot.placement);
   const listed = readVariants(await reader.variants(productId), prices, base.spots, stitched);
-  const inStock = listed.length > 0 ? readAvailability(await reader.availability(productId)) : new Set<string>();
-  const variants = listed.filter((variant) => inStock.has(variant.id));
+  const stock = listed.length > 0 ? await reader.availability(productId) : [];
+  const house = houseBlankByPrintfulId(productId);
+  const inStock = readAvailability(stock);
+  const stitchStock = house && stitched.length > 0 ? readAvailability(stock, "embroidery") : null;
+  const variants = listed.flatMap((variant) => {
+    const printed = inStock.has(variant.id);
+    const sewn = stitchStock?.has(variant.id) ?? false;
+    if (!printed && !sewn) return [];
+    // A size Printful cannot stitch keeps its printed spots and drops the stitched ones.
+    // A size Printful can stitch but not print keeps the stitched spots.
+    const areas = variant.areas.filter((area) => {
+      const stitchedArea = area.placement.startsWith("embroidery_");
+      if (stitchedArea) return stitchStock == null || sewn;
+      return printed;
+    });
+    // A size Printful cannot stitch leaves the stitchable set, so one unavailable size
+    // does not drop the stitched spot from every other size.
+    if (stitchStock != null && !sewn) {
+      const { stitchCents: _unavailable, ...rest } = variant;
+      return [{ ...rest, areas }];
+    }
+    return [{ ...variant, areas }];
+  });
   if (variants.length === 0) {
     const reason = listed.length === 0 ? REASONS.noVariants : REASONS.soldOut;
     await sql`
@@ -336,6 +365,12 @@ export async function syncCatalog(options: {
     console.error("catalog sync", error);
   } finally {
     Object.assign(report, await counts());
+    if (!report.error) {
+      const { recomputeRetailCents } = await import("../stores/retail.server.ts");
+      await recomputeRetailCents(deadline).catch((error: unknown) => {
+        console.error("retail recompute", error);
+      });
+    }
     await sql`
       update pod_catalog_state set lock_until = null, last_run_at = ${now}, last_report = ${JSON.stringify(report)}
       where id = 1

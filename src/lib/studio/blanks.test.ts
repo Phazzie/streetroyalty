@@ -67,6 +67,33 @@ describe("the blank picker's helpers", () => {
     expect(printAreaFor(null, "front")).toEqual({ placement: "front", widthIn: 12, heightIn: 16, dpi: PRINT_DPI });
   });
 
+  it("skips a label when the spot is missing and the first area is a label", () => {
+    const labeled = {
+      ...tee.variants[0]!,
+      printAreas: [
+        { placement: "label_inside_dtf", widthIn: 2.5, heightIn: 0.94, dpi: 150 },
+        { placement: "front", widthIn: 11, heightIn: 15, dpi: 150 },
+        { placement: "back", widthIn: 14, heightIn: 18, dpi: 150 },
+      ],
+    };
+    expect(printAreaFor(labeled, "sleeve")).toEqual({
+      placement: "front",
+      widthIn: 11,
+      heightIn: 15,
+      dpi: 150,
+    });
+    const onlyLabels = {
+      ...labeled,
+      printAreas: [{ placement: "label_inside_dtf", widthIn: 2.5, heightIn: 0.94, dpi: 150 }],
+    };
+    expect(printAreaFor(onlyLabels, "front")).toEqual({
+      placement: "front",
+      widthIn: 12,
+      heightIn: 16,
+      dpi: PRINT_DPI,
+    });
+  });
+
   it("keeps the spot on a blank that has it and moves to the first spot otherwise", () => {
     expect(keepPlacement(tee, "back")).toBe("back");
     expect(keepPlacement(tee, "hood")).toBe("front");
