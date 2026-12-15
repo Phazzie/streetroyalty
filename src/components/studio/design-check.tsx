@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useApplyFix } from "@/components/studio/use-apply-fix";
+import { ClaudeMeter } from "@/components/ai/claude-meter";
 import { useAiPrompt } from "@/components/ai/use-paid-ai";
 import { Button } from "@/components/ui/button";
 import type { Studio } from "@/components/studio/use-studio";
@@ -129,6 +130,7 @@ export function LookOverButton({ studio, className }: { studio: Studio; classNam
           {look.note}
         </p>
       ) : null}
+      <ClaudeMeter day={look.claudeDay} grokTakesOver={false} />
     </div>
   );
 }

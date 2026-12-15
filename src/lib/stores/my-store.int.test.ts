@@ -77,8 +77,10 @@ beforeEach(async () => {
   await seedUser("bo");
   claude.ready = true;
   claude.answer = null;
+  claude.billed = true;
   claude.asked = [];
   guard.verdict = "ok";
+  guard.giveBack.mockReset();
   catalog.reads = [];
   catalog.broken = null;
 });

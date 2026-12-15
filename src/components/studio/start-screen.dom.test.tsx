@@ -247,6 +247,35 @@ describe("the start screen", () => {
     ).toEqual(titles);
   });
 
+  it("keeps the asks-left line when an idea answer has no day", async () => {
+    mocks.session = { user: { id: "u1" }, isPending: false };
+    mocks.ideaCards.mockResolvedValue({ ok: true, cards: [claudeCard], textLeft: 2 });
+    renderStart();
+    fireEvent.click(screen.getByRole("button", { name: /I have an idea/ }));
+    fireEvent.change(screen.getByLabelText(/the idea/), { target: { value: "a neon tiger" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show me looks" }));
+    await screen.findByRole("heading", { name: "Neon tiger" });
+    expect(screen.getByRole("status").textContent).toMatch(/2 more AI asks left today/);
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("shows the Claude meter after an idea answer that carries a day, and not the asks-left line", async () => {
+    mocks.session = { user: { id: "u1" }, isPending: false };
+    mocks.ideaCards.mockResolvedValue({
+      ok: true,
+      cards: [claudeCard],
+      textLeft: 2,
+      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
+    });
+    renderStart();
+    fireEvent.click(screen.getByRole("button", { name: /I have an idea/ }));
+    fireEvent.change(screen.getByLabelText(/the idea/), { target: { value: "a neon tiger" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show me looks" }));
+    await screen.findByRole("heading", { name: "Neon tiger" });
+    expect(await screen.findByRole("meter")).toBeTruthy();
+    expect(screen.queryByText(/more AI asks left today/)).toBeNull();
+  });
+
   it("turns away a file that isn't a picture", async () => {
     renderStart();
     const file = new File(["%PDF"], "logo.pdf", { type: "application/pdf" });

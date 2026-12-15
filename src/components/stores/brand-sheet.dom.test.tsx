@@ -447,6 +447,32 @@ describe("the brand sheet", () => {
   });
 });
 
+describe("the Claude meter on describe your store", () => {
+  it("shows the meter and drops the asks-left words when the answer carries a day", async () => {
+    open();
+    api.describeMyStore.mockResolvedValue({
+      ok: true,
+      look: DEFAULT_LOOK,
+      textLeft: 4,
+      claudeDay: { spentUsd: 3.4, ofUsd: 15, resetsAt: "2099-01-01T00:00:00.000Z" },
+    });
+    fireEvent.change(screen.getByLabelText("Describe your store"), { target: { value: "dark and quiet" } });
+    fireEvent.click(screen.getByRole("button", { name: "Style it for me" }));
+    expect(await screen.findByRole("meter")).toBeTruthy();
+    expect(screen.queryByText(/AI asks left today/)).toBeNull();
+    expect(screen.getByText(/Here's Claude's take/)).toBeTruthy();
+  });
+
+  it("keeps the asks-left words when the answer has no day", async () => {
+    open();
+    api.describeMyStore.mockResolvedValue({ ok: true, look: DEFAULT_LOOK, textLeft: 4 });
+    fireEvent.change(screen.getByLabelText("Describe your store"), { target: { value: "dark and quiet" } });
+    fireEvent.click(screen.getByRole("button", { name: "Style it for me" }));
+    expect(await screen.findByText(/4 AI asks left today/)).toBeTruthy();
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+});
+
 describe("a house store's brand sheet", () => {
   const house = () =>
     storeWith({ banner: "Old line" }, CHEY_KIT as unknown as BrandKit, {
