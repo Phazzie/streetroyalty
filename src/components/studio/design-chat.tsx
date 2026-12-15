@@ -72,7 +72,7 @@ export function DesignChat({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number } | null>(null);
+  const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number; pictures: boolean } | null>(null);
   const nextId = useRef(1);
   const listRef = useRef<HTMLOListElement>(null);
   const stamps = stampsFor(kit).map((stamp) => stamp.id);
@@ -269,14 +269,27 @@ export function DesignChat({
                   ) : (
                     <>
                       <p className="text-xs">
-                        New AI art: "{bubble.art.idea}" in {styleLabel(bubble.art.style)}. It uses 1 of your{" "}
-                        {allowance?.image ?? 0} AI pictures left today.
+                        {allowance?.pictures === false ? (
+                          <>
+                            New AI art: "{bubble.art.idea}" in {styleLabel(bubble.art.style)}. AI pictures are off right
+                            now.
+                          </>
+                        ) : (
+                          <>
+                            New AI art: "{bubble.art.idea}" in {styleLabel(bubble.art.style)}. It uses 1 of your{" "}
+                            {allowance?.image ?? 0} AI pictures left today.
+                          </>
+                        )}
                       </p>
                       <div className="mt-2 flex gap-2">
                         <button
                           type="button"
                           className="chip chip-on"
-                          disabled={bubble.artState === "drawing" || (allowance?.image ?? 0) <= 0}
+                          disabled={
+                            bubble.artState === "drawing" ||
+                            allowance?.pictures === false ||
+                            (allowance?.image ?? 0) <= 0
+                          }
                           onClick={() => void confirmArt(bubble)}
                         >
                           {bubble.artState === "drawing" ? "Drawing" : "Draw it"}

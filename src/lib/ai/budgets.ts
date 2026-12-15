@@ -12,8 +12,13 @@ export type AiBudgetRow = {
   dailyUsd: number;
   /** page: saved on the AI budgets page. setting: AI_CLAUDE_BUDGETS. list: the older bigger-share list. */
   source: "page" | "setting" | "list";
-  /** What they can really spend today, after the site's daily cap. */
+  /** What they can really spend today: their own pot, or their budget held to the site's daily cap. */
   allowedUsd: number;
+  /**
+   * The own pot AI_CLAUDE_BUDGETS gives this email, spent on top of the site's day; 0 for
+   * none. It wins over a budget set here, and counts once the account is proven.
+   */
+  ownPotUsd: number;
   /** Null when today's spend can't be read. */
   spentTodayUsd: number | null;
   /**
@@ -28,11 +33,7 @@ export type AiBudgetBoard = {
   siteDailyUsd: number;
   /** What everyone without their own budget gets. */
   usualUsd: number;
-  /** The part of the site's day kept for people with their own bigger budget. */
-  setAsideUsd: number;
-  /** What everyone else shares: the site's day less the part kept. */
-  openUsd: number;
-  /** True when the budgets add up to more than two-thirds of the day, so less is kept than they ask. */
-  setAsideCut: boolean;
+  /** Today's own pots on proven accounts added up: what Claude may spend on top of the site's day. */
+  ownPotsUsd: number;
   people: AiBudgetRow[];
 };

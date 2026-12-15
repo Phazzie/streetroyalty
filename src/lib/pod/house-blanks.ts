@@ -65,7 +65,20 @@ export type HouseBlank = {
   placements: HousePlacement[];
   sizes: string[];
   colors: HouseColor[];
-  shape: "tee" | "hoodie" | "hoodienocords" | "ziphoodie" | "crew" | "tote" | "joggers" | "shorts" | "hat" | "beanie";
+  shape:
+    | "tee"
+    | "hoodie"
+    | "hoodienocords"
+    | "ziphoodie"
+    | "crew"
+    | "tote"
+    | "joggers"
+    | "shorts"
+    | "hat"
+    | "beanie"
+    | "snapback"
+    | "trucker"
+    | "bucket";
   /**
    * What a piece both printed and stitched adds, in cents: Printful's v2 list price of the
    * front, read 2026-12-12. Only on a piece with printed and stitched spots.
@@ -416,6 +429,106 @@ export const HOUSE_BLANKS: readonly HouseBlank[] = ([
       oneSize("brown", "Brown", "#1f0a03", 12880, 16.25),
     ],
     shape: "beanie",
+  },
+  // Snapback, retro trucker and bucket, read from the public catalog on 2026-12-12.
+  // Variant ids, colour names and stock are Printful's. Prices are the public list
+  // ($17.34, $13.56, $16.62), not the discounted figures: the v2 list could not be
+  // read without a Printful key, and a hand price under Printful's would sell short.
+  // Extra stitch spots use the dad hat's 350 cents, over the public 2.95 surcharge.
+  // Two-tone colours are listed with one hex; painting both tones can wait.
+  {
+    id: "cap-snapback",
+    printfulId: 77,
+    name: "Embroidered Snapback",
+    model: "Otto Cap 125-978",
+    type: "Snapback",
+    description:
+      "Structured high-profile snapback with a flat visor and a plastic snap. Stitched on the front, the large front, the back and both sides: Printful turns your art into thread.",
+    technique: STITCHED,
+    placements: [
+      stitch("embroidery_front", "Front", 0, 5.5, 2, ["embroidery_front_large"]),
+      stitch("embroidery_front_large", "Front, large", 3.5, 6.3, 2.56, ["embroidery_front"]),
+      stitch("embroidery_back", "Back", 3.5, 2, 1),
+      stitch("embroidery_left", "Left side", 3.5, 2, 1),
+      stitch("embroidery_right", "Right side", 3.5, 2, 1),
+    ],
+    sizes: ["One size"],
+    colors: [
+      oneSize("black", "Black", "#1a1616", 4468, 17.34),
+      oneSize("white", "White", "#ffffff", 4473, 17.34),
+      oneSize("charcoal-gray", "Charcoal gray", "#4d4f4c", 4474, 17.34),
+      oneSize("kelly-green", "Kelly green", "#018b3b", 4470, 17.34),
+      oneSize("navy-blue", "Navy blue", "#393150", 4469, 17.34),
+      oneSize("red", "Red", "#c6142c", 4467, 17.34),
+      oneSize("burgundy-maroon", "Burgundy maroon", "#501e29", 4569, 17.34),
+      oneSize("aqua-blue-black-black", "Aqua blue / Black / Black", "#6fbdd3", 4574, 17.34),
+      oneSize("black-charcoal-gray-charcoal-gray", "Black / Charcoal gray / Charcoal gray", "#4d4f4c", 4479, 17.34),
+      oneSize("black-gray-gray", "Black / Gray / Gray", "#afadaa", 4477, 17.34),
+      oneSize("black-red-red", "Black / Red / Red", "#c6142c", 4476, 17.34),
+      oneSize("black-white-white", "Black / White / White", "#ffffff", 4478, 17.34),
+      oneSize("gold-black-black", "Gold / Black / Black", "#fbc15b", 4481, 17.34),
+      oneSize("gray-black-black", "Gray / Black / Black", "#afadaa", 4483, 17.34),
+      oneSize("orange-black-black", "Orange / Black / Black", "#cf532d", 4485, 17.34),
+      oneSize("purple-black-black", "Purple / Black / Black", "#443362", 4482, 17.34),
+      oneSize("red-black-black", "Red / Black / Black", "#c6142c", 4475, 17.34),
+    ],
+    shape: "snapback",
+  },
+  {
+    id: "cap-trucker",
+    printfulId: 252,
+    name: "Embroidered Retro Trucker",
+    model: "Yupoong 6606",
+    type: "Trucker",
+    description:
+      "Structured six-panel trucker with a mesh back and a curved visor. Stitched on the front and the large front: Printful turns your art into thread.",
+    technique: STITCHED,
+    placements: [
+      stitch("embroidery_front", "Front", 0, 4, 1.75, ["embroidery_front_large"]),
+      stitch("embroidery_front_large", "Front, large", 3.5, 5.9, 2, ["embroidery_front"]),
+    ],
+    sizes: ["One size"],
+    colors: [
+      oneSize("black", "Black", "#181818", 8747, 13.56),
+      oneSize("white", "White", "#ffffff", 8746, 13.56),
+      oneSize("caramel", "Caramel", "#97622e", 20394, 13.56),
+      oneSize("charcoal", "Charcoal", "#3f3c38", 20390, 13.56),
+      oneSize("cranberry", "Cranberry", "#7e293b", 20395, 13.56),
+      oneSize("dark-heather-gray", "Dark Heather Gray", "#434344", 20391, 13.56),
+      oneSize("evergreen", "Evergreen", "#385e3d", 20393, 13.56),
+      oneSize("khaki", "Khaki", "#b3a58e", 8752, 13.56),
+      oneSize("navy", "Navy", "#24303b", 8751, 13.56),
+      oneSize("pink", "Pink", "#dd7d9a", 8753, 13.56),
+      oneSize("red", "Red", "#c6172f", 8754, 13.56),
+      oneSize("silver", "Silver", "#a4a4a3", 20392, 13.56),
+      oneSize("black-white", "Black/White", "#ffffff", 8748, 13.56),
+      oneSize("brown-khaki", "Brown/Khaki", "#4e3c32", 8749, 13.56),
+      oneSize("charcoal-black", "Charcoal/Black", "#3f3c38", 16709, 13.56),
+      oneSize("heather-grey-white", "Heather Grey/White", "#a4a3a3", 22454, 13.56),
+      oneSize("heather-black", "Heather/Black", "#a4a3a3", 16710, 13.56),
+      oneSize("moss-khaki", "Moss/Khaki", "#fcd18a", 8750, 13.56),
+      oneSize("navy-white", "Navy/White", "#24303b", 8755, 13.56),
+      oneSize("rustic-orange-khaki", "Rustic Orange/Khaki", "#e55a31", 8756, 13.56),
+    ],
+    shape: "trucker",
+  },
+  {
+    id: "hat-bucket",
+    printfulId: 379,
+    name: "Embroidered Bucket Hat",
+    model: "Big Accessories BX003",
+    type: "Bucket Hat",
+    description:
+      "Unstructured cotton twill bucket hat with a classic brim and sewn eyelets. Stitched on the front: Printful turns your art into thread.",
+    technique: STITCHED,
+    placements: [stitch("embroidery_front", "Front", 0, 5.5, 2)],
+    sizes: ["One size"],
+    colors: [
+      oneSize("black", "Black", "#070707", 10735, 16.62),
+      oneSize("white", "White", "#ffffff", 10734, 16.62),
+      oneSize("navy", "Navy", "#1c2432", 10736, 16.62),
+    ],
+    shape: "bucket",
   },
   {
     id: "tee-box",

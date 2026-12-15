@@ -62,7 +62,77 @@ export type GuideData = {
   colours: GuideColour[];
   garments: { name: string; hex: string }[];
   tagline: string;
+  /** Published pieces, newest first, without ids. */
+  pieces: GuidePiece[];
+  /** How many published pieces the brand has, including any the sheet leaves off. */
+  pieceCount: number;
+  spots: GuideSpot[];
 };
+
+/** Newest pieces a guide lists. One rack page, so a long shop still prints. */
+export const GUIDE_PIECES_MAX = 48;
+
+export type GuideSpot = { title: string; loud: boolean };
+
+export type GuidePiece = {
+  title: string;
+  slug: string;
+  picture: string | null;
+  product: string;
+  colour: string;
+  spot: string;
+};
+
+/** The spots a mark shouts from (front and back of anything); the rest are quiet. */
+function loudSpot(placement: string): boolean {
+  return /^(?:embroidery_)?(?:front|back)$/.test(placement);
+}
+
+/** A spot's printed name: the choices' title, with a stitched front or back told apart. */
+export function spotName(
+  placement: string,
+  spots: readonly { placement: string; title: string }[],
+): string {
+  const known = spots.find((spot) => spot.placement === placement);
+  let title = known?.title ?? placement.replaceAll("_", " ");
+  if (known && placement.startsWith("embroidery_") && !/stitched/i.test(title)) {
+    title = `${title} (stitched)`;
+  }
+  return title;
+}
+
+/** Where the mark may go, named from the choices, in the kit's order. */
+export function guideSpots(
+  codes: readonly string[],
+  choices: BrandChoices,
+): GuideSpot[] {
+  return codes.map((placement) => ({
+    title: spotName(placement, choices.spots),
+    loud: loudSpot(placement),
+  }));
+}
+
+export type GuidePieceRow = {
+  title: string;
+  slug: string;
+  picture: string | null;
+  productName: string;
+  colorName: string;
+  placement: string;
+};
+
+/** One published piece as the guide shows it. A piece with no slug is left out. */
+export function guidePiece(row: GuidePieceRow, choices: BrandChoices): GuidePiece | null {
+  if (!row.slug) return null;
+  return {
+    title: row.title,
+    slug: row.slug,
+    picture: row.picture,
+    product: row.productName,
+    colour: row.colorName,
+    spot: spotName(row.placement, choices.spots),
+  };
+}
 
 export function rgbOf(hex: string): string {
   const raw = hex.replace("#", "");

@@ -71,6 +71,9 @@ describe("the sandbox catalog", () => {
       "tote-corner",
       "cap-dad",
       "beanie-cuffed",
+      "cap-snapback",
+      "cap-trucker",
+      "hat-bucket",
       "tee-box",
       "hoodie-oversized",
       "hoodie-zip",
@@ -78,7 +81,7 @@ describe("the sandbox catalog", () => {
       "shorts-fleece",
     ]);
     const page = await provider.listProducts({ offset: 1, limit: 2 });
-    expect(page).toMatchObject({ total: 13, offset: 1, limit: 2 });
+    expect(page).toMatchObject({ total: 16, offset: 1, limit: 2 });
     expect(page.products.map((product) => product.id)).toEqual(["hoodie-pullover", "crew-sweat"]);
   });
 
@@ -169,6 +172,26 @@ describe("sandbox mockups", () => {
     await expect(
       provider.createMockup({ ...request, placement: "front", variantId: "tote-corner-gold-xl" }),
     ).rejects.toThrow();
+  });
+
+  it("draws the snapback, trucker and bucket as their own shapes, and moves the window for the back and sides", () => {
+    const drawn = (shape: "hat" | "snapback" | "trucker" | "bucket", placement: string) =>
+      decode(buildMockupSvg({ shape, colorHex: "#141414", placement, layers: [] }));
+    const pathOf = (svg: string) => /<path d="([^"]+)"/.exec(svg)?.[1];
+    const windowOf = (svg: string) =>
+      /<clipPath id="print"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/.exec(svg)?.slice(1);
+    const dad = pathOf(drawn("hat", "embroidery_front"));
+    const snap = pathOf(drawn("snapback", "embroidery_front"));
+    const trucker = pathOf(drawn("trucker", "embroidery_front"));
+    const bucket = pathOf(drawn("bucket", "embroidery_front"));
+    expect(new Set([dad, snap, trucker, bucket]).size).toBe(4);
+    expect(pathOf(drawn("snapback", "embroidery_back"))).not.toBe(snap);
+    expect(pathOf(drawn("snapback", "embroidery_left"))).not.toBe(snap);
+    expect(pathOf(drawn("snapback", "embroidery_right"))).not.toBe(pathOf(drawn("snapback", "embroidery_left")));
+    expect(windowOf(drawn("snapback", "embroidery_back"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("snapback", "embroidery_left"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("snapback", "embroidery_front_large"))).not.toEqual(windowOf(drawn("snapback", "embroidery_front")));
+    expect(windowOf(drawn("trucker", "embroidery_front_large"))).not.toEqual(windowOf(drawn("trucker", "embroidery_front")));
   });
 
   it("uses dark ink on a light garment and light ink on a dark one", () => {
@@ -567,6 +590,23 @@ describe("the neck labels in practice mode", () => {
 describe("stitched spots in practice mode", () => {
   const provider = createSandboxProvider();
 
+  it("offers the snapback, the retro trucker and the bucket hat, stitched, with a print area on every variant", async () => {
+    for (const [id, spots, type, colours] of [
+      ["cap-snapback", ["embroidery_front", "embroidery_front_large", "embroidery_back", "embroidery_left", "embroidery_right"], "Snapback", 17],
+      ["cap-trucker", ["embroidery_front", "embroidery_front_large"], "Trucker", 20],
+      ["hat-bucket", ["embroidery_front"], "Bucket Hat", 3],
+    ] as const) {
+      const product = await provider.getProduct(id);
+      expect(product.placements.map((item) => [item.placement, item.technique])).toEqual(spots.map((key) => [key, "embroidery"]));
+      expect(product.techniques).toEqual([{ key: "embroidery", title: "Embroidery", isDefault: true }]);
+      expect(product.type).toBe(type);
+      expect(product.colors.length).toBe(colours);
+      for (const variant of product.variants) {
+        for (const key of spots) expect(variant.printAreas.some((area) => area.placement === key), `${variant.id} ${key}`).toBe(true);
+      }
+    }
+  });
+
   it("offers the dad hat and the beanie, stitched, with a print area on every variant", async () => {
     for (const [id, spots] of [
       ["cap-dad", ["embroidery_front", "embroidery_back"]],
@@ -610,7 +650,7 @@ describe("stitched spots in practice mode", () => {
     expect(hoodie.mixedExtraWholesaleCents).toBe(675);
     expect(hoodie.mixedExtraRetailCents).toBe(applyMarkup(675, 2.2));
     expect((await provider.getProduct("longsleeve-block")).mixedExtraWholesaleCents).toBe(595);
-    for (const id of ["cap-dad", "beanie-cuffed", "tote-corner", "jogger-court"]) {
+    for (const id of ["cap-dad", "beanie-cuffed", "cap-snapback", "cap-trucker", "hat-bucket", "tote-corner", "jogger-court"]) {
       const product = await provider.getProduct(id);
       expect(product.mixedExtraWholesaleCents, id).toBeUndefined();
       expect(product.mixedExtraRetailCents, id).toBeUndefined();

@@ -11,6 +11,8 @@ import {
   guideColours,
   guideFace,
   guideGarments,
+  guidePiece,
+  guideSpots,
   guideVars,
   markCard,
   rgbOf,
@@ -160,6 +162,86 @@ describe("type on a colour", () => {
     expect(typeOnLine(mid, colours)).toBe("Type on it: Bone, big type only");
     const none = { ...accent, typeOn: { on: "ink" as const, level: "none" as const, ratio: 1.2 } };
     expect(typeOnLine(none, colours)).toBe("Not for type");
+  });
+});
+
+describe("guideSpots", () => {
+  it("names each mark spot from the choices, in the kit's order", () => {
+    expect(guideSpots(["back", "sleeve_left", "embroidery_front"], choices)).toEqual([
+      { title: "Back", loud: true },
+      { title: "Left sleeve", loud: false },
+      { title: "Front (stitched)", loud: true },
+    ]);
+  });
+
+  it("spaces an unknown spot's code and leaves a known stitched title alone", () => {
+    expect(guideSpots(["under_the_hood"], choices)).toEqual([
+      { title: "under the hood", loud: false },
+    ]);
+    const named = {
+      ...choices,
+      spots: [...choices.spots, { placement: "embroidery_side", title: "Side (stitched)" }],
+    };
+    expect(guideSpots(["embroidery_side"], named)).toEqual([
+      { title: "Side (stitched)", loud: false },
+    ]);
+  });
+
+  it("lists nothing when the kit has no spots", () => {
+    expect(guideSpots([], choices)).toEqual([]);
+  });
+});
+
+describe("guidePiece", () => {
+  it("keeps a published piece's public face and links its picture by address", () => {
+    const piece = guidePiece(
+      {
+        title: "Night Bus",
+        slug: "night-bus",
+        productName: "Heavyweight Tee",
+        colorName: "Black",
+        placement: "front",
+        picture: "/api/pieces/piece-1/picture?v=1",
+      },
+      choices,
+    );
+    expect(piece).toEqual({
+      title: "Night Bus",
+      slug: "night-bus",
+      picture: "/api/pieces/piece-1/picture?v=1",
+      product: "Heavyweight Tee",
+      colour: "Black",
+      spot: "Front",
+    });
+  });
+
+  it("keeps a picture address and drops a piece with no slug", () => {
+    expect(
+      guidePiece(
+        {
+          title: "Salt",
+          slug: "salt",
+          productName: "Heavyweight Tee",
+          colorName: "Ivory",
+          placement: "sleeve_left",
+          picture: "https://cdn.example/salt.png",
+        },
+        choices,
+      ),
+    ).toMatchObject({ picture: "https://cdn.example/salt.png", spot: "Left sleeve" });
+    expect(
+      guidePiece(
+        {
+          title: "Untitled",
+          slug: "",
+          productName: "Heavyweight Tee",
+          colorName: "Black",
+          placement: "front",
+          picture: null,
+        },
+        choices,
+      ),
+    ).toBeNull();
   });
 });
 

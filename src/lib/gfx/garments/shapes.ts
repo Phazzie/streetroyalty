@@ -20,6 +20,9 @@ export type GarmentShape =
   | "tote"
   | "hat"
   | "beanie"
+  | "snapback"
+  | "trucker"
+  | "bucket"
   /** The hoodie with no drawcords or eyelets, for a hood made without them. */
   | "hoodienocords";
 
@@ -1622,6 +1625,224 @@ function beanie(view: GarmentView): Drawing {
   };
 }
 
+/* -------------------------------------------------------------- snapback */
+
+function stitchWindow(placement: string, front: PrintWindow, large: PrintWindow, back: PrintWindow, sideY: number): {
+  window: PrintWindow;
+  label: string;
+} {
+  const name = placement.toLowerCase();
+  if (name.includes("front_large")) return { window: large, label: "FRONT, LARGE" };
+  if (name.includes("left")) return { window: win(158, sideY, 46, 26), label: "LEFT SIDE" };
+  if (name.includes("right")) return { window: win(276, sideY, 46, 26), label: "RIGHT SIDE" };
+  if (name.includes("back")) return { window: back, label: "BACK" };
+  return { window: front, label: "FRONT" };
+}
+
+function snapback(view: GarmentView, placement: string): Drawing {
+  const back = view === "back";
+  const side = /left|right/i.test(placement) && !back;
+  if (side) {
+    const left = /left/i.test(placement);
+    // A side profile: the crown in front, the flat visor running out, the snap at the back.
+    const sil = left
+      ? "M292 176C248 168 188 196 176 248L168 314L118 322L112 348L176 352L292 338C318 328 326 286 318 244C312 206 308 184 292 176Z"
+      : "M188 176C232 168 292 196 304 248L312 314L362 322L368 348L304 352L188 338C162 328 154 286 162 244C168 206 172 184 188 176Z";
+    return {
+      sil,
+      silBands: [],
+      behind: [],
+      under: [
+        { kind: "seam", d: left ? "M236 180C228 230 226 290 232 334" : "M244 180C252 230 254 290 248 334" },
+        { kind: "fill", d: left ? "M118 322L176 314L176 352L112 348Z" : "M312 314L362 322L368 348L304 352Z", tone: "rib" },
+        { kind: "fill", d: left ? rect(286, 292, 28, 16) : rect(166, 292, 28, 16), tone: "inner" },
+        { kind: "fill", d: circle(left ? 214 : 266, 214, 2.6), tone: "inner" },
+      ],
+      over: [{ kind: "fill", d: circle(left ? 248 : 232, 176, 5.5), tone: "rib" }],
+      folds: [left ? "M200 220C190 260 194 300 206 328" : "M280 220C290 260 286 300 274 328"],
+      lights: [left ? "M210 196C188 230 186 280 196 312" : "M270 196C292 230 294 280 284 312"],
+      window: left ? win(188, 246, 52, 30) : win(240, 246, 52, 30),
+      camera: { x: CX, y: 270, zoom: 1.35, rot: 0 },
+      label: left ? "LEFT SIDE" : "RIGHT SIDE",
+    };
+  }
+  // Structured high crown, sides close to upright, and a flat visor that stays straight.
+  const crown = sym(
+    [CX, 162],
+    [
+      { to: [324, 248], c: [[300, 162], [326, 196]] },
+      { to: [322, 314] },
+      { to: [CX, 322], q: [286, 324] },
+    ],
+  );
+  const visor = sym(
+    [CX, 308],
+    [
+      { to: [336, 316] },
+      { to: [334, 350] },
+      { to: [CX, 354] },
+    ],
+  );
+  const spot = stitchWindow(
+    back ? "embroidery_back" : placement,
+    win(176, 236, 128, 48),
+    win(164, 228, 152, 62),
+    win(204, 248, 72, 36),
+    252,
+  );
+  if (back) {
+    return {
+      sil: crown,
+      silBands: [],
+      behind: [],
+      under: [
+        { kind: "seam", d: line([CX, 166], [{ to: [CX, 320] }]) },
+        { kind: "seam", d: both([CX, 166], [{ to: [304, 314], q: [292, 230] }]) },
+        { kind: "fill", d: rect(214, 300, 52, 18), tone: "inner" },
+        { kind: "stitch", d: rect(218, 304, 44, 10) },
+        { kind: "fill", d: circle(232, 309, 3), tone: "metal" },
+        { kind: "fill", d: circle(248, 309, 3), tone: "metal" },
+      ],
+      over: [{ kind: "fill", d: circle(CX, 166, 6), tone: "rib" }],
+      folds: [both([300, 210], [{ to: [314, 300], q: [316, 250] }])],
+      lights: [line([188, 190], [{ to: [168, 290], q: [172, 230] }])],
+      window: spot.window,
+      camera: { x: CX, y: 270, zoom: 1.35, rot: 0 },
+      label: "BACK",
+    };
+  }
+  return {
+    sil: crown + visor,
+    silBands: [],
+    behind: [],
+    under: [
+      { kind: "seam", d: line([CX, 166], [{ to: [CX, 318] }]) },
+      { kind: "seam", d: both([CX, 166], [{ to: [302, 314], q: [290, 228] }]) },
+      { kind: "stitch", d: both([CX + 5, 172], [{ to: [298, 310], q: [286, 228] }]) },
+      { kind: "fill", d: visor, tone: "rib" },
+      { kind: "drop", d: both([330, 324], [{ to: [CX, 328] }]), width: 10 },
+      { kind: "stitch", d: both([332, 336], [{ to: [CX, 340] }]) },
+      { kind: "stitch", d: both([332, 344], [{ to: [CX, 348] }]) },
+      { kind: "fill", d: circle(196, 214, 2.6), tone: "inner" },
+      { kind: "fill", d: circle(284, 214, 2.6), tone: "inner" },
+    ],
+    over: [{ kind: "fill", d: circle(CX, 166, 6), tone: "rib" }],
+    folds: [both([304, 206], [{ to: [316, 300], q: [318, 248] }])],
+    lights: [
+      line([186, 188], [{ to: [166, 292], q: [170, 228] }]),
+      line([168, 338], [{ to: [312, 338] }]),
+    ],
+    window: spot.window,
+    camera: { x: CX, y: 268, zoom: 1.35, rot: 0 },
+    label: spot.label,
+  };
+}
+
+/* --------------------------------------------------------------- trucker */
+
+function trucker(view: GarmentView, placement: string): Drawing {
+  const back = view === "back";
+  const crown = sym(
+    [CX, 176],
+    [
+      { to: [328, 262], c: [[296, 176], [330, 214]] },
+      { to: [324, 322] },
+      { to: [CX, 330], q: [288, 332] },
+    ],
+  );
+  const brim = sym(
+    [CX, 326],
+    [
+      { to: [346, 340], c: [[320, 328], [340, 332]] },
+      { to: [CX, 372], c: [[342, 362], [292, 372]] },
+    ],
+  );
+  const spot = stitchWindow(
+    placement,
+    win(188, 248, 104, 46),
+    win(172, 240, 136, 54),
+    win(206, 250, 68, 32),
+    258,
+  );
+  if (back) {
+    return {
+      sil: crown,
+      silBands: [],
+      behind: [],
+      under: [
+        { kind: "rib", d: both([318, 268], [{ to: [CX, 276], q: [286, 278] }]), width: 86 },
+        { kind: "seam", d: line([CX, 180], [{ to: [CX, 318] }]) },
+        { kind: "seam", d: both([CX, 180], [{ to: [300, 318], q: [292, 240] }]) },
+        { kind: "fill", d: rect(216, 304, 48, 16), tone: "inner" },
+        { kind: "stitch", d: rect(220, 308, 40, 8) },
+      ],
+      over: [{ kind: "fill", d: circle(CX, 180, 5.5), tone: "rib" }],
+      folds: [both([304, 214], [{ to: [316, 300], q: [318, 250] }])],
+      lights: [line([190, 200], [{ to: [168, 296], q: [174, 236] }])],
+      window: spot.window,
+      camera: { x: CX, y: 274, zoom: 1.35, rot: 0 },
+      label: "BACK",
+    };
+  }
+  return {
+    sil: crown + brim,
+    silBands: [],
+    behind: [],
+    under: [
+      { kind: "seam", d: line([CX, 180], [{ to: [CX, 326] }]) },
+      { kind: "seam", d: both([CX, 180], [{ to: [304, 322], q: [294, 240] }]) },
+      { kind: "fill", d: brim, tone: "rib" },
+      { kind: "drop", d: both([338, 344], [{ to: [CX, 336], c: [[318, 340], [284, 336]] }]), width: 11 },
+      { kind: "stitch", d: both([340, 352], [{ to: [CX, 364], c: [[330, 360], [288, 364]] }]) },
+      { kind: "fill", d: circle(198, 220, 2.6), tone: "inner" },
+      { kind: "fill", d: circle(282, 220, 2.6), tone: "inner" },
+    ],
+    over: [{ kind: "fill", d: circle(CX, 180, 5.5), tone: "rib" }],
+    folds: [both([306, 216], [{ to: [318, 306], q: [320, 256] }])],
+    lights: [line([188, 202], [{ to: [166, 300], q: [172, 238] }])],
+    window: spot.window,
+    camera: { x: CX, y: 276, zoom: 1.35, rot: 0 },
+    label: spot.label,
+  };
+}
+
+/* ---------------------------------------------------------------- bucket */
+
+function bucket(view: GarmentView): Drawing {
+  const back = view === "back";
+  // Bucket: a flat top, sides that widen, and a brim that slopes down and out.
+  const sil = sym(
+    [CX, 188],
+    [
+      { to: [292, 192] },
+      { to: [318, 286], c: [[304, 214], [314, 250]] },
+      { to: [358, 332] },
+      { to: [346, 368], q: [360, 352] },
+      { to: [CX, 392], q: [300, 394] },
+    ],
+  );
+  return {
+    sil,
+    silBands: [],
+    behind: [],
+    under: [
+      { kind: "seam", d: line([CX, 192], [{ to: [CX, back ? 292 : 286] }]) },
+      { kind: "seam", d: both([318, 286], [{ to: [CX, 296], q: [286, 298] }]) },
+      { kind: "drop", d: both([322, 288], [{ to: [CX, 300], q: [288, 302] }]), width: 8 },
+      { kind: "fill", d: circle(206, 268, 3.2), tone: "inner" },
+      { kind: "fill", d: circle(274, 268, 3.2), tone: "inner" },
+      { kind: "stitch", d: circle(206, 268, 5.4) + circle(274, 268, 5.4) },
+      { kind: "stitch", d: both([350, 348], [{ to: [CX, 372], q: [300, 374] }]) },
+    ],
+    over: [],
+    folds: [both([300, 220], [{ to: [316, 300], q: [318, 256] }])],
+    lights: [line([196, 206], [{ to: [168, 290], q: [174, 236] }])],
+    window: win(190, 214, 100, 38),
+    camera: { x: CX, y: 286, zoom: 1.3, rot: 0 },
+    label: back ? "BACK" : "FRONT",
+  };
+}
+
 /* ----------------------------------------------------------------- entry */
 
 export const GARMENT_SHAPES: readonly GarmentShape[] = [
@@ -1636,6 +1857,9 @@ export const GARMENT_SHAPES: readonly GarmentShape[] = [
   "tote",
   "hat",
   "beanie",
+  "snapback",
+  "trucker",
+  "bucket",
 ];
 
 /** Reads a shape name or a catalog type ("T-Shirt", "Sweatshirt"). Anything else is a tee. */
@@ -1652,6 +1876,9 @@ export function resolveShape(shape: string): GarmentShape {
   if (name.includes("jog") || name.includes("pant") || name.includes("sweatpant")) return "jogger";
   if (name.includes("tote") || name.includes("bag")) return "tote";
   if (name.includes("beanie")) return "beanie";
+  if (name.includes("snapback")) return "snapback";
+  if (name.includes("trucker")) return "trucker";
+  if (name.includes("bucket")) return "bucket";
   if (name.includes("hat") || name.includes("cap")) return "hat";
   return "tee";
 }
@@ -1665,7 +1892,10 @@ export function resolveView(shape: GarmentShape, placement: string): GarmentView
     shape !== "shorts" &&
     shape !== "tote" &&
     shape !== "hat" &&
-    shape !== "beanie";
+    shape !== "beanie" &&
+    shape !== "snapback" &&
+    shape !== "trucker" &&
+    shape !== "bucket";
   // A wrist is the end of a sleeve, drawn on that sleeve.
   if (sleeved && (name.includes("sleeve") || name.includes("wrist"))) {
     return name.includes("right") ? "sleeve_right" : "sleeve_left";
@@ -1676,6 +1906,9 @@ export function resolveView(shape: GarmentShape, placement: string): GarmentView
 export function drawGarment(shape: GarmentShape, view: GarmentView, placement = ""): Drawing {
   if (shape === "hat") return hat(view);
   if (shape === "beanie") return beanie(view);
+  if (shape === "snapback") return snapback(view, placement);
+  if (shape === "trucker") return trucker(view, placement);
+  if (shape === "bucket") return bucket(view);
   if (shape === "tote") return tote(view);
   if (shape === "jogger") return jogger(view, /right/i.test(placement));
   if (shape === "shorts") return shorts(view, placement);

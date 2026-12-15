@@ -6,7 +6,7 @@
  * printed spot goes in one task, so the photos show the whole piece.
  */
 import { createHmac } from "node:crypto";
-import { getSql } from "../db.ts";
+import { claimLiveFile } from "../files/store.server.ts";
 import { usageSalt } from "../ai/salt.ts";
 import { isStitched, MIXED_LIVE, STITCHED } from "../pod/embroidery.ts";
 import { houseBlank, houseBlankByPrintfulId, printfulVariantFor } from "../pod/house-blanks.ts";
@@ -95,12 +95,8 @@ async function readSpots(
     seen.add(placement);
     spots.push({ placement, fileId });
   }
-  const sql = await getSql();
   for (const spot of spots) {
-    const owned = await sql<{ id: string }>`
-      select id from print_files where id = ${spot.fileId} and user_id = ${userId} limit 1
-    `;
-    if (!owned[0]) throw new PublicError("That print file is not yours.");
+    if (!(await claimLiveFile(userId, spot.fileId))) throw new PublicError("That print file is not yours.");
   }
   return spots;
 }

@@ -1,5 +1,5 @@
-import { askClaude, claudeReady, type ClaudeImage } from "../ai/claude.server.ts";
-import { admit, remaining } from "../ai/guard.server.ts";
+import { askClaudeTry, claudeReady, type ClaudeImage } from "../ai/claude.server.ts";
+import { admit, giveBack, remaining } from "../ai/guard.server.ts";
 import {
   lookOverPrompt,
   lookOverSystemPrompt,
@@ -93,9 +93,11 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
   const facts = readFacts(input.facts);
   if (facts.spots.length === 0) throw new Error("There is nothing on the piece to look at.");
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
-  const verdict = await admit("text", userId);
+  // One moment for the count and any give-back, so a look that spans midnight gives back to its own day.
+  const counted = new Date();
+  const verdict = await admit("text", userId, counted);
   if (verdict !== "ok") return { ok: false, kind: verdict };
-  const answer = await askClaude({
+  const tried = await askClaudeTry({
     system: lookOverSystemPrompt(),
     messages: [{ role: "user", content: lookOverPrompt(facts) }],
     images: pictures,
@@ -103,8 +105,13 @@ export async function lookOverPiece(userId: string, input: { pictures?: unknown;
     effort: "low",
     userId,
   });
+  const answer = tried.answer;
   const layers = new Map(facts.spots.flatMap((spot) => spot.layers.map((layer) => [layer.id, spot.placement] as const)));
   const look = answer ? parseLookOver(answer.text, { layers, firstSpot: facts.spots[0]!.placement }) : null;
-  if (!look) return { ok: false, kind: "missed" };
+  if (!look) {
+    // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
+    if (!tried.billed) await giveBack("text", userId, counted);
+    return { ok: false, kind: "missed" };
+  }
   return { ok: true, ...look, textLeft: await remaining("text", userId) };
 }

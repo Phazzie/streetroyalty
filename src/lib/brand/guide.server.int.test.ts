@@ -72,11 +72,38 @@ describe("brandGuideFor", () => {
       ["Also prints in", inkB.name],
     ]);
     expect(guide.markCard).toEqual({ name: "Bone", hex: guide.colours[0].hex });
+    expect(guide.spots).toEqual([{ title: "Back", loud: true }]);
+    expect(guide.pieceCount).toBe(1);
+    expect(guide.pieces).toHaveLength(1);
+    expect(guide.pieces[0]).toMatchObject({
+      title: "Crown Tee",
+      product: expect.any(String),
+      colour: expect.any(String),
+      spot: "Front",
+    });
+    expect(guide.pieces[0]?.slug).toBeTruthy();
+    expect(guide.pieces[0]?.picture).toMatch(/^\/api\/pieces\//);
+    expect(guide.pieces[0]).not.toHaveProperty("id");
 
     const json = JSON.stringify(guide);
     for (const secret of ["rivalbrand", "avoidWords", "user_id", "makerId", "data:"]) {
       expect(json).not.toContain(secret);
     }
+  });
+
+  it("lists published pieces newest first and never a draft", async () => {
+    await maker("ada", "ada");
+    const older = await seedDesign("ada", { title: "Older", published: true });
+    await seedDesign("ada", { title: "Still a draft" });
+    const newer = await seedDesign("ada", { title: "Newer", published: true });
+    const sql = await getSql();
+    await sql`update designs set updated_at = now() - interval '2 days' where id = ${older.id}`;
+    await sql`update designs set updated_at = now() where id = ${newer.id}`;
+
+    const guide = await guideAt("ada");
+    expect(guide.pieces.map((piece) => piece.title)).toEqual(["Newer", "Older"]);
+    expect(guide.pieceCount).toBe(2);
+    expect(JSON.stringify(guide.pieces)).not.toContain("Still a draft");
   });
 
   it("is closed for a maker with nothing on the rack, and for a draft", async () => {
@@ -121,6 +148,8 @@ describe("brandGuideFor", () => {
         "Fill red",
         "Red on paper",
       ]);
+      expect(guide.spots).toEqual([]);
+      expect(guide.pieces.every((piece) => piece.slug && piece.title)).toBe(true);
       const sql = await getSql();
       const stores = await sql`select id from stores where owner_id = ${CHEY_MAKER.id}`;
       expect(stores).toHaveLength(0);

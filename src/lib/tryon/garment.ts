@@ -25,6 +25,7 @@ function kindFromWords(words: string): PieceKind | null {
   const text = words.toLowerCase();
   if (/\btote|\bbag\b/.test(text)) return kind("canvas tote bag", "carried");
   if (/beanie/.test(text)) return kind("beanie", "head");
+  if (/bucket/.test(text)) return kind("bucket hat", "head");
   if (/\bhat\b|\bcap\b|snapback|trucker/.test(text)) return kind("cap", "head");
   if (/jogger|sweatpant|track ?pant/.test(text)) return kind("joggers", "legs", { plural: true });
   if (/shorts/.test(text)) return kind("shorts", "legs", { plural: true });

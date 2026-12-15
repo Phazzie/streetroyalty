@@ -67,7 +67,7 @@ const CACHES = [
   "__srAiUsage__",
   "__srClaudeKeyCheck",
   "__srClaudeKeyCheckRunning",
-  "__srClaudeSetAside",
+  "__srClaudeOwnPots",
   "__srSandboxOrders",
   "__srSandboxSeq",
   "__srStripeTax",

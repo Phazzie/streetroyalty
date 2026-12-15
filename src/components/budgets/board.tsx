@@ -13,6 +13,9 @@ type Phase =
 
 const dollars = (usd: number) => `$${usd.toFixed(2)}`;
 
+/** Whole dollars without cents, as in "$15"; anything else with them. */
+const roundDollars = (usd: number) => (Number.isInteger(usd) ? `$${usd}` : dollars(usd));
+
 const SOURCE: Record<AiBudgetRow["source"], string> = {
   page: "set here",
   setting: "set in Vercel (AI_CLAUDE_BUDGETS)",
@@ -122,15 +125,21 @@ export function AiBudgetsBoard() {
       <div>
         <h1 className="font-display text-4xl leading-none">AI budgets</h1>
         <p className="mt-2 text-muted">
-          How much Claude each person can use in a day.{" "}
-          {board.setAsideUsd > 0
-            ? `The whole site can use ${dollars(board.siteDailyUsd)} a day. ${dollars(board.setAsideUsd)} of it is kept for people with their own budget, so everyone else shares ${dollars(board.openUsd)}, and each of them gets at most ${dollars(board.usualUsd)}.`
-            : `The whole site can use ${dollars(board.siteDailyUsd)} a day, and everyone without their own budget gets ${dollars(board.usualUsd)}.`}{" "}
-          When someone runs out, Grok takes over.
-          {board.setAsideCut
-            ? ` Their budgets add up to more than two-thirds of the site's day, so only ${dollars(board.setAsideUsd)} is kept for them. Raise the monthly Claude budget to keep more.`
+          How much Claude each person can use in a day. The whole site can use {dollars(board.siteDailyUsd)} a day, and
+          everyone without their own budget gets {dollars(board.usualUsd)}.{" "}
+          {board.ownPotsUsd > 0
+            ? `People with an own pot, set in Vercel, spend it from their own day, on top: ${roundDollars(board.ownPotsUsd)} a day now, so Claude can cost at most ${dollars(board.siteDailyUsd + board.ownPotsUsd)} a day. `
             : ""}
+          When someone runs out, Grok takes over.
         </p>
+        {board.people.some((row) => row.ownPotUsd > 0) ? (
+          <p className="mt-1 text-sm text-muted">
+            An own pot is changed only in Vercel (AI_CLAUDE_BUDGETS). A smaller monthly Claude budget doesn't lower it;
+            only turning Claude off ($0 monthly or $0 usual share) stops it. Lowering or removing a pot during the day
+            can stop Claude for everyone else until midnight UTC, because what it already spent still counts against the
+            site's day. Grok still answers.
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-muted">
           A budget counts once the person has proven their email: signed in with Google or X, or confirmed the email we
           send.
@@ -180,11 +189,32 @@ export function AiBudgetsBoard() {
             >
               <div className="min-w-0">
                 <p className="break-all font-display">{row.email}</p>
-                <p className="text-sm text-muted">
-                  {dollars(row.dailyUsd)} a day, {SOURCE[row.source]}
-                  {row.allowedUsd < row.dailyUsd ? ` (held to ${dollars(row.allowedUsd)} by the site's daily budget)` : ""}
-                  {row.spentTodayUsd != null ? ` · used ${dollars(row.spentTodayUsd)} today` : ""}
-                </p>
+                {row.ownPotUsd > 0 ? (
+                  <>
+                    {row.account === "proven" ? (
+                      <p className="text-sm text-muted">
+                        Own pot {roundDollars(row.ownPotUsd)} a day, set in Vercel. Adds up to{" "}
+                        {roundDollars(row.ownPotUsd * 30)} a month on top of the monthly budget.
+                        {row.spentTodayUsd != null ? ` Used ${dollars(row.spentTodayUsd)} today.` : ""}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted">
+                        Own pot {roundDollars(row.ownPotUsd)} a day once their account is proven.
+                      </p>
+                    )}
+                    {row.source === "page" ? (
+                      <p className="text-sm text-muted">
+                        {dollars(row.dailyUsd)} a day set here, replaced by the own pot set in Vercel.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">
+                    {dollars(row.dailyUsd)} a day, {SOURCE[row.source]}
+                    {row.allowedUsd < row.dailyUsd ? ` (held to ${dollars(row.allowedUsd)} by the site's daily budget)` : ""}
+                    {row.spentTodayUsd != null ? ` · used ${dollars(row.spentTodayUsd)} today` : ""}
+                  </p>
+                )}
                 {row.account === "none" ? (
                   <p className="text-sm text-muted">No account uses this email yet.</p>
                 ) : null}

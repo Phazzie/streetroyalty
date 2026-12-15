@@ -47,7 +47,11 @@ export const ideaCards = createServerFn({ method: "POST" })
       ),
       data.pieceId,
     );
-    if (pieces.length === 0) return { ok: false, kind: "missed" };
+    if (pieces.length === 0) {
+      // Nothing was asked, so the use comes back.
+      await giveBack("text", context.userId, counted);
+      return { ok: false, kind: "missed" };
+    }
     const { thinkChat } = await import("../ai/brain.server.ts");
     // The designer's own stamps, looked up here, never taken from the browser.
     const kit = await studioKitFor(context.userId, { name: false });
