@@ -117,10 +117,11 @@ describe("the look-over on the server", () => {
     expect(await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS })).toEqual({ ok: false, kind: "missed" });
     expect(mocks.giveBack).toHaveBeenCalledWith("text", "ada", expect.any(Date));
     const given = (mocks.giveBack.mock.calls[0] as unknown[] | undefined)?.[2];
-    const counted = (mocks.admit.mock.calls[0] as unknown[] | undefined)?.[2];
+    // The limit check above counts its own moment. The give-back belongs to the ask that missed.
+    const counted = (mocks.admit.mock.calls.at(-1) as unknown[] | undefined)?.[2];
     expect(given).toBeInstanceOf(Date);
     expect(counted).toBeInstanceOf(Date);
-    expect((given as Date).getTime()).toBe((counted as Date).getTime());
+    expect(given).toBe(counted);
   });
 
   it("keeps the use when Claude was billed but the look would not parse", async () => {
