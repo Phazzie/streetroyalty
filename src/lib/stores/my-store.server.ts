@@ -1,5 +1,5 @@
-import { askClaude, claudeReady } from "../ai/claude.server.ts";
-import { admit, remaining } from "../ai/guard.server.ts";
+import { askClaudeTry, claudeReady } from "../ai/claude.server.ts";
+import { admit, giveBack, remaining } from "../ai/guard.server.ts";
 import { pickCodes, pickExtras, type BrandChoices } from "../brand/brand-choices.ts";
 import { brandChoices, type BrandChoicesRead } from "../brand/brand-choices.server.ts";
 import { isStoreFront } from "../brand/fronts.ts";
@@ -365,16 +365,23 @@ export async function describeStore(
   if (description.length < 3) throw new Error("Say a few words about the store first.");
   const profile = await ensureProfile(ownerId);
   if (!claudeReady()) return { ok: false, kind: "unavailable" };
-  const verdict = await admit("text", ownerId);
+  // One moment for the count and any give-back, so a call that spans midnight gives back to its own day.
+  const counted = new Date();
+  const verdict = await admit("text", ownerId, counted);
   if (verdict !== "ok") return { ok: false, kind: verdict };
-  const answer = await askClaude({
+  const tried = await askClaudeTry({
     system: describeSystemPrompt(),
     messages: [{ role: "user", content: describePrompt(profile.display_name, description) }],
     maxTokens: 600,
     effort: "low",
     userId: ownerId,
   });
+  const answer = tried.answer;
   const look = answer ? parseDescribedLook(answer.text, cleanLook(input.current)) : null;
-  if (!look) return { ok: false, kind: "missed" };
+  if (!look) {
+    // Nothing billed, nothing counted. A billed answer that won't parse keeps its use.
+    if (!tried.billed) await giveBack("text", ownerId, counted);
+    return { ok: false, kind: "missed" };
+  }
   return { ok: true, look, textLeft: await remaining("text", ownerId) };
 }

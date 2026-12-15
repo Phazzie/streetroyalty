@@ -44,7 +44,15 @@ vi.mock("../ai/guard.server.ts", () => ({
   providerReady: () => true,
   giveBack: spy.giveBack,
 }));
+const catalog = vi.hoisted(() => ({ empty: false }));
 vi.mock("../pod/catalog.server.ts", () => ({ listPieces: async () => [] }));
+vi.mock("../pod/piece-cards.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../pod/piece-cards.ts")>();
+  return {
+    ...actual,
+    shelves: (...args: Parameters<typeof actual.shelves>) => (catalog.empty ? [] : actual.shelves(...args)),
+  };
+});
 
 const { designChat } = await import("../ai/design-chat.ts");
 const { ideaCards } = await import("./ideas-api.ts");
@@ -75,6 +83,7 @@ const chatRaw = JSON.stringify({
 });
 
 beforeEach(() => {
+  catalog.empty = false;
   spy.studioKitFor.mockReset();
   spy.thinkChat.mockReset();
   spy.giveBack.mockReset();
@@ -180,6 +189,14 @@ describe("an answer that never came", () => {
     // Each give-back goes to the moment its own use was counted.
     expect(spy.giveBack.mock.calls[0]?.[2]).toBe(spy.admit.mock.calls[0]?.[2]);
     expect(spy.giveBack.mock.calls[1]?.[2]).toBe(spy.admit.mock.calls[1]?.[2]);
+  });
+
+  it("gives the use back when there are no pieces to suggest from", async () => {
+    catalog.empty = true;
+    expect(await (ideaCards as unknown as Fake)({ data: { idea: "" }, userId: "ada" })).toEqual({ ok: false, kind: "missed" });
+    expect(spy.thinkChat).not.toHaveBeenCalled();
+    expect(spy.giveBack.mock.calls).toEqual([["text", "ada", expect.any(Date)]]);
+    expect(spy.giveBack.mock.calls[0]?.[2]).toBe(spy.admit.mock.calls[0]?.[2]);
   });
 
   it("keeps the use when an answer was billed but would not parse", async () => {

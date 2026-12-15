@@ -3,9 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const claude = vi.hoisted(() => ({
   ready: true,
   answer: null as string | null,
+  billed: true,
   asked: [] as unknown[],
 }));
-const guard = vi.hoisted(() => ({ verdict: "ok" as "ok" | "limit" | "unavailable" }));
+const guard = vi.hoisted(() => ({
+  verdict: "ok" as "ok" | "limit" | "unavailable",
+  giveBack: vi.fn(),
+  admitAt: undefined as Date | undefined,
+}));
 
 vi.mock("../ai/claude.server.ts", () => ({
   claudeReady: () => claude.ready,
@@ -13,10 +18,22 @@ vi.mock("../ai/claude.server.ts", () => ({
     claude.asked.push(ask);
     return claude.answer == null ? null : { text: claude.answer, microUsd: 10 };
   },
+  askClaudeTry: async (ask: unknown) => {
+    claude.asked.push(ask);
+    return {
+      answer: claude.answer == null ? null : { text: claude.answer, microUsd: 10 },
+      billed: claude.billed,
+      stop: null,
+    };
+  },
 }));
 vi.mock("../ai/guard.server.ts", () => ({
-  admit: async () => guard.verdict,
+  admit: async (_kind: string, _userId?: string, at?: Date) => {
+    guard.admitAt = at;
+    return guard.verdict;
+  },
   remaining: async () => 7,
+  giveBack: guard.giveBack,
 }));
 
 /** Counts catalog reads per product, and can make one product's read fail. */
@@ -284,10 +301,36 @@ describe("describe your store", () => {
     });
     guard.verdict = "ok";
     claude.answer = "I'd rather not.";
+    claude.billed = true;
     expect(await describeStore("ada", { description: "dark and quiet" })).toEqual({
       ok: false,
       kind: "missed",
     });
+    expect(guard.giveBack).not.toHaveBeenCalled();
+  });
+
+  it("gives the use back when Claude did not answer and nothing was billed", async () => {
+    guard.giveBack.mockReset();
+    claude.answer = null;
+    claude.billed = false;
+    expect(await describeStore("ada", { description: "dark and quiet" })).toEqual({
+      ok: false,
+      kind: "missed",
+    });
+    expect(guard.giveBack).toHaveBeenCalledWith("text", "ada", expect.any(Date));
+    expect(guard.giveBack.mock.calls[0]?.[2]).toBe(guard.admitAt);
+    claude.billed = true;
+  });
+
+  it("keeps the use when a missing answer may already have been billed", async () => {
+    guard.giveBack.mockReset();
+    claude.answer = null;
+    claude.billed = true;
+    expect(await describeStore("ada", { description: "dark and quiet" })).toEqual({
+      ok: false,
+      kind: "missed",
+    });
+    expect(guard.giveBack).not.toHaveBeenCalled();
   });
 
   it("needs a few words first", async () => {

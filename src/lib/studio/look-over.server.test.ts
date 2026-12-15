@@ -4,9 +4,14 @@ const mocks = vi.hoisted(() => ({
   ready: true,
   admit: vi.fn(async () => "ok" as "ok" | "limit" | "unavailable"),
   ask: vi.fn(),
+  giveBack: vi.fn(),
 }));
-vi.mock("../ai/claude.server.ts", () => ({ askClaude: mocks.ask, claudeReady: () => mocks.ready }));
-vi.mock("../ai/guard.server.ts", () => ({ admit: mocks.admit, remaining: async () => 29 }));
+vi.mock("../ai/claude.server.ts", () => ({
+  askClaude: async (ask: unknown) => (await mocks.ask(ask))?.answer ?? null,
+  askClaudeTry: mocks.ask,
+  claudeReady: () => mocks.ready,
+}));
+vi.mock("../ai/guard.server.ts", () => ({ admit: mocks.admit, remaining: async () => 29, giveBack: mocks.giveBack }));
 
 const { lookOverPiece, readFacts, readPictures } = await import("./look-over.server.ts");
 
@@ -31,6 +36,7 @@ beforeEach(() => {
   mocks.ready = true;
   mocks.admit.mockReset().mockResolvedValue("ok");
   mocks.ask.mockReset();
+  mocks.giveBack.mockReset();
 });
 
 describe("the look-over on the server", () => {
@@ -74,15 +80,18 @@ describe("the look-over on the server", () => {
 
   it("shows Claude the pictures and hands back what it saw, with the listing", async () => {
     mocks.ask.mockResolvedValue({
+      billed: true,
+      answer: {
       text: JSON.stringify({
         verdict: "Reads from across the street.",
         issues: [{ layer: "w1", title: "Sits high", say: "It crowds the collar a little.", fix: { label: "Move it down", ops: [{ op: "nudge", layer: "w1", dy: 0.05 }] } }],
         listing: { name: "Night Shift", description: "White block letters on black.", tags: ["tee", "night"] },
       }),
       microUsd: 30_000,
+      },
     });
     const result = await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS });
-    expect(mocks.admit).toHaveBeenCalledWith("text", "ada");
+    expect(mocks.admit).toHaveBeenCalledWith("text", "ada", expect.any(Date));
     const ask = mocks.ask.mock.calls[0]![0];
     expect(ask.images).toEqual([{ mediaType: "image/jpeg", data: Buffer.from("picture").toString("base64") }]);
     expect(JSON.parse(ask.messages[0].content).spots[0].layers[0].text).toBe("NIGHT SHIFT");
@@ -104,8 +113,26 @@ describe("the look-over on the server", () => {
     expect(await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS })).toEqual({ ok: false, kind: "limit" });
     expect(mocks.ask).not.toHaveBeenCalled();
     mocks.admit.mockResolvedValue("ok");
-    mocks.ask.mockResolvedValue(null);
+    mocks.ask.mockResolvedValue({ answer: null, billed: false, stop: null });
     expect(await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS })).toEqual({ ok: false, kind: "missed" });
+    expect(mocks.giveBack).toHaveBeenCalledWith("text", "ada", expect.any(Date));
+    const given = (mocks.giveBack.mock.calls[0] as unknown[] | undefined)?.[2];
+    const counted = (mocks.admit.mock.calls[0] as unknown[] | undefined)?.[2];
+    expect(given).toBeInstanceOf(Date);
+    expect(counted).toBeInstanceOf(Date);
+    expect((given as Date).getTime()).toBe((counted as Date).getTime());
+  });
+
+  it("keeps the use when Claude was billed but the look would not parse", async () => {
+    mocks.ask.mockResolvedValue({ answer: { text: "I'd rather not.", microUsd: 10 }, billed: true, stop: "end_turn" });
+    expect(await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS })).toEqual({ ok: false, kind: "missed" });
+    expect(mocks.giveBack).not.toHaveBeenCalled();
+  });
+
+  it("keeps the use when a cut-off answer may already have been billed", async () => {
+    mocks.ask.mockResolvedValue({ answer: null, billed: true, stop: "max_tokens" });
+    expect(await lookOverPiece("ada", { pictures: [JPEG], facts: FACTS })).toEqual({ ok: false, kind: "missed" });
+    expect(mocks.giveBack).not.toHaveBeenCalled();
   });
 
   it("refuses a piece with nothing on it before asking anyone", async () => {
