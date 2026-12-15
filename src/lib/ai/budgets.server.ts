@@ -8,12 +8,11 @@ import {
   budgetEmail,
   dailyCapMicroUsd,
   namedBudgetFor,
-  openPotMicroUsd,
+  ownPotFor,
+  ownPotForEmail,
   parsePersonBudgets,
   personCapForEmail,
   personDailyCapMicroUsd,
-  setAsideFor,
-  SET_ASIDE_MAX_SHARE,
   type PersonBudgets,
 } from "./claude-cost.ts";
 import { meterPerson } from "./person.server.ts";
@@ -44,46 +43,38 @@ function settingEmails(env: Record<string, string | undefined>): string[] {
   ];
 }
 
-type SetAsideKept = { key: string; at: number; micro: number };
-const kept = globalThis as typeof globalThis & { __srClaudeSetAside?: SetAsideKept };
-const SET_ASIDE_FOR_MS = 60_000;
+type OwnPotsKept = { key: string; at: number; micro: number };
+const kept = globalThis as typeof globalThis & { __srClaudeOwnPots?: OwnPotsKept };
+const OWN_POTS_FOR_MS = 60_000;
 
 /**
- * How much of today's Claude day is kept for people with their own bigger budget, in
- * millionths of a dollar, before the two-thirds cap (openPotMicroUsd applies it). Only a
- * proven account's budget counts, the same rule accountEmail uses, so a budget nobody can
- * use reserves nothing. One query, kept for a minute; saving or removing a budget here
- * forgets it at once, and other server instances catch up within the minute. Throws when
- * the database can't be read, and the caller then makes no Claude call.
+ * Today's own pots added up, in millionths of a dollar: what the site's Claude row may take
+ * on top of the site's day. Only AI_CLAUDE_BUDGETS makes a pot (see ownPotForEmail), and
+ * only for a proven account, the same rule accountEmail uses, so a pot nobody can use adds
+ * nothing. An address counts once however many accounts share it. One query, kept for a
+ * minute; vouching for an account forgets it at once, and other server instances catch up
+ * within the minute. Throws when the accounts can't be read, and the caller then makes no
+ * Claude call.
  */
-export async function setAsideToday(env: Record<string, string | undefined> = process.env): Promise<number> {
-  const listed = settingEmails(env);
-  // A changed setting is a different answer, so it is part of what is kept.
-  const key = [
-    env.AI_CLAUDE_MONTHLY_USD,
-    env.AI_CLAUDE_PERSON_DAILY_USD,
-    env.AI_CLAUDE_BUDGETS,
-    env.AI_CLAUDE_BIGGER_SHARE_EMAILS,
-    env.AI_CLAUDE_BIGGER_SHARE_DAILY_USD,
-  ].join("|");
-  const hit = kept.__srClaudeSetAside;
-  if (hit && hit.key === key && Date.now() - hit.at < SET_ASIDE_FOR_MS) return hit.micro;
-  const sql = await getSql();
-  // Proven accounts whose email has a budget on the page or in the settings, with the page's amount.
-  const rows = await sql<{ email: string; micro_usd: string | number | null }>`
-    select distinct lower(u.email) as email, b.micro_usd
-    from "user" u left join ai_budgets b on b.email = lower(u.email)
-    where u."emailVerified" = true
-      and (b.email is not null or lower(u.email) = any(string_to_array(${listed.join(",")}, ',')))
-  `;
-  const saved = new Map<string, number>();
-  for (const row of rows) if (row.micro_usd != null) saved.set(row.email, Number(row.micro_usd));
-  let micro = 0;
-  for (const email of new Set(rows.map((row) => row.email))) {
-    const named = namedBudgetFor(email, env, saved);
-    if (named) micro += setAsideFor(named.micro, env);
+export async function ownPotsToday(env: Record<string, string | undefined> = process.env): Promise<number> {
+  const pots = new Map<string, number>();
+  for (const [email, micro] of parsePersonBudgets(env.AI_CLAUDE_BUDGETS)) {
+    const pot = ownPotFor(micro, env);
+    if (pot > 0) pots.set(email, pot);
   }
-  kept.__srClaudeSetAside = { key, at: Date.now(), micro };
+  if (pots.size === 0) return 0;
+  // A changed setting is a different answer, so it is part of what is kept.
+  const key = [env.AI_CLAUDE_MONTHLY_USD, env.AI_CLAUDE_PERSON_DAILY_USD, env.AI_CLAUDE_BUDGETS].join("|");
+  const hit = kept.__srClaudeOwnPots;
+  if (hit && hit.key === key && Date.now() - hit.at < OWN_POTS_FOR_MS) return hit.micro;
+  const sql = await getSql();
+  const rows = await sql<{ email: string }>`
+    select distinct lower(email) as email from "user"
+    where "emailVerified" = true and lower(email) = any(string_to_array(${[...pots.keys()].join(",")}, ','))
+  `;
+  let micro = 0;
+  for (const row of rows) micro += pots.get(row.email) ?? 0;
+  kept.__srClaudeOwnPots = { key, at: Date.now(), micro };
   return micro;
 }
 
@@ -151,19 +142,15 @@ export async function listAiBudgets(userId: string, now = new Date()): Promise<A
       dailyUsd: toUsd(named.micro),
       source: named.source,
       allowedUsd: toUsd(personCapForEmail(email, env, saved)),
+      ownPotUsd: toUsd(ownPotForEmail(email, env)),
       spentTodayUsd: spent == null ? null : toUsd(spent),
       account: await accountState(email),
     });
   }
-  const day = dailyCapMicroUsd(env);
-  const setAside = await setAsideToday(env);
-  const open = openPotMicroUsd(env, setAside);
   return {
-    siteDailyUsd: toUsd(day),
+    siteDailyUsd: toUsd(dailyCapMicroUsd(env)),
     usualUsd: toUsd(personDailyCapMicroUsd(env)),
-    setAsideUsd: toUsd(day - open),
-    openUsd: toUsd(open),
-    setAsideCut: setAside > Math.floor(day * SET_ASIDE_MAX_SHARE),
+    ownPotsUsd: toUsd(await ownPotsToday(env)),
     people,
   };
 }
@@ -182,7 +169,6 @@ export async function saveAiBudget(userId: string, email: string, dailyUsd: numb
     insert into ai_budgets (email, micro_usd) values (${address}, ${micro})
     on conflict (email) do update set micro_usd = excluded.micro_usd, updated_at = now()
   `;
-  delete kept.__srClaudeSetAside;
   return boardAfterChange(userId);
 }
 
@@ -191,7 +177,6 @@ export async function removeAiBudget(userId: string, email: string): Promise<AiB
   await assertRunsShop(userId);
   const sql = await getSql();
   await sql`delete from ai_budgets where email = ${budgetEmail(email)}`;
-  delete kept.__srClaudeSetAside;
   return boardAfterChange(userId);
 }
 
@@ -215,6 +200,7 @@ export async function vouchForEmail(userId: string, email: string): Promise<AiBu
     returning id
   `;
   console.info("ai budget vouched", { accounts: rows.length });
-  delete kept.__srClaudeSetAside;
+  // A proven account can bring an own pot with it.
+  delete kept.__srClaudeOwnPots;
   return boardAfterChange(userId);
 }

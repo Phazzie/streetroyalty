@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_BIGGER_SHARE_EMAILS,
   OPEN_POT_METER,
-  SET_ASIDE_MAX_SHARE,
   costMicroUsd,
   dailyCapMicroUsd,
   maxCostMicroUsd,
   microToCents,
   namedBudgetFor,
-  openPotMicroUsd,
+  ownPotFor,
+  ownPotForEmail,
   parsePersonBudgets,
   personCapForEmail,
-  setAsideFor,
 } from "./claude-cost.ts";
 
 describe("what a Claude call costs", () => {
@@ -84,39 +84,69 @@ describe("per-person Claude budgets", () => {
     expect(namedBudgetFor(null, env)).toBeNull();
   });
 
-  it("never lets a named budget pass the site's daily cap, and a zero usual share still turns everyone off", () => {
-    const env = { AI_CLAUDE_BUDGETS: "ana@example.com:10" };
+  it("holds a page or list budget to the site's day, and a zero usual share still turns everyone off", () => {
+    const saved = new Map([["ana@example.com", 10_000_000]]);
     // The default site cap is $190 a month, $6.33 a day.
-    expect(personCapForEmail("ana@example.com", env)).toBe(6_333_333);
-    expect(personCapForEmail("ana@example.com", { ...env, AI_CLAUDE_MONTHLY_USD: "300" })).toBe(10_000_000);
-    expect(personCapForEmail("ana@example.com", { ...env, AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+    expect(personCapForEmail("ana@example.com", {}, saved)).toBe(6_333_333);
+    expect(personCapForEmail("ana@example.com", { AI_CLAUDE_MONTHLY_USD: "300" }, saved)).toBe(10_000_000);
+    expect(personCapForEmail("ana@example.com", { AI_CLAUDE_PERSON_DAILY_USD: "0" }, saved)).toBe(0);
+    expect(personCapForEmail("bo@example.com", { AI_CLAUDE_BIGGER_SHARE_EMAILS: "bo@example.com", AI_CLAUDE_BIGGER_SHARE_DAILY_USD: "20" })).toBe(6_333_333);
     // A budget can also be smaller than the usual share.
     expect(personCapForEmail("ana@example.com", {}, new Map([["ana@example.com", 500_000]]))).toBe(500_000);
   });
 });
 
-describe("setting a bigger budget aside from the site's day", () => {
+describe("an own pot, set in AI_CLAUDE_BUDGETS", () => {
   const env = {}; // $6.33 a day, $1.50 usual share
-  const day = 6_333_333;
 
-  it("keeps only budgets above the usual share, and never more than the site's day", () => {
-    expect(setAsideFor(500_000, env)).toBe(0);
-    expect(setAsideFor(1_500_000, env)).toBe(0);
-    expect(setAsideFor(4_000_000, env)).toBe(4_000_000);
-    expect(setAsideFor(10_000_000, env)).toBe(day);
-    // A zero usual share turns Claude off for everyone, so nothing is kept either.
-    expect(setAsideFor(4_000_000, { AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+  it("is the whole amount above the usual share, past the site's day, and nothing at or under it", () => {
+    expect(ownPotFor(15_000_000, env)).toBe(15_000_000);
+    expect(ownPotFor(1_500_001, env)).toBe(1_500_001);
+    expect(ownPotFor(1_500_000, env)).toBe(0);
+    expect(ownPotFor(1_000_000, env)).toBe(0);
+    expect(ownPotFor(0, env)).toBe(0);
   });
 
-  it("leaves everyone else what is not set aside, and at least a third of the day", () => {
-    expect(SET_ASIDE_MAX_SHARE).toBeCloseTo(2 / 3);
-    expect(openPotMicroUsd(env, 0)).toBe(day);
-    expect(openPotMicroUsd(env, 4_000_000)).toBe(2_333_333);
-    // Two-thirds of $6.33 is $4.22 kept, so others keep $2.11.
-    expect(openPotMicroUsd(env, day)).toBe(2_111_111);
-    expect(openPotMicroUsd(env, 50_000_000)).toBe(2_111_111);
-    expect(openPotMicroUsd(env, -5)).toBe(day);
-    expect(openPotMicroUsd({ AI_CLAUDE_MONTHLY_USD: "0" }, 4_000_000)).toBe(0);
+  it("is nothing while either kill switch has Claude off", () => {
+    expect(ownPotFor(15_000_000, { AI_CLAUDE_MONTHLY_USD: "0" })).toBe(0);
+    expect(ownPotFor(15_000_000, { AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+  });
+
+  it("comes only from the setting, never from the page or the bigger-share list", () => {
+    const setting = { AI_CLAUDE_BUDGETS: "p@example.test:15, small@example.test:1" };
+    expect(ownPotForEmail(" P@Example.test ", setting)).toBe(15_000_000);
+    expect(ownPotForEmail("small@example.test", setting)).toBe(0);
+    expect(ownPotForEmail("nobody@example.test", setting)).toBe(0);
+    expect(ownPotForEmail(null, setting)).toBe(0);
+    // The list's $4 is a limit, not a pot.
+    expect(ownPotForEmail(DEFAULT_BIGGER_SHARE_EMAILS, {})).toBe(0);
+    expect(ownPotForEmail("l@example.test", { AI_CLAUDE_BIGGER_SHARE_EMAILS: "l@example.test", AI_CLAUDE_BIGGER_SHARE_DAILY_USD: "20" })).toBe(0);
+  });
+
+  it("caps each person at their pot, past the site's day; smaller budgets and the usual share as before", () => {
+    const setting = { AI_CLAUDE_BUDGETS: "p@example.test:15, small@example.test:1" };
+    expect(personCapForEmail("p@example.test", setting)).toBe(15_000_000);
+    expect(personCapForEmail("small@example.test", setting)).toBe(1_000_000);
+    expect(personCapForEmail("ana@example.test", setting)).toBe(1_500_000);
+    expect(personCapForEmail("p@example.test", { ...setting, AI_CLAUDE_MONTHLY_USD: "0" })).toBe(0);
+    expect(personCapForEmail("p@example.test", { ...setting, AI_CLAUDE_PERSON_DAILY_USD: "0" })).toBe(0);
+    // A lower monthly budget doesn't lower the pot; only 0 stops it.
+    expect(personCapForEmail("p@example.test", { ...setting, AI_CLAUDE_MONTHLY_USD: "60" })).toBe(15_000_000);
+  });
+
+  it("wins over a page budget for the same person, bigger or smaller", () => {
+    const setting = { AI_CLAUDE_BUDGETS: "p@example.test:15" };
+    expect(personCapForEmail("p@example.test", setting, new Map([["p@example.test", 20_000_000]]))).toBe(15_000_000);
+    expect(personCapForEmail("p@example.test", setting, new Map([["p@example.test", 0]]))).toBe(15_000_000);
+    // A page budget of $20 on its own is no pot: it is held to the site's day.
+    expect(personCapForEmail("q@example.test", setting, new Map([["q@example.test", 20_000_000]]))).toBe(6_333_333);
+  });
+
+  it("reads a setting past $10,000 as $10,000, and that is the pot", () => {
+    const setting = { AI_CLAUDE_BUDGETS: "x@y.z:20000" };
+    expect(parsePersonBudgets(setting.AI_CLAUDE_BUDGETS).get("x@y.z")).toBe(10_000_000_000);
+    expect(ownPotForEmail("x@y.z", setting)).toBe(10_000_000_000);
+    expect(personCapForEmail("x@y.z", setting)).toBe(10_000_000_000);
   });
 
   it("uses a meter row no person's row can be named", () => {

@@ -179,9 +179,35 @@ export function namedBudgetFor(
 }
 
 /**
- * One person's Claude ceiling for the day, given their sign-in email: their own budget
- * (see namedBudgetFor) or the usual share. Nobody ever gets more than the site's own daily
- * cap, and a usual share of 0 still turns Claude off for everyone.
+ * One person's own daily Claude pot in millionths of a dollar, given their AI_CLAUDE_BUDGETS
+ * amount: the whole amount when it is above the usual share, otherwise nothing. The site's
+ * day doesn't cap it, because a pot is spent on top of the site's day, not out of it. A
+ * smaller monthly budget doesn't lower it; a usual share of 0 (which a $0 monthly budget
+ * also gives) turns it off with the rest of Claude. Every dollar setting is already held to
+ * $10,000 where it is read.
+ */
+export function ownPotFor(settingMicro: number, env: Record<string, string | undefined>): number {
+  const usual = personDailyCapMicroUsd(env);
+  if (usual === 0 || !(settingMicro > usual)) return 0;
+  return settingMicro;
+}
+
+/**
+ * The own pot for a sign-in email. Only the AI_CLAUDE_BUDGETS setting makes one: budgets
+ * saved on the AI budgets page and the bigger-share list stay limits inside the site's day.
+ * The caller passes only a proven email (accountEmail), so an unproven account has no pot.
+ */
+export function ownPotForEmail(email: string | null | undefined, env: Record<string, string | undefined>): number {
+  const address = budgetEmail(email);
+  if (!address) return 0;
+  return ownPotFor(parsePersonBudgets(env.AI_CLAUDE_BUDGETS).get(address) ?? 0, env);
+}
+
+/**
+ * One person's Claude ceiling for the day, given their sign-in email: their own pot when
+ * the setting gives them one (it wins over a page budget), else their own budget (see
+ * namedBudgetFor) held to the site's daily cap, else the usual share. A usual share of 0
+ * still turns Claude off for everyone.
  */
 export function personCapForEmail(
   email: string | null | undefined,
@@ -191,42 +217,19 @@ export function personCapForEmail(
   const usual = personDailyCapMicroUsd(env);
   // A zero share is the switch that turns Claude off for everyone, named budgets included.
   if (usual === 0) return 0;
+  const pot = ownPotForEmail(email, env);
+  if (pot > 0) return pot;
   const named = namedBudgetFor(email, env, saved);
   if (!named) return usual;
   return Math.min(dailyCapMicroUsd(env), named.micro);
 }
 
-/** Set-asides together never take more than two-thirds of the site's day, so everyone else keeps a third. */
-export const SET_ASIDE_MAX_SHARE = 2 / 3;
-
 /**
- * The meter row everyone without a set-aside shares, capped at the whole day when nothing is
- * set aside. Always written, so a reserve that appears mid-day counts what others already
- * spent. Person rows are claude:u:… and claude:v:…, so no clash.
+ * The meter row everyone without an own pot shares, capped at the site's day. People with
+ * an own pot never touch it, so their spend never shrinks anyone else's day. Person rows
+ * are claude:u:… and claude:v:…, so no clash.
  */
 export const OPEN_POT_METER = "claude:open";
-
-/**
- * How much of the site's day is kept for one person with their own budget, in millionths
- * of a dollar. Only a budget above the usual share is kept; a smaller one is a limit, not
- * a reservation, so it never shrinks everyone else's pot. Never more than the site's day,
- * and nothing while a zero usual share has Claude off for everyone.
- */
-export function setAsideFor(namedMicro: number, env: Record<string, string | undefined>): number {
-  const usual = personDailyCapMicroUsd(env);
-  if (usual === 0 || !(namedMicro > usual)) return 0;
-  return Math.min(namedMicro, dailyCapMicroUsd(env));
-}
-
-/**
- * What everyone without a set-aside shares today: the site's day less what is set aside,
- * with set-asides held to two-thirds of the day. The whole day when nothing is set aside.
- */
-export function openPotMicroUsd(env: Record<string, string | undefined>, setAsideTotal: number): number {
-  const day = dailyCapMicroUsd(env);
-  const kept = Math.min(Math.max(0, setAsideTotal), Math.floor(day * SET_ASIDE_MAX_SHARE));
-  return Math.max(0, day - kept);
-}
 
 /** A dollar setting as millionths of a dollar. Blank or unreadable gives the default; at most $10,000. */
 export function readDollars(raw: string | undefined, fallbackUsd: number): number {

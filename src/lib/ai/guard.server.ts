@@ -109,8 +109,29 @@ async function sweep(day: string) {
   }
 }
 
+/**
+ * True when this text ask isn't counted at all: the account has an own Claude pot, so its
+ * dollars are the limit (Claude's from the pot, then Grok's usual share), not the count.
+ * Only while both text caps are above 0, so a cap of 0 still switches text off. Signed-out
+ * visitors and the dev id read nothing. A pot that can't be read means counting as usual.
+ */
+async function uncounted(kind: AiKind, userId?: string): Promise<boolean> {
+  if (kind !== "text" || !accountId(userId)) return false;
+  const cap = readLimits(process.env).text;
+  if (!(cap.visitor > 0 && cap.global > 0)) return false;
+  try {
+    // Loaded here: own-pot.server.ts reaches this file through person.server.ts.
+    const { ownPotOf } = await import("./own-pot.server.ts");
+    return (await ownPotOf(userId)) > 0;
+  } catch (error) {
+    console.error("ai own pot", error);
+    return false;
+  }
+}
+
 /** Records one generation. A refusal means the request must not be sent to xAI. */
 export async function spend(kind: AiKind, userId?: string, at?: Date): Promise<SpendVerdict> {
+  if (await uncounted(kind, userId)) return { ok: true };
   return count(kind, readLimits(process.env)[kind], userId, { at });
 }
 
@@ -181,6 +202,8 @@ export async function admit(kind: AiKind, userId?: string, at?: Date): Promise<A
  */
 export async function giveBack(kind: AiKind, userId?: string, at: Date = new Date()): Promise<void> {
   try {
+    // An own pot's asks were never counted, so there is nothing to give, and no give-back is used.
+    if (await uncounted(kind, userId)) return;
     if (!(await count("give-back", { visitor: 10, global: 1_000_000 }, userId)).ok) {
       console.warn("ai give back", "daily cap");
       return;

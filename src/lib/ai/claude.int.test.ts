@@ -116,16 +116,17 @@ describe("one call to Claude", () => {
     expect(await spentToday(CLAUDE_PROVIDER)).toBe(240);
   });
 
-  it("makes no call when what is set aside for bigger budgets can't be read", async () => {
+  it("makes no call when today's own pots can't be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     claudeSays("never");
+    process.env.AI_CLAUDE_BUDGETS = "p@example.test:15";
     const sql = await getSql();
-    // A signed-out visitor needs no account or saved budget, so only the set-aside read fails.
-    await sql`alter table ai_budgets rename to ai_budgets_away`;
+    // A signed-out visitor needs no account or saved budget, so only the own pots' read fails.
+    await sql`alter table "user" rename to user_away`;
     try {
       expect(await askClaude({ system: "s", messages: [{ role: "user", content: "hi" }] })).toBeNull();
     } finally {
-      await sql`alter table ai_budgets_away rename to ai_budgets`;
+      await sql`alter table user_away rename to "user"`;
     }
     expect(seenTo("api.anthropic.com")).toEqual([]);
     expect(await meterRows()).toEqual([]);
