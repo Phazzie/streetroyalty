@@ -6,6 +6,7 @@ import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
 import { canBuyDesign, imageDimensions, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
+import { missingCartPrice } from "./cart-price-message.ts";
 import type { CartLine } from "./models.ts";
 import {
   activePrinter,
@@ -256,8 +257,7 @@ export async function priceCart(userId: string) {
       products.set(catalogId, product);
     }
     const variant = findVariant(product, printer, row.cart_variant_id);
-    if (!variant || variant.retailCents == null)
-      throw new PublicError(`${row.title} is not available in that size.`);
+    if (!variant || variant.retailCents == null) throw new PublicError(missingCartPrice(row.title, variant));
     if (!variant.inStock) throw new PublicError(`${row.title} is out of stock in that size.`);
     const area =
       variant.printAreas.find((item) => item.placement === row.placement) ?? variant.printAreas[0];
@@ -330,7 +330,7 @@ export async function priceCart(userId: string) {
       spots.length > 1 || spotFiles.some((file) => offShape(file.pixels, file.area)) ? spotFiles : undefined;
     // The designer's price, every printed spot, and never below the floor.
     const price = pricePiece(row, product, variant);
-    if (!price) throw new PublicError(`${row.title} is not available in that size.`);
+    if (!price) throw new PublicError(missingCartPrice(row.title, variant));
     lines.push({
       designId: row.id,
       title: row.title,
