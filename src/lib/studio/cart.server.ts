@@ -1,10 +1,11 @@
 import { getSql } from "../db.ts";
+import { fileSizes } from "../files/store.server.ts";
 import { isHouseMaker } from "../brand/house.ts";
 import { isMixed, isStitched, STITCHED, stitchesIn } from "../pod/embroidery.ts";
 import { getPodProvider, readPodMode } from "../pod/index.ts";
 import type { CatalogProduct } from "../pod/types.ts";
 import { isPrintfulPlacementProduct } from "../pod/garment-map.ts";
-import { canBuyDesign, imageDimensions, parseRecipient } from "./validate.ts";
+import { canBuyDesign, parseRecipient } from "./validate.ts";
 import { cartDelta, normalizeCartQuantity } from "./cart-qty.ts";
 import { missingCartPrice } from "./cart-price-message.ts";
 import type { CartLine } from "./models.ts";
@@ -202,23 +203,6 @@ export async function listCart(userId: string): Promise<CartLine[]> {
   });
 }
 
-/** The pixel size of stored print files, read from the start of each file. */
-async function filePixels(ids: string[]): Promise<Map<string, { width: number; height: number }>> {
-  const wanted = [...new Set(ids.filter(Boolean))];
-  if (wanted.length === 0) return new Map();
-  const sql = await getSql();
-  const rows = await sql<{ id: string; mime: string; head: string }>`
-    select id, mime, substr(data_base64, 1, 80000) as head from print_files
-    where id = any(string_to_array(${wanted.join(",")}, ','))
-  `;
-  const sizes = new Map<string, { width: number; height: number }>();
-  for (const row of rows) {
-    const size = imageDimensions(row.mime, row.head);
-    if (size) sizes.set(row.id, size);
-  }
-  return sizes;
-}
-
 /** True when a file's shape is not its print area's, as with a file saved before a print size changed. */
 function offShape(pixels: { width: number; height: number } | undefined, area: { widthIn: number; heightIn: number } | undefined) {
   if (!pixels || !area || !(pixels.height > 0) || !(area.heightIn > 0)) return false;
@@ -313,7 +297,7 @@ export async function priceCart(userId: string) {
     // Each file's own size travels with it, so one saved at an older print size is fitted
     // into today's area instead of stretched. A one-spot piece whose file is off shape is
     // sent as a one-file list for the same reason.
-    const pixels = await filePixels(spots.map((spot) => spot.printFileId ?? ""));
+    const pixels = await fileSizes(spots.map((spot) => spot.printFileId ?? ""));
     // A piece printed and stitched sends each file's own technique; one technique sends none.
     const spotFiles = spots.map((spot) => {
       const own = pixels.get(spot.printFileId ?? "");
