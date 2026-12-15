@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { ClaudeMeter } from "@/components/ai/claude-meter";
+import { useClaudeDayState } from "@/components/ai/use-claude-day";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { usePaidAiAccess } from "@/components/ai/use-paid-ai";
 import { ART_STYLES } from "@/lib/ai/art-styles";
 import { aiAllowance, designChat } from "@/lib/ai/design-chat";
@@ -73,6 +76,8 @@ export function DesignChat({
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [allowance, setAllowance] = useState<{ live: boolean; text: number; image: number; pictures: boolean } | null>(null);
+  const { user } = useCurrentUserState();
+  const { day: claudeDay, showDay: setClaudeDay, readDay } = useClaudeDayState(user?.id ?? null);
   const nextId = useRef(1);
   const listRef = useRef<HTMLOListElement>(null);
   const stamps = stampsFor(kit).map((stamp) => stamp.id);
@@ -83,7 +88,8 @@ export function DesignChat({
     void aiAllowance()
       .then(setAllowance)
       .catch(() => setAllowance(null));
-  }, [access.pending, access.signedOut]);
+    readDay();
+  }, [access.pending, access.signedOut, user?.id, readDay]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -125,6 +131,7 @@ export function DesignChat({
     if (!ctx) return { reply: "Pick a blank first.", ops: [] };
     try {
       const result = await designChat({ data: { message, context: ctx, history: history() } });
+      if (result.claudeDay) setClaudeDay(result.claudeDay);
       if (result.ok) {
         setAllowance((current) => (current ? { ...current, text: result.textLeft } : current));
         return { reply: result.reply, ops: result.ops };
@@ -210,9 +217,13 @@ export function DesignChat({
     <section className="studio-card chat-card border-2 border-ink bg-surface" aria-label="Design chat">
       <div className="flex items-center justify-between gap-3 border-b-2 border-line px-4 py-3">
         <h2 className="font-display text-sm tracking-wide uppercase">Talk it into shape</h2>
-        <span className="text-right text-[0.7rem] leading-tight text-muted" aria-live="polite">
-          {ai ? `${allowance?.text ?? 0} AI chats left today` : access.signedOut ? "Simple edits, no sign-in" : "Simple edits"}
-        </span>
+        {ai && claudeDay ? (
+          <ClaudeMeter day={claudeDay} compact />
+        ) : (
+          <span className="text-right text-[0.7rem] leading-tight text-muted" aria-live="polite">
+            {ai ? `${allowance?.text ?? 0} AI chats left today` : access.signedOut ? "Simple edits, no sign-in" : "Simple edits"}
+          </span>
+        )}
       </div>
 
       {bubbles.length === 0 ? (

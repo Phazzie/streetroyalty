@@ -8,10 +8,10 @@ import { PLATFORM } from "@/lib/brand/platform";
 export const Route = createFileRoute("/api/marks/$handle")({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         try {
           const { markAnswer } = await import("@/lib/qr/brand-mark.server");
-          return await markAnswer(params.handle);
+          return await markAnswer(params.handle, request);
         } catch {
           // The module itself did not load: still the site's mark, but not kept anywhere.
           return new Response(null, {
