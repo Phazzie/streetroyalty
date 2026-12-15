@@ -16,6 +16,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/ai/use-paid-ai", () => ({
   usePaidAiAccess: () => ({ signedOut: false, pending: false, blocked: false }),
 }));
+vi.mock("@/lib/auth/use-current-user", () => ({
+  useCurrentUserState: () => ({ user: { id: "ada" }, isPending: false }),
+}));
 vi.mock("@/lib/ai/design-chat", () => ({
   aiAllowance: mocks.aiAllowance,
   designChat: mocks.designChat,

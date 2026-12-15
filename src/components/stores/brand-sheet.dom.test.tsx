@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   setMyPiecePrice: vi.fn(),
 }));
 vi.mock("@/lib/stores/api", () => api);
+vi.mock("@/lib/auth/use-current-user", () => ({
+  useCurrentUserState: () => ({ user: { id: "ada" }, isPending: false }),
+}));
 vi.mock("@/lib/social/api", () => ({ updateProfile: vi.fn(), toggleCrown: vi.fn() }));
 // The last blocker the editor asked the router for.
 const blocker = vi.hoisted(() => ({
