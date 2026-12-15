@@ -36,6 +36,16 @@ export function BrandGuide({ guide }: { guide: GuideData }) {
       readout: count(faceCount(guide.face), "face"),
       body: <TypeSection guide={guide} />,
     },
+    {
+      title: "Pieces",
+      readout: count(guide.pieceCount, "piece"),
+      body: <PieceSection guide={guide} />,
+    },
+    {
+      title: "Where the mark goes",
+      readout: guide.spots.length ? count(guide.spots.length, "spot") : "None set",
+      body: <SpotSection guide={guide} />,
+    },
   ];
 
   return (
@@ -227,6 +237,63 @@ function Chip({ colour, n, guide }: { colour: GuideColour; n: number; guide: Gui
 
 const ALPHABET = ["ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789"];
 const BODY_SIZES = [24, 18, 15];
+
+function PieceSection({ guide }: { guide: GuideData }) {
+  if (guide.pieces.length === 0) {
+    return <p className="gd-note">Nothing on the rack yet.</p>;
+  }
+  return (
+    <>
+      {guide.pieceCount > guide.pieces.length ? (
+        <p className="gd-note gd-pieces-more">
+          The newest {guide.pieces.length} of {guide.pieceCount} on the rack.
+        </p>
+      ) : null}
+      <ul className="gd-pieces">
+        {guide.pieces.map((piece) => (
+          <li key={piece.slug} className="gd-piece">
+            <a href={`/rack/${encodeURIComponent(piece.slug)}`} className="gd-piece-link">
+              {piece.picture ? (
+                <img src={piece.picture} alt="" className="gd-piece-pic gd-keep" />
+              ) : (
+                <span aria-hidden="true" className="gd-piece-pic" />
+              )}
+              <span className="gd-piece-name">{piece.title}</span>
+              <span className="gd-note">
+                {piece.product} · {piece.colour} · {piece.spot}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function SpotSection({ guide }: { guide: GuideData }) {
+  if (guide.spots.length === 0) return <p className="gd-note">No spots set.</p>;
+  const loud = guide.spots.filter((spot) => spot.loud);
+  const quiet = guide.spots.filter((spot) => !spot.loud);
+  const group = (label: string, list: typeof guide.spots) =>
+    list.length > 0 ? (
+      <div role="group" aria-label={label} className="gd-spots">
+        <p className="gd-label">{label}</p>
+        <ul className="gd-spot-list">
+          {list.map((spot, index) => (
+            <li key={`${spot.title}-${index}`} className="gd-spot">
+              {spot.title}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+  return (
+    <div className="gd-spot-groups">
+      {group("Out loud", loud)}
+      {group("Quiet", quiet)}
+    </div>
+  );
+}
 
 function TypeSection({ guide }: { guide: GuideData }) {
   const line = guide.tagline || "Made to order. Printed when you buy.";

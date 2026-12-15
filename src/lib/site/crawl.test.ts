@@ -77,6 +77,7 @@ describe("sitemap.xml", () => {
       sitemapXml(origin, {
         pieces: [{ slug: "night-bus", updatedAt: new Date("2026-12-01T10:00:00Z") }],
         makers: ["ada"],
+        guides: ["ada"],
       }),
     );
     const locs = [...doc.getElementsByTagName("loc")].map((node) => node.textContent);
@@ -85,6 +86,7 @@ describe("sitemap.xml", () => {
     expect(locs).toContain("https://cheysociety.com/terms");
     expect(locs).toContain("https://cheysociety.com/rack/night-bus");
     expect(locs).toContain("https://cheysociety.com/m/ada");
+    expect(locs).toContain("https://cheysociety.com/guide/ada");
     const lastmods = [...doc.getElementsByTagName("lastmod")].map((node) => node.textContent);
     expect(lastmods).toEqual(["2026-12-01T10:00:00.000Z"]);
   });
@@ -93,7 +95,9 @@ describe("sitemap.xml", () => {
     const xml = sitemapXml(origin, {
       pieces: [{ slug: "salt&pepper", updatedAt: new Date("2026-12-01T10:00:00Z") }],
       makers: ["a<b>&'\""],
+      guides: ["a<b>&'\""],
     });
+    expect(xml).toContain("<loc>https://cheysociety.com/guide/a%3Cb%3E&amp;&apos;%22</loc>");
     expect(xml).toContain("<loc>https://cheysociety.com/rack/salt&amp;pepper</loc>");
     expect(xml).not.toMatch(/&(?!amp;|lt;|gt;|apos;|quot;)/);
     const locs = [...parse(xml).getElementsByTagName("loc")].map((node) => node.textContent);
@@ -104,8 +108,10 @@ describe("sitemap.xml", () => {
     const xml = sitemapXml(origin, {
       pieces: [{ slug: "night-bus", updatedAt: new Date("2026-12-01T10:00:00Z") }],
       makers: ["ada"],
+      guides: ["ada"],
     });
     expect(xml.indexOf("/rack/night-bus")).toBeLessThan(xml.indexOf("/m/ada"));
+    expect(xml.indexOf("/m/ada")).toBeLessThan(xml.indexOf("/guide/ada"));
   });
 
   it("stops at its limit, keeping the site's pages and the newest pieces", () => {
@@ -113,7 +119,7 @@ describe("sitemap.xml", () => {
       slug: `p${index}`,
       updatedAt: new Date(Date.UTC(2026, 0, 1) - index * 1000),
     }));
-    const xml = sitemapXml(origin, { pieces, makers: ["ada"] });
+    const xml = sitemapXml(origin, { pieces, makers: ["ada"], guides: ["ada"] });
     expect(xml).not.toContain("/m/ada</loc>");
     const count = xml.match(/<url>/g)?.length ?? 0;
     expect(count).toBe(SITEMAP_LIMIT);

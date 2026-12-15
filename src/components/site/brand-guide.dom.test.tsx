@@ -28,6 +28,9 @@ function guideOf(kit: BrandKit, overrides: Partial<GuideData> = {}): GuideData {
     colours,
     garments: guideGarments(kit.garmentColors, choices),
     tagline: kit.voice.tagline,
+    pieces: [],
+    pieceCount: 0,
+    spots: [],
     ...overrides,
   };
 }
@@ -40,7 +43,13 @@ describe("the brand guide page", () => {
   it("numbers its sections in order, with no gaps", () => {
     render(<BrandGuide guide={guideOf(CHEY_KIT)} />);
     const heads = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(heads).toEqual(["01 The mark", "02 Colours", "03 Type"]);
+    expect(heads).toEqual([
+      "01 The mark",
+      "02 Colours",
+      "03 Type",
+      "04 Pieces",
+      "05 Where the mark goes",
+    ]);
     expect(screen.getByRole("heading", { level: 1, name: "Chey Society" })).toBeTruthy();
     // The foot's job line keeps the name as the brand writes it, for a PDF's search.
     expect(screen.getByText("Chey Society · @cheysociety")).toBeTruthy();
@@ -122,6 +131,90 @@ describe("the brand guide page", () => {
     const root = container.querySelector<HTMLElement>(".gd")!;
     expect(root.style.getPropertyValue("--g-ground")).toBe("#0a0a0b");
     expect(root.style.getPropertyValue("--g-ink")).toBe("#f2ece4");
+  });
+
+  it("lists published pieces with their picture, and says when the rack is empty", () => {
+    const { unmount, container } = render(<BrandGuide guide={guideOf(CHEY_KIT)} />);
+    expect(screen.getByText("Nothing on the rack yet.")).toBeTruthy();
+    unmount();
+    render(
+      <BrandGuide
+        guide={guideOf(CHEY_KIT, {
+          pieceCount: 2,
+          pieces: [
+            {
+              title: "Night Bus",
+              slug: "night-bus",
+              picture: "/api/pieces/piece-1/picture?v=1",
+              product: "Heavyweight Tee",
+              colour: "Black",
+              spot: "Front",
+            },
+            {
+              title: "Salt",
+              slug: "salt",
+              picture: null,
+              product: "Heavyweight Tee",
+              colour: "Ivory",
+              spot: "Left sleeve",
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText("2 pieces")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Night Bus/ });
+    expect(link.getAttribute("href")).toBe("/rack/night-bus");
+    expect(screen.getByRole("link", { name: /Salt/ }).getAttribute("href")).toBe("/rack/salt");
+    expect(screen.getByText("Heavyweight Tee · Black · Front")).toBeTruthy();
+    const picture = link.querySelector("img");
+    expect(picture?.getAttribute("src")).toBe("/api/pieces/piece-1/picture?v=1");
+    expect(picture?.getAttribute("loading")).not.toBe("lazy");
+    expect(picture?.getAttribute("alt")).toBe("");
+    void container;
+  });
+
+  it("says how many newer pieces the sheet leaves off", () => {
+    render(
+      <BrandGuide
+        guide={guideOf(CHEY_KIT, {
+          pieceCount: 50,
+          pieces: [
+            {
+              title: "Night Bus",
+              slug: "night-bus",
+              picture: null,
+              product: "Heavyweight Tee",
+              colour: "Black",
+              spot: "Front",
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText("50 pieces")).toBeTruthy();
+    expect(screen.getByText("The newest 1 of 50 on the rack.")).toBeTruthy();
+  });
+
+  it("names where the mark may go, out loud and quiet", () => {
+    const { unmount } = render(<BrandGuide guide={guideOf(CHEY_KIT)} />);
+    expect(screen.getByText("No spots set.")).toBeTruthy();
+    unmount();
+    render(
+      <BrandGuide
+        guide={guideOf(CHEY_KIT, {
+          spots: [
+            { title: "Back", loud: true },
+            { title: "Left sleeve", loud: false },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText("2 spots")).toBeTruthy();
+    const loud = screen.getByRole("group", { name: "Out loud" });
+    const quiet = screen.getByRole("group", { name: "Quiet" });
+    expect(within(loud).getByText("Back")).toBeTruthy();
+    expect(within(quiet).getByText("Left sleeve")).toBeTruthy();
   });
 
   it("counts its type by family: Loud over Narrow is one face", () => {
