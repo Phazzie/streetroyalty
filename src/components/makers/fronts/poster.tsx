@@ -5,7 +5,6 @@
  */
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
 import { MakerCrown } from "@/components/makers/maker-crown";
 import { CrownButton } from "@/components/rack/crown-button";
 import { formatMoney } from "@/lib/pod/money";
@@ -25,8 +24,8 @@ type HeroSize = "screen" | "page" | "compact";
 
 const HERO = {
   screen: {
-    section: "relative isolate min-h-[100svh] overflow-hidden pt-16",
-    inner: "pt-10 pb-56 md:pt-16 md:pb-64",
+    section: "relative isolate min-h-[820px] overflow-hidden pt-16",
+    inner: "grid min-h-[756px] content-center pt-2 pb-6 md:pt-4 md:pb-8",
   },
   page: {
     section: "relative isolate overflow-hidden md:min-h-[82svh]",
@@ -50,6 +49,7 @@ export function PosterHero({
   kicker,
   name,
   line,
+  lede,
   extra,
   actions,
   art,
@@ -57,10 +57,12 @@ export function PosterHero({
   size = "screen",
   fit,
 }: {
-  kicker: ReactNode;
+  kicker?: ReactNode;
   /** The name, split by splitName: shouted, then hushed. */
   name: [string, string];
   line?: ReactNode;
+  /** One sentence under the name, in the body face. */
+  lede?: ReactNode;
   /** Under the line, above the buttons: a store's bio and counts. */
   extra?: ReactNode;
   actions?: ReactNode;
@@ -82,12 +84,14 @@ export function PosterHero({
         className={`mx-auto grid w-full max-w-7xl gap-8 px-4 sm:px-6 md:grid-cols-[1.15fr_1fr] md:items-center ${hero.inner}`}
       >
         <div className="relative z-10 min-w-0">
-          <p className={`pf-kicker ${rise}text-sm`} style={delay(60)}>
-            {kicker}
-          </p>
-          <h1 ref={nameRef} className={fit ? "pf-fit mt-5" : "mt-5"}>
+          {kicker ? (
+            <p className={`pf-note ${rise}text-base`} style={delay(60)}>
+              {kicker}
+            </p>
+          ) : null}
+          <h1 ref={nameRef} className={fit ? "pf-fit mt-2" : "mt-2"}>
             <span
-              className={`pf-shout ${rise}block ${fit ? "" : "text-[clamp(5.5rem,22vw,13rem)]"}`}
+              className={`pf-shout ${rise}min-w-0 ${fit ? "block" : "text-[clamp(4.75rem,7.2vw,7.25rem)]"}`}
               style={fit ? { ...delay(140), fontSize: fit.first } : delay(140)}
               data-name-size={fit?.first}
             >
@@ -99,8 +103,8 @@ export function PosterHero({
               <span
                 className={
                   fit
-                    ? `pf-hush ${rise}mt-[0.04em] block leading-[0.9]`
-                    : `pf-hush ${rise}-mt-[0.12em] block text-[clamp(4.6rem,18vw,11rem)] leading-[0.9]`
+                    ? `pf-hush ${rise}mt-[0.04em] block leading-none`
+                    : `pf-hush ${rise}text-[clamp(4.75rem,7.2vw,7.25rem)] leading-none`
                 }
                 style={fit ? { ...delay(260), fontSize: fit.last } : delay(260)}
                 data-name-size={fit?.last}
@@ -111,10 +115,15 @@ export function PosterHero({
           </h1>
           {line ? (
             <p
-              className={`pf-shout ${rise}mt-8 text-[clamp(1.9rem,5vw,3rem)] leading-[0.9]`}
+              className={`pf-shout ${rise}mt-6 text-[clamp(1.9rem,5vw,3rem)] leading-none`}
               style={delay(420)}
             >
               {line}
+            </p>
+          ) : null}
+          {lede ? (
+            <p className={`${rise}mt-4 max-w-[36rem] text-lg`} style={delay(460)}>
+              {lede}
             </p>
           ) : null}
           {extra ? (
@@ -165,19 +174,28 @@ export function PosterHeading({
   note,
   className = "",
   id,
+  hush = true,
 }: {
   first: string;
   last: string;
   note?: ReactNode;
   className?: string;
   id?: string;
+  /** The second word in the body face. Off when the head should be one voice. */
+  hush?: boolean;
 }) {
   return (
     <div className={["flex flex-wrap items-end justify-between gap-6", className].join(" ").trim()}>
-      <h2 id={id} className="pf-shout text-[clamp(3.2rem,9vw,6rem)]">
+      <h2 id={id} className="pf-shout min-w-0 break-words text-[clamp(3.2rem,9vw,6rem)] leading-none">
         {/* One text node with its space, so it is set exactly as plain text would be. */}
-        {`${first} `}
-        <span className="pf-hush">{last}</span>
+        {hush ? (
+          <>
+            {`${first} `}
+            <span className="pf-hush">{last}</span>
+          </>
+        ) : (
+          `${first} ${last}`
+        )}
       </h2>
       {note ? <p className="max-w-sm text-[var(--pf-muted)]">{note}</p> : null}
     </div>
@@ -375,7 +393,7 @@ export function PosterFront({
     <div className="pf" data-front="poster" style={posterVars(face) as CSSProperties}>
       <PosterHero
         size={compact ? "compact" : "page"}
-        kicker={look.banner || "Made to order · Printed when you buy"}
+        kicker={look.banner || "Made to order, printed when you buy"}
         name={name}
         fit={nameFit(name, face.display, face.body)}
         line={face.tagline ? <span className="pf-tagline">{face.tagline}</span> : undefined}
@@ -392,7 +410,7 @@ export function PosterFront({
               <dl className="flex gap-6">
                 {counts.map(([key, value]) => (
                   <div key={key} className="flex flex-col-reverse">
-                    <dt className="pf-kicker mt-1.5 text-[0.65rem] tracking-[0.2em]">
+                    <dt className="pf-note mt-1.5 text-sm">
                       {LABELS[key][value === 1 ? 0 : 1]}
                     </dt>
                     <dd className="pf-shout text-4xl tabular-nums">{value}</dd>
@@ -408,7 +426,7 @@ export function PosterFront({
             <>
               {pieces.length > 0 ? (
                 <a href="#store-pieces" className="pf-btn">
-                  Shop the pieces <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  Shop the pieces
                 </a>
               ) : null}
               {ownerLink}

@@ -212,8 +212,8 @@ export function WheatpasteFront({
           className={`relative z-10 mx-auto grid w-full max-w-7xl gap-10 px-4 sm:px-6 md:grid-cols-[1.25fr_0.75fr] md:items-center ${compact ? "pt-6 pb-8" : "pt-8 pb-10 md:pt-14 md:pb-14"}`}
         >
           <div className="min-w-0">
-            <p className="pf-kicker text-sm">
-              {look.banner || "Made to order · Printed when you buy"}
+            <p className="pf-note text-base">
+              {look.banner || "Made to order, printed when you buy"}
             </p>
             <h1 ref={nameRef} className="pf-fit mt-6">
               <span
@@ -247,7 +247,7 @@ export function WheatpasteFront({
               <dl className="flex gap-6">
                 {counts.map(([key, value]) => (
                   <div key={key} className="flex flex-col-reverse">
-                    <dt className="pf-kicker mt-1.5 text-[0.65rem] tracking-[0.2em]">
+                    <dt className="pf-note mt-1.5 text-sm">
                       {LABELS[key][value === 1 ? 0 : 1]}
                     </dt>
                     <dd className="pf-shout text-4xl tabular-nums">{value}</dd>

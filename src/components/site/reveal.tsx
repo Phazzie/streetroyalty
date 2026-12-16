@@ -20,6 +20,7 @@ export function Reveal({
   const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    document.documentElement.classList.add("js");
     const node = ref.current;
     if (!node) return;
     if (!("IntersectionObserver" in window)) return;
