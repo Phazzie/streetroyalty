@@ -1,10 +1,4 @@
 {
-  "src/components/chey/chey-page.tsx": {
-    "note": "1.9 sweep",
-    "hex": {
-      "rgba(0,0,0,0.9)": 1
-    }
-  },
   "src/components/activity/activity-feed.tsx": {
     "hex": {
       "#14081c": 7,
