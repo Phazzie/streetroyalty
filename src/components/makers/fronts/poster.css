@@ -81,7 +81,7 @@
   color: var(--pf-on-accent);
   font-family: var(--pf-display);
   font-weight: var(--pf-display-weight, 900);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   letter-spacing: 0;
   text-transform: none;
   transition:

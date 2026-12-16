@@ -229,7 +229,7 @@ export function SiteFooter() {
             <Link
               key={link.to}
               to={link.to}
-              className="inline-flex min-h-11 items-center font-sans text-base text-fg underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 min-w-11 items-center font-sans text-base text-fg underline-offset-4 hover:underline"
             >
               {link.label}
             </Link>
