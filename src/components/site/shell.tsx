@@ -112,7 +112,7 @@ function MobileMenu() {
                 key={item.to}
                 to={item.to}
                 onClick={() => setOpen(false)}
-                className="inline-flex min-h-11 items-center border border-line px-3.5 font-display text-xs tracking-widest text-fg uppercase"
+                className="inline-flex min-h-11 items-center border border-line px-3.5 font-sans text-base text-fg"
               >
                 {item.label}
               </Link>
@@ -165,7 +165,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
             <Link
               key={item.to}
               to={item.to}
-              className="rounded-full px-3.5 py-2 font-display text-xs tracking-widest text-fg uppercase transition-colors duration-150 hover:bg-fg/10"
+              className="rounded-full px-3.5 py-2 font-sans text-base text-fg hover:bg-fg/10"
               activeProps={{ className: "bg-fg/10 text-accent" }}
             >
               {item.label}
@@ -182,48 +182,59 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
   );
 }
 
+const DOORS = [
+  { to: "/rack", label: "The rack" },
+  { to: "/studio", label: "Design studio" },
+  { to: "/pieces", label: "All pieces" },
+] as const;
+
+const MORE_LINKS = [
+  { to: "/chey", label: "Chey Society" },
+  { to: "/cart", label: "Cart" },
+  { to: "/orders", label: "Orders" },
+  { to: "/gallery", label: "Saved pieces" },
+  { to: "/me", label: "Your page" },
+  { to: "/made", label: "How it's made" },
+  { to: "/sizes", label: "Size guide" },
+  { to: "/shipping", label: "Shipping" },
+  { to: "/returns", label: "Returns" },
+  { to: "/contact", label: "Contact" },
+  { to: "/privacy", label: "Privacy" },
+  { to: "/terms", label: "Terms" },
+] as const;
+
 export function SiteFooter() {
   return (
     <footer className="night border-t border-line print:hidden">
-      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
-        <div>
-          <Wordmark />
-          <p className="mt-4 max-w-xs text-muted">{PLATFORM.tagline}</p>
+      <div className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6">
+        <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+          <div>
+            <Wordmark />
+            <p className="mt-4 max-w-xs text-muted">{PLATFORM.tagline}</p>
+          </div>
+          <nav aria-label="The doors" className="flex flex-wrap gap-x-8 gap-y-2">
+            {DOORS.map((link) => (
+              <Link
+                key={link.to}
+                to={link.to}
+                className="display inline-flex min-h-11 items-center text-4xl text-fg"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
         </div>
-        <FooterColumn
-          title="Wear"
-          links={[
-            { to: "/rack", label: "The rack" },
-            { to: "/chey", label: "Chey Society" },
-            { to: "/cart", label: "Cart" },
-            { to: "/orders", label: "Orders" },
-          ]}
-        />
-        <FooterColumn
-          title="Make"
-          links={[
-            { to: "/studio", label: "Design studio" },
-            { to: "/gallery", label: "Saved pieces" },
-            { to: "/me", label: "Your page" },
-          ]}
-        />
-        <FooterColumn
-          title="Know"
-          links={[
-            { to: "/made", label: "How it's made" },
-            { to: "/sizes", label: "Size guide" },
-            { to: "/shipping", label: "Shipping" },
-            { to: "/returns", label: "Returns" },
-          ]}
-        />
-        <FooterColumn
-          title="Help"
-          links={[
-            { to: "/contact", label: "Contact" },
-            { to: "/privacy", label: "Privacy" },
-            { to: "/terms", label: "Terms" },
-          ]}
-        />
+        <nav aria-label="More" className="mt-10 flex flex-wrap gap-x-6 gap-y-1">
+          {MORE_LINKS.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="inline-flex min-h-11 min-w-11 items-center font-sans text-base text-fg underline-offset-4 hover:underline"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
       </div>
       <div className="border-t border-line">
         <p className="mx-auto w-full max-w-7xl px-4 py-5 text-sm text-subtle sm:px-6">
@@ -231,48 +242,6 @@ export function SiteFooter() {
         </p>
       </div>
     </footer>
-  );
-}
-
-function FooterColumn({
-  title,
-  links,
-}: {
-  title: string;
-  links: {
-    to:
-      | "/rack"
-      | "/chey"
-      | "/cart"
-      | "/orders"
-      | "/studio"
-      | "/gallery"
-      | "/me"
-      | "/login"
-      | "/made"
-      | "/shipping"
-      | "/returns"
-      | "/sizes"
-      | "/contact"
-      | "/privacy"
-      | "/terms";
-    label: string;
-  }[];
-}) {
-  return (
-    <nav aria-label={title}>
-      <p className="eyebrow text-subtle">{title}</p>
-      <ul className="mt-4 flex flex-col sm:gap-2.5">
-        {links.map((link) => (
-          <li key={link.to}>
-            {/* A 44px-tall, text-wide tap on a phone; the plain text link from sm up. */}
-            <Link to={link.to} className="inline-flex min-h-11 min-w-11 items-center text-fg underline-offset-4 hover:underline sm:inline sm:min-h-0 sm:min-w-0">
-              {link.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 
@@ -294,7 +263,7 @@ export function SiteShell({
     >
       <a
         href="#site-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-fg print:hidden"
+        className="skip-link sr-only print:hidden"
       >
         Skip to the page
       </a>

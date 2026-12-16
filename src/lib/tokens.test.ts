@@ -53,8 +53,10 @@ describe("tokens.ts", () => {
   });
 
   it("nightSubtle is the night value of the subtle role", () => {
+    const nightSubtle = declared(night, "color").subtle ?? "";
+    const pointed = /^var\(--color-([a-z-]+)\)$/.exec(nightSubtle);
     expect(COLOR.nightSubtle).toBe(themeColors.subtle);
-    expect(COLOR.nightSubtle).toBe(declared(night, "color").subtle);
+    expect(COLOR.nightSubtle).toBe(pointed ? themeColors[pointed[1]] : nightSubtle);
   });
 
   it("lists every added token in DESIGN.md with the same value", () => {

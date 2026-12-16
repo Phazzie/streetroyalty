@@ -1,3 +1,9 @@
+/* Hallmark · shape: Split studio · genre: editorial · theme: brand · job: buy · redesign: full
+ * hero: Stage · nav: wordmark, three doors, account and bag · footer: mast over the same doors · imagery: her photographs and the blanks · signature: Cheyenne in the black hoodie beside the name
+ * axes: night/condensed/red · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the name stood two screens tall under a kicker, so the name came down and one sentence sits under it */
+/* Hallmark · reworded "Fitting room" "How a piece is made" "Side B" "Design studio" · 54 names each eyebrow, and the heading under it stays */
+/* Hallmark · dismissed 28a · the hero photograph already carries fetchpriority high and the lazy pictures sit below that fold */
 @import "tailwindcss";
 @import "@fontsource/big-shoulders-display/latin-900";
 @import "@fontsource/big-shoulders-display/latin-700";
@@ -72,6 +78,29 @@
   /* Brand red. accent is the fill; accent-deco is for marks, lines and patches. */
   --color-accent: #d01229;
   --color-accent-fg: #f2ece4;
+  --color-accent-ink: #f2ece4;
+  --color-accent-text-night: #ff3b4f;
+  --color-accent-text: #ff3b4f;
+  --color-accent-text-paper: #c40f27;
+  --color-field: #1a1a1d;
+  --color-field-sunk: #141416;
+  --color-field-muted: #d9d3cb;
+  --color-field-subtle: #a19c95;
+  --color-field-line: #2a2a2e;
+  --color-paper-surface: #fbf8f3;
+  --color-paper-sunk: #e6dfd4;
+  --color-paper-muted: #3d3a37;
+  --color-paper-subtle: #5f5b56;
+  --color-paper-line: #d6cfc4;
+  --color-banner: #120a1c;
+  --color-checker: #f4f1ea;
+  --color-checker-line: #ddd6ca;
+  --color-chey-brick: #7a0a14;
+  --color-chey-ember: #3a0710;
+  --color-chey-soot: #1a0508;
+  --color-chey-tower: #17171b;
+  --color-grain: rgb(255 255 255 / 14%);
+  --color-tape-edge: rgb(20 8 28 / 35%);
   --color-accent-deco: #e0182d;
   --color-accent-soft: #e88a94;
   --color-wine-red: #b3263a;
@@ -128,6 +157,7 @@
   html {
     background: var(--color-bg);
     color: var(--color-fg);
+    overflow-x: clip;
   }
 
   body {
@@ -146,7 +176,7 @@
     position: fixed;
     inset: 0;
     z-index: 0;
-    background-image: radial-gradient(rgb(255 255 255 / 14%) 0.8px, transparent 0.9px);
+    background-image: radial-gradient(var(--color-grain) 0.8px, transparent 0.9px);
     background-size: 7px 7px;
     opacity: 0.45;
   }
@@ -164,7 +194,14 @@
   h1,
   h2,
   .font-display {
+    min-width: 0;
+    overflow-wrap: break-word;
     text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
   }
 }
 
@@ -175,43 +212,43 @@
     font-weight: 900;
     text-transform: uppercase;
     letter-spacing: 0.005em;
-    line-height: 0.84;
+    line-height: 1;
     text-wrap: balance;
   }
 
   .eyebrow {
-    font-family: var(--font-display);
-    font-size: 0.72rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   /* Cream paper band. Swaps the surface tokens so the same components read on light. */
   .paper {
-    --color-bg: #f2ece4;
-    --color-fg: #0a0a0b;
-    --color-ink: #0a0a0b;
-    --color-surface: #fbf8f3;
-    --color-sunk: #e6dfd4;
+    --color-bg: var(--color-paper);
+    --color-fg: var(--color-night);
+    --color-ink: var(--color-night);
+    --color-surface: var(--color-paper-surface);
+    --color-sunk: var(--color-paper-sunk);
     --color-cream: var(--color-sunk); /* deprecated, removed in 1.9 */
-    --color-muted: #3d3a37;
-    --color-subtle: #5f5b56;
-    --color-line: #d6cfc4;
+    --color-muted: var(--color-paper-muted);
+    --color-subtle: var(--color-paper-subtle);
+    --color-line: var(--color-paper-line);
     background-color: var(--color-bg);
     color: var(--color-fg);
   }
 
   /* Night band, for nesting a dark block inside a paper page. */
   .night {
-    --color-bg: #0a0a0b;
-    --color-fg: #f2ece4;
-    --color-ink: #f2ece4;
-    --color-surface: #1a1a1d;
-    --color-sunk: #141416;
+    --color-bg: var(--color-night);
+    --color-fg: var(--color-paper);
+    --color-ink: var(--color-paper);
+    --color-surface: var(--color-field);
+    --color-sunk: var(--color-field-sunk);
     --color-cream: var(--color-sunk); /* deprecated, removed in 1.9 */
-    --color-muted: #d9d3cb;
-    --color-subtle: #a19c95;
-    --color-line: #2a2a2e;
+    --color-muted: var(--color-field-muted);
+    --color-subtle: var(--color-field-subtle);
+    --color-line: var(--color-field-line);
     background-color: var(--color-bg);
     color: var(--color-fg);
   }
@@ -278,6 +315,23 @@
   border: 0;
 }
 
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  width: auto;
+  height: auto;
+  margin: 0;
+  clip: auto;
+  overflow: visible;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  padding: 0.5rem 0.75rem;
+  outline: 3px solid var(--color-paper);
+  outline-offset: 3px;
+}
+
 .mess-field {
   background-color: var(--color-bg);
   background-image:
@@ -299,10 +353,10 @@
 }
 
 .banner-head {
-  background-color: #120a1c;
+  background-color: var(--color-banner);
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-accent) 55%, transparent),
+    color-mix(in srgb, var(--color-wine-red) 55%, transparent),
     color-mix(in srgb, var(--color-paper) 28%, transparent)
   );
   border-bottom: 3px solid var(--color-accent);
@@ -319,10 +373,6 @@
     ),
     url("/wild/mash.jpg");
   background-size: cover;
-}
-
-.phone-frame {
-  box-shadow: 0 0 0 3px var(--color-accent);
 }
 
 .seam {
@@ -347,6 +397,11 @@
   display: flex;
   width: max-content;
   animation: ticker 22s linear infinite;
+}
+
+.marquee-track:hover,
+.marquee-track:focus-within {
+  animation-play-state: paused;
 }
 
 @keyframes ticker {
@@ -387,10 +442,10 @@
   border: 2px solid var(--color-ink);
   background: var(--color-surface);
   color: var(--color-fg);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-transform: none;
   transition:
     transform 160ms ease,
     background 160ms ease;
@@ -407,23 +462,23 @@
 }
 
 .chip-pink {
-  background: var(--color-accent-deco);
-  color: #14081c;
+  background: color-mix(in srgb, var(--color-accent-deco) 72%, var(--color-night));
+  color: var(--color-accent-ink);
 }
 
 .chip-blue {
   background: var(--color-steel);
-  color: #14081c;
+  color: var(--color-night);
 }
 
 .chip-orange {
   background: var(--color-flare);
-  color: #14081c;
+  color: var(--color-night);
 }
 
 .chip-violet {
   background: var(--color-wine-red);
-  color: #14081c;
+  color: var(--color-accent-ink);
 }
 
 .chip:active {
@@ -435,11 +490,11 @@
   align-items: center;
   border: 2px solid var(--color-ink);
   background: var(--color-accent);
-  color: #f2ece4;
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--color-accent-ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-transform: none;
   padding: 0.2rem 0.5rem;
   box-shadow: 3px 3px 0 var(--color-accent);
 }
@@ -458,14 +513,14 @@
 .tape {
   display: inline-block;
   background: color-mix(in srgb, var(--color-warn) 88%, white);
-  color: #14081c;
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--color-night);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-transform: none;
   padding: 0.2rem 0.7rem;
   transform: rotate(-2deg);
-  box-shadow: 0 0 0 1px rgb(20 8 28 / 35%);
+  box-shadow: 0 0 0 1px var(--color-tape-edge);
 }
 
 .empty-state {
@@ -491,7 +546,7 @@
 }
 
 /* Scroll reveal. A block is only hidden once script has marked it as waiting below the fold. */
-.reveal[data-shown="false"] {
+.js .reveal[data-shown="false"] {
   opacity: 0;
   transform: translateY(1.75rem);
 }
@@ -611,30 +666,34 @@ input[type="range"] {
   animation: hero-progress linear both;
 }
 
+.hero-progress {
+  transform-origin: left center;
+}
+
 @keyframes hero-progress {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-progress {
     animation: none;
-    width: 100%;
+    transform: none;
   }
 }
 
 /* Clean it up: a checkerboard so see-through parts read as see-through, a scanning sweep while it works, and a reveal. */
 .clean-checker {
-  background-color: #f4f1ea;
+  background-color: var(--color-checker);
   background-image:
-    linear-gradient(45deg, #ddd6ca 25%, transparent 25%),
-    linear-gradient(-45deg, #ddd6ca 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #ddd6ca 75%),
-    linear-gradient(-45deg, transparent 75%, #ddd6ca 75%);
+    linear-gradient(45deg, var(--color-checker-line) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--color-checker-line) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--color-checker-line) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--color-checker-line) 75%);
   background-size: 14px 14px;
   background-position:
     0 0,
@@ -710,11 +769,11 @@ input[type="range"] {
    it too dark to read as small text on black, so text uses a brighter red on dark grounds
    and a deeper one on paper. Both pass WCAG AA. Unlayered so it wins over the utility. */
 .text-accent {
-  color: var(--accent-text, #ff3b4f);
+  color: var(--color-accent-text);
 }
 .paper {
-  --accent-text: #c40f27;
+  --color-accent-text: var(--color-accent-text-paper);
 }
 .night {
-  --accent-text: #ff3b4f;
+  --color-accent-text: var(--color-accent-text-night);
 }

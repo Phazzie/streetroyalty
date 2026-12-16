@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
 import {
   PosterCard,
   PosterGrid,
@@ -112,17 +111,12 @@ export function CheyHero() {
     <>
       <CheyKit />
       <PosterHero
-        kicker="Made to order · Printed when you buy"
         name={NAME}
-        line={
-          <>
-            Black. Red. <span className="pf-hush">Hers.</span>
-          </>
-        }
+        lede="Black, red, and hers, printed when you buy."
         actions={
           <>
             <a href="#chey-shop" className="pf-btn">
-              Shop her pieces <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              Shop her pieces
             </a>
             <a href="#chey-looks" className="pf-btn pf-btn-ghost">
               The looks
@@ -131,26 +125,31 @@ export function CheyHero() {
         }
         art={
           <>
-            <div className="chey-photo mx-auto aspect-[4/5] w-full max-w-md">
+            <div className="chey-photo h-full min-h-[28rem] w-full">
               <img
                 src="/chey/look-hoodie-close.webp"
                 alt="Cheyenne in a black hoodie with the Chey Society mark on the chest"
-                className="h-full w-full object-cover object-top"
+                className="h-full min-h-[28rem] w-full object-cover object-[center_15%]"
                 fetchPriority="high"
               />
-              <span className="pf-kicker absolute top-3 right-3 z-10 bg-[var(--chey-night)]/70 px-2 py-1 text-[0.65rem] text-[var(--chey-bone)]">
+              <span
+                role="status"
+                className="pf-note absolute top-3 right-3 z-10 bg-[var(--chey-night)]/80 px-2 py-1 text-xs text-[var(--chey-bone)]"
+              >
                 AI image
               </span>
             </div>
-            <CheyMark
-              src={MARK}
-              title={CHEY_KIT.name}
-              className="absolute -bottom-10 -left-4 w-36 drop-shadow-[0_10px_30px_rgba(0,0,0,0.9)] sm:w-48 md:-left-16"
-            />
           </>
         }
         backdrop={
-          <CheySkyline className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-64 w-full md:h-80" />
+          <>
+            <CheySkyline className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-64 w-full md:h-80" />
+            <CheyMark
+              src={MARK}
+              title={CHEY_KIT.name}
+              className="chey-mark pointer-events-none absolute bottom-10 left-6 z-10 w-28 sm:left-10 sm:w-36"
+            />
+          </>
         }
       />
     </>
@@ -171,10 +170,11 @@ export function CheyShop() {
   return (
     <section
       id="chey-shop"
-      className="mx-auto w-full max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6 md:py-28"
+      className="mx-auto w-full max-w-7xl scroll-mt-20 px-4 py-12 sm:px-6 md:py-16"
     >
       <CheyKit />
       <PosterHeading
+        hush={false}
         first="Her"
         last="pieces"
         note="Her mark on heavy black blanks. Each one is printed when you order it and ships to your door."
@@ -212,6 +212,7 @@ export function CheyLooks() {
     >
       <CheyKit />
       <PosterHeading
+        hush={false}
         first="The"
         last="looks"
         note="How she wears it. These shots are AI generated; her pieces are up top."
@@ -221,9 +222,9 @@ export function CheyLooks() {
         tabIndex={0}
         role="region"
         aria-label="The looks, scroll sideways"
-        className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]"
+        className="chey-strip mt-10 flex gap-4 overflow-x-auto px-4 pb-4 sm:px-6 md:px-[max(1.5rem,calc((100%-80rem)/2+1.5rem))]"
       >
-        {LOOKS.map((look, index) => (
+        {LOOKS.map((look) => (
           <figure
             key={look.src}
             className="chey-photo w-[72vw] max-w-[22rem] shrink-0 sm:w-[18rem]"
@@ -234,10 +235,6 @@ export function CheyLooks() {
               className="aspect-[2/3] w-full object-cover"
               loading="lazy"
             />
-            <figcaption className="pf-kicker absolute inset-x-3 bottom-3 z-10 flex justify-between text-xs text-[var(--chey-bone)]">
-              <span>Look {String(index + 1).padStart(2, "0")}</span>
-              <span className="text-[var(--chey-steel)]">AI image</span>
-            </figcaption>
           </figure>
         ))}
       </div>

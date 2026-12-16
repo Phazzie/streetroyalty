@@ -1,3 +1,5 @@
+/* Hallmark · shape: Split studio · genre: editorial · theme: brand · job: buy · redesign: full
+ * hero: Stage · nav: kept · footer: kept · signature: the store name in two faces · posture: committed · v2.0.0 */
 /*
  * The Night poster. Colours and faces come from variables set on the poster's root
  * (posterVars): --pf-ground, --pf-ink, --pf-accent, --pf-accent-text, --pf-on-accent,
@@ -42,7 +44,7 @@
   font-family: var(--pf-display);
   font-weight: var(--pf-display-weight, 900);
   text-transform: uppercase;
-  line-height: 0.8;
+  line-height: 1;
   letter-spacing: 0.005em;
 }
 
@@ -60,11 +62,12 @@
   color: var(--pf-tape-dot);
 }
 
-.pf-kicker {
-  font-family: var(--pf-display);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.32em;
+.pf-note {
+  font-family: var(--pf-body);
+  font-weight: 400;
+  font-size: 1rem;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--pf-muted);
 }
 
@@ -79,8 +82,8 @@
   font-family: var(--pf-display);
   font-weight: var(--pf-display-weight, 900);
   font-size: 1.25rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   transition:
     background-color 160ms ease,
     transform 160ms ease;
@@ -117,22 +120,27 @@
 .pf-marquee {
   animation: pf-marquee 26s linear infinite;
 }
+.pf-marquee:hover,
+.pf-marquee:focus-within {
+  animation-play-state: paused;
+}
 @keyframes pf-marquee {
   to {
     transform: translateX(-33.333%);
   }
 }
 
-.pf-card img {
-  transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+.pf-card {
+  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.pf-card:hover img {
-  transform: scale(1.04);
+.pf-card:hover {
+  transform: translateY(-2px);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pf-rise,
-  .pf-marquee {
+  .pf-marquee,
+  .pf-card {
     animation: none;
     opacity: 1;
     transform: none;

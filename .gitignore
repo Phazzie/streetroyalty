@@ -15,3 +15,6 @@ screenshots/visual-diff/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Hallmark screenshots and lint records
+.hallmark/

@@ -41,14 +41,14 @@ typography:
     fontFamily: "Archivo, Arial Narrow, Archivo Black, sans-serif"
     fontSize: "clamp(3.6rem, 13vw, 9.5rem)"
     fontWeight: 900
-    lineHeight: 0.88
+    lineHeight: 1
     letterSpacing: "-0.012em"
     fontVariation: "'wdth' 62"
   headline:
     fontFamily: "Archivo, Arial Narrow, Archivo Black, sans-serif"
     fontSize: "2.25rem"
     fontWeight: 900
-    lineHeight: 0.88
+    lineHeight: 1
     letterSpacing: "-0.012em"
     fontVariation: "'wdth' 62"
   title:
@@ -62,10 +62,10 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Archivo Black, Arial Black, sans-serif"
-    fontSize: "0.72rem"
+    fontFamily: "Outfit, Avenir Next, Segoe UI, sans-serif"
+    fontSize: "0.875rem"
     fontWeight: 400
-    letterSpacing: "0.16em"
+    letterSpacing: "0"
 rounded:
   none: "0"
   sm: "0.35rem"
@@ -116,7 +116,7 @@ button. Both share the same colours and type.
 **Key Characteristics:**
 
 - Dark by default, with cream paper bands that swap the surface colours in place.
-- One condensed italic display voice for every section title.
+- One condensed display voice for every section title, set at a line height of 1 so the capitals do not collide.
 - One red accent for actions, with bone text on it.
 - Flat surfaces with 2px ink borders. Depth comes from photography and from one offset
   shadow, not from blur.
@@ -188,7 +188,7 @@ per section; everything else stays quiet.
 - **Headline** (900 italic, 2.25rem to 4.5rem, 0.88): section titles, in capitals.
 - **Title** (Archivo Black, 0.875rem, capitals): product names, buttons, nav.
 - **Body** (Outfit 400, 1rem, 1.5): descriptions and help text.
-- **Label** (Archivo Black, 0.72rem, 0.16em tracking, capitals): eyebrows above headlines.
+- **Label** (Outfit, 0.875rem, sentence case, no tracking): a fact in the sentence, never a line above the headline.
 
 ### Named Rules
 

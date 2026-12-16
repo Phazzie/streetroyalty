@@ -1,3 +1,6 @@
+/* Hallmark · shape: Split studio · genre: editorial · theme: brand · job: buy · redesign: full
+ * hero: Stage · signature: Cheyenne in the black hoodie · posture: committed · v2.0.0 */
+/* Hallmark · dismissed 28a · the hero photograph already carries fetchpriority high and the lazy pictures sit below that fold */
 /*
  * Chey Society: black, red and bone. Scoped so the rest of the shop keeps its own look.
  * Her page is the Night poster (../makers/fronts/poster.css). Her night, bone and red and
@@ -8,14 +11,14 @@
   --chey-night: var(--pf-ground);
   --chey-bone: var(--pf-ink);
   --chey-red: var(--pf-accent);
-  --chey-asphalt: #141416;
-  --chey-line: #2a2a2e;
-  --chey-brick: #7a0a14;
-  --chey-steel: #9a9aa1;
+  --chey-asphalt: var(--color-field-sunk);
+  --chey-line: var(--color-line);
+  --chey-brick: var(--color-chey-brick);
+  --chey-steel: var(--color-steel);
   /* The skyline: the glow over the water, the sand under it, and the towers. */
-  --chey-ember: #3a0710;
-  --chey-soot: #1a0508;
-  --chey-tower: #17171b;
+  --chey-ember: var(--color-chey-ember);
+  --chey-soot: var(--color-chey-soot);
+  --chey-tower: var(--color-chey-tower);
   /* The poster's surfaces and lines, held at her fixed values. */
   --pf-surface: var(--chey-asphalt);
   --pf-raised: var(--color-raised);
@@ -24,13 +27,16 @@
   --pf-accent-deep: var(--chey-brick);
   /* The dot between her tape's words has always taken the hushed red. */
   --pf-tape-dot: var(--chey-red);
-  --color-accent: #d01229;
   --color-accent-fg: var(--chey-bone);
   background: var(--chey-night);
   color: var(--chey-bone);
 }
 
 /* The photo: pushed toward black and red, with the red light breathing on its edge. */
+.chey-mark {
+  filter: drop-shadow(0 10px 30px var(--color-chey-soot));
+}
+
 .chey-photo {
   position: relative;
   isolation: isolate;

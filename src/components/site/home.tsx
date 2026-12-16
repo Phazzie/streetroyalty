@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
 import { CheyHero, CheyLooks, CheyShop, CheyTape } from "@/components/chey/chey-page";
 import { Reveal } from "@/components/site/reveal";
 import { SiteShell } from "@/components/site/shell";
@@ -103,21 +102,15 @@ const SIDE_B = [
   },
 ] as const;
 
-function SectionHead({
-  eyebrow,
-  title,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  children?: React.ReactNode;
-}) {
+const GO =
+  "inline-flex h-14 items-center bg-accent px-6 font-sans text-lg text-accent-fg";
+const GO_GHOST =
+  "inline-flex h-14 items-center border-2 border-fg/70 px-6 font-sans text-lg text-fg";
+
+function SectionHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <Reveal className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-      <div>
-        <p className="eyebrow text-subtle">{eyebrow}</p>
-        <h2 className="display mt-3 text-6xl sm:text-7xl lg:text-8xl">{title}</h2>
-      </div>
+      <h2 className="display min-w-0 text-5xl break-words sm:text-6xl lg:text-7xl">{title}</h2>
       {children}
     </Reveal>
   );
@@ -137,13 +130,11 @@ export function HomePage() {
         <div className="mx-auto grid w-full max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-16 lg:py-28">
           <div>
             <Reveal>
-              <p className="eyebrow text-accent">Fitting room</p>
-              <h2 className="display mt-3 text-6xl sm:text-7xl lg:text-8xl">
-                See it <span className="text-accent-soft">worn</span> first.
+              <h2 className="display min-w-0 text-5xl break-words sm:text-6xl lg:text-7xl">
+                See it worn first.
               </h2>
-              <p className="mt-6 max-w-lg text-lg text-muted">
-                Every piece on the rack has a fitting room. See it on a person before a single piece
-                is made.
+              <p className="mt-6 max-w-[36rem] text-lg text-muted">
+                See it worn on a person before a single piece is made.
               </p>
             </Reveal>
             <ol className="mt-10 flex flex-col">
@@ -163,12 +154,8 @@ export function HomePage() {
               ))}
             </ol>
             <Reveal className="mt-8">
-              <Link
-                to="/rack"
-                className="sticker-shadow inline-flex h-14 items-center gap-2 border-2 border-ink bg-accent px-6 font-display text-sm tracking-wider text-accent-fg uppercase transition-transform duration-150 active:scale-[0.98]"
-              >
+              <Link to="/rack" className={GO}>
                 Go to the rack
-                <ArrowRight className="h-4 w-4" strokeWidth={3} />
               </Link>
             </Reveal>
           </div>
@@ -180,7 +167,6 @@ export function HomePage() {
                 alt={piece.alt}
                 width={400}
                 height={400}
-                loading="lazy"
                 decoding="async"
                 className={`aspect-2/3 w-full border-2 bg-surface object-contain ${index === 0 ? "translate-y-8 border-accent-soft" : "border-bone-soft"}`}
               />
@@ -191,34 +177,34 @@ export function HomePage() {
 
       <section className="paper">
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
-          <SectionHead eyebrow="How a piece is made" title="No mystery">
+          <SectionHead title="No mystery">
             <Link
               to="/made"
-              className="font-display text-sm tracking-wider uppercase underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+              className="font-sans text-base underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
             >
-              How it's made, in plain words
+              How it’s made, in plain words
             </Link>
           </SectionHead>
-          <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-6">
+          <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
             {PROCESS.map((step, index) => (
               <Reveal
                 as="li"
                 key={step.n}
                 delay={index * 90}
-                className="border-t-2 border-ink pt-5"
+                className="min-w-0 border-t-2 border-ink pt-5"
               >
                 <span className="display text-5xl text-subtle">{step.n}</span>
-                <h3 className="display mt-3 text-4xl">{step.title}</h3>
-                <p className="mt-2 max-w-sm text-muted">{step.body}</p>
+                <h3 className="display mt-3 text-4xl break-words">{step.title}</h3>
+                <p className="mt-2 max-w-[36rem] text-muted">{step.body}</p>
               </Reveal>
             ))}
           </ol>
         </div>
       </section>
 
-      <section className="paper">
+      <section className="night">
         <div className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
-          <SectionHead eyebrow="Side B" title="Deep cuts">
+          <SectionHead title="Deep cuts">
             <p className="max-w-sm text-muted">
               Four more doors. Every one works without knowing a thing about design.
             </p>
@@ -228,20 +214,15 @@ export function HomePage() {
               <Reveal as="li" key={track.to} delay={index * 50}>
                 <Link
                   to={track.to}
-                  className="group grid grid-cols-[2.75rem_1fr_auto] items-baseline gap-x-3 border-b-2 border-ink py-4 transition-colors duration-150 hover:bg-fg hover:text-bg focus-visible:bg-fg focus-visible:text-bg sm:grid-cols-[4rem_minmax(0,22rem)_1fr_auto] sm:px-3 sm:py-5"
+                  className="group grid grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-3 border-b-2 border-ink py-4 transition-colors duration-150 hover:bg-fg hover:text-bg focus-visible:bg-fg focus-visible:text-bg sm:grid-cols-[4rem_minmax(0,22rem)_1fr] sm:px-3 sm:py-5"
                 >
-                  <span className="font-display text-sm tracking-widest text-subtle tabular-nums group-hover:text-bg group-focus-visible:text-bg">
+                  <span className="font-sans text-base text-subtle tabular-nums group-hover:text-bg group-focus-visible:text-bg">
                     B{index + 1}
                   </span>
-                  <span className="display text-4xl sm:text-5xl">{track.title}</span>
+                  <span className="display text-4xl break-words sm:text-5xl">{track.title}</span>
                   <span className="col-start-2 text-muted group-hover:text-bg group-focus-visible:text-bg sm:col-start-3">
                     {track.line}
                   </span>
-                  <ArrowRight
-                    className="col-start-3 row-start-1 h-5 w-5 self-center transition-transform duration-200 group-hover:translate-x-1 sm:col-start-4"
-                    strokeWidth={3}
-                    aria-hidden="true"
-                  />
                 </Link>
               </Reveal>
             ))}
@@ -249,7 +230,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="night border-t border-line">
+      <section className="paper border-t border-ink">
         <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-center lg:py-28">
           <Reveal>
             <img
@@ -257,30 +238,21 @@ export function HomePage() {
               alt={STUDIO_PIECE.alt}
               width={600}
               height={600}
-              loading="lazy"
               decoding="async"
               className="aspect-square w-full max-w-lg border border-line bg-surface object-contain"
             />
           </Reveal>
           <Reveal delay={100}>
-            <p className="eyebrow text-accent">Design studio</p>
-            <h2 className="display mt-3 text-6xl sm:text-7xl">Make your own piece.</h2>
-            <p className="mt-6 max-w-lg text-lg text-muted">
+            <h2 className="display min-w-0 text-5xl break-words sm:text-6xl">Make your own piece.</h2>
+            <p className="mt-6 max-w-[36rem] text-lg text-muted">
               Pick a blank, place your art and type inside the print area, and pull a mockup before
               it goes on the rack.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                to="/studio"
-                className="sticker-shadow inline-flex h-14 items-center gap-2 border-2 border-ink bg-accent px-6 font-display text-sm tracking-wider text-accent-fg uppercase transition-transform duration-150 active:scale-[0.98]"
-              >
+              <Link to="/studio" className={GO}>
                 Open the studio
-                <ArrowRight className="h-4 w-4" strokeWidth={3} />
               </Link>
-              <Link
-                to="/rack"
-                className="inline-flex h-14 items-center border-2 border-fg/70 px-6 font-display text-sm tracking-wider text-fg uppercase transition-colors duration-150 hover:bg-fg/10"
-              >
+              <Link to="/rack" className={GO_GHOST}>
                 See the rack
               </Link>
             </div>
